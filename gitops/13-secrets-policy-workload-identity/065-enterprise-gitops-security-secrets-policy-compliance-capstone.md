@@ -11,10 +11,10 @@
 
 Design, implement, validate and recover a secure enterprise GitOps release pipeline integrating the capabilities from Chapters 061–064:
 
-- **061:** External Secrets Operator (ESO), secret-manager integration and workload identity.
-- **062:** SOPS, Sealed Secrets, encryption-key custody and disaster recovery.
-- **063:** Kubernetes admission, OPA Gatekeeper, Kyverno and policy exceptions.
-- **064:** Immutable image digests, SBOMs, signing and build provenance.
+- [Chapter 061](061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md) — External Secrets Operator (ESO), secret-manager integration and workload identity.
+- [Chapter 062](062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md) — SOPS, Sealed Secrets, encryption-key custody and disaster recovery.
+- [Chapter 063](063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md) — Kubernetes admission, OPA Gatekeeper, Kyverno and policy exceptions.
+- [Chapter 064](064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md) — Immutable image digests, SBOMs, signing and build provenance.
 
 **Outcome:** demonstrate that only reviewed, verified workloads can be deployed; secrets remain protected; policy violations fail safely; and approved recovery restores the platform without weakening the security baseline.
 
@@ -84,22 +84,27 @@ The capstone deliberately separates **CI verification**, **GitOps approval**, **
 - Cosign and an approved trusted signing identity or KMS key.
 - SBOM generator and vulnerability scanner.
 - ESO controller and a scoped staging external secret-manager identity.
-- A supported policy engine: native VAP, Gatekeeper and/or Kyverno.
-- SOPS age or cloud KMS and optionally Sealed Secrets in a separate lab namespace.
+- Native ValidatingAdmissionPolicy (VAP), Gatekeeper and Kyverno for their separate trials, plus a signature-aware verifier.
+- SOPS age or cloud KMS and Sealed Secrets in a separate lab namespace.
 - Synthetic test application with readiness and non-sensitive health metrics.
 - Security-approved exception and emergency rollback process.
 
+Use a disposable cluster and the exact namespace demo-security-staging. Confirm the API endpoint, cluster identity and credentials against the lab inventory. The native policy is cluster-scoped. Check for naming conflicts before installing it. Run these read-only Bash checks in a platform operator session after bootstrap.
+
 ~~~bash
-kubectl config current-context
-kubectl get namespaces
-kubectl get crd externalsecrets.external-secrets.io
-kubectl get validatingadmissionpolicies
-kubectl -n argocd get applications.argoproj.io
+set -eu -o pipefail
+read -r -p "Verified disposable context: " ctx
+[[ -n "$ctx" && "$ctx" == "$(kubectl config current-context)" ]] || exit 1
+k65() { kubectl --context "$ctx" "$@"; }
+k65 get namespace demo-security-staging --show-labels
+k65 get crd externalsecrets.external-secrets.io secretstores.external-secrets.io
+k65 get validatingadmissionpolicies,validatingadmissionpolicybindings
+k65 -n argocd get applications.argoproj.io
 cosign version
 sops --version
 ~~~
 
-**Stop** if cluster identity, tool compatibility or policy scope is uncertain. Use actual installed CRD API versions; the examples below assume modern ESO v1 and Kubernetes ValidatingAdmissionPolicy v1 support.
+Stop if scope, ownership or compatibility is uncertain. The examples use Kubernetes 1.32 and ESO 2.4.0 schemas. Verify both ESO v1 APIs are served and Established as in Chapter 061. Have the namespace administrator set `platform.example/security-profile=capstone` through review. Keep application permissions separate from platform bootstrap and policy administration.
 
 ## 5. Repository layout
 
@@ -109,16 +114,19 @@ gitops-security-capstone/
     src/
     tests/
     Dockerfile
+  requirements.txt
   ci/
     build-and-push.sh
-    generate-sbom.sh
-    verify-artifact.sh
+    generate-and-scan-sbom.sh
+    sign-and-attest.sh
+    verify-release-evidence.sh
     propose-gitops-mr.sh
   .gitlab-ci.yml
   gitops/
     bootstrap/
       namespaces/
       controllers/
+      identity/
     applications/
       demo-security/
         base/
@@ -148,7 +156,7 @@ gitops-security-capstone/
     acceptance-template.md
 ~~~
 
-The scripts are **interfaces to implement** using approved internal tools; they are not commands supplied by GitLab or Kubernetes.
+Use separate protected source and GitOps projects. The scripts are interfaces for your approved tools. Isolate platform-owned identity and policy resources from application writers. Do not include test fixtures, exception records or raw SOPS files in an Application’s ordinary Kubernetes resource path.
 
 ## 6. Security acceptance contract
 
@@ -221,6 +229,7 @@ spec:
         jwt:
           serviceAccountRef:
             name: eso-capstone-reader
+            audiences: ["sts.amazonaws.com"]
 ---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
@@ -228,22 +237,24 @@ metadata:
   name: demo-db-credentials
   namespace: demo-security-staging
 spec:
-  refreshInterval: 1h
+  refreshPolicy: Periodic
+  refreshInterval: 5m
   secretStoreRef:
     name: demo-cloud-store
     kind: SecretStore
   target:
     name: demo-db-credentials
     creationPolicy: Owner
+    deletionPolicy: Retain
   data:
     - secretKey: password
       remoteRef:
         key: staging/demo-security/db-password
 ~~~
 
-Prerequisites: create the synthetic provider secret and a correctly trusted IAM role with permission to read only that secret. Add narrowly scoped KMS decrypt permissions if the backing secret uses a customer-managed KMS key.
+Use a synthetic single-string provider value. Scope GetSecretValue to its exact ARN and grant kms:Decrypt on the specific customer-managed key when applicable. Bind IRSA trust to the cluster OIDC provider, audience sts.amazonaws.com and subject `system:serviceaccount:demo-security-staging:eso-capstone-reader`. Restrict token requests and use of this account. For EKS Pod Identity associate a dedicated ESO controller account and omit the referenced reader and AWS auth block as described in Chapter 061.
 
-**Operational warning:** refreshInterval is not the application's end-to-end credential rotation time. Environment-variable consumers usually need a controlled restart after the target Secret changes.
+Put the reader and store under platform control. Require separate approval for ExternalSecret edits, remote keys, target names and workload Secret references. Retain can leave stale data after provider deletion. With Owner, pruning the ExternalSecret can garbage-collect its target. A five-minute refresh interval does not bound application adoption time.
 
 ## 9. Application ServiceAccount and workload
 
@@ -273,9 +284,12 @@ spec:
     spec:
       serviceAccountName: demo-security-web
       automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: web
-          image: registry.example.internal/demo/security-web@sha256:REPLACE_WITH_REAL_DIGEST
+          image: registry.example.internal/demo/security-web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
           ports:
             - containerPort: 8080
           env:
@@ -286,6 +300,7 @@ spec:
                   key: password
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             runAsNonRoot: true
             capabilities:
               drop: ["ALL"]
@@ -298,10 +313,11 @@ spec:
               cpu: 100m
               memory: 128Mi
             limits:
+              cpu: 500m
               memory: 256Mi
 ~~~
 
-The digest is a placeholder and must be replaced with an actual signed OCI digest. Confirm the image supports non-root execution. For environments enforcing restricted Pod Security Standards, add any required seccomp profile and ensure the image/runtime configuration meets the installed policy.
+The digest is synthetic for local schema checks. Supply a reviewed signed image with a numeric non-root user, read-only root filesystem support and a non-sensitive readiness endpoint. Configure the synthetic backend separately. This environment-variable consumer needs replacement Pods after rotation. It needs no Kubernetes Secret read permission. Limit indirect access through Pod creation, edits, exec and debug privileges.
 
 ## 10. Native admission baseline
 
@@ -334,10 +350,11 @@ spec:
   matchResources:
     namespaceSelector:
       matchLabels:
+        kubernetes.io/metadata.name: demo-security-staging
         platform.example/security-profile: capstone
 ~~~
 
-Begin with Audit/Warn, test all fixtures, then change to Deny through approved GitOps review. Restrict who can edit namespace labels or policy bindings. This rule does not verify image signatures; use a cryptographic verifier for that.
+Begin with Audit/Warn, test all fixtures, then replace Warn with Deny and retain Audit through approved GitOps review. Restrict who can edit namespace labels or policy bindings. This rule does not verify image signatures; use a cryptographic verifier for that.
 
 ## 11. Artifact verification and admission
 
@@ -350,77 +367,103 @@ Required controls:
 5. Produce signed build provenance whose subject matches the digest.
 6. Verify trusted signer identity, issuer and builder/source.
 7. Reject unsigned/untrusted images in a scoped admission policy.
-8. Confirm the running Pod imageID matches the approved digest.
+8. Trace ready Pods to the Deployment and approved commit. Resolve runtime image IDs to the approved platform manifest and verify its membership in any signed multi-platform index.
 
-Example verification commands using **real** artifact references:
+Use a fresh private working directory with independently reviewed signer and builder identities. These commands assume a single-platform release and the Cosign 2.6.1 syntax from [Chapter 064](064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md). Supply trusted policy inputs to a protected verifier. Keep the verifier configuration outside the candidate’s control.
 
 ~~~bash
-cosign verify   --certificate-identity "APPROVED_CERTIFICATE_IDENTITY"   --certificate-oidc-issuer "APPROVED_OIDC_ISSUER"   registry.example.internal/demo/security-web@sha256:REAL_DIGEST
-
-syft registry.example.internal/demo/security-web@sha256:REAL_DIGEST   -o cyclonedx-json=sbom.cdx.json
-
-grype sbom:sbom.cdx.json --fail-on high
+set +x
+set -eu -o pipefail
+umask 077
+: "${DIGEST:?approved digest}" "${SIGNER:?release identity}" "${ISSUER:?release issuer}"
+: "${BUILDER_SAN:?builder identity}" "${BUILDER_ISSUER:?builder issuer}"
+[[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+image="registry.example.internal/demo/security-web@$DIGEST"
+cosign verify --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" \
+  "$image" > signature.json
+cosign verify-attestation --type slsaprovenance1 \
+  --certificate-identity "$BUILDER_SAN" --certificate-oidc-issuer "$BUILDER_ISSUER" \
+  "$image" > verified-envelopes.json
+syft "registry:$image" -o cyclonedx-json=sbom.cdx.json
+jq -e '.bomFormat == "CycloneDX" and (.components | type == "array" and length > 0)' sbom.cdx.json >/dev/null
+grype sbom:sbom.cdx.json --fail-on high -o json > scan.json
 ~~~
 
-The certificate identity and issuer are policy inputs, not literal deployable defaults. Some installations require KMS/public-key verification instead of keyless verification. Pin tool versions and validate the actual certificate subject/issuer. A signed artifact can still be vulnerable or malicious; verify provenance and policy as separate controls.
+These are preliminary checks. Require exactly one approved authenticated statement for this contract. Apply [Chapter 064](064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md)’s semantic checks using the actual security-web repository, reviewed commit, builder, build type and allowed parameters. Reject unknown parameters or a mismatch. Verify the signed SBOM association, expected packages and current scanner database independently. A local regeneration alone cannot establish which SBOM was signed. Record each decision and stop on missing evidence.
 
 ## 12. GitLab CI/CD security pipeline
 
 ~~~yaml
-stages: [test, build, scan, sign, promote]
+stages: [test, build, scan, attest, promote]
 
-test:
+.protected_release:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+
+unit_tests:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   stage: test
-  image: registry.example.internal/ci/python:PINNED_DIGEST
+  image: registry.example.internal/ci/python@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
     - python -m pip install -r requirements.txt
     - python -m pytest -q
 
-build:
+build_image:
+  extends: .protected_release
   stage: build
-  image: registry.example.internal/ci/secure-builder:PINNED_DIGEST
+  image: registry.example.internal/ci/secure-builder@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
     - ./ci/build-and-push.sh
   artifacts:
-    reports:
-      dotenv: release.env
+    paths: [release.json]
     expire_in: 1 day
 
-scan:
+scan_image:
+  extends: .protected_release
   stage: scan
-  image: registry.example.internal/ci/security-tools:PINNED_DIGEST
+  image: registry.example.internal/ci/security-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   needs:
-    - job: build
+    - job: build_image
       artifacts: true
   script:
-    - ./ci/generate-sbom.sh
+    - ./ci/generate-and-scan-sbom.sh release.json
+  artifacts:
+    paths: [sbom.cdx.json, scan.json]
+    expire_in: 1 day
 
-sign:
-  stage: sign
-  image: registry.example.internal/ci/cosign-tools:PINNED_DIGEST
+sign_and_attest:
+  extends: .protected_release
+  stage: attest
+  image: registry.example.internal/ci/cosign-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   needs:
-    - job: build
+    - job: build_image
       artifacts: true
-    - scan
+    - job: scan_image
+      artifacts: true
   script:
     - ./ci/sign-and-attest.sh
-    - ./ci/verify-artifact.sh
+    - ./ci/verify-release-evidence.sh
+  artifacts:
+    paths: [verified-release.json]
+    expire_in: 1 day
 
-promote:
+propose_gitops:
+  extends: .protected_release
   stage: promote
-  image: registry.example.internal/ci/gitlab-client:PINNED_DIGEST
+  image: registry.example.internal/ci/gitlab-client@sha256:REPLACE_WITH_APPROVED_DIGEST
   needs:
-    - job: build
+    - job: build_image
       artifacts: true
-    - sign
-  resource_group: security-staging-promotion
+    - job: sign_and_attest
+      artifacts: true
+  resource_group: staging-gitops-promotion
   script:
-    - ./ci/propose-gitops-mr.sh
-  rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - ./ci/propose-gitops-mr.sh release.json verified-release.json
 ~~~
 
-All images and scripts above are placeholders for organization-approved implementations. Use short-lived CI identities and avoid storing signing keys in pipeline artifacts. Protected GitOps approval and runtime admission must be independently enforced.
+Replace tool-image placeholders with verified digests and implement the scripts before GitLab CI Lint. Keep MR tests credential-free. Require protected runners, independently managed signing authorization and short-lived credentials. The builder must record the pushed digest, source SHA, pipeline and trusted provenance reference. Require a successful scan and authenticated provenance before issuing release approval. The proposal job must verify the evidence binding, open only a review MR and revalidate against the current head at merge. Limit artifact readers and preserve redacted evidence beyond temporary job retention.
 
 ## 13. Argo CD delivery sequence
 
@@ -431,7 +474,7 @@ Configure namespace, IAM and SecretStore
         |
 Create ExternalSecret and verify Ready
         |
-Apply admission policies in audit mode
+Rehearse admission in audit mode, then approve and verify enforcement
         |
 Validate signed image and provenance
         |
@@ -478,7 +521,7 @@ compensatingControls:
   - no external ingress
 ~~~
 
-This is a **documentation record**, not a Kubernetes policy resource. Actual exceptions must be implemented through supported, scoped engine-specific mechanisms. Deny wildcard exceptions and require independent approval and automatic expiry review.
+This historical fixture is expired and grants no exception. Require automated removal or enforcement of expiry and prove denial after expiry. This is a **documentation record**, not a Kubernetes policy resource. Actual exceptions must be implemented through supported, scoped engine-specific mechanisms. Deny wildcard exceptions and require independent approval and automatic expiry review.
 
 ## 16. Observability and alerting
 
@@ -512,14 +555,35 @@ Metrics names vary by controller and version. Discover the actual exported serie
 2. Grant ESO only the required read permission.
 3. Configure workload identity and SecretStore.
 4. Apply ExternalSecret and wait for Ready.
-5. Confirm the target Kubernetes Secret exists without reading its value.
-6. Attempt unauthorized secret access and verify denial.
+5. Use a named-resource observer with get only on the two ESO objects below. Verify a fresh application Pod starts with the required key and authenticates to the synthetic backend in Lab H.
+6. Confirm a separate synthetic provider mapping outside the IAM grant is denied using a redacted audit decision. Check effective application and observer RBAC as in [Chapter 061](061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md).
+
+Use a separate, independently verified observer session. The helper reads ESO objects and emits only boolean outcomes. The ten-minute freshness limit is illustrative. It requires synchronized clocks and UTC timestamps in whole seconds.
 
 ~~~bash
-kubectl --context STAGING_CONTEXT -n demo-security-staging get secretstore
-kubectl --context STAGING_CONTEXT -n demo-security-staging get externalsecret
-kubectl --context STAGING_CONTEXT -n demo-security-staging get secret demo-db-credentials
+set +x
+set -eu -o pipefail
+read -r -p "Verified observer context: " obs
+[[ -n "$obs" && "$obs" == "$(kubectl config current-context)" ]] || exit 1
+check65() {
+  kubectl --context "$obs" -n demo-security-staging get "$1" "$2" -o json |
+    jq -e --arg name "$2" --arg kind "$3" '
+      .metadata.namespace == "demo-security-staging" and .metadata.name == $name and
+      .kind == $kind and .metadata.deletionTimestamp == null and
+      ([.status.conditions[]? | select(.type == "Ready") | .status] == ["True"]) and
+      (if $kind == "ExternalSecret" then
+        .spec.secretStoreRef.name == "demo-cloud-store" and
+        .spec.secretStoreRef.kind == "SecretStore" and
+        .spec.target.name == "demo-db-credentials" and
+        ((now - (.status.refreshTime | fromdateiso8601)) as $age |
+          $age >= 0 and $age <= 600)
+       else true end)'
+}
+check65 secretstores.external-secrets.io demo-cloud-store SecretStore
+check65 externalsecrets.external-secrets.io demo-db-credentials ExternalSecret
 ~~~
+
+A recent successful refresh can predate a rotation. Compare its time to the actual provider change. Review the approved object specifications independently.
 
 **Pass:** authorized reconciliation succeeds and unrelated secret paths remain denied.
 
@@ -530,7 +594,7 @@ kubectl --context STAGING_CONTEXT -n demo-security-staging get secret demo-db-cr
 3. Verify Git contains no plaintext.
 4. Add a second approved recipient and update encryption metadata.
 5. Test decryption using the new identity.
-6. Confirm historical recovery before retiring the old identity.
+6. Remove the prior recipient and rotate the data key as in [Chapter 062](062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md). Confirm old-key denial on the updated file and authorized recovery of historical ciphertext before retirement.
 
 **Pass:** encryption, authorized decryption and recipient transition are demonstrated without leaking keys.
 
@@ -554,10 +618,14 @@ kubectl --context STAGING_CONTEXT -n demo-security-staging get secret demo-db-cr
 5. Verify compliant workload passes and noncompliant workload fails.
 6. Confirm system namespaces remain unaffected.
 
+Save section 9’s Deployment document alone as compliant-deployment.yaml. Use a verified lab digest. Make a second copy named missing-owner-deployment.yaml with a distinct Deployment name and no top-level owner label. Preserve the Pod labels and selectors. Run before installing the workload, with fresh names for both dry-runs.
+
 ~~~bash
-kubectl --context STAGING_CONTEXT apply --dry-run=server -f compliant-deployment.yaml
-kubectl --context STAGING_CONTEXT apply --dry-run=server -f missing-owner-deployment.yaml
+k65 -n demo-security-staging create --dry-run=server -f compliant-deployment.yaml
+k65 -n demo-security-staging create --dry-run=server -f missing-owner-deployment.yaml
 ~~~
+
+Repeat after enforcement. Require the second request to fail specifically on capstone-require-owner. An unrelated admission error is inconclusive. Test [Chapter 063](063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md)’s Gatekeeper and Kyverno alternatives independently with the capstone namespace. The owner rule alone does not enforce a security context. Test Pod Security Admission against direct Pod fixtures and separately verify the resulting Pods of an admitted Deployment.
 
 **Pass:** enforcement matches policy intent and produces actionable denial messages.
 
@@ -596,21 +664,21 @@ kubectl --context STAGING_CONTEXT apply --dry-run=server -f missing-owner-deploy
 
 ## 25. Lab I — Secret rotation and stale consumer
 
-1. Rotate a synthetic provider credential.
-2. Observe ESO refresh and target Secret metadata.
-3. Verify whether the application reloads mounted Secret or uses environment variables.
-4. Restart workload safely if required.
-5. Revoke old credential after successful adoption.
+1. Arrange backend credential overlap and update the synthetic provider value.
+2. Verify successful refresh after the provider change.
+3. Confirm the workload reads DB_PASSWORD at startup.
+4. Use an approved non-sensitive Pod template annotation change in Git to replace Pods. Confirm fresh connections on every replica using redacted backend audit identifiers.
+5. Revoke the previous backend credential after verified adoption. Test rejection and account for pooled sessions.
 6. Measure total propagation time.
 
 **Pass:** application uses the new credential within the documented objective.
 
 ## 26. Lab J — Provider IAM denial
 
-1. Remove the ESO identity's staging read permission.
+1. Use an isolated test mapping outside the dedicated role’s allowed secret ARN. Keep the application mapping unchanged.
 2. Observe SecretStore/ExternalSecret conditions and events.
 3. Confirm no secret values appear in logs.
-4. Restore only the required permission.
+4. Restore the approved test reference without broadening permissions.
 5. Verify synchronization and application health.
 6. Record recovery duration.
 
@@ -656,7 +724,7 @@ kubectl --context STAGING_CONTEXT apply --dry-run=server -f missing-owner-deploy
 2. Recreate scoped cloud workload identity and ESO configuration.
 3. Restore approved SOPS/Sealed Secrets decryption capability.
 4. Restore signature verification trust and admission policy.
-5. Deploy previously approved signed digest.
+5. Reverify the recovery digest against current trust, scan results, provenance and data compatibility before approving deployment.
 6. Verify Secret readiness, admission acceptance and application health.
 7. Measure RTO and confirm no credential leakage.
 
@@ -732,7 +800,7 @@ kubectl --context STAGING_CONTEXT apply --dry-run=server -f missing-owner-deploy
 
 1. Declare security incident and freeze affected promotions/decryptions.
 2. Determine whether signing, SOPS, Sealed Secrets or cloud IAM identity is compromised.
-3. Revoke affected access and rotate underlying application credentials where exposed.
+3. Revoke affected access and exposed credentials immediately. Establish trusted replacement encryption keys before distributing any replacement values.
 4. Inventory affected Git revisions, OCI artifacts and running workloads.
 5. Re-encrypt/reseal or rebuild/resign under approved replacement identities.
 6. Validate historical recovery obligations before retiring old keys.
@@ -746,7 +814,7 @@ kubectl --context STAGING_CONTEXT apply --dry-run=server -f missing-owner-deploy
 3. Recreate workload identity and scoped secret-manager permissions.
 4. Restore decryption keys from encrypted, tested escrow where required.
 5. Restore admission verification policy and trusted signer identity.
-6. Deploy an approved signed digest.
+6. Verify the signed recovery artifact against current policy and confirm compatible data and Secret readiness before deployment.
 7. Confirm Secret reconciliation, policy enforcement and runtime health.
 8. Measure recovery time, validate evidence and rotate temporary credentials.
 
@@ -789,6 +857,32 @@ No plaintext credentials, private keys, tokens or decoded Secret objects belong 
 
 **Pass:** at least **85/100**, with every critical control passing: no plaintext credential exposure, no unauthorized secret access, no unsigned workload admission in enforced scope, no unauthorized policy exception, and a demonstrated secure recovery. A high score cannot compensate for failure of a critical control.
 
+### Offline assessment exercise
+
+Use Python 3 with independently reviewed domain scores in table order. Record a separate decision for each lab A–O and each critical control. Missing or inconsistent evidence blocks assessment. A reported failure stops acceptance. This helper checks inputs only. It cannot authenticate evidence or replace independent sign-off.
+
+~~~python
+def assess(points, controls, labs):
+    limits = (15, 20, 15, 20, 20, 10)
+    required = {"plaintext_protected", "secret_access_scoped",
+                "unsigned_denied", "exceptions_authorized", "recovery_verified"}
+    if type(points) not in (list, tuple) or len(points) != len(limits):
+        return "BLOCKED"
+    if any(type(n) is not int or not 0 <= n <= cap
+           for n, cap in zip(points, limits)):
+        return "BLOCKED"
+    if type(controls) is not dict or set(controls) != required:
+        return "BLOCKED"
+    if type(labs) is not dict or set(labs) != set("ABCDEFGHIJKLMNO"):
+        return "BLOCKED"
+    results = [*controls.values(), *labs.values()]
+    if any(type(value) is not bool for value in results):
+        return "BLOCKED"
+    return "PASS" if all(results) and sum(points) >= 85 else "FAIL"
+~~~
+
+With all lab and control results confirmed, compare 85 points to 84. At 100 points remove Lab N and expect BLOCKED. Restore its record with a failed recovery and set recovery_verified to false. Expect FAIL. Never populate missing live outcomes from simulation results.
+
 ## 40. Final acceptance checklist
 
 - [ ] Source and GitOps branches require independent review.
@@ -821,7 +915,25 @@ No plaintext credentials, private keys, tokens or decoded Secret objects belong 
 9. How should a compromised signing identity affect existing workloads?
 10. What evidence proves the recovered cluster is both available and secure?
 
+### Answer key
+
+1. Competing reconcilers can overwrite values or remove a required target.
+2. The provider identity reads the external store. The application consumes a specific delivered key.
+3. Earlier ciphertext may still need an escrowed identity.
+4. A new sealing key cannot recover objects encrypted to a previous one.
+5. A valid signature requires separate checks of authorized identity, subject and build claims.
+6. CI checks proposed changes. Admission evaluates actual API writes.
+7. Runtime policy, dependencies or available evidence may differ from CI.
+8. Environment variables persist for the lifetime of the process.
+9. Inventory existing consumers and replace affected workloads after verification. Admission alone does not evict them.
+10. Combine successful service transactions with denied negative controls, current trust, scoped access and measured recovery.
+
 ## 42. References
+
+- [ESO ownership and deletion](https://external-secrets.io/latest/guides/ownership-deletion-policy/)
+- [AWS authentication for ESO](https://external-secrets.io/latest/provider/aws-access/)
+- [Kubernetes Secret handling](https://kubernetes.io/docs/concepts/security/secrets-good-practices/)
+- [SLSA artifact verification](https://slsa.dev/spec/v1.1/verifying-artifacts)
 
 - [External Secrets Operator](https://external-secrets.io/latest/)
 - [SOPS](https://github.com/getsops/sops)
@@ -839,4 +951,6 @@ No plaintext credentials, private keys, tokens or decoded Secret objects belong 
 
 **Chapter 065 complete — Part 13 complete (Chapters 061–065).**
 
-**Next:** Chapter 066 — Amazon EKS GitOps Architecture, Cluster Bootstrap and Platform Foundations, beginning Part 14: Amazon EKS.
+---
+
+[← Previous · 064](064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md) · [GitOps index](../README.md) · [Next · 066 →](../14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md)

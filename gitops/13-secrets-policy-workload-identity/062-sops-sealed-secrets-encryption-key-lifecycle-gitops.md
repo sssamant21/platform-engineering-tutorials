@@ -23,6 +23,8 @@ After this chapter you will be able to:
 
 ## 2. Threat model and encryption boundaries
 
+Continue from [Chapter 061](061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md).
+
 ~~~text
 Developer workstation / approved CI
          |
@@ -65,92 +67,99 @@ No method eliminates the need to protect the materialized Kubernetes Secret.
 
 ## 5. Prerequisites
 
-Use a disposable staging namespace, approved pinned versions of sops, age, kubeseal, kubectl, Helm and Argo CD, and a synthetic credential such as a non-production demo password.
-
-~~~bash
-kubectl config current-context
-kubectl get namespace demo-staging
-sops --version
-age --version
-kubeseal --version
-kubectl get crd sealedsecrets.bitnami.com
-~~~
-
-Commands that reference Sealed Secrets require a healthy controller and CRD. Do not install unreviewed binaries or Helm charts from unknown sources.
+Sections 6–12 run offline in one clean Bash session with Git, Python 3, PyYAML, jq, SOPS and age. Reference versions are SOPS 3.10.2 and age 1.2.1. Use approved, verified binaries and a private ephemeral filesystem outside all worktrees. Never enable shell tracing or session capture. The live Sealed Secrets exercises additionally need a verified disposable context, namespace sealed62, matching controller and CRD, kubeseal and OpenSSL. The offline sealing checks use kubeseal 0.29.0. Check support for your installed versions.
 
 ## 6. SOPS and age key generation
 
-Generate a **lab-only** age identity locally. The private identity must remain outside Git and should be protected with restrictive file permissions and approved secret storage.
+Run in a disposable shell with no other decryption credentials, default age identities, plugins or agents. This creates a new local repository with no remote. Keep the lab directory until all exercises are finished and dispose of the encrypted scratch volume afterward.
 
 ~~~bash
+set +x
+set -eu -o pipefail
 umask 077
-mkdir -p "$HOME/.config/sops/age"
-age-keygen -o "$HOME/.config/sops/age/keys.txt"
-age-keygen -y "$HOME/.config/sops/age/keys.txt"
+lab=$(mktemp -d)
+lab=$(cd "$lab" && pwd -P)
+if git -C "$lab" rev-parse --is-inside-work-tree >/dev/null 2>&1; then exit 1; fi
+mkdir "$lab/repo"
+cd "$lab/repo"
+git init -q
+unset SOPS_AGE_KEY SOPS_AGE_KEY_CMD
+export SOPS_AGE_KEY_FILE="$lab/first.key"
+age-keygen -o "$SOPS_AGE_KEY_FILE"
+first=$(age-keygen -y "$SOPS_AGE_KEY_FILE")
+dest=gitops/apps/demo-web/overlays/staging/demo-secret.yaml
+mkdir -p "$(dirname "$dest")"
 ~~~
 
-The second command prints only the public recipient. Record the public recipient in the repository's encryption policy. Never paste the private identity into issues, chat, CI variables with broad access or release evidence.
-
-**Windows/PowerShell:** use an approved protected user directory and the native sops/age binaries; avoid assuming POSIX chmod or umask semantics. Ensure NTFS ACLs restrict the private key.
+Only the public recipient belongs in the policy. Keep private identities outside Git. On Windows use an isolated environment and restrictive NTFS ACLs. The shell examples require Bash.
 
 ## 7. SOPS configuration
 
-Example .sops.yaml:
+Create the policy at the repository root. SOPS matches the path relative to the configuration file directory. The filename override in section 8 supplies the intended path for standard input. Protect changes to recipients and path rules with independent review.
 
-~~~yaml
-creation_rules:
-  - path_regex: ^gitops/apps/demo-web/overlays/staging/.*secret.*\.yaml$
-    encrypted_regex: '^(data|stringData)$'
-    age: age1REPLACE_WITH_REAL_PUBLIC_RECIPIENT
+~~~bash
+policy62() {
+  printf '%s\n' 'creation_rules:' \
+    '  - path_regex: ^gitops/apps/demo-web/overlays/staging/demo-secret\.yaml$' \
+    '    encrypted_regex: ^(data|stringData)$' \
+    "    age: $1" > .sops.yaml
+}
+policy62 "$first"
 ~~~
 
-The age recipient above is a placeholder. The path_regex must match the actual file path **relative to the SOPS working directory**, and encrypted_regex must match the intended YAML fields. Validate that only non-sensitive metadata remains plaintext.
-
-A more conservative policy may encrypt entire YAML value trees except a documented set of metadata fields. Do not assume the regex above protects sensitive values placed in annotations or custom fields.
+Metadata remains visible. Keep sensitive values out of names, labels, annotations and filenames. An encryption marker alone cannot prove all sensitive fields are covered.
 
 ## 8. Create and encrypt a synthetic Kubernetes Secret
 
-Create an example plaintext file **outside the Git repository**:
-
-~~~yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: demo-db-credentials
-  namespace: demo-staging
-type: Opaque
-stringData:
-  password: synthetic-not-a-real-password
-~~~
-
-Then encrypt with a real public recipient and a policy that matches the destination path:
+Generate a random lab value in memory. Store the synthetic source only in the private scratch directory. The Secret uses base64 data for compatibility with both tools. Base64 itself offers no confidentiality.
 
 ~~~bash
-sops encrypt --in-place gitops/apps/demo-web/overlays/staging/demo-secret.yaml
-sops filestatus gitops/apps/demo-web/overlays/staging/demo-secret.yaml
+python3 - "$lab/input.yaml" <<'PY'
+import base64, secrets, sys, yaml
+from pathlib import Path
+obj = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
+       "metadata": {"name": "demo-db-credentials", "namespace": "sops62"},
+       "data": {"password": base64.b64encode(secrets.token_bytes(24)).decode()}}
+with Path(sys.argv[1]).open("x") as stream:
+    yaml.safe_dump(obj, stream)
+PY
+sops encrypt --filename-override "$dest" < "$lab/input.yaml" > "$lab/candidate.yaml"
+sops filestatus "$lab/candidate.yaml" | jq -e '.encrypted == true' >/dev/null
+python3 - "$lab/input.yaml" "$lab/candidate.yaml" <<'PY'
+import sys, yaml
+from pathlib import Path
+plain, encrypted = (Path(p).read_text() for p in sys.argv[1:])
+original, result = map(yaml.safe_load, (plain, encrypted))
+if (original["data"]["password"] in encrypted or
+        not result["data"]["password"].startswith("ENC[") or
+        result["metadata"] != original["metadata"]):
+    raise SystemExit("unexpected encryption coverage")
+PY
+verify62() {
+  SOPS_AGE_KEY_FILE="$1" sops decrypt "$2" |
+    python3 -c 'import sys,yaml
+with open(sys.argv[1]) as f:
+    expected = yaml.safe_load(f)
+raise SystemExit(0 if yaml.safe_load(sys.stdin) == expected else 1)' "$lab/input.yaml"
+}
+verify62 "$lab/first.key" "$lab/candidate.yaml"
+mv "$lab/candidate.yaml" "$dest"
+cp "$dest" "$lab/historical.yaml"
+git add -- .sops.yaml "$dest"
+git diff --cached --name-only
 ~~~
 
-For this lab, first create the file in the target path, verify it is excluded from staging until encryption is complete, then encrypt immediately. Never commit the temporary plaintext state. An even safer workflow encrypts from a protected temporary directory directly to the final encrypted file, with an explicit recipient and validated policy.
-
-**Important:** sops filestatus reports encryption status; also inspect the file to ensure no secret values are visible.
+Only the policy and encrypted file should be staged. Run the approved local scanner before a synthetic commit. Never stage the private directory. The helper compares complete objects silently and expects the original synthetic value.
 
 ## 9. Editing and inspecting encrypted manifests
 
-~~~bash
-sops edit gitops/apps/demo-web/overlays/staging/demo-secret.yaml
-sops filestatus gitops/apps/demo-web/overlays/staging/demo-secret.yaml
-git diff -- gitops/apps/demo-web/overlays/staging/demo-secret.yaml
-~~~
-
-SOPS edit decrypts into a temporary editor buffer; editor swap files, terminal scrollback and temporary files are part of the threat model. Use a hardened workstation/editor and never run verbose shell tracing during decryption.
-
-Avoid sops decrypt piped to tee, grep, log capture or CI artifacts. If a lab needs to prove successful decryption, validate status and functional application behavior rather than printing the value.
+For a separate editing exercise use `sops edit "$dest"` on a disposable copy in an isolated editor with swap, recovery files, cloud sync and telemetry disabled. The editor receives plaintext. Keep the original unchanged for section 12. Repeat coverage checks against the new expected fixture after edits. Use path-only Git output until validation passes. Avoid decrypted output in terminals, diffs and artifacts.
 
 ## 10. SOPS with cloud KMS
 
 SOPS supports cloud KMS backends such as AWS KMS, Azure Key Vault and Google Cloud KMS. Use workload identity or short-lived federated credentials instead of static cloud keys.
 
-AWS example policy (replace identifiers):
+AWS example for a decrypt-only renderer. Replace the key ARN and confirm the key policy and effective grants.
 
 ~~~json
 {
@@ -158,7 +167,7 @@ AWS example policy (replace identifiers):
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey"],
+      "Action": ["kms:Decrypt"],
       "Resource": "arn:aws:kms:us-east-1:111122223333:key/REPLACE-WITH-KEY-ID"
     }
   ]
@@ -183,16 +192,34 @@ For each key maintain an owner, environment, allowed decryptors, activation date
 
 ## 12. Re-encrypt SOPS files after recipient changes
 
-When adding or replacing recipients, update the SOPS creation rules, then use the supported updatekeys workflow and verify decryptability with the intended identity:
+This planned rotation first adds an approved second recipient, then removes the first and rotates the file data key. Use the noninteractive confirmation flag only inside this isolated fixture with the exact reviewed recipients. In a real migration, pause after adding the recipient to verify the new renderer before removing the previous one.
 
 ~~~bash
-sops updatekeys gitops/apps/demo-web/overlays/staging/demo-secret.yaml
-sops filestatus gitops/apps/demo-web/overlays/staging/demo-secret.yaml
+age-keygen -o "$lab/second.key"
+second=$(age-keygen -y "$lab/second.key")
+expect_denial62() {
+  if SOPS_AGE_KEY_FILE="$1" sops decrypt "$2" >/dev/null 2>"$lab/denial.log"; then
+    echo "Unexpected decryption success" >&2
+    return 1
+  fi
+  grep -q 'Failed to get the data key' "$lab/denial.log"
+}
+expect_denial62 "$lab/second.key" "$dest"
+policy62 "$first,$second"
+sops updatekeys --yes "$dest"
+verify62 "$lab/first.key" "$dest"
+verify62 "$lab/second.key" "$dest"
+export SOPS_AGE_KEY_FILE="$lab/second.key"
+policy62 "$second"
+sops updatekeys --yes "$dest"
+sops rotate --in-place "$dest"
+verify62 "$lab/second.key" "$dest"
+expect_denial62 "$lab/first.key" "$dest"
+verify62 "$lab/first.key" "$lab/historical.yaml"
+git add -- .sops.yaml "$dest"
 ~~~
 
-Check the exact SOPS version and updatekeys behavior before applying across many files. Updating recipients changes who can unwrap the data key; it is not necessarily a full data-key rotation. Where the threat model requires new data keys, use the supported rotate workflow and verify all recipients and historical recovery requirements.
-
-Do not remove the previous identity until the new one has been tested in the actual GitOps decryption environment.
+The denial helper checks the pinned CLI’s error category. Investigate unexpected failures privately. Pair each denial with an authorized positive control. updatekeys changes the recipient envelopes. rotate generates a new data key and re-encrypts the current file. Neither changes prior Git objects. If a private key was exposed, revoke affected application credentials and follow incident procedures. Never distribute replacement values under a compromised key.
 
 ## 13. Sealed Secrets architecture
 
@@ -216,27 +243,60 @@ The controller private key is a high-value asset. A new controller installed in 
 
 ## 14. Install and verify Sealed Secrets
 
-Install a pinned, approved Sealed Secrets controller through a reviewed GitOps bootstrap process. Validate the release's actual controller name and namespace:
+For live staging install a pinned controller through approved bootstrap. Confirm its Service name and namespace from trusted inventory. Compare the certificate fingerprint with a current value received independently from the platform team. Stop on mismatch or expiry. Continue in the section 6 lab session.
 
 ~~~bash
-kubectl get crd sealedsecrets.bitnami.com
-kubectl -n kube-system get deploy,pods | grep sealed
-kubeseal --fetch-cert   --controller-name sealed-secrets   --controller-namespace kube-system > staging-sealed-secrets-public.pem
+read -r -p "Verified disposable context: " ctx
+[[ -n "$ctx" && "$ctx" == "$(kubectl config current-context)" ]] || exit 1
+kubectl --context "$ctx" get namespace sealed62
+kubectl --context "$ctx" get crd sealedsecrets.bitnami.com
+kubectl --context "$ctx" -n kube-system get service sealed-secrets
+kubeseal --context "$ctx" --fetch-cert --controller-name sealed-secrets \
+  --controller-namespace kube-system > "$lab/public.pem"
+openssl x509 -in "$lab/public.pem" -noout -checkend 0
+openssl x509 -in "$lab/public.pem" -noout -fingerprint -sha256
 ~~~
 
-The controller name/namespace above are examples; adjust to the actual installation. The fetched certificate is public but must still be authenticated against the intended cluster/controller to prevent encryption to an attacker-controlled key.
+For an **offline-only** alternative skip the live block and create a disposable test certificate in a fresh lab. Never send these fixtures to a cluster. This private key is unencrypted and must stay inside the protected ephemeral lab.
+
+~~~bash
+openssl req -x509 -newkey rsa:4096 -nodes -days 1 -subj /CN=offline-lab \
+  -keyout "$lab/offline.key" -out "$lab/public.pem"
+~~~
 
 ## 15. Seal a synthetic Secret safely
 
-Prepare a synthetic Secret manifest in a protected temporary location, not in the Git repository. Encrypt to a SealedSecret using the verified controller certificate:
+Use a different target namespace from the SOPS exercise. Do not let two reconcilers manage one Secret. This block works with either certificate above.
 
 ~~~bash
-kubeseal --format yaml   --cert staging-sealed-secrets-public.pem   --scope strict   < demo-secret-plaintext.yaml   > gitops/apps/demo-web/overlays/staging/demo-sealedsecret.yaml
+python3 - "$lab/input.yaml" "$lab/seal-input.yaml" <<'PY'
+import sys, yaml
+from pathlib import Path
+obj = yaml.safe_load(Path(sys.argv[1]).read_text())
+obj["metadata"]["namespace"] = "sealed62"
+with Path(sys.argv[2]).open("x") as stream:
+    yaml.safe_dump(obj, stream)
+PY
+kubeseal --format yaml --cert "$lab/public.pem" --scope strict \
+  < "$lab/seal-input.yaml" > "$lab/sealed.yaml"
 ~~~
 
-Strict scope binds ciphertext to the Secret name and namespace. Renaming or moving it generally requires resealing. Namespace-wide or cluster-wide scope weakens that binding and must be explicitly approved.
+Strict scope binds the encrypted values to the target name and namespace. Wider scopes reduce that protection. Only promote independently reviewed live-controller output into the correct GitOps directory after checking its scope, metadata and encrypted fields. Never copy the input or private key.
 
-Delete the temporary plaintext file using your organization's secure-handling procedure after validating the sealed output. Do not claim normal filesystem deletion guarantees forensic erasure.
+For the offline exercise only, test authorized recovery without displaying values. This does not verify controller reconciliation.
+
+~~~bash
+kubeseal --recovery-unseal --recovery-private-key "$lab/offline.key" \
+  --format yaml < "$lab/sealed.yaml" |
+  python3 -c 'import sys,yaml
+with open(sys.argv[1]) as f:
+    expected = yaml.safe_load(f)
+actual = yaml.safe_load(sys.stdin)
+ok = all(actual["metadata"][k] == expected["metadata"][k] for k in ("name","namespace"))
+raise SystemExit(0 if ok and actual["data"] == expected["data"] else 1)' "$lab/seal-input.yaml"
+~~~
+
+Keep plaintext and private material only for the isolated exercise. Dispose of the entire lab using approved procedures afterward. Ordinary file deletion cannot guarantee forensic erasure.
 
 ## 16. SealedSecret manifest shape
 
@@ -245,14 +305,14 @@ apiVersion: bitnami.com/v1alpha1
 kind: SealedSecret
 metadata:
   name: demo-db-credentials
-  namespace: demo-staging
+  namespace: sealed62
 spec:
   encryptedData:
     password: REPLACE_WITH_REAL_KUBESEAL_CIPHERTEXT
   template:
     metadata:
       name: demo-db-credentials
-      namespace: demo-staging
+      namespace: sealed62
     type: Opaque
 ~~~
 
@@ -270,9 +330,9 @@ A safe rotation plan:
 4. Reseal current manifests using the new certificate and commit changes.
 5. Confirm all target namespaces reconcile successfully.
 6. Preserve historical-key recovery for required Git revisions.
-7. Retire compromised keys only after re-encryption and recovery risk assessment.
+7. Retire superseded keys under an approved retention and recovery plan. Refresh the encrypted backup whenever a new sealing key becomes active.
 
-If the controller private key is compromised, treat all SealedSecrets encrypted to it as potentially exposed and rotate the underlying application credentials as well.
+On compromise, contain access and revoke exposed credentials immediately. Establish a trusted replacement sealing key before sealing any replacement credentials. Treat historical ciphertext protected by the stolen key as potentially exposed.
 
 ## 18. Argo CD integration patterns
 
@@ -300,7 +360,7 @@ If using a Config Management Plugin:
 - Avoid printing decrypted manifests in logs or errors.
 - Keep temporary plaintext in an appropriate protected ephemeral filesystem.
 - Pin plugin versions and validate supply-chain provenance.
-- Review multi-tenant repo-server isolation and cache behavior.
+- Treat generated Secret manifests in Argo CD Redis and the repo-server API as plaintext exposure paths. Restrict network and administrative access and isolate trust domains. Prefer destination-cluster delivery where feasible.
 - Rotate renderer credentials and audit every decrypt path.
 
 An untrusted repository that can trigger privileged decryption or execute arbitrary plugin commands can become a serious cross-tenant secret exposure path.
@@ -321,6 +381,7 @@ validate_encrypted_manifests:
 
 secret_scan:
   stage: scan
+  when: always
   image: registry.example.internal/ci/secret-scanner:PINNED_VERSION
   script:
     - ./ci/scan-secrets.sh
@@ -399,8 +460,8 @@ A Git backup containing encrypted files alone is insufficient if all correspondi
 
 1. Simulate disclosure of the staging controller private key.
 2. Identify SealedSecrets encrypted under that key.
-3. Rotate underlying application credentials.
-4. Establish a replacement controller key and reseal current manifests.
+3. Contain access, revoke exposed credentials and establish a trusted replacement controller key.
+4. Issue replacement application credentials and seal them only to the new authenticated certificate.
 5. Validate recovery and historical-data retention obligations.
 6. Revoke old access and document the incident.
 
@@ -419,10 +480,10 @@ A Git backup containing encrypted files alone is insufficient if all correspondi
 
 ## 29. Lab H — GitLab leakage prevention
 
-1. Add a synthetic secret string to an untracked test file.
-2. Run repository secret scanning and policy checks.
+1. Use a documented synthetic scanner fixture in a disposable local repository with no remote.
+2. Explicitly scan that file or a disposable staged snapshot. Verify the scanner considers it in scope. A remote CI job cannot see local untracked files.
 3. Confirm plaintext Secret manifests are rejected.
-4. Verify CI logs and artifacts contain no decrypted value.
+4. Separately test the CI wrapper with an approved in-job fixture and confirm logs and artifacts exclude the value.
 5. Remove the test file and ensure it was never committed.
 
 **Pass:** prevention and detection controls both operate.
@@ -431,9 +492,9 @@ A Git backup containing encrypted files alone is insufficient if all correspondi
 
 1. Encrypt a synthetic file with a staging cloud KMS key.
 2. Confirm an authorized short-lived identity can decrypt.
-3. Remove decrypt permission.
+3. Use a separate staging test identity with no decrypt permission. Exclude alternative recipients and cached credentials.
 4. Confirm access fails and audit events are recorded.
-5. Restore the least-privilege grant.
+5. Return to the authorized least-privilege test identity.
 6. Verify recovery without granting broad wildcard permissions.
 
 **Pass:** KMS IAM enforcement and audit are demonstrated.
@@ -493,7 +554,7 @@ A Git backup containing encrypted files alone is insufficient if all correspondi
 ## 35. Production runbook — secret exposure
 
 1. Treat plaintext disclosure or private-key compromise as a security incident.
-2. Revoke/rotate underlying credentials immediately.
+2. Revoke exposed credentials immediately. Replace compromised sealing or recipient keys before encrypting new credential values.
 3. Contain access to Git history, CI logs, artifacts and decryption identities.
 4. Audit access to provider secrets, workloads and decrypted values.
 5. Re-encrypt/reseal current resources with approved keys.
@@ -554,7 +615,23 @@ Never include private keys, plaintext secret values or decrypted manifests in ev
 9. Why does rotating a Sealed Secrets certificate not remediate a stolen private key?
 10. What must be verified before declaring key-disaster recovery complete?
 
+### Answer key
+
+1. Authorized consumers and renderers still handle plaintext.
+2. SOPS encrypts files, Sealed Secrets uses a cluster controller and ESO synchronizes from a provider.
+3. The public recipient enables encryption. Its integrity matters because it determines who can decrypt.
+4. updatekeys changes recipients. Rotate the data key when retiring access or responding to possible data-key exposure.
+5. Historical ciphertext still requires a matching recovery identity.
+6. A fresh controller lacks the private keys for earlier ciphertext unless they are restored.
+7. Strict scope binds the target name and namespace.
+8. Generated manifests can reach caches and privileged APIs.
+9. A stolen key can still open historical ciphertext. Revoke exposed application credentials.
+10. Verify historical recovery, application function, safe credential replacement and measured recovery time.
+
 ## 39. References
+
+- [SOPS configuration directory handling](https://github.com/getsops/sops/blob/v3.10.2/config/config.go)
+- [Argo CD secret management](https://argo-cd.readthedocs.io/en/stable/operator-manual/secret-management/)
 
 - [SOPS Project](https://github.com/getsops/sops)
 - [age Encryption](https://age-encryption.org/)
@@ -567,4 +644,4 @@ Never include private keys, plaintext secret values or decrypted manifests in ev
 
 ---
 
-**Chapter 062 complete.** Next: **Chapter 063 — Kubernetes Admission Policies, OPA Gatekeeper and Kyverno for GitOps Security**.
+[← Previous · 061](061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md) · [GitOps index](../README.md) · [Next · 063 →](063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md)

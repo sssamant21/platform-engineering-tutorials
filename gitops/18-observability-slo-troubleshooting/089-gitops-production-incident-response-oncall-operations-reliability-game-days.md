@@ -42,7 +42,7 @@ In smaller incidents roles may be combined explicitly, but avoid leaving command
 
 | Severity | Illustrative trigger | Response |
 | --- | --- | --- |
-| SEV1 | Widespread outage, data integrity or security emergency | Immediate IC and executive/customer escalation |
+| SEV1 | Widespread outage, data integrity or security emergency | Activate command immediately and follow approved escalation and notification policy |
 | SEV2 | Significant regional or tenant impact | Page primary and incident team |
 | SEV3 | Localized degradation or reduced redundancy | Owner investigation |
 | SEV4 | No immediate customer impact | Planned issue management |
@@ -59,7 +59,7 @@ Detection -> Acknowledge -> Triage -> Declare
     -> Corrective action verification
 ~~~
 
-Do not delay urgent mitigation solely to determine a definitive root cause.
+Treat this sequence as a checklist. Start communications and evidence collection at declaration and continue them during mitigation. Escalate credible data or security risks even when request metrics are green. Record observed onset separately from detection. Do not delay urgent mitigation while investigating cause.
 
 ## 6. On-call service catalog
 
@@ -71,17 +71,27 @@ Include GitLab, runners, registry, Argo CD, cluster API, DNS, ingress, workload 
 
 Handoffs should include active incidents, open changes, risk exceptions, degraded dependencies, SLO budget, expiring credentials, backup failures and pending game-day follow-ups.
 
-No production-critical service should have a single undocumented responder.
+The incoming responder repeats the current impact, pending decisions, next update deadline and rollback owner. Confirm access to the incident record and backup route. Transfer responsibility only after explicit acceptance, record both names and UTC time and announce the handoff. A rotation change does not automatically transfer incident command. If nobody accepts, retain command and escalate to the duty lead.
 
 ## 8. Paging policy
 
 Page on user impact, fast SLO burn, data-integrity risk, security compromise or imminent capacity failure. Route non-urgent hygiene to tickets.
 
-Deduplicate alerts, test routing and prevent noisy alerts from obscuring critical signals.
+Prometheus evaluates the rule. Alertmanager groups, deduplicates and routes notifications. The configured on-call integration or designated coordinator tracks acknowledgement and escalation. A successful webhook response cannot establish that a human has taken ownership.
+
+Example staging policy for Lab B, measured from the first notification attempt:
+
+| Elapsed | If nobody has accepted ownership |
+| --- | --- |
+| 0 minutes | Notify the primary through the exercise receiver. |
+| 5 minutes | Notify the secondary and record the missed primary acknowledgement. |
+| 10 minutes | Invoke the duty lead through the independent fallback channel. |
+
+Use the fallback immediately on known delivery failure. Stop further acknowledgement escalation when a named responder accepts. Continue incident updates until recovery. Test coverage across shift boundaries, absence overrides and time zones. Escalate uncontained impact independently of acknowledgement.
 
 ## 9. First fifteen minutes
 
-1. Confirm impact via independent synthetic check and SLI.
+1. Assess the affected user journey through independent probes and fresh SLIs. Treat missing evidence as unknown.
 2. Record incident start and severity.
 3. Assign IC, operations lead and communications owner.
 4. Identify affected provider, cluster, region, service and cohort.
@@ -89,11 +99,13 @@ Deduplicate alerts, test routing and prevent noisy alerts from obscuring critica
 6. Freeze risky promotions if authorized.
 7. Test high-confidence hypotheses.
 8. Execute reversible mitigation and verify results.
-9. Publish next update time.
+9. Confirm the first update went out and record the next update time. These activities can run concurrently.
 
 ## 10. GitOps incident containment
 
 GitOps may reconcile a manual emergency fix back to undesired state. Prefer a reviewed Git revert or approved Argo CD sync policy adjustment with explicit owner, expiry and restoration plan.
+
+Identify the controlling resource before intervention. An ApplicationSet can overwrite edits to a generated Application. Apply an approved temporary change at the owning layer, inspect in-flight syncs and verify the effective behavior. A GitLab freeze alone cannot stop an already queued Argo CD operation. Record the prior state and test its restoration after the emergency.
 
 Never disable reconciliation fleet-wide as a default workaround. Treat prune, replace and force-sync as high-risk for stateful workloads.
 
@@ -107,19 +119,35 @@ Do not bypass supply-chain controls to make a failing release green.
 
 Inspect repo-server, application-controller, API, cluster credentials, AppProject restrictions, generator inputs and generated target count.
 
-An ApplicationSet selector change may alter many destinations. Freeze destructive reconciliation until targets are validated.
+Compare exact names, owners, servers, namespaces and revisions with the approved inventory. An unchanged count can conceal a destination swap. Block unsafe syncs before editing the selector. Inspect pruning, owner references and finalizers. Effective create-update can leave stale Applications after target removal. Deleting the parent can still trigger garbage collection. Never delete an ApplicationSet to pause a rollout.
 
 ## 13. Kubernetes workload response
 
+Run the following Bash script from a trusted operator session. Supply a single-file kubeconfig, the approved staging context and the independently recorded demo-staging namespace UID. Confirm the cloud resource identity, API endpoint and TLS trust first. An authorized reader can set both POD and CONTAINER to inspect a specific replica. Omit both to skip logs.
+
 ~~~bash
-kubectl config current-context
-kubectl -n demo-staging get deploy,pods,svc,endpointslices -o wide
-kubectl -n demo-staging get events --sort-by=.lastTimestamp
-kubectl -n demo-staging describe deploy demo-api
-kubectl -n demo-staging logs deploy/demo-api --since=20m --timestamps
+set -euo pipefail
+: "${LAB_CONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_NS_UID:?}"
+k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$LAB_CONTEXT" --request-timeout=20s)
+uid=$("${k[@]}" get namespace demo-staging -o jsonpath='{.metadata.uid}')
+[[ "$uid" == "$EXPECTED_NS_UID" ]]
+ns=("${k[@]}" -n demo-staging)
+"${ns[@]}" get deployments,replicasets,pods,services
+"${ns[@]}" get endpointslices.discovery.k8s.io -l kubernetes.io/service-name=demo-api
+"${ns[@]}" get events --sort-by=.metadata.creationTimestamp \
+  -o custom-columns='CREATED:.metadata.creationTimestamp,OBJECT:.involvedObject.name,REASON:.reason'
+if [[ -n "${POD:-}" || -n "${CONTAINER:-}" ]]; then
+  : "${POD:?}" "${CONTAINER:?}"
+  [[ "$POD" =~ ^[a-z0-9][a-z0-9.-]*$ && "$CONTAINER" =~ ^[a-z0-9][a-z0-9-]*$ ]]
+  args=("$POD" -c "$CONTAINER" --since=20m --timestamps --tail=200)
+  "${ns[@]}" logs "${args[@]}"
+  if [[ "${READ_PREVIOUS:-no}" == yes ]]; then
+    "${ns[@]}" logs "${args[@]}" --previous
+  fi
+fi
 ~~~
 
-Check Pod lifecycle, resource pressure, probes, networking, CSI and storage. Redact secrets before attaching logs to incidents.
+Use READ_PREVIOUS=yes only for a restarted container in the same Pod. Previous logs may have rotated away. Check the Pod UID before attributing logs to a revision. Creation time sorts event objects, which can aggregate multiple occurrences. Inspect eventTime and last observed timestamps where available. Compare Ready endpoints with expected replicas, check ingress and probe the client path. Retain original evidence under restricted access and share only redacted excerpts.
 
 ## 14. Cloud and multi-region escalation
 
@@ -131,13 +159,17 @@ Do not assume traffic can move to another cloud until data, secrets, certificate
 
 A service may return HTTP 200 while writing corrupt or stale data. Verify transaction consistency, queue replay, replication state, backup recovery point and downstream processing before resolution.
 
-For primary/standby databases, fence the former writer before promotion to avoid split-brain.
+For a single-writer standby, prevent the former primary and delayed jobs from committing even after reconnection. Verify the fence before promotion. DNS redirection cannot establish fencing. If ownership or integrity is uncertain, hold writes and escalate to the data lead.
 
 ## 16. Incident communications
 
 Provide observed impact, affected users/regions, mitigation, data status, current uncertainty, next update and responsible owner. Separate internal technical detail from externally verified facts.
 
-Use a consistent update cadence appropriate to severity and policy.
+Use a consistent update cadence appropriate to severity and policy. Keep every exercise update on designated test channels and mark it as a drill. For example:
+
+> EXERCISE · 10:05 UTC · The staging checkout probe exceeded 500 ms in EKS. AKS and GKE probes remain within target. We stopped the delay injection and are checking recovery. Data integrity is still under review. The communications lead will update the exercise channel by 10:15 UTC.
+
+If the exercise affects real users, stop the drill and activate the real incident process.
 
 ## 17. Decision log
 
@@ -156,10 +188,12 @@ Rollback:
 
 Record emergency exceptions and their expiry.
 
-## 18. Safe mitigation hierarchy
+## 18. Safe mitigation choices
+
+Select the smallest action supported by evidence. These are alternatives. Do not execute them as a sequence.
 
 1. Stop further rollout.
-2. Restore previously known-good signed artifact.
+2. Verify schema and data compatibility, revert the affected release through review and manually sync if required.
 3. Shift traffic only to validated healthy capacity.
 4. Scale or restart targeted components if supported by evidence.
 5. Restore cloud IAM/network access narrowly.
@@ -170,26 +204,64 @@ Record emergency exceptions and their expiry.
 
 Every experiment specifies hypothesis, target system, fault injection, expected user impact, SLO detection, abort criteria, blast radius, backup/recovery plan, evidence, owner and post-test review.
 
-Start with tabletop exercises, then staging fault injection, and only consider tightly controlled production experiments after separate authorization.
+Start with tabletop exercises. Keep fault injection in isolated staging. Use a separate test receiver and an independent stop mechanism that survives loss of the operator session.
 
 ## 20. Fault-injection guardrails
+
+Use a dedicated synthetic client and isolated read-only API fixture. Collect a baseline for two minutes with all requests within 500 ms. Send one probe every ten seconds. The following YAML records the plan. It cannot enforce a stop by itself.
 
 ~~~yaml
 experiment:
   name: staging-api-latency
   environment: staging
+  cluster_id: eks-staging
   namespace: demo-staging
-  duration_minutes: 5
-  hypothesis: error-budget alert detects elevated latency
+  target: demo-api-drill
+  fault: add-response-delay
+  delay_ms: 750
+  max_duration_seconds: 300
+  probe_interval_seconds: 10
+  slow_above_ms: 500
+  consecutive_slow: 3
+  detection_deadline_seconds: 60
+  recovery_deadline_seconds: 120
+  consecutive_healthy: 6
   abort_if:
-    - impact_outside_namespace
+    - impact_outside_target
     - unexpected_data_integrity_risk
     - observability_unavailable
-  rollback: restore reviewed staging deployment
+    - rollback_unavailable
+  rollback: remove scoped delay and verify baseline
+  executor: exercise-operator
   approver: platform-sre-lead
+  stop_owner: safety-observer
 ~~~
 
-This is an experiment specification, not an executable chaos framework CRD. Implement with approved tooling and verify its real safeguards.
+Configure the staging harness to stop automatically at 300 seconds at the latest. Test the timer and independent stop path before injecting delay. Any participant can call stop. The safety observer verifies removal. Abort immediately on a listed condition or missed detection deadline. Alert on the third consecutive successful but slow probe. A failed probe is a separate availability fault and requires stopping this latency-only drill. Stop the delay once detection is verified. Require six consecutive successful probes at or below 500 ms within 120 seconds of removal, fresh telemetry and unaffected control endpoints.
+
+The following offline Python check scores a complete synthetic probe sequence. Times are integer seconds relative to the phase start. The first sample is due after one interval. Feed it the experiment mapping from the YAML and the appropriate pre- or post-removal samples. The test harness must independently check target identity, monitor abort conditions and record actual notification and removal times.
+
+~~~python
+def first_streak(plan, samples, phase):
+    if phase not in ("detect", "recover"):
+        raise ValueError("Unknown phase")
+    detect = phase == "detect"
+    limit = plan["detection_deadline_seconds" if detect else "recovery_deadline_seconds"]
+    needed = plan["consecutive_slow" if detect else "consecutive_healthy"]
+    count = 0
+    first = None
+    for i, (elapsed, success, latency) in enumerate(samples, 1):
+        if (type(elapsed) is not int or elapsed != i * plan["probe_interval_seconds"]
+                or success is not True or type(latency) is not int or latency < 0):
+            raise ValueError("Missing, invalid or failed probe")
+        matches = (latency > plan["slow_above_ms"]) == detect
+        count = count + 1 if matches else 0
+        if first is None and count >= needed:
+            first = elapsed
+    return first if first is not None and first <= limit else None
+~~~
+
+Three successful 750 ms samples at 10, 20 and 30 seconds qualify at 30 seconds. Six successful 500 ms samples after removal qualify at 60 seconds. Treat exceptions or None as insufficient evidence. The function identifies the first streak only. Reject a recovery claim if later probes regress, the stream stops unexpectedly or independent checks fail. A slow successful response need not trigger an availability burn alert. Lab L tests that separately.
 
 ## 21. Game-day maturity ladder
 
@@ -208,7 +280,7 @@ Advance only when prior level passes safety and recovery acceptance.
 
 Track detection time, acknowledgement, time to mitigate, time to recover, customer impact, error budget consumed, escalation latency, alert precision, rollback duration and corrective action closure.
 
-Avoid using a single MTTR number to judge individual responders.
+For example, a drill starts affecting clients at 10:00:00 UTC, detects the issue at 10:00:30, sends the first notification at 10:00:40 and receives human acknowledgement at 10:01:10. Mitigation takes effect at 10:02:00 and client recovery is validated at 10:03:00. Detection took 30 seconds, notification-to-acknowledgement took 30 seconds, mitigation took two minutes from impact and verified recovery took three minutes. This separate timeline illustrates response metrics. Do not score individual responders on a single average.
 
 ## 23. Post-incident reviews
 
@@ -240,7 +312,7 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 1. Generate synthetic staging SLO alert.
 2. Verify primary page.
 3. Record acknowledgement timestamp.
-4. Test backup escalation.
+4. In a separate exercise intentionally leave the test page unacknowledged and verify secondary and fallback routing at the agreed deadlines.
 5. Resolve synthetic condition.
 6. Verify closure.
 
@@ -270,22 +342,22 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 
 ## 30. Lab E — Registry/image failure
 
-1. Deploy disposable invalid digest.
-2. Observe ImagePullBackOff.
+1. Use a disposable registry fixture with a policy-approved reference and an unavailable manifest, or replay sanitized evidence.
+2. Check whether admission denied the Pod or a kubelet attempted a pull. Only a created Pod can show ImagePullBackOff. Label replay evidence as simulated.
 3. Correlate GitLab artifact record.
 4. Restore signed known-good digest.
-5. Verify Pod imageID.
+5. Trace the runtime identifier through the selected platform manifest to the signed index.
 6. Record mitigation time.
 
 **Pass:** no signature bypass.
 
 ## 31. Lab F — Argo CD drift
 
-1. Create harmless staging drift.
+1. Change a tracked annotation in a disposable staging fixture with an approved temporary self-heal pause.
 2. Observe OutOfSync and audit.
 3. Compare desired/live manifests.
 4. Select reviewed remediation.
-5. Reconcile.
+5. Reconcile and restore the original self-heal policy.
 6. Verify user synthetic check.
 
 **Pass:** desired state safely restored.
@@ -293,18 +365,18 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 ## 32. Lab G — ApplicationSet placement
 
 1. Record approved cluster targets.
-2. Introduce invalid staging selector.
-3. Observe generated Application count.
-4. Halt destructive actions.
-5. Correct selector.
-6. Verify target inventory.
+2. Verify containment and lifecycle controls before any selector edit.
+3. Introduce a selector error in an offline copy only.
+4. Require rejection of both a missing target and an equal-count substitution.
+5. Correct the proposed selector.
+6. Compare every generated destination with the approved inventory.
 
 **Pass:** fleet blast radius contained.
 
 ## 33. Lab H — Pod failure
 
 1. Deploy synthetic crash-loop workload.
-2. Detect restart and service error.
+2. Detect restarts and measure actual service impact. Healthy replicas may still serve requests.
 3. Inspect previous logs and events.
 4. Restore working configuration.
 5. Verify service SLO.
@@ -315,8 +387,8 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 ## 34. Lab I — DNS/NetworkPolicy
 
 1. Confirm CNI enforcement.
-2. Block disposable synthetic traffic.
-3. Observe DNS/API error.
+2. Baseline reachable controls and restrict only disposable client egress to the test API. Preserve DNS.
+3. Confirm DNS still resolves and use fresh connections and policy evidence to locate the denial.
 4. Inspect Service and policy.
 5. Restore narrow allowance.
 6. Verify unrelated traffic remains denied.
@@ -327,8 +399,8 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 
 1. Use synthetic cloud resource.
 2. Misconfigure test KSA trust.
-3. Observe AccessDenied.
-4. Inspect issuer, subject and audience.
+3. Distinguish failed credential issuance, unexpected node identity fallback and authenticated resource denial.
+4. Inspect issuer, subject and audience for OIDC or association, agent and role trust for EKS Pod Identity.
 5. Restore scoped trust.
 6. Verify negative authorization test.
 
@@ -338,7 +410,7 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 
 1. Create synthetic secret.
 2. Rotate provider version.
-3. Observe stale app state.
+3. Compare provider, mount and process versions with nonsecret markers. Use a caching fixture to reproduce lag.
 4. Execute approved reload.
 5. Validate new version.
 6. Verify audit and rollback.
@@ -347,11 +419,11 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 
 ## 37. Lab L — SLO burn and release halt
 
-1. Introduce synthetic 5xx.
-2. Trigger multi-window burn alert.
+1. Replay a warmed-up [Chapter 087](087-gitops-slis-slos-error-budgets-reliability-alerting.md) fixture with 2% eligible failures in both the one-hour and five-minute windows.
+2. Verify the 20× burn exceeds the 14.4× threshold in both windows and reaches the test receiver. Use a short-window-only failure as a negative control.
 3. Stop wave-2 deployment.
-4. Revert staging GitOps revision.
-5. Verify SLO recovery.
+4. Check data compatibility, revert the canary pin under review and manually sync if required.
+5. Verify current client health and reduced burn. Historical errors remain in the rolling window.
 6. Record error-budget impact.
 
 **Pass:** reliability policy controls rollout.
@@ -365,14 +437,14 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 5. Validate writer fencing decision.
 6. Document RPO/RTO gaps.
 
-**Pass:** no unsafe dual writer promotion.
+**Pass:** the team identifies when to block promotion. The tabletop cannot demonstrate actual fencing or measured recovery time.
 
 ## 39. Lab N — Regional failover rehearsal
 
 1. Use isolated staging endpoints.
 2. Confirm recovery capacity and data.
 3. Fence synthetic primary writer.
-4. Restore/promote recovery dataset.
+4. Validate the isolated recovery dataset and follow Section 51 before promotion.
 5. Shift synthetic traffic.
 6. Measure integrity, RPO and RTO.
 
@@ -393,10 +465,10 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 
 1. Prepare current incident/change summary.
 2. Include open SLO risk and exceptions.
-3. Transfer primary ownership.
-4. Have incoming responder reproduce dashboard view.
-5. Verify escalation access.
-6. Sign off handoff.
+3. Retain outgoing ownership until acceptance.
+4. Have the incoming responder reproduce the dashboard view and repeat the next action and deadline.
+5. Verify escalation access and rehearse failed acceptance.
+6. Record explicit acceptance, transfer time and both responders.
 
 **Pass:** no critical context lost.
 
@@ -414,8 +486,8 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 ## 43. Lab R — Integrated reliability game day
 
 1. Simulate GitLab runner delay.
-2. Trigger Argo CD fleet selector error.
-3. Inject synthetic app latency.
+2. Test the fleet selector error offline and return to baseline.
+3. Run the Section 20 latency drill with the stop owner present.
 4. Declare incident and coordinate leads.
 5. Halt rollout, diagnose and mitigate.
 6. Verify SLO and data safety.
@@ -435,11 +507,11 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 | 6 | CI token rejected | OIDC trust | Correct federation |
 | 7 | Registry artifact missing | Retention/replication | Restore signed digest |
 | 8 | Argo CD OutOfSync | Drift | Compare manifests |
-| 9 | ApplicationSet deletes targets | Selector/generator | Freeze destructive sync |
+| 9 | ApplicationSet deletes targets | Selector/generator | Inspect deletion state and finalizers immediately |
 | 10 | AppProject denies deployment | Destination restriction | Review authorization |
 | 11 | Pod CrashLoopBackOff | Process/probe | Inspect previous logs |
 | 12 | Service endpoints absent | Selector/readiness | Repair routing |
-| 13 | DNS failure | CoreDNS/egress | Verify network |
+| 13 | DNS failure | Resolver/egress | Verify network |
 | 14 | Secret mount denied | IAM/CSI | Repair scoped access |
 | 15 | Synthetic API 5xx | App/dependency | Correlate traces |
 | 16 | SLO alert fires late | Wrong burn windows | Validate rule |
@@ -460,10 +532,10 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 
 ## 46. Runbook — paging and escalation failure
 
-1. Confirm alert expression and firing state.
-2. Inspect Alertmanager routing and receiver.
-3. Test approved backup notification.
-4. Contact on-call lead through alternate channel.
+1. Immediately use the independent fallback channel and confirm human ownership.
+2. Check Prometheus pending and firing times, alert labels and rule evaluation errors.
+3. Inspect Alertmanager routing, grouping delay, silences, inhibition and receiver delivery.
+4. Check the on-call schedule, escalation timer and acknowledgement history.
 5. Restore primary route.
 6. Generate synthetic alert.
 7. Document blind interval and remediation.
@@ -513,10 +585,10 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 1. Declare DR and authorize action.
 2. Verify backup recovery point and keys.
 3. Confirm recovery cluster capacity, IAM and networking.
-4. Fence former primary writer.
-5. Restore/promote data and verify consistency.
-6. Shift synthetic/approved traffic and validate SLO.
-7. Measure RPO/RTO and preserve evidence.
+4. Freeze competing automation and verify the former primary cannot write after reconnection. Remain read-only if uncertain.
+5. Restore to independent storage. Compare the last contiguous durable commit and logical checksum with the source ledger. Obtain approval for the measured gap before promoting one writer.
+6. Shift staging traffic gradually. Verify client writes and reads, queues, integrity and SLO. After new writes, reconcile back to the original site and fence the recovery writer before any reverse promotion.
+7. For the stopped-write drill compare the recovery point to disruption for the data gap and disruption to validated client recovery for downtime. Record both against approved RPO and RTO, including breaches.
 
 ## 52. Runbook — post-incident review and handoff
 
@@ -592,7 +664,7 @@ Approver and teardown:
 - [ ] Communications templates exercised.
 - [ ] Game-day abort criteria and safeguards validated.
 - [ ] Corrective actions have owners and test evidence.
-- [ ] Eighteen hands-on labs completed.
+- [ ] Eighteen exercises completed with tabletop, replay and live evidence distinguished.
 - [ ] Twenty troubleshooting scenarios reviewed.
 - [ ] Eight production runbooks validated.
 - [ ] Readiness assessment signed off.
@@ -612,11 +684,19 @@ Approver and teardown:
 
 ## 58. References
 
+- [Alertmanager routing](https://prometheus.io/docs/alerting/latest/alertmanager/)
+- [Prometheus alert states](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
+- [Argo CD automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+- [ApplicationSet modification policies](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)
+- [Container log selection](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/)
+- [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/)
+- [Recovery objectives](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
+
 - [Google SRE workbook](https://sre.google/workbook/table-of-contents/)
 - [Google SRE: Managing Incidents](https://sre.google/sre-book/managing-incidents/)
 - [Google SRE: Postmortem Culture](https://sre.google/sre-book/postmortem-culture/)
 - [Kubernetes debugging](https://kubernetes.io/docs/tasks/debug/)
-- [Argo CD troubleshooting](https://argo-cd.readthedocs.io/en/stable/operator-manual/troubleshooting/)
+- [Argo CD troubleshooting](https://argo-cd.readthedocs.io/en/stable/faq/)
 - [Argo CD ApplicationSet](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/)
 - [GitLab CI/CD](https://docs.gitlab.com/ci/)
 - [Prometheus alerting](https://prometheus.io/docs/alerting/latest/overview/)
@@ -626,4 +706,6 @@ Approver and teardown:
 
 **Chapter 089 complete.**
 
-**Next:** Chapter 090 — Enterprise GitOps Observability, Incident Response and Reliability Acceptance Capstone, completing Part 18.
+---
+
+[← Previous · 088](088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) · [GitOps index](../README.md) · [Next · 090 →](090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md)

@@ -22,33 +22,7 @@ After this chapter, you can:
 
 ## 2. Reference architecture
 
-~~~text
-Source CI -> immutable signed image -> GitOps promotion MR
-                                      |
-                             protected Git branch
-                                      |
-                                Argo CD sync
-                                      |
-                     Kubernetes Deployment / Service
-                                      |
-                    health, SLO and audit evidence
-                                      |
-                        Release failure detected
-                                      |
-                    +----------------------------+
-                    |                            |
-             Revert GitOps                  Roll forward
-             desired state                 to fixed digest
-                    |                            |
-                    +-------------+--------------+
-                                  |
-                         validate recovery
-                                  |
-                         incident evidence
-
-Backup/restore + DR runbooks are separate for stateful data and
-control-plane or cluster loss.
-~~~
+Use the four-overlay Kustomize repository from [Chapter 051](../11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.md), including its Service, render checker and per-environment Projects. This chapter uses the standalone `demo-staging` Application and namespace with manual sync. Keep the other environments unchanged. The release owner freezes promotions, the application and data owners decide whether the old version can safely run, and the platform operator verifies the approved recovery. Use the verified Bash helpers from [Chapter 038](../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) for live commands only.
 
 **Core principle:** Git is authoritative for declared configuration. Kubernetes runtime state and external data systems are separate recovery domains. Restoring a Deployment spec does not restore lost database records or reverse a schema migration.
 
@@ -56,11 +30,11 @@ control-plane or cluster loss.
 
 | Mechanism | Restores | Does not restore |
 | --- | --- | --- |
-| Git revert | Prior declared GitOps configuration | Stateful data, external side effects |
+| Git revert | An inverse change on top of current Git history | Stateful data, external side effects |
 | Argo CD sync to reverted Git | Live resources toward reviewed desired state | Data changes or deleted external assets |
-| Kubernetes rollout undo | Prior Deployment revision in Kubernetes | Durable Git source; Argo CD may overwrite it |
+| Kubernetes rollout undo | A retained Pod template revision | Durable Git source; Argo CD may overwrite it |
 | Argo CD historical rollback | Historical application deployment when supported | Future Git auto-sync reconciliation; database state |
-| Roll forward | Known defect via new reviewed artifact/config | Automatically undo previous data loss |
+| Roll forward | Service through a reviewed fix | Automatically undo previous data loss |
 | Database PITR | Database to supported point in time | Other systems' independent state |
 | Cluster/Argo CD DR | Control plane or workload platform state | Unbacked external data and missing Git artifacts |
 
@@ -98,16 +72,16 @@ Argo CD sync status indicates desired/live reconciliation; it does not prove end
 
 ## 6. Kubernetes rollout safety
 
-Example staging Deployment fragment:
+This offline example is the effective Staging Deployment after the overlay is rendered. Fold any desired changes into reviewed Kustomize inputs before the drill. Never apply it alongside the GitOps-owned Deployment. Use a verified non-root image that can serve both endpoints on port 8080 with a read-only root filesystem.
 
-~~~yaml
+```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: demo-web
   namespace: demo-staging
 spec:
-  replicas: 3
+  replicas: 2
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -124,9 +98,17 @@ spec:
         app: demo-web
     spec:
       terminationGracePeriodSeconds: 30
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: web
-          image: registry.example.internal/demo/web@sha256:REPLACE_WITH_VALID_DIGEST
+          image: registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
           ports:
             - containerPort: 8080
           startupProbe:
@@ -152,43 +134,91 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
-~~~
+```
 
-The digest and endpoints are placeholders; replace with a tested image and actual health endpoints. For a rolling update, maxUnavailable: 0 helps preserve ready replica count **if sufficient cluster capacity exists**. It does not guarantee zero downtime, especially with external dependencies or bad readiness checks.
+The repeated digest is synthetic. The Chapter 051 baseline serves `/healthz`. Verify `/readyz` separately before adopting this example. A startup probe delays readiness and liveness checks until startup succeeds. Thirty failures at two-second intervals give a nominal 60-second startup budget. Readiness failure removes a Pod from normal Service traffic. Repeated liveness failures restart the container, so keep liveness independent of downstream outages.
 
-Check the effective rollout:
+With two desired replicas the Deployment can surge to three non-terminating Pods and aims to retain two available replicas during the update. Allow extra capacity for terminating Pods. A Ready Pod must remain ready for ten seconds to count as available. A stalled rollout can report `ProgressDeadlineExceeded` after 180 seconds without progress. Kubernetes does not automatically undo the revision. Neither zero configured unavailability nor a disruption budget guarantees zero user impact. PDBs do not constrain the Deployment controller's own rolling updates.
 
-~~~bash
-kubectl --context STAGING_CONTEXT -n demo-staging rollout status deploy/demo-web --timeout=5m
-kubectl --context STAGING_CONTEXT -n demo-staging get deploy demo-web -o wide
-kubectl --context STAGING_CONTEXT -n demo-staging get pods -l app=demo-web -o wide
-~~~
+```bash
+lab_kube -n demo-staging rollout status deploy/demo-web --timeout=5m
+lab_kube -n demo-staging get deploy demo-web -o wide
+lab_kube -n demo-staging get pods -l app=demo-web -o wide
+```
 
 ## 7. GitOps revert versus Kubernetes rollback
 
-**Preferred:** revert the GitOps commit containing the failed digest/configuration, merge through the approved emergency or normal workflow, and let Argo CD reconcile.
+### Prepare a reviewable rollback
 
-~~~bash
-git log --oneline -8
-git show --stat FAILED_GITOPS_COMMIT
-git revert FAILED_GITOPS_COMMIT
-# Open a reviewed revert MR, merge, then:
-argocd app get demo-staging --refresh
-argocd app diff demo-staging
-argocd app sync demo-staging
-argocd app wait demo-staging --sync --health --timeout 300
-~~~
+Use a fresh, disposable checkout of the approved GitOps repository with Bash, Git, Python 3.10+, PyYAML and kubectl. Verify the origin, complete history and trusted validation scripts. Freeze competing releases. Start from the current protected branch tip, even when another environment has advanced. Identify the **actual single-parent promotion commit** that changed the Staging digest. The failed Argo CD revision may be a later merge commit. Confirm their relationship using release evidence.
 
-Use a separate working branch and follow branch protection; do not directly push a revert to protected production branches. A revert can conflict with subsequent changes; inspect the resulting diff rather than assuming the previous state is recovered.
+The following exercise accepts exactly one digest substitution in the [Chapter 051](051-environment-promotion-architecture-release-governance.md) overlay. It stops on merge commits, mixed changes, a dirty checkout or a later Staging edit. It permits unrelated later changes elsewhere. Use an individually reviewed corrective MR for cases outside these constraints. Never guess a merge parent.
 
-### Why not rely on kubectl rollout undo?
+```bash
+set -eu -o pipefail
+git fetch origin main
+tip=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+dirty=$(git status --porcelain --untracked-files=all)
+[[ -z "$dirty" && "$(git rev-parse HEAD)" == "$tip" ]] || exit 1
+read -r -p "Failed promotion commit: " failed
+read -r -p "Failed image digest: " bad
+read -r -p "Approved rollback digest: " good
+[[ "$failed" =~ ^[0-9a-f]{40}$ && "$bad" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+[[ "$good" =~ ^sha256:[0-9a-f]{64}$ && "$good" != "$bad" ]] || exit 1
+git merge-base --is-ancestor "$failed" "$tip"
+overlay=apps/demo-web/overlays/staging/kustomization.yaml
+python3 - "$failed" "$tip" "$overlay" "$bad" "$good" <<'PY'
+import subprocess
+import sys
 
-~~~bash
-# Staging-only emergency example, NOT the preferred GitOps workflow:
-kubectl --context STAGING_CONTEXT -n demo-staging rollout history deploy/demo-web
-~~~
+failed, tip, path, bad, good = sys.argv[1:]
+def git(*args):
+    return subprocess.check_output(["git", *args])
 
-Kubernetes rollback modifies live Deployment state; Argo CD may subsequently reconcile it back to the undesired Git state. Argo CD's own rollback operation also has restrictions with automated sync enabled. For persistent recovery, update the authoritative GitOps revision and verify convergence.
+parents = git("rev-list", "--parents", "-n", "1", failed).split()
+if len(parents) != 2:
+    raise SystemExit("Require a single-parent promotion")
+parent = parents[1].decode()
+if git("diff", "--no-renames", "--name-only", "-z", parent, failed) != path.encode() + b"\0":
+    raise SystemExit("Unexpected changed paths")
+if git("rev-list", "-1", tip, "--", path).strip().decode() != failed:
+    raise SystemExit("Staging has moved")
+old, new = (git("show", rev + ":" + path) for rev in (parent, failed))
+needle = ("digest: " + good).encode()
+if old.count(needle) != 1 or old.replace(needle, ("digest: " + bad).encode()) != new:
+    raise SystemExit("Expected only the approved digest substitution")
+PY
+python3 policies/check-render.py staging "$bad"
+git switch -c "recovery/staging-$failed" "$tip"
+git revert --no-commit "$failed"
+git diff --cached --check
+git diff --cached --exit-code "$failed^" -- "$overlay"
+git diff --cached --exit-code "$tip" -- . ":(exclude)$overlay"
+python3 policies/check-render.py staging "$good"
+git diff --cached -- "$overlay"
+```
+
+Stop on any failure. Keep conflicts out of the release path. Inspect `git status` and use `git revert --abort` only when a revert is in progress. A completed no-commit revert can leave staged changes without an active sequencer. Preserve evidence and use a fresh checkout rather than resetting shared work.
+
+Review the entire rendered change against the approved baseline, including shared base files. Run peer render checks using each peer's own approved digest. A digest-only change cannot establish compatibility with newer shared configuration. Once reviewed, commit on the recovery branch and open an MR through the protected process in [Chapter 052](../11-environment-promotion-release-governance/052-gitlab-promotion-pipelines-approval-gates-release-automation.md). Revalidate the latest target and proposal at merge. Never push directly to main.
+
+```bash
+[[ "$(git branch --show-current)" == "recovery/staging-$failed" ]] || exit 1
+[[ "$(git rev-parse HEAD)" == "$tip" ]] || exit 1
+git diff --exit-code
+git diff --cached --exit-code "$failed^" -- "$overlay"
+git diff --cached --exit-code "$tip" -- . ":(exclude)$overlay"
+git commit -m "Restore approved Staging digest after $failed"
+```
+
+### Distinguish recovery mechanisms
+
+```bash
+lab_kube -n demo-staging rollout history deploy/demo-web
+lab_argo app history demo-staging --app-namespace argocd
+```
+
+Kubernetes rollout history records retained Pod templates. A live undo leaves Git unchanged and a later sync can reintroduce the failure. Argo CD history rollback uses an Application history ID and cannot run with automated sync enabled. It does not repair the tracked branch. Helm-rendered Applications managed by Argo CD generally have no Helm release history for `helm rollback`. Prefer the reviewed Git recovery and verify the new commit.
 
 ## 8. Database migration compatibility
 
@@ -210,13 +240,13 @@ For PostgreSQL, MongoDB, Snowflake, or any stateful dependency, application roll
 | Transform data irreversibly | High | Snapshot/backup and forward repair |
 | Change API payload | Client compatibility | Versioned contracts and dual support |
 
-**RPO/RTO:** Define the maximum acceptable data loss and restoration time per datastore. A database point-in-time restore can overwrite valid writes after the chosen restore point; obtain application/data-owner approval and coordinate downstream consumers before restoring.
+Define the **recovery point objective (RPO)** as tolerable data loss measured in time and the **recovery time objective (RTO)** as the service restoration deadline relative to the agreed disruption start. For PostgreSQL physical PITR, confirm a valid base backup and uninterrupted required WAL through the target. Physical recovery restores the database cluster as a whole. Use an isolated restore to extract or reconcile affected records. A cutover to an earlier state can discard later valid writes. Preserve the original and obtain data-owner approval.
 
 ## 9. Stateful recovery preflight
 
 Before any production data restore:
 
-~~~text
+```text
 Incident/change ID:
 Affected database, table/collection and region:
 Failure time and last known-good point:
@@ -229,67 +259,76 @@ Restore target (isolated preferred):
 Validation queries and checksums:
 Cutover/failback owner:
 Customer and compliance communication:
-~~~
+```
 
-Restore to an isolated environment when possible and compare affected records before deciding on in-place cutover. Never treat a GitOps rollback as a substitute for database recovery.
+Restore to an isolated target. Fence writers and external consumers before cutover. Compare record counts, business invariants, transaction markers and downstream offsets. Account for duplicate or missing events before replay. Preserve a failback path and prevent simultaneous writers. For a logical corruption incident define the last clean transaction separately from the detection time. Never treat a GitOps rollback as a substitute for database recovery.
 
 ## 10. Release automation safety gate
 
-A release controller should require:
+Use [Chapter 053](../11-environment-promotion-release-governance/053-production-change-windows-release-evidence-compliance-automation.md) for window, freeze and evidence rules. Bind the release decision to the actual environment and reviewed recovery. That chapter's normal production-simulation validator is specific to `demo-prod`. Do not use it unchanged for Staging. Use an authorized Staging policy with its own destination, release identity and approvers.
 
-~~~text
-approved GitOps commit
-  AND verified immutable digest
-  AND valid change window / exception
-  AND staging tests passed
-  AND no active release freeze
-  AND destination policy authorized
-  AND backup / rollback readiness recorded
-  AND no conflicting release
-~~~
-
-This gate must be evaluated at the **effective deployment boundary**. If Argo CD auto-syncs, the production Git merge itself must be controlled. A separate GitLab manual job does not gate an already-merged auto-sync change.
+Require the approved revision, signed artifact, independent review, compatible data state, recovery owner, working backups, no competing operation and an active release authorization. Emergency recovery needs an explicit time-bound exception where required. Recheck at dispatch. If automated sync is enabled elsewhere, govern merge and actual sync start. A manual GitLab job cannot stop an independent auto-sync.
 
 ## 11. Hands-on lab A — Revert a broken application release
 
-**Environment:** disposable staging namespace and two known test images (healthy and deliberately unhealthy).
+Use two reversible, approved builds in the disposable Staging namespace. Simulate an alert after the second release. Keep an intentionally broken image outside the normal promotion chain. A simulated alert only tests the recovery workflow.
 
-1. Record the healthy image digest, GitOps revision and Deployment health.
-2. Promote the unhealthy digest via a staging GitOps MR.
-3. Observe rollout failure and Argo CD health.
-4. Create a Git revert MR restoring the healthy digest.
-5. Merge through the normal staging approval path.
-6. Reconcile and verify expected revision, observed image and readiness.
+1. Record the original approved digest, GitOps commit, healthy workload and HTTP baseline. Set an observation window, error and latency limits and recovery deadline.
+2. Deploy the second build under the [Chapter 051](051-environment-promotion-architecture-release-governance.md) gates. Record the new applied revision, simulated failure and UTC timestamps. Freeze later promotions.
+3. Confirm data compatibility, artifact availability and absence of a running sync. Execute section 7, approve the recovery MR and merge. Capture the **new merged rollback SHA** and the **previous good image digest**.
+4. In a clean checkout of that SHA, follow Chapter 051 section 10 with `staging` and the approved recovery digest. Inspect the pinned diff and obtain authorization before manual sync. Recheck the gate if the branch moves. A clean diff requires separate history verification.
+5. Verify the operation and rollout independently in the same session using the recorded revision and digest. The check below assumes a new successful sync, the [Chapter 051](051-environment-promotion-architecture-release-governance.md) Application and two Staging replicas.
 
-~~~bash
-argocd app get demo-staging
-argocd app history demo-staging
-kubectl --context STAGING_CONTEXT -n demo-staging describe deploy demo-web
-kubectl --context STAGING_CONTEXT -n demo-staging get pods -o wide
-# After approved Git revert:
-argocd app sync demo-staging
-argocd app wait demo-staging --sync --health --timeout 300
-~~~
+```bash
+set -eu -o pipefail
+read -r -p "Merged recovery SHA: " recovered
+read -r -p "Approved restored digest: " restored
+[[ "$recovered" =~ ^[0-9a-f]{40}$ && ! "$recovered" =~ ^0{40}$ ]] || exit 1
+[[ "$restored" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+lab_argo app get demo-staging --app-namespace argocd --refresh --timeout 60 -o json |
+  jq -e --arg rev "$recovered" '
+    .metadata.name == "demo-staging" and .metadata.namespace == "argocd" and
+    .spec.project == "demo-staging" and .operation == null and
+    .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-staging"} and
+    .spec.source == {repoURL:"https://gitlab.example.internal/platform/gitops-config.git",
+      path:"apps/demo-web/overlays/staging",targetRevision:"main"} and
+    (.spec.sources // []) == [] and (.spec.syncPolicy // {}) == {} and
+    (.spec.ignoreDifferences // []) == [] and
+    .status.operationState.phase == "Succeeded" and
+    .status.operationState.syncResult.revision == $rev and .status.sync.revision == $rev and
+    .status.sync.status == "Synced" and .status.health.status == "Healthy" and
+    ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0'
+lab_kube -n demo-staging rollout status deployment/demo-web --timeout=5m
+lab_kube -n demo-staging get deployment demo-web -o json |
+  jq -e --arg image "registry.example.internal/demo/web@$restored" '
+    .metadata.generation == .status.observedGeneration and
+    .spec.replicas == 2 and .status.updatedReplicas == 2 and
+    .status.availableReplicas == 2 and .status.readyReplicas == 2 and
+    [.spec.template.spec.containers[] | select(.name == "web") | .image] == [$image]'
+lab_kube -n demo-staging get endpointslices -l kubernetes.io/service-name=demo-web
+```
 
-**Pass:** recovered image digest matches the previously approved digest and the application-level smoke test succeeds. Record detection and recovery time.
+Verify the current ReplicaSet, Pod runtime images against registry evidence, ready Service endpoints and application transactions. Record the initiator and operation timestamps. A template digest alone cannot prove runtime identity. Pass only after the observation window meets the agreed objectives.
 
 ## 12. Hands-on lab B — Detect a dangerous prune
 
-Use an isolated namespace with a disposable ConfigMap and a test Application. Do **not** enable automated prune or delete persistent storage.
+Use the separate manual-sync `tenant-dev-demo` canary from [Chapter 048](../10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.md) section 13. It owns one unconsumed ConfigMap called `audit-canary` in the disposable `demo-dev` namespace. The Chapter 051 Staging Project excludes ConfigMaps. Do not widen it.
 
-1. Add the ConfigMap to the staging GitOps repository and sync.
-2. Remove the ConfigMap from desired state in a test branch.
-3. Inspect Argo CD diff and intended deletion.
-4. Require human review before any prune operation.
-5. Revert the test branch or restore the resource declaration.
+1. Verify the canary is healthy, pinned to the approved baseline with automatic sync disabled and has no pending operation. Record its live ConfigMap UID. Use a read-only Argo CD reviewer.
+2. In a separate test branch replace the tracked ConfigMap declaration with a harmless, differently named test ConfigMap so the desired set remains nonempty. Push only to the isolated review branch. Never merge or sync this candidate.
+3. Compare the exact candidate SHA with live state. An ordinary diff of the tracked baseline would miss the proposed removal.
 
-~~~bash
-argocd app diff demo-staging
-argocd app get demo-staging
-kubectl --context STAGING_CONTEXT -n demo-staging get configmap
-~~~
+```bash
+read -r -p "Unmerged prune review SHA: " candidate
+[[ "$candidate" =~ ^[0-9a-f]{40}$ && ! "$candidate" =~ ^0{40}$ ]] || exit 1
+rc=0
+lab_argo app diff tenant-dev-demo --app-namespace argocd \
+  --revision "$candidate" --diff-exit-code 42 || rc=$?
+[[ "$rc" == 42 ]] || exit 1
+lab_kube -n demo-dev get configmap audit-canary -o jsonpath='{.metadata.uid}{"\n"}'
+```
 
-**Pass:** deletion is visible before sync and the team can identify which resources would be removed. Never use this exercise with PVCs, namespaces or production resources.
+Exit 42 only establishes a difference. Verify that the original object is present live and absent from the candidate render. Identify the prospective prune and the proposed addition by kind, namespace and name. Check tracking, ownership and pruning options. Without pruning, removing a declaration can leave the live object behind. Close the test branch and verify the original UID and clean baseline. Do not test on storage, namespaces or real workloads.
 
 ## 13. Hands-on lab C — Stateful rollback tabletop
 
@@ -304,44 +343,27 @@ kubectl --context STAGING_CONTEXT -n demo-staging get configmap
 
 **Pass:** the team does not revert the application blindly; the plan identifies data ownership, RPO/RTO and validation steps.
 
-## 14. Hands-on lab D — Argo CD control-plane outage
+## 14. Hands-on lab D — Argo CD API disruption
 
-In a disposable staging Argo CD installation:
+Use [Chapter 047](../10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.md) section 9 in an isolated staging installation. Require two healthy server replicas on distinct nodes, a matching budget with spare allowance, verified ownership and approval. Use its UID-guarded Eviction API procedure once. Direct Pod deletion bypasses the disruption budget.
 
-1. Confirm at least two healthy API server replicas and available capacity.
-2. Record a baseline Application revision and health.
-3. Delete one verified staging API server pod.
-4. Observe control-plane availability and rescheduling.
-5. Confirm existing workload availability and restored API access.
-
-~~~bash
-kubectl -n argocd get deploy argocd-server
-kubectl -n argocd get pods -l app.kubernetes.io/name=argocd-server -o wide
-# Delete only a verified disposable staging server pod:
-kubectl -n argocd delete pod VERIFIED_STAGING_SERVER_POD
-kubectl -n argocd rollout status deploy/argocd-server --timeout=5m
-argocd app get demo-staging
-~~~
-
-**Pass:** API access recovers within the agreed staging objective and application-serving health is measured separately. Do not claim zero downtime without observed data.
+Measure normal ingress API availability and workload HTTP behavior independently before, during and after the eviction. Verify a replacement UID, restored replica spread, endpoints and budget. Report one graceful eviction separately from abrupt node loss or complete control-plane DR. Stop on rejection or unexpected impact. Mark unexecuted scenarios NOT TESTED.
 
 ## 15. Hands-on lab E — Git or registry outage simulation
 
-Use a reversible network control in a disposable staging environment, or a tabletop if safe isolation is unavailable.
+Use dedicated dependency endpoints, an independent operator and an automatic restoration deadline. Use a tabletop if the blast radius cannot be isolated.
 
-1. Record normal Git and registry connectivity.
-2. Simulate a temporary Git endpoint outage **without deleting repositories**.
-3. Observe Argo CD refresh/manifest generation errors.
-4. Restore connectivity and verify convergence.
-5. Separately evaluate registry outage effects on existing pods versus new image pulls.
-
-**Pass:** the team distinguishes control-plane reconciliation failures from workload-serving failures and documents the dependency recovery path.
+1. Record healthy Git access from repo-server and registry access from the workload nodes. Keep application probes running independently.
+2. Interrupt only the dedicated Git endpoint. Request one controlled hard refresh. Confirm an actual failed fetch and controller evidence. A cached success is inconclusive.
+3. Restore connectivity even if the observation fails. Require a fresh successful fetch, correct comparison and stable serving health.
+4. Separately model registry failure. Running containers may continue serving and cached images can hide an outage. Use a dedicated test node and an approved, previously uncached image for a live pull test. Never evict healthy serving replicas to provoke a pull.
+5. Restore registry access and verify an actual successful pull. Record detection, impact and recovery for each dependency. Do not change shared credentials or disable TLS.
 
 ## 16. Hands-on lab F — Recovery evidence and acceptance test
 
 Capture:
 
-~~~text
+```text
 Release/change ID:
 Failure injection ID:
 Initial GitOps revision:
@@ -357,9 +379,9 @@ Database compatibility decision:
 Recovery time and objective:
 Evidence references (redacted):
 Reviewer:
-~~~
+```
 
-**Pass:** evidence proves actual recovery rather than only successful execution of a sync command.
+For a disruption at 10:00 UTC with validated restoration at 10:18, observed recovery time is 18 minutes. If the last consistent recovered transaction is at 09:57, the potential loss interval is three minutes. Against a 20-minute RTO and two-minute RPO, the time target passes and the data target fails. Validate transaction completeness before claiming actual loss. Mark RPO unmeasured for a stateless drill without data evidence.
 
 ## 17. Disaster recovery architecture
 
@@ -400,7 +422,7 @@ Use agreed error budgets and release-specific thresholds. Automatic rollback may
 | 5 | Old app crashes after rollback | Incompatible DB schema/data | Roll forward or DBRE-led recovery |
 | 6 | ImagePullBackOff during recovery | Registry, digest, pull credentials | Restore artifact availability |
 | 7 | Argo CD unavailable | API, Redis, controller, ingress | Restore dependency/bootstrap |
-| 8 | Rollout stalls | Capacity, PDB, probes, scheduling | Correct capacity or deployment settings |
+| 8 | Rollout stalls | Capacity, probes, scheduling, image pulls | Correct capacity or deployment settings |
 | 9 | Prune deleted resource | GitOps deletion, finalizers | Restore manifest and data separately |
 | 10 | Restore exceeds RTO | Backup size, network, recovery steps | Invoke DR escalation and optimize plan |
 | 11 | Data restored but downstream wrong | CDC/replay/replication lag | Reconcile consumers and checkpoints |
@@ -412,13 +434,14 @@ Use agreed error budgets and release-specific thresholds. Automatic rollback may
 
 **First actions:**
 
-~~~bash
-argocd app get APP_NAME --refresh
-argocd app diff APP_NAME
-argocd app history APP_NAME
-kubectl --context TARGET_CONTEXT -n TARGET_NAMESPACE get deploy,pods,events
-kubectl --context TARGET_CONTEXT -n TARGET_NAMESPACE describe deploy DEPLOYMENT_NAME
-~~~
+Use only the verified context. These reads are scoped to the lab.
+
+```bash
+lab_argo app get demo-staging --app-namespace argocd --refresh
+lab_argo app history demo-staging --app-namespace argocd
+lab_kube -n demo-staging get deploy,pods,events
+lab_kube -n demo-staging describe deploy demo-web
+```
 
 1. Declare the incident and record the deployed revision/digest.
 2. Freeze subsequent promotions to the affected environment.
@@ -435,7 +458,7 @@ kubectl --context TARGET_CONTEXT -n TARGET_NAMESPACE describe deploy DEPLOYMENT_
 3. Preserve logs and configuration revision identifiers.
 4. Restore Git, registry, IAM/secret manager and Kubernetes API dependencies as needed.
 5. Bootstrap Argo CD from a tested version-pinned recovery source.
-6. Restore cluster registrations and AppProjects with scoped credentials.
+6. Provision restrictive Projects and restore registrations with scoped credentials. Review all selectors, auto-sync settings, finalizers and deletion policies before restoring Applications or parents. Fence the old control plane to avoid competing reconciliation.
 7. Reconcile canary Applications before broad fleet synchronization.
 8. Confirm desired Git revisions, observed image digests, health and audit forwarding.
 9. Document recovery timing, data impact and prevention actions.
@@ -454,13 +477,13 @@ For production, every rollback requires an explicit data-compatibility decision.
 - [ ] GitOps revert workflow uses protected merge approvals.
 - [ ] Running image digest and revision are validated after recovery.
 - [ ] Rollout probes, surge/unavailable and capacity are reviewed.
-- [ ] Automatic prune risk is tested in staging.
+- [ ] Prospective prune reviewed without deletion in an isolated canary.
 - [ ] Database expand-and-contract and irreversible migration risks are addressed.
 - [ ] Backup/PITR integrity, RPO and RTO are validated for stateful services.
 - [ ] Git, registry and Argo CD dependency recovery procedures are tested.
 - [ ] Incident monitoring includes application SLOs, not only Kubernetes health.
 - [ ] Unauthorized or unsafe recovery shortcuts are prohibited.
-- [ ] Six labs have evidence, pass/fail results and owners.
+- [ ] Each of six labs has a mode, owner, evidence and PASS, FAIL or NOT TESTED result.
 - [ ] Production rollback/DR runbooks have review and sign-off.
 
 ## 24. Knowledge check
@@ -483,7 +506,10 @@ For production, every rollback requires an explicit data-compatibility decision.
 - [Kubernetes Probes](https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/)
 - [Kubernetes Pod Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [PostgreSQL Continuous Archiving and PITR](https://www.postgresql.org/docs/current/continuous-archiving.html)
+- [Git revert and merge parents](https://git-scm.com/docs/git-revert)
+- [Argo CD revision diff](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/)
+- [Argo CD disaster recovery](https://argo-cd.readthedocs.io/en/stable/operator-manual/disaster_recovery/)
 
 ---
 
-**Chapter 054 complete.** Next: **Chapter 055 — Enterprise Environment Promotion and Release Governance Capstone**, completing Part 11.
+[← Previous · 053](053-production-change-windows-release-evidence-compliance-automation.md) · [GitOps index](../README.md) · [Next · 055 →](055-enterprise-environment-promotion-release-governance-capstone.md)

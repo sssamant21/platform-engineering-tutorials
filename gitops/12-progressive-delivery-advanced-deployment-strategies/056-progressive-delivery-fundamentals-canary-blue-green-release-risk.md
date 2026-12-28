@@ -22,7 +22,7 @@ After completing this chapter, you can:
 
 ## 2. Why progressive delivery matters
 
-A conventional Deployment updates Pods according to a rollout strategy. Progressive delivery adds deliberate **exposure management** and **automated verification**: release a candidate to a controlled subset of users or traffic, observe health and business metrics, and only then increase exposure.
+Continue from [Chapter 055](../11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.md). A conventional Deployment updates Pods according to a rollout strategy. Progressive delivery adds deliberate **exposure management** and **automated verification**: release a candidate to a controlled subset of users or traffic, observe health and business metrics, and only then increase exposure.
 
 ~~~text
 Build + scan + sign -> immutable image digest
@@ -51,13 +51,13 @@ Argo CD is the GitOps reconciliation controller; Argo Rollouts is a separate Kub
 
 | Strategy | Release exposure | Primary advantage | Main risk |
 | --- | --- | --- | --- |
-| Recreate | Old Pods stop before new Pods start | Simple state transition | Downtime likely |
+| Recreate | During a Deployment upgrade, old Pods terminate before replacement Pods start | Simple state transition | Downtime likely |
 | RollingUpdate | Pods replaced gradually | Built into Deployments | Limited traffic/metric control |
 | Canary | Small fraction of replicas or routed traffic receives candidate | Limits blast radius and enables analysis | Routing and metric complexity |
 | Blue-green | Stable and preview stacks; Service cutover | Fast switch and pre-cutover testing | Double capacity and session/state risks |
 | Feature flags | Feature enabled for selected users | Decouples deploy from feature release | Flag governance and inconsistent behavior |
 
-**Important:** A basic Argo Rollouts canary without a traffic router approximates a requested weight by replica proportions. It cannot guarantee an exact percentage of user requests, particularly with sticky sessions or uneven load. Accurate traffic-weighted canaries require a supported ingress controller, service mesh or other traffic router.
+**Important:** A basic Argo Rollouts canary without a traffic router approximates a requested weight by replica proportions. It cannot guarantee an exact percentage of user requests, particularly with sticky sessions or uneven load. Configured routing weights still allow sampling variation. Traffic-weighted canaries require a supported ingress controller, service mesh or other traffic router.
 
 ## 4. Prerequisites and version checks
 
@@ -70,41 +70,53 @@ Argo CD is the GitOps reconciliation controller; Argo Rollouts is a separate Kub
 - Metrics backend for automated analysis (Prometheus or supported provider).
 - Enough capacity to run stable and candidate replicas simultaneously.
 
+Use a dedicated context and two pre-created, empty namespaces named `pd56-canary` and `pd56-bluegreen`. Keep Chapter 051’s Deployment and Services out of both. Confirm the API server and cluster identity against the independent lab inventory. Use a namespace-scoped test identity for changes and ask the lab administrator to verify the controller and CRDs if read access is restricted. The offline examples target Argo Rollouts v1.8.3. Verify support and repeat validation for your installed versions.
+
+Run the following Bash blocks in the same session. Plugin flags follow `kubectl argo rollouts`.
+
 ~~~bash
-kubectl config current-context
-kubectl get ns
-kubectl -n argo-rollouts get deploy,pods
-kubectl get crd rollouts.argoproj.io
-kubectl argo rollouts version
-kubectl -n demo-staging get rollouts,deploy,svc
+set -eu -o pipefail
+read -r -p "Verified disposable context: " ctx
+[[ -n "$ctx" && "$ctx" == "$(kubectl config current-context)" ]] || exit 1
+k56() { kubectl --context "$ctx" "$@"; }
+r56() { kubectl argo rollouts --context "$ctx" "$@"; }
+k56 get namespaces pd56-canary pd56-bluegreen
+k56 -n argo-rollouts get deploy,pods
+k56 get crd rollouts.argoproj.io analysistemplates.argoproj.io analysisruns.argoproj.io
+r56 version --short
+for ns in pd56-canary pd56-bluegreen; do
+  k56 -n "$ns" get rollout,deploy,rs,pods,svc
+done
 ~~~
 
-If the kubectl plugin is unavailable, use standard kubectl inspection until the matching plugin is installed. Verify the controller/CRD/plugin versions against the pinned release documentation.
+Stop on an unexpected target, existing workload or missing prerequisite. These labs use direct apply only in unmanaged namespaces. In GitOps mode submit each change via an approved MR and authorized sync instead of applying it yourself. Never run the command blocks as one script.
 
 ## 5. Recommended GitOps repository layout
 
 ~~~text
 gitops/
-  apps/demo-web/
+  apps/pd56/
     base/
       rollout.yaml
       service.yaml
       kustomization.yaml
     overlays/
-      staging/
+      canary/
         kustomization.yaml
-      prod/
+      bluegreen/
         kustomization.yaml
   analysis/
     http-success-rate.yaml
   argocd/
-    demo-staging.yaml
+    pd56.yaml
   runbooks/
     canary-abort.md
     blue-green-rollback.md
   evidence/
     release-template.md
 ~~~
+
+This layout illustrates GitOps ownership. The direct lab uses standalone files. Render each overlay independently and check the image explicitly because custom resource fields may need Kustomize transformer configuration. Use separate restricted Applications and allow the required namespaced Rollout and AnalysisTemplate kinds only where needed. The [Chapter 051](../11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.md) Project is insufficient unchanged.
 
 Treat traffic-routing resources and AnalysisTemplates as privileged release controls. Protect their Git paths with CODEOWNERS, policy validation and independent review.
 
@@ -131,7 +143,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
   name: demo-web
-  namespace: demo-staging
+  namespace: pd56-canary
 spec:
   replicas: 4
   revisionHistoryLimit: 3
@@ -143,9 +155,19 @@ spec:
       labels:
         app: demo-web
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: web
-          image: registry.example.internal/demo/web@sha256:REPLACE_WITH_REAL_DIGEST
+          image: registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 8080
           readinessProbe:
@@ -168,38 +190,59 @@ spec:
         - setWeight: 25
         - pause: {}
         - setWeight: 50
-        - pause:
-            duration: 2m
+        - pause: {}
         - setWeight: 100
 ~~~
 
-Save as rollout.yaml. This is a **replica-weighted canary**: without a traffic router, the configured weight influences the proportion of candidate Pods, not an exact HTTP request percentage. Four replicas and 25% exposure correspond approximately to one candidate Pod at the first step, subject to controller rounding and availability constraints.
+Save as `canary.yaml`. The repeated digest is synthetic. Use a verified non-root image that supports the security settings, serves /readyz on 8080 and exposes a version endpoint. Save the shared Service as `canary-service.yaml`.
 
-~~~bash
-kubectl --context STAGING_CONTEXT create ns demo-staging \
-  --dry-run=client -o yaml | kubectl --context STAGING_CONTEXT apply -f -
-kubectl --context STAGING_CONTEXT -n demo-staging apply --dry-run=server -f rollout.yaml
-kubectl --context STAGING_CONTEXT -n demo-staging apply -f rollout.yaml
-kubectl --context STAGING_CONTEXT -n demo-staging get rollout demo-web
-kubectl --context STAGING_CONTEXT -n demo-staging get rs,pods -l app=demo-web
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts get rollout demo-web --watch
+~~~yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-web
+  namespace: pd56-canary
+spec:
+  selector:
+    app: demo-web
+  ports:
+    - port: 80
+      targetPort: 8080
 ~~~
 
-The initial creation of a Rollout does not necessarily exercise a canary update. First establish a healthy stable revision, then change its image to a second reviewed digest and observe the steps.
-
-### Manual promotion and abort
-
 ~~~bash
-# Only after staging checks and the appropriate approval:
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts promote demo-web
-
-# If the candidate is unhealthy:
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts abort demo-web
+r56 lint -f canary.yaml
+k56 -n pd56-canary apply --dry-run=server -f canary-service.yaml -f canary.yaml
 ~~~
 
-An abort stops the candidate rollout and returns traffic/replica allocation toward stable behavior as supported by the strategy. **It does not automatically revert the GitOps desired image.** Update Git to a known-good digest or otherwise reconcile the source of truth before expecting durable recovery.
+Review the rendered objects and admission output before the approved initial install.
 
-**Pass:** a healthy stable revision exists; a new revision pauses at the intended step; promotion advances; abort leaves a recoverable state and evidence.
+~~~bash
+k56 -n pd56-canary apply -f canary-service.yaml -f canary.yaml
+r56 -n pd56-canary get rollout demo-web
+k56 -n pd56-canary get rs,pods -l app=demo-web
+k56 -n pd56-canary get endpointslices -l kubernetes.io/service-name=demo-web
+~~~
+
+Initial creation skips upgrade steps and establishes the full baseline. Wait for Healthy, four ready stable Pods, matching ready endpoints and a successful version check from an approved in-cluster client at `http://demo-web.pd56-canary.svc/version`. Check that the endpoint really exists on your image. Record the baseline digest and stable ReplicaSet hash.
+
+Change only the image digest in canary.yaml to a second approved version. Repeat lint, server dry-run and review. Apply only the Rollout after approval. At the first pause expect approximately one candidate among four Pods after convergence. At the second expect two. Surge, readiness and termination can affect transient counts. Sample new connections and record observed versions. Pod counts cannot establish exact request shares.
+
+### Manual promotion
+
+Freeze other writers. Confirm the current revision, candidate digest, pause, health, telemetry and approval before each single advance. Stop on unexpected progression or missing evidence. A pause alone provides no identity or approval enforcement.
+
+~~~bash
+r56 -n pd56-canary get rollout demo-web
+~~~
+
+For one approved step only, run the following command once, then reassess. Never use full promotion to skip checks. Use Lab D for a separate abort exercise.
+
+~~~bash
+r56 -n pd56-canary promote demo-web
+~~~
+
+**Pass** when both pauses are observed, each advance is authorized and the new stable ReplicaSet serves the approved version.
 
 ## 8. Lab B — Blue-green deployment
 
@@ -210,7 +253,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: demo-active
-  namespace: demo-staging
+  namespace: pd56-bluegreen
 spec:
   selector:
     app: demo-web
@@ -222,7 +265,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: demo-preview
-  namespace: demo-staging
+  namespace: pd56-bluegreen
 spec:
   selector:
     app: demo-web
@@ -234,7 +277,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
   name: demo-web
-  namespace: demo-staging
+  namespace: pd56-bluegreen
 spec:
   replicas: 3
   selector:
@@ -245,15 +288,28 @@ spec:
       labels:
         app: demo-web
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: web
-          image: registry.example.internal/demo/web@sha256:REPLACE_WITH_REAL_DIGEST
+          image: registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 8080
           readinessProbe:
             httpGet:
               path: /readyz
               port: 8080
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
   strategy:
     blueGreen:
       activeService: demo-active
@@ -262,47 +318,65 @@ spec:
       scaleDownDelaySeconds: 60
 ~~~
 
-Use this blue-green manifest **instead of**, not alongside, the canary Rollout with the same name. Run it in a separate disposable namespace or delete/recreate the test Rollout after reviewing effects. The Rollouts controller updates Service selectors to point to the appropriate ReplicaSets.
+Save the three documents as `bluegreen.yaml`. Substitute the verified stable image. Validate the bundle with a server dry-run, review it and install it only after approval.
 
 ~~~bash
-kubectl --context STAGING_CONTEXT -n demo-staging get svc demo-active demo-preview -o yaml
-kubectl --context STAGING_CONTEXT -n demo-staging get rollout demo-web
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts get rollout demo-web --watch
+k56 -n pd56-bluegreen apply --dry-run=server -f bluegreen.yaml
 ~~~
 
-**Pass:** active Service remains on stable revision while preview Service points to candidate; manual promotion switches active traffic after preview validation.
+~~~bash
+k56 -n pd56-bluegreen apply -f bluegreen.yaml
+r56 -n pd56-bluegreen get rollout demo-web
+k56 -n pd56-bluegreen get svc demo-active demo-preview -o yaml
+k56 -n pd56-bluegreen get endpointslices,rs,pods
+~~~
+
+Wait for the full initial stable revision. Save just the Rollout document as `bg-update.yaml`, change its digest and lint it. Repeat the dry-run and approved apply using only that file to preserve controller-managed Service selectors. Recheck selectors, ReplicaSet hashes and ready endpoints. From an in-cluster test client, request /version on both Services in pd56-bluegreen. Require stable responses on demo-active and candidate responses on demo-preview. Test functionality and data compatibility before authorizing cutover.
+
+~~~bash
+r56 -n pd56-bluegreen promote demo-web
+~~~
+
+**Pass** when the active selector and fresh requests move to the approved candidate. Record the old ReplicaSet scale-down time. The 60-second delay allows propagation but does not guarantee draining.
 
 **Caution:** Service selector cutover does not instantly terminate existing client connections. DNS, ingress, connection draining and stateful sessions may affect observed behavior. Size the cluster for overlapping stacks.
 
 ## 9. Lab C — Add an automated analysis gate
 
-An AnalysisTemplate evaluates metrics during rollout. The following **illustrative** Prometheus query assumes a metric that actually exists in your test environment; adapt metric names and labels to your instrumentation.
+Use a fresh canary update after establishing stable. Require a dedicated lab Prometheus data source with one cluster, one scrape per target and an HTTP counter labelled by namespace, app, revision and status. Map the Pod label `rollouts-pod-template-hash` to the Prometheus label `revision` at scrape time. Verify against the latest ReplicaSet before trusting the query. Use a restricted approved metrics endpoint. The sample URL is for an isolated lab.
+
+Save as `analysis.yaml`. The gate requires at least 100 estimated requests over two minutes and at least 99% HTTP 2xx responses. The count uses extrapolated counter increases. Choose thresholds with service owners.
 
 ~~~yaml
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
   name: demo-success-rate
-  namespace: demo-staging
+  namespace: pd56-canary
 spec:
+  args:
+    - name: hash
   metrics:
     - name: success-rate
+      initialDelay: 3m
       interval: 30s
       count: 5
-      successCondition: result[0] >= 0.99
-      failureLimit: 1
+      successCondition: "len(result) == 1 && result[0] >= 0.99 && result[0] <= 1.0"
+      failureLimit: 0
       provider:
         prometheus:
           address: http://prometheus.monitoring.svc.cluster.local:9090
           query: |
-            sum(rate(http_requests_total{app="demo-web",status!~"5.."}[2m]))
-            /
-            clamp_min(sum(rate(http_requests_total{app="demo-web"}[2m])), 0.001)
+            (
+              sum(increase(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."}[2m]))
+              /
+              (sum(increase(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}"}[2m])) >= 100)
+            ) or vector(-1)
 ~~~
 
-Before using this as an automated release gate, validate metric freshness, query cardinality, low-traffic behavior, baseline comparison and whether the query actually isolates the **candidate** revision. As written, it is a service-wide signal; a production canary analysis should use candidate-specific labels or traffic-router telemetry to avoid hiding canary errors in stable traffic.
+The comparison filters out small denominators. An absent numerator or insufficient total volume returns −1. A present 2xx counter with zero increase and enough total traffic returns 0. Both fail. Partial loss of error series can inflate the ratio. The first failed measurement exceeds the zero failure limit. Provider errors have separate retry and error handling. Investigate Error or Inconclusive results and block release. The five windows overlap. They are correlated observations. A historical sample can persist after scraping stops, so verify target availability, scrape freshness, complete status coverage, actual request volume and stable comparison independently before every manual advance.
 
-To reference the template from a canary strategy, add:
+Replace only `spec.strategy.canary.steps` in Lab A with the following mapping’s steps. The controller supplies the latest ReplicaSet hash. Use a new candidate digest to trigger the update.
 
 ~~~yaml
 steps:
@@ -310,25 +384,40 @@ steps:
   - analysis:
       templates:
         - templateName: demo-success-rate
+      args:
+        - name: hash
+          valueFrom:
+            podTemplateHashValue: Latest
   - pause: {}
   - setWeight: 50
-  - pause:
-      duration: 2m
+  - pause: {}
+  - setWeight: 100
 ~~~
 
-The snippet replaces the steps field in the Lab A canary Rollout; it is not a standalone resource.
+Validate and review the template before installing it, then repeat Lab A’s lint, dry-run and approval for the changed Rollout. Generate controlled traffic throughout the delay and measurements. Keep the manual gates because this analysis runs only at 25%.
 
 ~~~bash
-kubectl --context STAGING_CONTEXT -n demo-staging get analysistemplates
-kubectl --context STAGING_CONTEXT -n demo-staging get analysisruns
-kubectl --context STAGING_CONTEXT -n demo-staging describe analysisrun ANALYSIS_RUN_NAME
+k56 -n pd56-canary apply --dry-run=server -f analysis.yaml
 ~~~
 
-**Pass:** an AnalysisRun executes and returns a traceable success/failure decision. Do not allow missing or stale metrics to silently count as healthy.
+~~~bash
+k56 -n pd56-canary apply -f analysis.yaml
+~~~
+
+After the approved update, inspect the generated run’s owner, arguments, timestamps and measurements. Choose its actual name from the listing.
+
+~~~bash
+k56 -n pd56-canary get analysisruns
+read -r -p "Verified AnalysisRun name: " run
+[[ "$run" =~ ^[a-z0-9][a-z0-9.-]*$ ]] || exit 1
+k56 -n pd56-canary describe analysisrun "$run"
+~~~
+
+**Pass** when sufficient healthy traffic reaches the pause and a separate failing or low-volume trial cannot advance. For example, 9,900 successful stable requests plus 100 failed candidate requests give 99% combined success while the candidate has 0% success.
 
 ## 10. Traffic-weighted canaries
 
-For precise HTTP traffic splits, integrate Argo Rollouts with a supported traffic router such as Istio, NGINX Ingress or another documented integration. The controller may manage weighted routing while stable and canary ReplicaSet sizes are controlled independently.
+For configured HTTP traffic splits, integrate Argo Rollouts with a supported traffic router such as a supported Istio release. The controller may manage weighted routing while stable and canary ReplicaSet sizes are controlled independently.
 
 ~~~text
 Client -> ingress/service mesh
@@ -352,7 +441,7 @@ When evaluating a canary, consider request count, user cohorts, geographic conce
 | Candidate-specific metrics | Prevents stable traffic masking failures |
 | Minimum sample size | Avoids false confidence from sparse data |
 | Timeout/failure policy | Prevents indefinite stuck rollouts |
-| Immutable image digest | Guarantees tested artifact identity |
+| Immutable image digest | Pins content for separate provenance verification |
 | GitOps revert plan | Ensures durable desired-state recovery |
 | Database compatibility | Avoids unsafe application rollback |
 | Capacity reserve | Supports stable and candidate replicas |
@@ -361,19 +450,22 @@ When evaluating a canary, consider request count, user cohorts, geographic conce
 ## 12. Lab D — Simulate canary failure and abort
 
 1. Deploy a known-good stable revision.
-2. Promote a deliberately unhealthy **staging** image digest.
-3. Observe readiness failures and rollout status.
-4. Inspect AnalysisRun outcome if configured.
-5. Abort the rollout using the plugin.
-6. Revert the GitOps overlay to the last known-good digest.
-7. Reconcile and verify workload health and observed digest.
+2. Start an approved fault exercise in pd56-canary with a second stateless test revision. Use a controlled readiness fault or an HTTP error response on synthetic traffic.
+3. Inspect status, ready endpoints and customer-path probes. Readiness failure can prevent the analysis step from starting.
+4. Capture any AnalysisRun decision. A failed inline analysis may already have aborted progression.
 
 ~~~bash
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts get rollout demo-web
-kubectl --context STAGING_CONTEXT -n demo-staging get pods -l app=demo-web
-kubectl --context STAGING_CONTEXT -n demo-staging get analysisruns
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts abort demo-web
+r56 -n pd56-canary get rollout demo-web
+k56 -n pd56-canary get pods,rs,analysisruns
 ~~~
+
+Only for the confirmed in-progress fault trial, with other writers frozen and an authorized abort decision, run once if still needed.
+
+~~~bash
+r56 -n pd56-canary abort demo-web
+~~~
+
+Verify stable capacity, traffic and recovery time. Abort leaves the candidate in desired state and can leave the Rollout Degraded. In GitOps mode revert through a reviewed MR and reconcile the approved revision. In direct mode restore the verified stable manifest after dry-run and review. Confirm Healthy, serving Pod identities and successful requests. A completed promotion requires a separate recovery decision.
 
 **Pass:** stable service remains healthy within the agreed objective, candidate exposure is stopped, and GitOps desired state is restored to an approved digest.
 
@@ -452,10 +544,10 @@ Evidence location (redacted):
 
 1. Declare incident and freeze further promotions.
 2. Record actual candidate digest, traffic weight and error metrics.
-3. Abort the Rollout or restore the stable active Service through supported controls.
-4. Revert the GitOps image digest/configuration to the approved stable state.
-5. Verify application health, observed digest, connections and business transactions.
-6. Check database/schema compatibility before rollback of stateful applications.
+3. Check schema and write compatibility before directing traffic to old code. If unsafe, isolate writes and coordinate a forward fix or data recovery with the DBRE.
+4. For a compatible in-progress release, use the authorized abort path. After completed cutover plan a reviewed recovery release. Avoid editing controller-owned selectors.
+5. If compatible, revert the GitOps image digest/configuration to the approved stable state.
+6. Verify application health, observed digest, connections and business transactions.
 7. Preserve AnalysisRun, controller logs and GitLab/Argo CD evidence.
 8. Record root cause, recovery time and missing guardrail.
 
@@ -480,7 +572,7 @@ Evidence location (redacted):
 
 For durable recovery, revert the approved GitOps digest and let Argo CD reconcile. A Rollouts abort is an immediate mitigation but is not a replacement for updating the Git source of truth. A blue-green cutover rollback must account for connections, migrations and any state changes after promotion.
 
-Clean up only disposable test namespaces, Rollouts, AnalysisRuns and Services. Before deleting a Rollout, inspect finalizers, Service selector ownership and persistent dependencies. Preserve redacted evidence according to policy.
+Clean up only disposable test namespaces, Rollouts, AnalysisRuns and Services. For Git-managed labs remove desired resources through an approved change with explicit prune review. Before deleting a Rollout, inspect finalizers, Service selector ownership and persistent dependencies. Preserve redacted evidence according to policy.
 
 ## 20. Acceptance criteria
 
@@ -508,7 +600,23 @@ Clean up only disposable test namespaces, Rollouts, AnalysisRuns and Services. B
 7. When is automatic rollback unsafe for a database-backed application?
 8. How do GitLab, Argo CD and Argo Rollouts divide responsibilities?
 
+### Answer key
+
+1. Replica proportions approximate exposure. Routers allocate traffic according to rules, with observed variation.
+2. Pauses allow independent review of evidence outside automated gates.
+3. Active serves stable while preview tests the candidate before promotion.
+4. Stable request volume can dominate the combined error rate.
+5. Abort changes progression while Git still requests the candidate.
+6. Existing connections, session state and incompatible writes can outlive a cutover.
+7. Old code may misinterpret new writes or encounter an incompatible schema.
+8. GitLab builds and governs changes, Argo CD syncs desired resources and Rollouts manages progression.
+
 ## 22. References
+
+- [Initial deployment and updates](https://argo-rollouts.readthedocs.io/en/stable/getting-started/)
+- [Prometheus metric provider](https://argo-rollouts.readthedocs.io/en/stable/analysis/prometheus/)
+- [Prometheus counter functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
+- [Rollouts v1.8.3 schemas](https://github.com/argoproj/argo-rollouts/blob/v1.8.3/manifests/install.yaml)
 
 - [Argo Rollouts Documentation](https://argo-rollouts.readthedocs.io/en/stable/)
 - [Argo Rollouts Canary Strategy](https://argo-rollouts.readthedocs.io/en/stable/features/canary/)
@@ -520,4 +628,4 @@ Clean up only disposable test namespaces, Rollouts, AnalysisRuns and Services. B
 
 ---
 
-**Chapter 056 complete.** Next: **Chapter 057 — Argo Rollouts Canary Analysis, Traffic Routing and Automated Promotion**.
+[← Previous · 055](../11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.md) · [GitOps index](../README.md) · [Next · 057 →](057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md)

@@ -3,7 +3,7 @@
 **Part 09 — Argo CD Applications and ApplicationSets: Final Capstone**  
 **Chapter 045 of 100** | **Audience:** SRE, infrastructure, platform engineering and security operations  
 **Prerequisites:** Chapters 036–044, GitLab CI/CD fundamentals and enterprise Helm chart engineering  
-**Reference topology:** ONE Kubernetes cluster, four namespaces (\`demo-dev\`, \`demo-test\`, \`demo-staging\`, \`demo-prod\`), Argo CD control plane in \`argocd\`.
+**Reference topology:** ONE Kubernetes cluster, four namespaces (`demo-dev`, `demo-test`, `demo-staging`, `demo-prod`), Argo CD control plane in `argocd`.
 
 > **Safety boundary:** All changes and fault injection require an approved disposable environment and change record. Production is represented by a lab namespace, not permission to operate a real production workload. Keep Application sync manual, automated pruning and self-heal disabled. Never delete ApplicationSets, Applications, namespaces, CRDs, PVCs or shared controllers as a cleanup shortcut. Do not expose credentials in Git or logs.
 
@@ -15,7 +15,7 @@ You must prove:
 
 - The chart, values Git revision and image digest are reproducible.
 - The ApplicationSet generates exactly four expected Applications.
-- AppProject and Kubernetes RBAC prevent unauthorized sources and destinations.
+- AppProject policy restricts repositories and destinations. Kubernetes RBAC and admission independently restrict API changes.
 - Only the approved environment is synchronized at each promotion gate.
 - Runtime readiness and application SLOs are validated independently of Argo CD sync.
 - Git and Helm source errors are detected and recovered without destructive workarounds.
@@ -26,77 +26,45 @@ You must prove:
 
 ## 2. Integrated architecture
 
-\`\`\`text
-   GitLab application repository
-      build/test/scan/sign once
-                |
-      image@sha256:<digest>
-                |
-        Approved Helm chart
-     chart repo / OCI registry
-                |
-                v
-         Argo CD repo-server <------ GitLab values repo
-                |                    env/{dev,test,staging,prod}
-                |                    protected branch + MR
-                |
-      ApplicationSet controller <--- approved inventory
-          | generates 4 Applications
-          v
-       Application controller
-          | render / compare / manual sync
-          v
-          Kubernetes API
-                |
-        ONE Kubernetes cluster
-   +------------+------------+-------------+-----------+
-   | demo-dev   | demo-test  | demo-staging| demo-prod |
-   +------------+------------+-------------+-----------+
-\`\`\`
-
-Argo CD renders Helm templates and manages Kubernetes resources. It normally does **not** create a Helm CLI release for an Argo CD-managed Helm source; do not use \`helm rollback\` as the operational recovery path.
+The build pipeline signs an image once. The values repository selects that image by digest. A separate release repository records the chart version and values commit in the ApplicationSet. The List generator creates four Applications. The Application controller requests manifests from repo-server, compares each result with the cluster and performs authorized syncs. Helm renders templates without creating a Helm release history for this workflow. Recover through reviewed desired-state changes.
 
 ## 3. Required artifacts and lab time
 
-Budget 3–5 hours plus any approved change windows. Produce:
+Budget 3–5 hours plus change windows. Reuse the three sibling directories from [Chapter 044](../09-argocd-applications-applicationsets/044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) section 4. Start in `release/` with this layout.
 
-\`\`\`text
-demo-gitops-values/
-├── environments/
-│   ├── dev/demo-app-values.yaml
-│   ├── test/demo-app-values.yaml
-│   ├── staging/demo-app-values.yaml
-│   └── prod/demo-app-values.yaml
-├── argocd/
-│   ├── projects/demo-platform.yaml
-│   └── applicationsets/demo-multisource.yaml
-├── tools/
-│   └── validate-inventory.py
-└── docs/
-    ├── change-record.md
-    ├── architecture-and-ownership.md
-    ├── security-review.md
-    ├── promotion-evidence.md
-    ├── incident-runbook.md
-    └── capstone-evidence.md
-\`\`\`
+```text
+platform-helm-charts/charts/
+    demo-app/
+    platform-common/
+demo-gitops-values/environments/
+    dev/values.yaml
+    test/values.yaml
+    staging/values.yaml
+    prod/values.yaml
+release/
+    argocd/projects/demo-platform.yaml
+    argocd/applicationsets/demo-multisource.yaml
+    tools/validate-inventory.py
+    docs/
+```
 
-Maintain the versioned Helm chart in its approved chart source. Avoid applying duplicate manually managed Applications while ApplicationSet owns those names.
+Save sections 6 and 7 before validation. Keep change records, ownership, security review, promotion evidence, incident runbook and redacted assessment in `docs/`. Keep private renders outside Git. Example domains, the all-zero values commit and synthetic image digest are offline fixtures. Before live use replace them consistently in manifests and checks with approved endpoints, a real values commit and a verified image. Use an immutable, provenance-verified chart package. Never create the standalone Dev Application alongside this parent.
 
 ## 4. Phase 1 — Read-only preflight
 
-\`\`\`bash
-kubectl config current-context
-kubectl cluster-info
-kubectl get namespaces
-kubectl get crd applications.argoproj.io appprojects.argoproj.io applicationsets.argoproj.io
-kubectl get deployments,statefulsets,pods -n argocd
-kubectl get applications.argoproj.io -n argocd
-kubectl get applicationsets.argoproj.io -n argocd
-kubectl get appprojects.argoproj.io -n argocd
-argocd version --client
-argocd repo list
-\`\`\`
+For live sections use the verified Bash helpers from [Chapter 038](../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) and jq. Confirm the Kubernetes and Argo CD contexts target the same disposable lab. Use a platform identity for setup and an authorized environment operator for each sync. Offline reviewers can run sections 5–8 without a cluster.
+
+```bash
+lab_kube cluster-info
+lab_kube get namespaces
+lab_kube get crd applications.argoproj.io appprojects.argoproj.io applicationsets.argoproj.io
+lab_kube get deployments,statefulsets,pods -n argocd
+lab_kube get applications.argoproj.io -n argocd
+lab_kube get applicationsets.argoproj.io -n argocd
+lab_kube get appprojects.argoproj.io -n argocd
+lab_argo version
+lab_argo repo list
+```
 
 Record Argo CD version, controller readiness, cluster context, approved repo endpoints, chart version, Git commit, image digest, available namespaces, quota and baseline application SLOs. Do not display Secret data or token values.
 
@@ -108,51 +76,88 @@ The four approved environment records are:
 
 | Environment | Destination | Values path | Application |
 | --- | --- | --- | --- |
-| Dev | \`demo-dev\` | \`environments/dev/demo-app-values.yaml\` | \`demo-app-dev\` |
-| Test | \`demo-test\` | \`environments/test/demo-app-values.yaml\` | \`demo-app-test\` |
-| Staging | \`demo-staging\` | \`environments/staging/demo-app-values.yaml\` | \`demo-app-staging\` |
-| Production | \`demo-prod\` | \`environments/prod/demo-app-values.yaml\` | \`demo-app-prod\` |
+| Dev | `demo-dev` | `environments/dev/values.yaml` | `demo-app-dev` |
+| Test | `demo-test` | `environments/test/values.yaml` | `demo-app-test` |
+| Staging | `demo-staging` | `environments/staging/values.yaml` | `demo-app-staging` |
+| Production | `demo-prod` | `environments/prod/values.yaml` | `demo-app-prod` |
 
-A simple policy validator can reject unexpected environments:
+Save as `tools/validate-inventory.py` and run from `release/` with Python 3.10+ and PyYAML. Protect the validator and CI configuration separately. This exercise permits exactly one regular overlay per environment and one fixed List. It checks the source pair against independently supplied revision evidence.
 
-\`\`\`python
+```python
+import re
+import sys
 from pathlib import Path
-root = Path(__file__).resolve().parents[1]
-expected = {
-    "dev": "demo-dev",
-    "test": "demo-test",
-    "staging": "demo-staging",
-    "prod": "demo-prod",
-}
-actual = {
-    path.parent.name
-    for path in (root / "environments").glob("*/demo-app-values.yaml")
-}
-assert actual == set(expected), f"Unexpected environments: {actual}"
-for name in expected:
-    assert (root / "environments" / name / "demo-app-values.yaml").is_file()
-print("PASS: four approved values overlays")
-\`\`\`
+import yaml
 
-Run:
+def check(ok, message):
+    if not ok:
+        raise SystemExit(message)
 
-\`\`\`bash
-python tools/validate-inventory.py
-\`\`\`
+class Unique(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep=deep)
+        check(len(result) == len(node.value), "Duplicate YAML key")
+        return result
 
-Windows PowerShell:
+def read(path):
+    check(path.is_file() and not path.is_symlink(), f"Invalid file {path}")
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=Unique)
 
-\`\`\`powershell
-py .\tools\validate-inventory.py
-\`\`\`
+check(len(sys.argv) == 2, "Supply --offline or the approved values commit")
+arg = sys.argv[1]
+rev = "0" * 40 if arg == "--offline" else arg
+check(arg == "--offline" or (re.fullmatch("[0-9a-f]{40}", rev) and rev != "0" * 40),
+      "Invalid release revision")
+envs = ["dev", "test", "staging", "prod"]
+base = Path("../demo-gitops-values/environments")
+check(base.resolve() == Path.cwd().parent / "demo-gitops-values/environments",
+      "Redirected inventory root")
+check({p.name for p in base.iterdir()} == set(envs), "Environment inventory")
+for env in envs:
+    folder = base / env
+    check(folder.is_dir() and not folder.is_symlink(), "Invalid environment directory")
+    check([p.name for p in folder.iterdir()] == ["values.yaml"], "Overlay inventory")
+    overlay = read(folder / "values.yaml")
+    check(overlay["config"]["appEnv"] == env, "Wrong environment overlay")
 
-This validates directory inventory only; additionally validate Helm schema, namespace mapping and digest policy in CI.
+parent = read(Path("argocd/applicationsets/demo-multisource.yaml"))
+check(parent["metadata"] == dict(name="demo-multisource", namespace="argocd") and
+      parent["kind"] == "ApplicationSet" and parent["apiVersion"] == "argoproj.io/v1alpha1",
+      "Parent identity")
+spec = parent["spec"]
+check(set(spec) == {"goTemplate", "goTemplateOptions", "generators", "template", "syncPolicy"}
+      and spec["goTemplate"] is True and spec["goTemplateOptions"] == ["missingkey=error"],
+      "Template options")
+check(spec["generators"] == [{"list": {"elements": [{"name": e} for e in envs]}}],
+      "List changed")
+check(spec["syncPolicy"] == dict(applicationsSync="create-update", preserveResourcesOnDeletion=True)
+      and spec["syncPolicy"]["preserveResourcesOnDeletion"] is True, "Retention")
+chart = "https://charts.example.com"
+values = "https://gitlab.example.com/platform/demo-gitops-values.git"
+server = "https://kubernetes.default.svc"
+sources = [
+    dict(repoURL=chart, chart="demo-app", targetRevision="0.1.0",
+         helm=dict(valueFiles=["$values/environments/{{ .name }}/values.yaml"])),
+    dict(repoURL=values, targetRevision=rev, ref="values"),
+]
+expected = dict(project="demo-platform", sources=sources,
+                destination=dict(server=server, namespace="demo-{{ .name }}"))
+meta = dict(name="demo-app-{{ .name }}", namespace="argocd")
+check(spec["template"] == dict(metadata=meta, spec=expected), "Unexpected child template")
+print("PASS: inventory and template only", arg)
+```
+
+```bash
+python tools/validate-inventory.py --offline
+```
+
+For live review use a clean detached values checkout. Verify its origin and full HEAD against the approved commit, including untracked files and local changes. Pass that SHA in place of `--offline`. The script cannot authenticate Git, check Project permissions, validate the chart schema or certify an image.
 
 ## 6. Phase 3 — AppProject security policy
 
-\`argocd/projects/demo-platform.yaml\`:
+`argocd/projects/demo-platform.yaml`
 
-\`\`\`yaml
+```yaml
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -172,20 +177,22 @@ spec:
     - server: https://kubernetes.default.svc
       namespace: demo-prod
   clusterResourceWhitelist: []
-  namespaceResourceBlacklist:
-    - group: rbac.authorization.k8s.io
-      kind: Role
-    - group: rbac.authorization.k8s.io
-      kind: RoleBinding
-\`\`\`
+  namespaceResourceWhitelist:
+    - {group: "", kind: Service}
+    - {group: "", kind: ServiceAccount}
+    - {group: "", kind: ConfigMap}
+    - {group: apps, kind: Deployment}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}
+```
 
-AppProject policy is necessary but not sufficient. Validate the Argo CD controller ServiceAccount's Kubernetes RBAC and admission restrictions separately. Protect Project edits with platform security ownership.
+Confirm both sources, all destinations and only the required kinds. The Project cannot enforce the environment-to-file pairing. Verify platform ownership of the Project and parent, Argo CD operator permissions, controller ServiceAccount rights and admission restrictions independently.
 
 ## 7. Phase 4 — Multi-source ApplicationSet
 
-\`argocd/applicationsets/demo-multisource.yaml\`:
+`argocd/applicationsets/demo-multisource.yaml`
 
-\`\`\`yaml
+```yaml
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -199,120 +206,128 @@ spec:
     - list:
         elements:
           - name: dev
-            namespace: demo-dev
           - name: test
-            namespace: demo-test
           - name: staging
-            namespace: demo-staging
           - name: prod
-            namespace: demo-prod
   template:
     metadata:
-      name: 'demo-app-{{.name}}'
+      name: 'demo-app-{{ .name }}'
+      namespace: argocd
     spec:
       project: demo-platform
       sources:
         - repoURL: https://charts.example.com
           chart: demo-app
-          targetRevision: 1.2.3
+          targetRevision: 0.1.0
           helm:
-            releaseName: demo-app
             valueFiles:
-              - '$values/environments/{{.name}}/demo-app-values.yaml'
+              - '$values/environments/{{ .name }}/values.yaml'
         - repoURL: https://gitlab.example.com/platform/demo-gitops-values.git
-          targetRevision: main
+          targetRevision: '0000000000000000000000000000000000000000'
           ref: values
       destination:
         server: https://kubernetes.default.svc
-        namespace: '{{.namespace}}'
-      syncPolicy:
-        syncOptions:
-          - CreateNamespace=false
+        namespace: 'demo-{{ .name }}'
   syncPolicy:
     applicationsSync: create-update
-\`\`\`
+    preserveResourcesOnDeletion: true
+```
 
-The \`$values\` prefix resolves against the root of the Git source with \`ref: values\`. The chart version is pinned; record the resolved Git values commit at each release gate. The example uses manual Application sync.
+The Git input supplies values only. The `$values` prefix points to its repository root. The default Helm release follows the Application name. A single reviewed name determines the namespace and overlay. All four children share one snapshot, so every pin change requires four comparisons even if only one workload is promoted.
 
-**Important:** \`applicationsSync: create-update\` limits routine deletion by the ApplicationSet controller but does not universally protect Applications/workloads after ApplicationSet deletion, Kubernetes garbage collection or finalizer behavior.
+Check effective controller policy and per-set override settings before creation. With effective `create-update`, removed inputs can leave stale Applications. Parent deletion can still garbage-collect children. For newly created children, `preserveResourcesOnDeletion: true` suppresses the workload deletion finalizer. Check actual finalizers and plan for retained resources.
 
 ## 8. Phase 5 — Helm chart and values validation
 
-Using trusted local checkouts of the chart and values repositories:
+Run in a private disposable Bash session with Helm and the local dependency available. This packages the training chart once and renders that archive four times. For a live review use the actual verified release archive instead of rebuilding it.
 
-\`\`\`bash
-helm dependency build ./demo-app
-helm lint ./demo-app
-helm template demo-app ./demo-app --namespace demo-dev \
-  -f ./demo-gitops-values/environments/dev/demo-app-values.yaml > rendered-dev.yaml
-helm template demo-app ./demo-app --namespace demo-test \
-  -f ./demo-gitops-values/environments/test/demo-app-values.yaml > rendered-test.yaml
-helm template demo-app ./demo-app --namespace demo-staging \
-  -f ./demo-gitops-values/environments/staging/demo-app-values.yaml > rendered-staging.yaml
-helm template demo-app ./demo-app --namespace demo-prod \
-  -f ./demo-gitops-values/environments/prod/demo-app-values.yaml > rendered-prod.yaml
-\`\`\`
+```bash
+set -eu -o pipefail
+umask 077
+out=$(mktemp -d)
+chart=../platform-helm-charts/charts/demo-app
+test -s "$chart/Chart.lock"
+helm dependency build "$chart" --skip-refresh
+helm package "$chart" --destination "$out"
+package="$out/demo-app-0.1.0.tgz"
+test -s "$package"
+for env in dev test staging prod; do
+  overlay="../demo-gitops-values/environments/$env/values.yaml"
+  test -s "$overlay"
+  helm lint "$chart" --strict --namespace "demo-$env" -f "$overlay"
+  helm template "demo-app-$env" "$package" --namespace "demo-$env" \
+    --include-crds -f "$overlay" > "$out/$env.yaml"
+done
+```
 
-Adjust checkout paths to your actual workspace. Inspect:
-
-- Verified \`image@sha256\` digest, not a mutable image tag.
-- Namespace, Deployment/Service names and selectors.
-- Probes, resource requests/limits and Pod security settings.
-- Chart dependencies and version provenance.
-- No plaintext Secrets or unexpected cluster-scoped resources.
-- No duplicate resource identity across generated Applications.
-
-Offline Helm rendering does not validate live cluster admission or runtime health.
+Compare the objects with the [Chapter 043](043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md) baseline. Expect four resources each for Dev and Test and six each for Staging and Prod. Check namespace, release identity, selectors, probes, image, security context and resource limits. Block unexpected hooks, Secrets, cluster resources or duplicate ownership. Keep renders private and dispose of them according to policy. This test cannot verify the remote package, Git checkout, repo-server path resolution or cluster admission.
 
 ## 9. Phase 6 — Dry-run and ownership review
 
-\`\`\`bash
-kubectl apply --dry-run=client -f argocd/projects/demo-platform.yaml
-kubectl apply --dry-run=client -f argocd/applicationsets/demo-multisource.yaml
-kubectl get applications.argoproj.io -n argocd
-kubectl get applicationsets.argoproj.io -n argocd
-\`\`\`
+Use a fresh disposable installation. Stop if the Project, parent, any expected child or any target resource already has an owner. Confirm there are no other controllers targeting the same names. Do not run these creation steps during recovery.
 
-If authorized and CRDs are installed:
+```bash
+set -eu -o pipefail
+project=argocd/projects/demo-platform.yaml
+parent=argocd/applicationsets/demo-multisource.yaml
+lab_kube create -n argocd --dry-run=server --validate=strict -f "$project"
+lab_kube create -n argocd --dry-run=server --validate=strict -f "$parent"
+```
 
-\`\`\`bash
-kubectl apply --dry-run=server -f argocd/applicationsets/demo-multisource.yaml
-\`\`\`
+Admission dry run cannot evaluate the generator or fetch artifacts. After platform approval, provision the reviewed Project once and preview the parent on the verified server.
 
-**Dry-run does not evaluate generators.** Before applying, confirm no explicit Application already owns the four target Application names and no other Application manages the same Kubernetes resources.
+```bash
+lab_kube create -n argocd -f "$project"
+lab_argo appset generate "$parent" --appset-namespace argocd -o yaml
+```
+
+Compare the complete preview with sections 5–7. Require four unique names, correct destinations and ordered sources, no automated sync, unexpected overrides or extra resources. Review both revisions and ensure the controller can access the approved artifacts.
 
 ## 10. Phase 7 — Generate four Applications
 
-On an approved disposable cluster only:
+After separate authorization and a fresh conflict check, create the parent once.
 
-\`\`\`bash
-kubectl apply -f argocd/projects/demo-platform.yaml
-kubectl apply -f argocd/applicationsets/demo-multisource.yaml
-kubectl get applicationset demo-multisource -n argocd
-kubectl describe applicationset demo-multisource -n argocd
-kubectl get applications.argoproj.io -n argocd
-\`\`\`
+```bash
+lab_kube create -n argocd -f "$parent"
+```
 
-Expected: exactly four generated Applications with approved destinations. Inspect each \`spec.sources\`, AppProject, sync policy and owner references. If count or destinations differ, stop before synchronization.
+Wait for reconciliation. Check parent conditions and compare its UID with the creation record. Run the following read-only check before every promotion and after recovery using the independently reviewed values commit.
+
+```bash
+read -r -p "Approved values commit: " rev
+[[ "$rev" =~ ^[0-9a-f]{40}$ && ! "$rev" =~ ^0{40}$ ]] || exit 1
+uid=$(lab_kube get applicationsets.argoproj.io demo-multisource -n argocd \
+  -o jsonpath='{.metadata.uid}')
+lab_kube get applications.argoproj.io -n argocd -o json |
+  jq -e --arg uid "${uid:?missing parent UID}" --arg rev "$rev" '
+    [.items[] | select(any(.metadata.ownerReferences[]?;
+      .kind == "ApplicationSet" and .controller == true and .uid == $uid))] as $children |
+    ([$children[].metadata.name] | sort) ==
+      ["demo-app-dev","demo-app-prod","demo-app-staging","demo-app-test"] and
+    all($children[];
+      (.metadata.name | sub("^demo-app-"; "")) as $e |
+      .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and
+      .operation == null and .spec.project == "demo-platform" and
+      .spec.destination == {server:"https://kubernetes.default.svc",namespace:("demo-" + $e)} and
+      .spec.source == null and (.spec.syncPolicy // {}) == {} and
+      (.spec.ignoreDifferences // []) == [] and
+      .spec.sources == [
+        {repoURL:"https://charts.example.com",chart:"demo-app",targetRevision:"0.1.0",
+         helm:{valueFiles:[("$values/environments/" + $e + "/values.yaml")]}},
+        {repoURL:"https://gitlab.example.com/platform/demo-gitops-values.git",
+         targetRevision:$rev,ref:"values"}] and
+      .status.sync.revisions == ["0.1.0",$rev] and
+      (.status.sync.status == "Synced" or .status.sync.status == "OutOfSync") and
+      ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0)'
+```
+
+Stop on false, missing output or errors. Investigate unexpected defaults and pending comparisons. This verifies selected child fields and compared revisions. It cannot prove which revisions were deployed or detect all unrelated owners.
 
 ## 11. Phase 8 — Manual Dev deployment
 
-\`\`\`bash
-argocd app get demo-app-dev
-argocd app diff demo-app-dev
-\`\`\`
+Use [Chapter 044](044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) section 12 in the same verified session. Run its diff and approval steps for the generated Dev child only. Skip standalone creation. Confirm both compared revisions and inspect the exact diff. A clean diff requires no sync. Recheck ownership, pins and permissions before the approved operation. Verify the successful operation's applied revision pair, rollout, ready endpoints and HTTP behavior. Investigate timeouts before retrying.
 
-Review desired changes and any deletion candidates. After approval:
-
-\`\`\`bash
-argocd app sync demo-app-dev
-argocd app wait demo-app-dev --sync --health --timeout 300
-kubectl get deployments,pods,services -n demo-dev
-kubectl get endpointslices -n demo-dev
-kubectl get events -n demo-dev --sort-by=.lastTimestamp
-\`\`\`
-
-Verify the actual HTTP health endpoint and application SLOs. \`Synced\` and \`Healthy\` are distinct states. A successful sync does not prove acceptable error rate or latency.
+Before testing, record request path, expected response, minimum sample size, observation window, latency and error thresholds. Report failed requests separately and compute latency percentiles on the stated population. Missing traffic cannot establish an SLO pass.
 
 ## 12. Phase 9 — Promotion gates
 
@@ -325,24 +340,26 @@ GitLab CI builds, scans, signs and verifies the image **once**. Promote its same
 | Staging | Load/security/reliability evidence | Release owner |
 | Production | Change approval, SLO baseline and rollback plan | Authorized production owner |
 
-For each environment, update the protected values repository through a reviewed GitLab MR, capture its resolved commit, inspect Argo CD diff, synchronize after approval, and validate Pods/Service endpoints plus HTTP error rate and latency.
+For each gate, change only the intended overlay through a protected MR. Validate the merged snapshot and record its full commit. In a separate release MR update the second source's targetRevision to that SHA. Run section 5 with the new SHA and compare all four renders against the previous snapshot. Stop if another environment's workloads change. After approval reconcile the existing parent through its authorized platform workflow and confirm the live template matches the release commit. A Git merge alone cannot update this manually created parent.
+
+Repeat section 10's read-only check. Use the environment owner's approved workflow with the same two revision checks as Dev, binding the exact Application, namespace and values path from section 5. The Dev script is deliberately restricted to Dev. Verify sync history for the other three children stayed unchanged. Record both applied revisions and runtime evidence for each approved gate.
 
 Do not bypass an environment merely because the ApplicationSet already created its Application object.
 
 ## 13. Phase 10 — Failure injection matrix
 
-Use disposable Dev only; production-related tests must be tabletop unless separately approved.
+Use offline copies or isolated single-child Dev fixtures for template and inventory faults. Never change the shared template to inject a Dev-only fault. Keep production scenarios tabletop.
 
 | Drill | Injected condition | Expected signal | Safe recovery |
 | --- | --- | --- | --- |
-| A | Wrong \`$values\` ref | Manifest generation error | Restore matching \`ref\` |
+| A | Wrong `$values` ref | Manifest generation error | Restore matching `ref` |
 | B | Missing values path | Repo-server/Helm render error | Revert path |
 | C | Unapproved chart repo | AppProject source denial | Restore approved source |
 | D | Invalid chart version | Chart fetch/render failure | Restore pinned version |
 | E | Unauthorized destination | AppProject destination denial | Restore approved namespace |
-| F | Invalid image digest | ImagePullBackOff / Degraded | Git revert digest |
-| G | Broken readiness probe | Synced but Degraded | Git revert probe |
-| H | Unexpected generator element | Fifth Application generated | Reject/revert generator change |
+| F | Malformed or unavailable digest | Schema rejection or pull errors and stalled rollout | Git revert digest |
+| G | Broken readiness probe | Sync may succeed while readiness fails | Git revert probe |
+| H | Unexpected generator element | Validator rejects change, unexpected child possible if bypassed | Follow section 15 |
 | I | Duplicate resource identity | Shared-resource or repeated-resource warning | Remove collision |
 | J | Controller outage (tabletop) | Delayed reconciliation | Restore control plane, verify backlog |
 
@@ -357,31 +374,31 @@ For each drill record the fault, expected and actual status, logs/events, recove
 3. Inspect Argo CD sync/health and Kubernetes Pod events.
 4. Confirm the image digest cannot be pulled; distinguish registry outage from wrong digest.
 5. Open a GitLab revert MR to restore the last-known-good values.
-6. Obtain required approval, merge and let Argo CD compare new desired state.
-7. Manually sync Dev; wait for sync and health.
+6. Merge after approval. Verify the restored Dev render and unchanged peers. Follow section 12 to advance the release pin to the new revert commit and reconcile the existing parent. Confirm all four comparisons in section 10. An old snapshot can unintentionally undo other environments' changes.
+7. Repeat section 11 for the approved recovery diff. Verify applied revisions, sync and health.
 8. Verify Deployment image digest, ready replicas, Service endpoints and HTTP SLIs.
 9. Record detection time, recovery time, root cause and preventive checks.
 
-Do not use \`helm rollback\` or untracked \`kubectl rollout undo\` as the standard recovery path for Argo CD-owned resources.
+Do not use `helm rollback` or untracked `kubectl rollout undo` as the standard recovery path for Argo CD-owned resources.
 
 ## 15. Phase 12 — Unexpected Application generation
 
 **Scenario:** An ApplicationSet inventory change creates a fifth Application.
 
-1. Identify the ApplicationSet and resolved Git commit.
+1. Identify the live parent UID, release commit, List inputs and values commit. Restrict sync access to the unexpected child immediately.
 2. Compare expected and actual generated Application names/destinations.
 3. Confirm auto-sync remains disabled.
 4. Verify AppProject and Kubernetes RBAC prevent unauthorized deployment.
-5. Stop promotion; revert the generator/inventory change via approved GitLab MR.
+5. Stop promotion. Revert the generator change via an approved release MR and reconcile the parent. Effective `create-update` can retain the fifth child.
 6. Inspect owner references, deletion policy and finalizers **before** deleting anything.
-7. Verify the intended four Applications remain and no unauthorized resources were created.
+7. Obtain separate approval for targeted retirement or ownership transfer of the stale child and any affected resources. Verify section 10 and audit actual sync history and remaining workloads before closure.
 8. Add CI allowlist checks and an alert on generated Application count.
 
 Never delete the entire ApplicationSet as a quick fix. Generator and Application deletion behavior can be destructive.
 
 ## 16. Troubleshooting decision tree
 
-\`\`\`text
+```text
 Unexpected generated Application count?
   -> ApplicationSet generator, template, Git inventory, ownership
 Application source comparison failed?
@@ -389,14 +406,14 @@ Application source comparison failed?
 Application destination denied?
   -> AppProject and Kubernetes RBAC
 Application OutOfSync but Healthy?
-  -> Pending manual sync, live drift, ignored differences
+  -> Pending manual sync, live drift, desired changes
 Application Synced but Degraded?
   -> Image, probes, Pods, Service endpoints, runtime dependencies
 Application Healthy but user impact?
   -> HTTP errors, latency, traffic path, dependencies, SLO
 Unexpected delete/prune candidate?
   -> STOP: source changes, finalizers, ownership, PVC retention
-\`\`\`
+```
 
 Avoid force sync, disabling security controls or unapproved production patches.
 
@@ -438,7 +455,7 @@ An Argo CD control-plane outage can stop reconciliation while existing Pods cont
 - Manual production sync and reviewed change approvals.
 - No unauthorized ApplicationSet generators or cluster registrations.
 - No shared-resource ownership collisions.
-- No automated pruning/self-heal without risk approval.
+- Manual sync only throughout this exercise.
 - No plaintext secrets in Git, Helm values or evidence.
 
 Failure of any critical control means **NOT READY**, regardless of numeric score.
@@ -472,15 +489,20 @@ Do not interpret Dev/Test/Staging/Prod as separate clusters. Fleet deployment an
 | Evidence and reviewer sign-off | 5 |
 | **Total** | **100** |
 
-**PASS:** 85 or more points, all critical controls pass, required live tests performed, and reviewer sign-off recorded.  
-**NOT READY:** Any critical control fails.  
-**INCOMPLETE:** Required live tests or evidence missing; do not infer success from example manifests.
+Require live lab generation, Dev deployment, runtime measurements and controlled Dev recovery. Document all four promotion decisions and perform at least four drills, including recovery. Label offline and tabletop results explicitly. Record any unexecuted promotion as NOT TESTED. Do not claim a four-environment rollout without live evidence for every gate.
+
+Apply these rules in order.
+
+1. **NOT READY** if a critical control or required test fails.
+2. **INCOMPLETE** if required tests, critical checks, evidence or sign-off are missing.
+3. **NOT READY** if the completed assessment scores below 85.
+4. **PASS** otherwise. A capstone pass does not authorize production deployment.
 
 ## 22. Evidence worksheet
 
-Create \`docs/capstone-evidence.md\`:
+Create `docs/capstone-evidence.md`:
 
-\`\`\`markdown
+```markdown
 # Chapter 045 — Application Operations Capstone Evidence
 
 Date:
@@ -511,15 +533,16 @@ Deployment/Service endpoints:
 Application HTTP SLO:
 Test/Staging/Prod promotion gates:
 Failure tests completed:
-GitOps revert commit:
+Values revert commit and release pin commit:
+Compared and applied revision pairs per environment:
 Recovery duration:
 ApplicationSet deletion/finalizer review:
 Monitoring and backup owners:
 Open risks:
 Score / 100:
-Critical controls PASS/FAIL:
+Critical controls PASS/FAIL/NOT TESTED:
 Decision: PASS / NOT READY / INCOMPLETE
-\`\`\`
+```
 
 ## 23. Acceptance checklist
 
@@ -533,8 +556,8 @@ Decision: PASS / NOT READY / INCOMPLETE
 - [ ] Four Helm values overlays render and validate.
 - [ ] Dev sync/health/runtime SLOs tested.
 - [ ] Promotion gates require independent approvals.
-- [ ] No automated prune/self-heal without explicit approval.
-- [ ] At least four failure drills performed or explicitly marked not tested.
+- [ ] All children remain manual with no automated prune or self-heal.
+- [ ] At least four drills performed with execution mode and evidence recorded.
 - [ ] GitOps revert restores last-known-good runtime state.
 - [ ] Monitoring, HA, backup and recovery owners assigned.
 - [ ] Reviewer records score and final decision.
@@ -549,13 +572,13 @@ Handoff to the on-call team must include repository owners, chart/version lockin
 
 1. What is the distinction between ApplicationSet generation and Application reconciliation?
 2. Why is one cluster with four namespaces not equivalent to four independent clusters?
-3. How does \`$values\` resolve across sources?
+3. How does `$values` resolve across sources?
 4. Why must chart version and values Git commit be recorded together?
 5. What security risks arise from a Git file or Cluster generator?
 6. Why must AppProject controls be backed by Kubernetes RBAC?
 7. Why can an Application be Synced and Degraded?
 8. What happens when multiple sources render the same resource?
-9. Why does \`applicationsSync: create-update\` not guarantee deletion safety?
+9. Why does `applicationsSync: create-update` not guarantee deletion safety?
 10. How do you stop an unauthorized fifth Application from reaching production?
 11. Why should Argo CD-owned Helm applications recover through Git revert?
 12. What evidence proves a production promotion meets its SLO?
@@ -570,4 +593,17 @@ Part 09 — Argo CD Applications and ApplicationSets:
 - **044:** Multi-Source Applications, Helm Values Repositories and ApplicationSet Governance.
 - **045:** Applications and ApplicationSets Production Operations Capstone.
 
-**Next: Chapter 046 — Argo CD Enterprise RBAC, SSO, AppProject Security and Multi-Tenancy**, beginning Part 10 — Argo CD Security, Multi-Tenancy and High Availability.
+## Official references
+
+- [Multiple sources](https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/)
+- [Helm integration](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
+- [Sync command](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_sync/)
+- [Diff command](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/)
+- [Projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
+- [Controller policies](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)
+- [Deletion and retention](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/)
+- [List generator](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-List/)
+
+---
+
+[← Previous · 044](044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) · [GitOps index](../README.md) · [Next · 046 →](../10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md)

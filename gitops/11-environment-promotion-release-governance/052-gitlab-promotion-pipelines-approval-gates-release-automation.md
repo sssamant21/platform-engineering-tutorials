@@ -10,6 +10,7 @@
 ## 1. Learning objectives
 
 By the end of this chapter, you can:
+
 1. Design a pipeline that builds an artifact once and promotes its immutable digest.
 2. Separate application-source pipelines from GitOps configuration changes.
 3. Create promotion merge requests using scoped GitLab API credentials.
@@ -21,23 +22,14 @@ By the end of this chapter, you can:
 
 ## 2. Enterprise release workflow
 
-```text
-Source MR -> tests -> build -> SBOM/sign/scan -> registry digest
-                                               |
-                                        release metadata
-                                               |
-                           GitLab API creates GitOps promotion MR
-                                               |
-                         CI render/policy tests + CODEOWNERS review
-                                               |
-                             protected branch merge/approval
-                                               |
-                                 Argo CD observes Git revision
-                                               |
-                          sync -> readiness -> smoke test -> evidence
-                                               |
-                              next environment promotion MR
-```
+Continue the four gates from [Chapter 051](051-environment-promotion-architecture-release-governance.md). The application pipeline builds, signs and verifies one image. A bot proposes a Dev change in the GitOps repository. After each approved deployment, the release owner verifies the deployed revision, artifact and workload evidence before proposing the next overlay.
+
+| Proposal | Required input |
+| --- | --- |
+| Dev | Signed build record and passing artifact policy |
+| Test | Dev deployment and smoke test for that digest |
+| Staging | Test deployment and integration results for that digest |
+| Production simulation | Staging SLO evidence, rollback plan, window and independent approvals |
 
 The CI system proposes changes; GitOps defines desired state; Argo CD reconciles it. **Do not equate a successful pipeline with a successful Kubernetes rollout.** Promotion success requires verifying the intended revision and actual running digest.
 
@@ -48,9 +40,9 @@ The CI system proposes changes; GitOps defines desired state; Argo CD reconciles
 - A container registry with immutable digest access.
 - Argo CD staging Application and restrictive AppProject.
 - Approved runner images with pinned versions and no privileged Docker socket by default.
-- Scoped GitLab API credential or supported job-token access to create merge requests.
+- Scoped GitOps project credential authorized to create MRs. The documented CI job token permissions for the merge requests API cover list and get operations. Do not assume POST is permitted.
 - Optional GitLab protected environments and deployment approvals, depending on edition/tier.
-- `kubectl`, `argocd`, `jq`, `git`, `curl`, `sha256sum` for local validation.
+- Bash, Python 3.10+, PyYAML, `kubectl`, `argocd`, `jq` and `git` for local validation.
 
 GitLab features and API permissions vary by version, tier and token type. Confirm supported protected-environment deployment approvals and API access in your installation before relying on them.
 
@@ -63,22 +55,26 @@ demo-web-source/
   ci/
     build.sh
     verify.sh
-    create-promotion-mr.sh
-    validate-release.sh
+    propose-dev.sh
+    validate-release.py
+    open-staging-mr.py
   tests/
 
 gitops-config/
   CODEOWNERS
+  apps/demo-web/base/
   apps/demo-web/overlays/
     dev/kustomization.yaml
+    test/kustomization.yaml
     staging/kustomization.yaml
     prod/kustomization.yaml
   argocd/
-    dev.yaml
-    staging.yaml
-    prod.yaml
-  release-metadata/
-    release-2026-001.yaml
+    dev-app.yaml
+    test-app.yaml
+    staging-app.yaml
+    prod-app.yaml
+  policies/
+    check-render.py
 ```
 
 Use immutable image digests in overlays, and store non-sensitive release metadata such as source commit, registry digest, CI pipeline URL and change ticket.
@@ -88,230 +84,269 @@ Use immutable image digests in overlays, and store non-sensitive release metadat
 | State | Entry condition | Next step | Failure handling |
 | --- | --- | --- | --- |
 | Built | CI published immutable image | Verify artifact | Stop on build error |
-| Verified | Tests, scan, signature/provenance pass | Create staging MR | Block on policy failure |
+| Verified | Tests, scan, signature/provenance pass | Propose Dev MR | Block on policy failure |
 | Proposed | GitOps MR opened | Review and approve | Leave MR open for correction |
 | Approved | Required checks and reviewers passed | Merge protected branch | Block unauthorized merge |
 | Reconciled | Argo CD synced expected Git revision | Check health and digest | Diagnose sync failure |
 | Validated | Smoke/SLO checks pass | Propose next environment | Hold on regression |
 | Released | Production approval and validation pass | Archive evidence | Monitor and close |
-| Reverted | Reviewed GitOps revert merged | Validate restored revision | Escalate if rollback fails |
+| Revert merged | Reviewed rollback approved and merged | Reconcile and verify the restored digest | Escalate if rollback fails |
 
 Never automatically promote to the next environment solely because an earlier CI job completed. The previous environment must have verifiable deployment and health evidence.
 
 ## 6. Example GitLab CI pipeline
 
-This is an **integration skeleton**: internal runner images and the `ci/*.sh` scripts must be implemented, reviewed and pinned before use.
+This source-repository skeleton automates the first proposal only. Implement and review the builder, verifier and Dev proposal scripts before running. Use trusted runner images pinned by digest in place of the illustrative tags. The GitOps repository needs its own required MR validation pipeline.
 
 ```yaml
-stages:
-  - test
-  - build
-  - verify
-  - propose
+stages: [test, build, verify, propose]
 
-default:
-  interruptible: true
-
-variables:
-  GIT_STRATEGY: fetch
+.release_only:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
 
 unit_test:
   stage: test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  interruptible: true
   image: python:3.12-slim
   script:
     - python -m pip install -r requirements.txt
     - python -m pytest -q
 
 build_image:
+  extends: .release_only
   stage: build
   image: registry.example.internal/ci/secure-builder:PINNED_VERSION
   script:
-    - ./ci/build.sh
+    - ./ci/build.sh release.json
+    - python ci/validate-release.py release.json "$CI_COMMIT_SHA" "$CI_PIPELINE_ID"
   artifacts:
-    paths:
-      - release.env
-    reports:
-      dotenv: release.env
+    paths: [release.json]
     expire_in: 7 days
 
 verify_image:
+  extends: .release_only
   stage: verify
   image: registry.example.internal/ci/security-tools:PINNED_VERSION
   needs:
     - job: build_image
       artifacts: true
   script:
-    - ./ci/verify.sh
+    - python ci/validate-release.py release.json "$CI_COMMIT_SHA" "$CI_PIPELINE_ID"
+    - ./ci/verify.sh release.json
+  artifacts:
+    paths: [verification.json]
+    expire_in: 7 days
 
-propose_staging:
+propose_dev:
+  extends: .release_only
   stage: propose
+  interruptible: false
   image: registry.example.internal/ci/gitlab-client:PINNED_VERSION
   needs:
     - job: build_image
       artifacts: true
     - job: verify_image
-  resource_group: staging-promotion
+      artifacts: true
+  resource_group: demo-web-dev
   script:
-    - ./ci/create-promotion-mr.sh staging
-  rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - python ci/validate-release.py release.json "$CI_COMMIT_SHA" "$CI_PIPELINE_ID"
+    - ./ci/propose-dev.sh release.json verification.json
 ```
 
-The `release.env` artifact must contain **only non-secret values**, e.g. `IMAGE_DIGEST=sha256:...` and `SOURCE_SHA=...`. Never place API tokens in dotenv artifacts: artifacts can be downloaded by users with appropriate project access.
+The build waits for the test stage. All three release jobs use the same protected default-branch push condition. The verifier must check the exact repository and digest, signature, SBOM, scan and provenance, then emit authenticated evidence bound to the build commit, pipeline ID and digest. The proposer must verify that binding again. A retried build could otherwise supply a different artifact than the one verified.
 
-### CI security requirements
+Use isolated runners without a privileged Docker socket. Restrict credentials to the protected jobs that need them. Keep MR and fork pipelines unprivileged. Never source artifacts as shell code or include secrets in artifacts. Store signed release records and gate evidence in a protected durable system beyond the rollback window. The seven-day job artifact is temporary transport. Later gates retrieve the original build record, never substitute their own pipeline ID or rebuild the candidate.
 
-- Pin runner images and dependencies; use approved build tooling.
-- Separate protected production credentials from untrusted merge-request pipelines.
-- Use protected/masked variables or short-lived credentials where supported.
-- Avoid exposing secrets to fork pipelines and unreviewed CI definitions.
-- Restrict who can edit `.gitlab-ci.yml`, release scripts and runner configuration.
-- Set runner egress restrictions and isolate untrusted builds.
-- Enforce signature, provenance and vulnerability policy before proposal.
+Use CI Lint on the installed GitLab version. Simulate MR, fork, tag, unprotected branch, scheduled and protected default-branch push cases. Only the last should include the release jobs. MR pipelines should include the unprivileged test job. Some excluded sources may produce no pipeline. A failed test or verifier must prevent proposal.
 
 ## 7. Release metadata contract
 
-A promotion job should receive structured, validated inputs:
+The example `release.json` contains synthetic data for local tests. Keep environment-specific reviews and change tickets in separate gate records keyed by the original build and target.
 
-```yaml
-apiVersion: platform.example/v1
-kind: ReleaseRecord
-metadata:
-  name: demo-web-2026-001
-spec:
-  application: demo-web
-  sourceCommit: REPLACE_WITH_GIT_SHA
-  image: registry.example.internal/demo/web
-  digest: sha256:REPLACE_WITH_64_HEX_CHARACTERS
-  buildPipeline: https://gitlab.example.internal/platform/demo-web/-/pipelines/123
-  targetEnvironment: staging
-  changeTicket: CHANGE-1234
+```json
+{
+  "application": "demo-web",
+  "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "image": "registry.example.internal/demo/web",
+  "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "buildPipeline": "123"
+}
 ```
 
-The example is a repository document, **not** a Kubernetes custom resource to apply. Validate the digest with `^sha256:[a-f0-9]{64}$`, the source commit format and allowed environment values. Use a stable release identifier to avoid duplicate merge requests on retry.
+Save as `ci/validate-release.py`. This lab uses 40-character Git commit IDs and a numeric pipeline ID encoded as a string. The caller supplies independent expected identifiers.
+
+```python
+import json
+import re
+import sys
+from pathlib import Path
+
+def unique(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise SystemExit("Duplicate release field")
+    return result
+
+if len(sys.argv) != 4:
+    raise SystemExit("Supply record path, build commit and pipeline ID")
+path, sha, pipeline = sys.argv[1:]
+record = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique)
+fields = {"application", "sourceCommit", "image", "digest", "buildPipeline"}
+if not isinstance(record, dict) or set(record) != fields:
+    raise SystemExit("Unexpected release fields")
+if not all(isinstance(v, str) for v in record.values()):
+    raise SystemExit("Expected strings")
+if not (record["application"] == "demo-web"
+        and record["image"] == "registry.example.internal/demo/web"
+        and re.fullmatch(r"sha256:[0-9a-f]{64}", record["digest"])
+        and re.fullmatch(r"[0-9a-f]{40}", sha) and sha != "0" * 40
+        and re.fullmatch(r"[1-9][0-9]*", pipeline)
+        and record["sourceCommit"] == sha and record["buildPipeline"] == pipeline):
+    raise SystemExit("Release identity mismatch")
+print("Release format and build identifiers match")
+```
+
+A valid record can still describe an unpublished or unsigned image. Verify its provenance independently. Bind the environment proposal to the expected GitOps base commit, overlay path, approved digest, source project, completed prior gate and release order.
 
 ## 8. Create a promotion merge request via GitLab API
 
-The following shell illustrates a **staging-only** workflow. Use a GitLab API credential with only the required project permissions; `GITLAB_TOKEN` must be injected securely by the runner. Never print it.
+This staging example covers the final API step only. Keep it separate from the Dev job. Use a dedicated test GitOps project and inject a narrowly scoped project access token from the protected runner's secret manager. The identity must be permitted to create proposal branches and MRs while being unable to merge, approve its own change, push to main or deploy. Review the fixed HTTPS host and numeric GitOps project ID in trusted code. Never accept a destination URL from the release artifact.
 
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
+Before calling the example, the trusted staging orchestrator must perform these steps.
 
-: "${GITLAB_URL:?required}"
-: "${GITOPS_PROJECT_ID:?required}"
-: "${GITLAB_TOKEN:?required}"
-: "${RELEASE_ID:?required}"
+1. Validate the original record and signature. Require passing Dev and Test evidence for the same digest. Confirm this release is still eligible in the release ledger.
+2. Fetch current protected `main` and record its SHA. Create `promote/staging/demo-web-<buildPipeline>` from that commit in the GitOps project. Use one source project for this naming convention.
+3. Change only the staging overlay digest using a structured YAML editor. Render and compare all four environments. Require a one-file diff and authenticated release evidence.
+4. Commit and push the proposal branch without force using approved Git authentication. Record the reviewed proposal SHA. On retry verify the existing branch and commit against the stored evidence. Never silently repoint a branch.
+5. Supply the original build pipeline ID, expected main SHA and expected proposal SHA to `ci/open-staging-mr.py`. Retain the release ledger after branch cleanup.
 
-TARGET_BRANCH="main"
-SOURCE_BRANCH="promote/staging/${RELEASE_ID}"
+```python
+import json
+import os
+import re
+import sys
+from http.client import HTTPSConnection
+from urllib.parse import quote, urlencode
 
-# 1. Fetch the protected GitOps repository using approved Git credentials.
-# 2. Create SOURCE_BRANCH from the latest TARGET_BRANCH.
-# 3. Change only the staging overlay to the verified image digest.
-# 4. Commit with release ID, source SHA and digest.
-# 5. Push the branch with a scoped identity.
+HOST = "gitlab.example.internal"
+PROJECT = 1234
 
-# 6. Propose the MR; URL-encode user-controlled values with jq.
-payload="$(jq -n \
-  --arg source "$SOURCE_BRANCH" \
-  --arg target "$TARGET_BRANCH" \
-  --arg title "Promote demo-web to staging: $RELEASE_ID" \
-  '{source_branch:$source,target_branch:$target,title:$title,remove_source_branch:true}')"
+def require(ok, reason):
+    if not ok:
+        raise SystemExit(reason)
 
-curl --fail-with-body --silent --show-error \
-  --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-  --header "Content-Type: application/json" \
-  --data "$payload" \
-  "$GITLAB_URL/api/v4/projects/$GITOPS_PROJECT_ID/merge_requests"
+def api(method, path, payload=None):
+    conn = HTTPSConnection(HOST, timeout=15)
+    headers = {"PRIVATE-TOKEN": os.environ["GITLAB_TOKEN"],
+               "Content-Type": "application/json"}
+    try:
+        body = None if payload is None else json.dumps(payload)
+        conn.request(method, f"/api/v4/projects/{PROJECT}/" + path, body, headers)
+        response = conn.getresponse()
+        expected = 201 if method == "POST" else 200
+        require(response.status == expected, f"GitLab HTTP {response.status}, reconcile before retry")
+        return json.loads(response.read())
+    finally:
+        conn.close()
+
+def propose(pipeline, base, head):
+    require(re.fullmatch(r"[1-9][0-9]*", pipeline), "Invalid pipeline")
+    require(base != head and all(re.fullmatch(r"[0-9a-f]{40}", value)
+            and value != "0" * 40 for value in (base, head)), "Invalid commit pair")
+    branch = "promote/staging/demo-web-" + pipeline
+    for ref, expected in (("main", base), (branch, head)):
+        info = api("GET", "repository/branches/" + quote(ref, safe=""))
+        require(info["commit"]["id"] == expected, "Branch moved")
+    query = urlencode(dict(state="all", scope="all", source_branch=branch,
+                           target_branch="main", per_page=2))
+    matches = api("GET", "merge_requests?" + query)
+    require(isinstance(matches, list) and len(matches) <= 1, "Ambiguous MR history")
+    if matches:
+        mr = matches[0]
+    else:
+        mr = api("POST", "merge_requests",
+                 dict(source_branch=branch, target_branch="main",
+                      title="Promote demo-web to staging, build " + pipeline,
+                      remove_source_branch=True))
+    require(mr["source_project_id"] == mr["target_project_id"] == PROJECT
+            and mr["source_branch"] == branch and mr["target_branch"] == "main"
+            and mr["state"] == "opened" and mr.get("sha") == head
+            and type(mr["iid"]) is int and mr["iid"] > 0, "Review MR state or revision")
+    print("Staging proposal IID", mr["iid"])
+
+if __name__ == "__main__":
+    require(len(sys.argv) == 4, "Supply build pipeline ID, GitOps base and proposal SHA")
+    propose(*sys.argv[1:])
 ```
 
-**Idempotency:** Before creating a branch/MR, query for an existing open MR with the same release ID and target environment. If it exists, update or reuse it rather than creating duplicates. Handle HTTP 409 conflicts, protected branch failures, rate limits and retries with bounded exponential backoff. For production, never auto-merge an MR without required independent approvals.
+The client checks both tips before proposal. It cannot atomically lock either branch or guarantee exactly-once creation. It stops on ambiguous, closed or merged records, mismatched commits, redirects and unexpected responses. If GitLab has not populated the MR SHA yet, inspect the existing record after a bounded delay. A timeout after POST can mean the MR already exists. Reconcile by branch, project, IID and recorded commit before any retry. After branch removal consult the ledger first. Never recreate a completed release automatically.
 
 ## 9. Protected branches, CODEOWNERS and approvals
 
-Example `CODEOWNERS`:
+Use the GitOps repository's root `CODEOWNERS` file from Chapter 051. In the separate source repository protect its own CI and release scripts too.
 
 ```text
-/apps/demo-web/overlays/dev/       @platform/dev-owners
-/apps/demo-web/overlays/staging/   @platform/release-owners
-/apps/demo-web/overlays/prod/      @platform/prod-approvers @security/reviewers
-/argocd/                           @platform/argocd-admins
-/.gitlab-ci.yml                    @platform/ci-admins
-/ci/                               @platform/ci-admins
+[CI owners]
+/.gitlab-ci.yml @platform/ci-admins
+/ci/ @platform/ci-admins
+/CODEOWNERS @platform/ci-admins
+
+[Security]
+/.gitlab-ci.yml @security/reviewers
+/ci/ @security/reviewers
+/CODEOWNERS @security/reviewers
 ```
 
-Configure GitLab protected branches and merge request approval rules. Verify the installed tier supports required approval enforcement, and test that the release bot cannot approve its own MR or bypass protected branch restrictions.
+Protect the default branches, explicitly set direct push access to **No one**, restrict merges and enforce Code Owner approvals where supported. Verify disjoint reviewer groups and prevent author or committer self-approval. Recheck approvals after source changes and review overlapping rules. Two names on one line do not require both people to approve.
 
-**Two distinct gates:**
-1. **GitOps MR approval** controls desired state entering a protected branch.
-2. **Deployment approval** (if enabled and supported) controls a GitLab deployment job.
-
-An Argo CD auto-sync Application will deploy after the Git merge without waiting for a GitLab deployment job. Therefore, GitLab deployment approvals do not automatically gate Argo CD auto-sync. Design the effective release boundary explicitly: protected Git merge, manual Argo CD sync with controlled RBAC, or an integrated approval controller.
+The protected GitOps MR controls desired state. A protected GitLab deployment environment controls a job targeting that environment. The proposal job above does not declare an environment and has no deployment gate. Where GitLab deployment approvals are configured, an approved deployment job still needs to be run. An independent Argo CD auto-sync can deploy a merged change without waiting for that job. This lab uses manual Argo CD sync and separate deployment authorization. Test the effective path end to end.
 
 ## 10. Promotion concurrency and retry design
 
 Use GitLab `resource_group` for promotion proposal jobs that target the same environment. This serializes those jobs within the relevant project; it does **not** serialize independent Argo CD reconciliations or jobs in other projects.
 
-Additional safeguards:
-- Compare-and-swap against the latest GitOps branch HEAD before committing.
+The group lock ends when the job finishes. Require a protected merge-time check tied to the latest source and target commits. Use a tested merge train or coordinated release controller where available. A successful branch comparison during proposal cannot close the race at merge time.
+
+Additional safeguards include the following.
+
+- Reject stale base commits and invalidate approvals when the proposed SHA changes.
 - Ensure a candidate release is still the intended next release.
 - Prevent an older retry from overwriting a newer approved digest.
 - Avoid mixing infrastructure and application promotions in one unreviewable MR.
 - Add a release lock or policy check at the GitOps merge boundary if multiple pipelines target the same environment.
 
+For 401 or 403 stop and verify identity and permissions. Investigate validation failures before retrying. For 429 respect the retry delay. Retry transient reads with bounded backoff and jitter. Reconcile uncertain writes before retrying them. Never force-push to resolve a release conflict.
+
 ## 11. Hands-on lab A — Build and verify an immutable release
 
-**Goal:** produce a traceable release record without exposing secrets.
-
-1. Run unit and integration tests.
-2. Build and publish an image using the approved builder.
-3. Resolve its registry digest.
-4. Generate an SBOM and perform vulnerability/signature checks.
-5. Produce `release.env` containing only the digest and source commit.
-6. Confirm digest syntax and source-to-artifact traceability.
+Use the section 7 fixture for an offline format check.
 
 ```bash
-grep '^IMAGE_DIGEST=' release.env
-grep '^SOURCE_SHA=' release.env
-# Never cat the complete CI environment or masked variables.
+python ci/validate-release.py release.json aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 123
 ```
 
-**Pass:** artifact exists, digest is immutable and security gates pass; the release record contains no credentials.
+Change one field at a time. Require rejection for a different source commit, pipeline ID or registry, an invalid digest, duplicate keys or unexpected fields. Then restore the fixture. For a live trial, publish a real image once from the protected build, verify it and retain authenticated evidence. Replace the synthetic inputs with the independently approved build identifiers. Never log tokens or the entire job environment.
 
 ## 12. Hands-on lab B — Staging promotion MR
 
-1. Use the verified digest from Lab A.
-2. Create a new GitOps branch from the protected default branch.
-3. Change only the staging overlay.
-4. Render the staging manifests and run policy checks.
-5. Open an MR with evidence and required reviewers.
-6. Merge after approvals.
-7. Refresh and reconcile the staging Application.
+Complete the Dev and Test gates in [Chapter 051](051-environment-promotion-architecture-release-governance.md) first. Verify the two successful deployments use the original digest. Follow section 8 to prepare the staging proposal and run the API step only on the approved disposable project.
 
 ```bash
-kubectl kustomize apps/demo-web/overlays/staging
-argocd app get demo-staging --refresh
-argocd app diff demo-staging
-# If the Application uses manual sync, and after approval:
-argocd app sync demo-staging
-argocd app wait demo-staging --sync --health --timeout 300
-argocd app history demo-staging
+set -eu -o pipefail
+python ci/open-staging-mr.py "$BUILD_PIPELINE_ID" "$GITOPS_BASE_SHA" "$PROPOSAL_SHA"
 ```
 
-**Pass:** expected Git revision and image digest are deployed; smoke tests pass; GitLab MR and Argo CD history identify the release.
+Require approval of the final MR head and a passing pipeline for the current target. Record the merged GitOps SHA separately. In the clean GitOps checkout run the Chapter 051 section 10 workflow for `staging` using that merged SHA and the original digest. Verify the desired revision, last successful applied revision, ready replicas, runtime image identity, Service endpoints and HTTP evidence. Do not advance on a cached success, missing evidence or another branch change.
 
 ## 13. Hands-on lab C — Production approval denial test
 
-Use a production-*simulation* GitLab environment and cluster.
+Use an isolated GitLab simulation with no production connection. With dedicated non-administrator identities verify that direct pushes, merges without independent approvals and bot self-approval are blocked. Test unauthorized execution of a protected deployment job only if one actually exists. Otherwise record that mechanism as inapplicable and verify manual sync authorization independently. Use the [Chapter 051](051-environment-promotion-architecture-release-governance.md) section 13 permission probes without initiating an unauthorized sync.
 
-1. Attempt direct push to the protected production branch with a developer identity.
-2. Attempt to merge a production promotion MR without required approvals.
-3. Attempt to approve a bot-authored MR with the same identity if self-approval is prohibited.
-4. Attempt to trigger a protected deployment job without authorization (where supported).
-5. Confirm every unauthorized operation is denied and logged.
-
-**Pass:** no production-simulation desired state changes and audit evidence identifies each denied action. Do not test using an administrator identity.
+Require explicit denial evidence for each applicable action. Transport failures and nonexistent targets are inconclusive. Stop immediately if a prohibited change succeeds, preserve the evidence and invoke the recovery procedure.
 
 ## 14. Hands-on lab D — Retry and race-condition exercise
 
@@ -322,31 +357,53 @@ Simulate two staging promotions, release A and release B, both based on the same
 3. Merge B first after review.
 4. Attempt to complete A with stale assumptions.
 5. Verify the system detects a conflict or rejects an outdated release.
-6. Rebase/revalidate A only if business release ordering requires it.
+6. Verify that rebasing A alone cannot restore its eligibility. Require a new release decision, evidence and approval if the older digest is intentionally needed.
+
+The following offline model uses a temporary local repository. It demonstrates why checking only branch freshness is insufficient. The two numbers represent a trusted per-environment release sequence, independent of GitLab job IDs. A real implementation must enforce both checks atomically with the protected merge or under a shared lock.
+
+```bash
+set -eu -o pipefail
+(
+  sandbox=$(mktemp -d)
+  cd "$sandbox"
+  git init -q -b main
+  git config user.name "Release lab"
+  git config user.email "lab@example.invalid"
+  git commit -qm baseline --allow-empty
+  base=$(git rev-parse HEAD)
+  git branch proposal-a "$base"
+  git switch -q -c proposal-b "$base"
+  git commit -qm "Approved release B" --allow-empty
+  git switch -q main
+  git merge -q --ff-only proposal-b
+  current=$(git rev-parse HEAD)
+  last_approved=2
+  eligible() { [[ "$1" == "$current" && "$2" -gt "$last_approved" ]]; }
+  if eligible "$base" 1; then exit 1; fi
+  if eligible "$current" 1; then exit 1; fi
+  eligible "$current" 3
+  printf 'Stale and reordered candidates blocked. Disposable repository: %s\n' "$sandbox"
+)
+```
+
+Remove the disposable repository after inspection. This model does not exercise GitLab merge enforcement.
 
 **Pass:** an old retry cannot silently overwrite a newer approved digest.
 
 ## 15. Hands-on lab E — Rollback and release evidence
 
-In production simulation, promote a deliberately unhealthy test image and observe failed readiness. Revert the GitOps overlay to a known-good digest through a reviewed MR. Reconcile and validate actual running image digest, readiness and application health.
+Use two independently approved reversible training releases and simulate an SLO alert in the isolated production simulation. Freeze promotion. Confirm schema compatibility and the availability of the previous artifact. Follow [Chapter 051](051-environment-promotion-architecture-release-governance.md) section 12 to revert only the affected overlay through an approved MR. Deploy the **new revert commit** with the **previous digest** using the same reviewed sync procedure.
 
-```bash
-argocd app get demo-prod
-argocd app history demo-prod
-kubectl --context PROD_SIM_CONTEXT -n demo-prod get deployment,pods
-# After reviewed revert:
-argocd app sync demo-prod
-argocd app wait demo-prod --sync --health --timeout 300
-```
-
-**Pass:** recovery meets the measured objective and records the exact restored digest. Note that Git revert does not reverse database schema migrations or external state changes.
+Measure time to detection, mitigation and sustained recovery. Confirm the other three renders remained unchanged. A revert cannot undo database migrations, external side effects or rotated secrets. If the old binary is incompatible, use the reviewed forward-recovery plan.
 
 ## 16. Release evidence and post-deployment verification
 
 Record:
 
 ```text
-Release ID:
+Release ID and target environment:
+Prior gate evidence and release order:
+GitOps base and approved proposal SHAs:
 Source commit:
 CI pipeline ID:
 Image registry and digest:
@@ -369,7 +426,7 @@ A successful `argocd app wait --health` is necessary but insufficient by itself.
 | # | Symptom | Likely cause | Safe response |
 | --- | --- | --- | --- |
 | 1 | Promotion API returns 401/403 | Token scope or protected resource | Verify identity and project permissions |
-| 2 | MR creation returns 409 | Duplicate branch/MR | Reuse or update existing release MR |
+| 2 | MR creation returns 409 | Duplicate branch/MR | Reconcile state and verify source SHA before reuse |
 | 3 | MR cannot merge | Approval or pipeline policy | Resolve required gates; do not bypass |
 | 4 | CODEOWNERS not enforced | Approval settings/tier misconfigured | Configure and test enforcement |
 | 5 | Old digest overwrites new | Stale branch/race condition | Add HEAD check and release ordering |
@@ -389,11 +446,13 @@ A successful `argocd app wait --health` is necessary but insufficient by itself.
 
 ## 19. Production runbook — failed release automation
 
+Use the verified [Chapter 051](051-environment-promotion-architecture-release-governance.md) session for the affected lab target. Inspect only approved evidence in a private terminal.
+
 ```bash
-argocd app get APP_NAME --refresh
-argocd app diff APP_NAME
-argocd app history APP_NAME
-kubectl --context TARGET_CONTEXT -n TARGET_NAMESPACE get deploy,pods,events
+case "$app" in demo-dev|demo-test|demo-staging|demo-prod) ;; *) exit 1 ;; esac
+lab_argo app get "$app" --app-namespace argocd --refresh
+lab_argo app history "$app" --app-namespace argocd
+lab_kube -n "$app" get deploy,pods,events
 ```
 
 1. Identify whether failure occurred in build, registry, GitLab API, MR policy, Git merge, Argo CD reconciliation or Kubernetes rollout.
@@ -419,12 +478,14 @@ Delete only lab-created promotion branches, disposable Applications and temporar
 - [ ] Protected branch and CODEOWNERS approvals are tested.
 - [ ] Production approval cannot be bypassed by release automation.
 - [ ] Environment concurrency and stale-release handling are tested.
-- [ ] Staging and production simulation deploy identical approved digests.
+- [ ] All four gates use the same independently approved digest.
 - [ ] Argo CD revision, workload digest and health are validated.
 - [ ] Unauthorized promotion tests are denied and audited.
 - [ ] Failed deployment rollback is measured and documented.
 - [ ] Stateful rollback limitations and release owners are recorded.
 - [ ] End-to-end audit evidence is retained without secrets.
+
+Record each control as PASS, FAIL or NOT TESTED with its execution mode and redacted evidence. Local simulation cannot certify GitLab enforcement or workload recovery.
 
 ## 22. Knowledge check
 
@@ -446,8 +507,12 @@ Delete only lab-created promotion branches, disposable Applications and temporar
 - [GitLab Code Owners](https://docs.gitlab.com/user/project/codeowners/)
 - [GitLab Merge Request Approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
 - [Argo CD Automated Sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
-- [Argo CD Sync Status](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/)
+- [Argo CD Sync Options](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/)
+- [GitLab CI job token permissions](https://docs.gitlab.com/ci/jobs/ci_job_token/)
+- [Deployment approvals](https://docs.gitlab.com/ci/environments/deployment_approvals/)
+- [Code Owners syntax](https://docs.gitlab.com/user/project/codeowners/reference/)
+- [GitLab Branches API](https://docs.gitlab.com/api/branches/)
 
 ---
 
-**Chapter 052 complete.** Next: **Chapter 053 — Production Change Windows, Release Evidence and Compliance Automation**.
+[← Previous · 051](051-environment-promotion-architecture-release-governance.md) · [GitOps index](../README.md) · [Next · 053 →](053-production-change-windows-release-evidence-compliance-automation.md)

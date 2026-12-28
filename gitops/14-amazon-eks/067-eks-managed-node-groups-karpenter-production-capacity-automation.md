@@ -13,7 +13,7 @@ By completing this chapter you will:
 
 1. Compare EKS managed node groups, Karpenter and Cluster Autoscaler.
 2. Design safe bootstrap and application capacity separation.
-3. Configure Karpenter NodePools, EC2NodeClasses and NodeClaims.
+3. Configure NodePools and EC2NodeClasses and inspect controller-created NodeClaims.
 4. Manage Spot/On-Demand mix, topology, taints and resource reservations.
 5. Understand Karpenter consolidation, drift, expiration and disruption budgets.
 6. Prevent autoscaler conflicts and stranded workloads.
@@ -32,18 +32,20 @@ GitLab CI -> protected GitOps MR -> Argo CD
                                     |
 Pending Pod -> scheduler -> Karpenter controller
                                     |
-                       AWS EC2 / IAM / subnets
+                       NodeClaim request
                                     |
-                              NodeClaim
+                       AWS EC2 / IAM / subnets
                                     |
                           EC2 worker node
                                     |
                         Pod scheduling and health
 
-Parallel foundation:
-EKS managed node group -> CoreDNS, VPC CNI, Karpenter controller,
+Independent foundation:
+EKS managed node group -> CoreDNS, Karpenter controller,
                           Argo CD, observability and critical add-ons
 ~~~
+
+The VPC CNI DaemonSet must also run on application EC2 nodes. Karpenter reacts to unschedulable Pods. The scheduler binds Pods after suitable nodes become available.
 
 **Critical bootstrap rule:** the Karpenter controller needs reliable compute before it can provision Karpenter-managed nodes. Keep a managed node group or other explicitly supported bootstrap capacity independent of Karpenter itself.
 
@@ -79,7 +81,7 @@ Autoscaling cannot compensate for incorrect Pod resource requests, missing subne
 
 ## 5. Prerequisites
 
-- Existing healthy EKS staging cluster from Chapter 066.
+- Existing healthy EKS staging cluster from [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md).
 - Approved EKS and Karpenter compatibility matrix.
 - Terraform-managed VPC, IAM, security groups and bootstrap node group.
 - Approved IAM roles for Karpenter controller and provisioned nodes.
@@ -88,21 +90,36 @@ Autoscaling cannot compensate for incorrect Pod resource requests, missing subne
 - Prometheus/Grafana or approved CloudWatch observability.
 - AWS quotas and EC2 Spot/On-Demand capacity limits reviewed.
 
+Repeat the read-only account, private endpoint and temporary kubeconfig checks from [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) in a fresh Bash session with the authorized operator. Keep its functions and private file for these reads. Stop on any mismatch and repeat the checks after credential or configuration changes.
+
 ~~~bash
-aws sts get-caller-identity
-aws eks describe-cluster --name demo-eks-staging --region us-east-1
-kubectl get nodes -o wide
-kubectl -n kube-system get pods
+set -eu -o pipefail
+check67() {
+  identity66 || return 1
+  [[ -n "${target:-}" && -s "$cfg" ]] || return 1
+  local current actual
+  actual=$(k66 config view --minify --raw -o json |
+    jq -er --arg arn "$arn" --arg name "$cluster" '
+      select(."current-context" == $name and (.clusters | length) == 1 and
+        .contexts[0].context.cluster == $arn and .clusters[0].name == $arn and
+        .clusters[0].cluster["insecure-skip-tls-verify"] != true) |
+      .clusters[0].cluster | [.server, ."certificate-authority-data"] | @tsv') || return 1
+  current=$(cluster66) || return 1
+  [[ "$current" == "$target" && "$actual" == "$target" ]]
+}
+check67 || exit 1
+k66 get nodes -L node-role,karpenter.sh/nodepool,topology.kubernetes.io/zone
+k66 -n kube-system get pods
 helm version
 ~~~
 
-Stop if the AWS account, cluster context or ownership of node groups is unclear.
+The comparison rechecks the endpoint and CA against the earlier verified target. Keep the file private and unchanged. Recreate and verify it if in doubt. For a new installation, follow the sequencing in Lab A.
 
 ## 6. Bootstrap managed node group
 
 Use a small, highly available managed node group for platform-critical controllers. Spread nodes across approved AZs and use On-Demand capacity where appropriate.
 
-Illustrative Terraform module fragment:
+Within the [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) EKS module (21.0.0), add the system entry alongside the existing general entry. This excerpt shows only the new entry. Preserve the existing map and review the plan for unintended replacements and extra cost.
 
 ~~~hcl
 eks_managed_node_groups = {
@@ -120,7 +137,7 @@ eks_managed_node_groups = {
 }
 ~~~
 
-This fragment assumes a compatible terraform-aws-eks module configuration. Pin and verify module versions and inputs. System nodes should have sufficient CPU/memory for CoreDNS, Karpenter, Argo CD, monitoring and rolling upgrades. If taints are used, add compatible tolerations for essential components.
+The minimum of two allows a drop below three nodes. A multi-AZ group alone cannot guarantee one node per zone. Verify actual placement and available resources after one node fails. If Cluster Autoscaler manages a group, avoid resetting its desired capacity on each apply. System nodes should have sufficient CPU/memory for CoreDNS, Karpenter, Argo CD, monitoring and rolling upgrades. If taints are used, add compatible tolerations for essential components.
 
 ## 7. Karpenter installation architecture
 
@@ -140,22 +157,27 @@ Do not use broad wildcard EC2 permissions without the documented resource/tag co
 
 ## 8. Karpenter controller Helm installation
 
-Example Helm commands; replace versions and identity values with approved pinned values:
+Use the approved release for both OCI charts. For this example, provision the EKS Pod Identity agent and association for kube-system/karpenter, the node instance profile, an EC2_LINUX access entry for its **role ARN**, and the EventBridge rules and SQS queue first. Restrict iam:PassRole to the intended node role. Confirm the cluster name, queue, agent, DNS, registry access and AWS endpoints, including EKS Auth for Pod Identity. Mirror artifacts for isolated networks.
+
+Render locally for review. Set KARPENTER_VERSION to an exact approved stable chart version without a v prefix. Run in a new private directory.
 
 ~~~bash
-helm repo add karpenter https://charts.karpenter.sh
-helm repo update
+set -eu -o pipefail
+umask 077
+v=${KARPENTER_VERSION:?supply reviewed chart version}
+[[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+repo=oci://public.ecr.aws/karpenter
+helm template karpenter-crd "$repo/karpenter-crd" --version "$v" \
+  --namespace kube-system > crds.yaml
+helm template karpenter "$repo/karpenter" --version "$v" \
+  --namespace kube-system --skip-crds \
+  --set-string serviceAccount.name=karpenter \
+  --set-string nodeSelector.node-role=system \
+  --set-string settings.clusterName=demo-eks-staging \
+  --set-string settings.interruptionQueue=demo-eks-staging-karpenter > controller.yaml
 ~~~
 
-**Important:** the command above illustrates repository discovery only; current Karpenter releases may be distributed through OCI registries rather than that legacy chart repository. Use the official installation guide for the pinned release and pull from its supported OCI chart source. Install CRDs and controller in the prescribed sequence.
-
-Illustrative modern OCI installation pattern:
-
-~~~bash
-helm upgrade --install karpenter   oci://public.ecr.aws/karpenter/karpenter   --version APPROVED_KARPENTER_VERSION   --namespace kube-system   --set settings.clusterName=demo-eks-staging   --set settings.interruptionQueue=demo-eks-staging-karpenter   --wait
-~~~
-
-The command is incomplete without the controller IAM identity, chart-version-specific settings and node role configuration. Validate the exact Helm values schema before use. The controller must run on reliable bootstrap capacity.
+Verify the published chart digests, rendered image version and digest, RBAC and scheduling before sync. Source archive defaults may differ from release artifacts. Configure the same values in Argo CD with helm.skipCrds enabled for the controller source. Give the separate CRD chart sole ownership. Wait for CRDs to become Established, then sync the controller and verify both replicas on distinct system nodes, their PDB and AWS identity. Follow release-specific migration steps for existing installations. Never prune CRDs as a rollback shortcut.
 
 ## 9. EC2NodeClass example
 
@@ -167,9 +189,9 @@ kind: EC2NodeClass
 metadata:
   name: staging-general
 spec:
-  role: KarpenterNodeRole-demo-eks-staging
+  instanceProfile: KarpenterNodeInstanceProfile-demo-eks-staging
   amiSelectorTerms:
-    - alias: al2023@REPLACE_WITH_APPROVED_AMI_VERSION
+    - alias: al2023@v20240807
   subnetSelectorTerms:
     - tags:
         karpenter.sh/discovery: demo-eks-staging
@@ -182,7 +204,7 @@ spec:
     Owner: platform
 ~~~
 
-The AMI alias is intentionally a placeholder. Use a tested pinned AMI alias or explicit approved AMI selector for the installed Karpenter version; avoid unreviewed moving aliases in production. Subnet and security-group discovery tags must match actual AWS resources.
+The dated alias illustrates syntax only. Replace it before deployment with a current approved build available for the region, architecture and cluster version. Check resolved AMI IDs in status. The pre-created instance profile above is required when the controller cannot reach IAM to manage profiles via spec.role. Specify exactly one of these fields. A private EKS endpoint alone does not imply isolated egress. Verify discovery tags on approved private subnets and security groups. All matching security groups can attach, so inspect the full set.
 
 **Compatibility:** EC2NodeClass and NodePool API versions, fields and defaults depend on Karpenter release. Validate CRDs before applying.
 
@@ -216,7 +238,7 @@ spec:
         - key: karpenter.k8s.aws/instance-generation
           operator: Gt
           values: ["4"]
-      expireAfter: 720h
+      expireAfter: Never
   limits:
     cpu: "100"
     memory: 400Gi
@@ -234,11 +256,12 @@ spec:
 Karpenter creates NodeClaims representing requested capacity. Operators generally manage NodePools and EC2NodeClasses declaratively and observe NodeClaims; avoid manually editing NodeClaims unless following an approved recovery procedure.
 
 ~~~bash
-kubectl get nodepools
-kubectl get ec2nodeclasses
-kubectl get nodeclaims
-kubectl describe nodepool staging-general
-kubectl describe ec2nodeclass staging-general
+check67 || exit 1
+k66 get nodepools
+k66 get ec2nodeclasses
+k66 get nodeclaims
+k66 describe nodepool staging-general
+k66 describe ec2nodeclass staging-general
 ~~~
 
 ## 12. Spot versus On-Demand strategy
@@ -251,7 +274,7 @@ kubectl describe ec2nodeclass staging-general
 | Fault-tolerant workers | Mixed | Retry/checkpoint capability |
 | Stateful databases | Dedicated carefully reviewed nodes | Storage, quorum and disruption risk |
 
-Spot availability is not guaranteed. Use diverse instance types and AZs, interruption handling and application-level retries. Do not promise fixed savings percentages.
+For new launches the mixed pool prefers Spot over On-Demand when both are feasible. It sets no ratio or minimum. Reserve critical replicas on separately sized On-Demand capacity using placement constraints. A Spot-only Pod cannot fall back to On-Demand. Spot availability is not guaranteed. Use diverse instance types and AZs, interruption handling and application-level retries. Do not promise fixed savings percentages.
 
 ## 13. Scheduling and topology
 
@@ -273,6 +296,13 @@ spec:
       labels:
         app: scale-demo
     spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        karpenter.sh/nodepool: staging-general
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -283,6 +313,14 @@ spec:
       containers:
         - name: web
           image: registry.example.internal/demo/web@sha256:REPLACE_WITH_REAL_DIGEST
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
           resources:
             requests:
               cpu: "500m"
@@ -291,7 +329,7 @@ spec:
               memory: 1Gi
 ~~~
 
-This image digest is a placeholder. Hard zone constraints can cause Pods to remain Pending when EC2 capacity is unavailable in one AZ; choose strict versus preferred spread intentionally.
+Use an approved non-root image with a real digest and a working /ready endpoint on port 8080. The selector excludes [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) managed nodes. Ensure no other autoscaler advertises this label. ScheduleAnyway is a preference. Three replicas request 1.5 CPU and 1536 MiB. If a node has 1800m and 3072 MiB left after reservations and DaemonSets, it fits at most min(floor(1800/500), floor(3072/512)) = 3 replicas before other constraints. Seven replicas require at least three such nodes. Check Pod slots, subnet IPs and actual instance sizes separately. Hard zone constraints can cause Pods to remain Pending when EC2 capacity is unavailable in one AZ; choose strict versus preferred spread intentionally.
 
 ## 14. Capacity limits and safety rails
 
@@ -301,15 +339,9 @@ Set appropriate per-workload ResourceQuotas and LimitRanges, and restrict who ca
 
 ## 15. Consolidation, drift and disruption
 
-Karpenter may voluntarily replace or remove nodes due to:
+NodePool disruption budgets limit voluntary consolidation (empty or underutilized nodes) and drift. For a 10% budget, round up 10% of owned nodes, then subtract deleting and NotReady nodes. With 11 healthy nodes the allowance is two. With one deleting and one other NotReady it falls to zero. Apply the most restrictive active budget for the reason. A zero budget can pause new voluntary actions but cannot cancel work in progress.
 
-- Empty-node consolidation.
-- Underutilized-node consolidation.
-- Node expiration.
-- NodePool/EC2NodeClass drift.
-- Manual termination or infrastructure changes.
-
-Voluntary disruption respects supported budgets and eviction semantics, but node failures and Spot interruptions may occur outside those controls. Test PodDisruptionBudgets, graceful termination and drain behavior. Never rely on a PDB as absolute protection from EC2 instance loss.
+Expiration, interruption and manual deletion bypass this budget. The example disables age-based expiration with Never, so track patch deadlines and use controlled AMI drift. With a finite expireAfter, expiration can start draining without waiting for replacement readiness. Changing the template can drift existing claims rather than resetting their clocks. A PDB constrains voluntary evictions. It cannot stop EC2 loss, and an enforced terminationGracePeriod can end a drain even with blocked Pods. Test application shutdown and replacement capacity separately.
 
 ## 16. Drift and AMI lifecycle
 
@@ -340,24 +372,28 @@ Karpenter-managed NodeClaims and EC2 instances are controller-generated resource
 ## 18. GitLab policy gate
 
 ~~~yaml
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 stages: [validate, policy]
 
 validate_karpenter:
   stage: validate
-  image: registry.example.internal/ci/kubernetes-tools:PINNED_DIGEST
+  image: registry.example.internal/ci/kubernetes-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
     - ./ci/validate-karpenter-crds.sh
     - ./ci/validate-nodepool-budgets.sh
 
 policy_nodepools:
   stage: policy
-  image: registry.example.internal/ci/policy-tools:PINNED_DIGEST
+  image: registry.example.internal/ci/policy-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
     - ./ci/check-approved-instance-families.sh
     - ./ci/check-spot-and-ondemand-baselines.sh
 ~~~
 
-The internal scripts and images are illustrative interfaces. Implement them using approved schema validation and policy-as-code tooling, and enforce CODEOWNERS review for NodePool changes.
+Run these checks without cloud credentials in isolated runners. Reject unresolved placeholders, unapproved profiles or AMIs, broad discovery tags, missing limits and missing budgets. Require an explicit rotation plan when expiration is disabled. Validate against installed CRDs and perform authorized server-side dry runs in staging for admission rules. The internal scripts and images are illustrative interfaces. Implement them using approved schema validation and policy-as-code tooling, and enforce CODEOWNERS review for NodePool changes.
 
 ## 19. Observability and alerts
 
@@ -365,7 +401,7 @@ Monitor:
 
 - Unschedulable Pods and scheduling latency.
 - Karpenter controller availability and reconciliation errors.
-- NodeClaims by phase and failure reason.
+- NodeClaims by condition and failure reason.
 - Node provisioning duration and EC2 launch failures.
 - Spot interruption notices and termination events.
 - Consolidation and drift replacement frequency.
@@ -377,9 +413,11 @@ Monitor:
 
 Metrics vary by Karpenter release; discover actual series from the installed controller rather than assuming legacy metric names.
 
+For each lab, record the owner, approved spend and time limits, baseline, stop threshold, recovery revision and evidence. Stop on unexpected NodeClaims, system Pod disruption or SLO breach. Restore workload demand and policy through Git, then verify node count, service health, EC2 inventory and charges. Never delete a NodePool to pause scaling because dependent claims can cascade. Mark unexecuted tests pending.
+
 ## 20. Lab A — Bootstrap capacity verification
 
-1. Confirm managed system node group spans approved AZs.
+1. Confirm managed system node group spans approved AZs. On first install, complete Lab B now and then resume here.
 2. Check Karpenter controller placement on system nodes.
 3. Validate controller replicas and PodDisruptionBudget.
 4. Simulate application NodePool capacity reduction.
@@ -401,7 +439,7 @@ Metrics vary by Karpenter release; discover actual series from the installed con
 
 ## 22. Lab C — EC2NodeClass and NodePool
 
-1. Label approved subnets/security groups for discovery.
+1. Tag approved subnets/security groups for discovery.
 2. Apply EC2NodeClass with approved AMI selector.
 3. Apply staging NodePool with CPU/memory limits.
 4. Verify NodePool and EC2NodeClass Ready conditions.
@@ -420,10 +458,13 @@ Metrics vary by Karpenter release; discover actual series from the installed con
 6. Scale back to a safe baseline.
 
 ~~~bash
-kubectl -n demo-staging get pods -w
-kubectl get nodeclaims -w
-kubectl get nodes -o wide
+check67 || exit 1
+k66 -n demo-staging get pods -l app=scale-demo -o wide
+k66 get nodeclaims -l karpenter.sh/nodepool=staging-general
+k66 get nodes -l karpenter.sh/nodepool=staging-general -L karpenter.sh/capacity-type,topology.kubernetes.io/zone
 ~~~
+
+Repeat these snapshots during the test. Correlate an Unschedulable event, a new claim, its provider ID, the registered node and the Pod binding. Measure Pod creation to scheduling and to readiness separately. A pre-existing node alone cannot demonstrate scale-up.
 
 **Pass:** capacity is provisioned and Pods reach Ready within the staging objective.
 
@@ -432,11 +473,11 @@ kubectl get nodes -o wide
 1. Configure mixed capacity type requirements.
 2. Deploy interruption-tolerant synthetic workers.
 3. Record actual capacity types and instance diversity.
-4. Simulate Spot unavailability through a controlled policy/selector change rather than terminating shared nodes.
-5. Verify permitted On-Demand fallback.
+4. Use an On-Demand-only Pod selector in a separate trial to verify eligibility. Restore the original mixed policy.
+5. In an isolated harness with unchanged mixed requirements and no spare capacity, simulate exhausted Spot offerings. Capture failed Spot offerings and the subsequent On-Demand launch for the same demand.
 6. Compare cost and recovery behavior.
 
-**Pass:** the workload remains schedulable without relying on a single Spot pool.
+**Pass:** automatic fallback requires evidence from step 5. Mark it unverified if only forced placement succeeded.
 
 ## 25. Lab F — Topology spread and AZ shortage
 
@@ -465,7 +506,7 @@ kubectl get nodes -o wide
 1. Pin approved AMI version.
 2. Review a staged AMI selector change.
 3. Observe drift conditions.
-4. Verify controlled node replacement under disruption budget.
+4. Verify drift replacement under the disruption budget. Separately model finite expiration on a disposable pool and record drain timing independently. Never infer expiration behavior from drift.
 5. Check application SLO and bootstrap success.
 6. Revert configuration if compatibility fails.
 
@@ -480,12 +521,12 @@ kubectl get nodes -o wide
 5. Confirm worker retries or checkpoints.
 6. Record interruption recovery time.
 
-**Pass:** interruption handling is observable and workload recovery succeeds.
+**Pass:** record simulated recovery separately. A discussion alone establishes only tabletop readiness.
 
 ## 29. Lab J — PodDisruptionBudget protection
 
 1. Deploy a replicated synthetic API.
-2. Create an appropriate PDB.
+2. For three Ready scale-demo replicas, use policy/v1 in demo-staging with selector.matchLabels.app set to scale-demo and minAvailable set to 2. Confirm status.disruptionsAllowed is 1 before testing and zero while one replica is unavailable, assuming no other changes.
 3. Trigger safe voluntary node consolidation/drain.
 4. Observe eviction behavior and PDB constraints.
 5. Test a too-restrictive PDB in staging.
@@ -506,7 +547,7 @@ kubectl get nodes -o wide
 
 ## 31. Lab L — IAM AccessDenied failure
 
-1. Remove a narrowly scoped staging EC2 permission from Karpenter's role.
+1. In a disposable cluster with a dedicated controller role and independent recovery access, pre-stage a timed restore and deny only the test launch action. Use a policy simulation if isolation is unavailable and mark live recovery pending.
 2. Trigger a safe synthetic scale-up.
 3. Observe NodeClaim/controller errors.
 4. Confirm CloudTrail records the denial.
@@ -519,7 +560,7 @@ kubectl get nodes -o wide
 
 1. Inventory any Cluster Autoscaler deployment.
 2. Identify ASGs managed by Cluster Autoscaler.
-3. Confirm Karpenter NodePools do not overlap ownership.
+3. Confirm Karpenter NodePools do not overlap ownership. Use distinct selectors so the same pending Pod cannot trigger both controllers.
 4. Trigger independent scaling tests.
 5. Check for duplicate provisioning or oscillation.
 6. Document separation and retirement plan if migrating.
@@ -544,7 +585,7 @@ kubectl get nodes -o wide
 3. Compare Spot/On-Demand utilization and interruptions.
 4. Review consolidation opportunities and headroom.
 5. Validate application SLO and scheduling latency.
-6. Calculate expected monthly run rate and approve safe limits.
+6. Estimate monthly compute from observed instance-hours by type and price. For a representative 24-hour sample costing $24, the 730-hour estimate is $730. Add storage, networking and other fees separately. Document price variability and approve safe limits.
 
 **Pass:** savings do not come at the expense of unacceptable availability or operational risk.
 
@@ -595,7 +636,7 @@ kubectl get nodes -o wide
 1. Identify NodePool disruption settings and recent GitOps changes.
 2. Inspect consolidation events, Pod evictions and SLO degradation.
 3. Freeze further unsafe NodePool changes through approved process.
-4. Revert to conservative consolidation/disruption settings.
+4. Apply a reviewed zero-node budget for voluntary disruption, inspect actions already underway and confirm the actual cause. Restore conservative settings after recovery.
 5. Restore application capacity and verify readiness.
 6. Check PDBs, topology and graceful termination.
 7. Record rollback and policy regression tests.
@@ -686,7 +727,26 @@ Evidence archive and owner:
 9. How should a production NodePool policy be rolled back?
 10. Which metrics prove scaling is both reliable and cost-effective?
 
+### Answer guide
+
+1. The controller must be schedulable even when its own pool is empty.
+2. Pools define scheduling policy, classes define AWS launch settings and claims track individual capacity requests.
+3. Check resource fit, Pod IPs, taints, storage zones and allowed offerings.
+4. EC2 can reclaim Spot capacity independently of voluntary consolidation policy.
+5. PDBs govern evictions and cannot keep a failed host alive.
+6. Changing the resolved AMI can cause drift and replacement.
+7. Overlapping demand can produce duplicate launches or oscillation.
+8. Node interfaces and Pod addresses consume finite subnet space.
+9. Revert the reviewed Git change, observe reconciliation and verify claims, placement and service recovery. Reversion cannot resurrect terminated instances.
+10. Compare scheduling and readiness percentiles, failed launches, interruption recovery, SLO compliance and cost per completed unit of work.
+
 ## 45. References
+
+- [EKS guidance for Karpenter](https://docs.aws.amazon.com/eks/latest/best-practices/karpenter.html)
+- [Karpenter CRD lifecycle and upgrades](https://karpenter.sh/docs/upgrading/upgrade-guide/)
+- [Karpenter NodeClaims](https://karpenter.sh/docs/concepts/nodeclaims/)
+- [Karpenter compatibility](https://karpenter.sh/docs/upgrading/compatibility/)
+- [Kubernetes topology spread](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
 
 - [Karpenter Documentation](https://karpenter.sh/docs/)
 - [Karpenter NodePools](https://karpenter.sh/docs/concepts/nodepools/)
@@ -701,4 +761,4 @@ Evidence archive and owner:
 
 ---
 
-**Chapter 067 complete.** Next: **Chapter 068 — EKS Networking, AWS Load Balancer Controller and Storage Integration for GitOps**.
+[← Previous · 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) · [GitOps index](../README.md) · [Next · 068 →](068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md)

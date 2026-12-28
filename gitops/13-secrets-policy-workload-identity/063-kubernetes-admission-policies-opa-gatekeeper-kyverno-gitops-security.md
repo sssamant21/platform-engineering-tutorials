@@ -22,6 +22,8 @@ By completing this chapter you will:
 
 ## 2. Architecture
 
+Continue from [Chapter 062](062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md). Keep Secret data and private credentials out of fixtures and CI output.
+
 ~~~text
 Developer -> GitLab CI policy checks -> protected GitOps MR
                                         |
@@ -48,7 +50,7 @@ CI checks catch problems early; admission is the runtime enforcement boundary. A
 2. Authorize the actor through RBAC or another authorization mechanism.
 3. Run mutating admission, where configured.
 4. Run validating admission and applicable policies.
-5. Persist the object if accepted.
+5. Persist an accepted write unless the request is a dry-run.
 6. Controllers reconcile downstream resources.
 
 Admission policies do not replace image signing verification, workload runtime protection, network policy, RBAC or cloud IAM. A policy may also miss already-existing objects until they are updated or separately audited.
@@ -60,7 +62,7 @@ Admission policies do not replace image signing verification, workload runtime p
 | Language | CEL | Rego via ConstraintTemplates | Kubernetes-style policy rules |
 | External webhook required for validation | No, native API feature | Yes | Yes for admission features |
 | Mutation | Not via ValidatingAdmissionPolicy | Separate mutation features | Supported policy mutation |
-| Background/audit reporting | Native audit annotations and binding actions | Constraint audit | Background scans/reports |
+| Background/audit reporting | Request-time audit only, no background inventory | Constraint audit | Background scans/reports |
 | Image verification | Requires additional design | Custom policy/integration | Dedicated verifyImages capabilities |
 | Operational footprint | Low relative to webhook engines | Controller, webhook and audit | Controller/webhook/reporting |
 | Best fit | Focused native validation | Rego-heavy enterprise governance | Kubernetes-native policy workflows |
@@ -84,6 +86,8 @@ Examples: deny privileged containers, restrict host namespaces, require resource
 Avoid blanket rules that break kube-system, CNI, CSI, metrics agents, operators or disaster-recovery tooling.
 
 ## 6. Native ValidatingAdmissionPolicy example
+
+Use Kubernetes 1.30 or later with the v1 API served and admission enabled. These examples target Kubernetes 1.32 schemas, Gatekeeper 3.19.0 and Kyverno 1.15.2 for offline testing. Verify supported releases and served APIs on your cluster. All policy objects here are cluster-scoped. Use a disposable cluster with a dedicated namespace, separate from any real workload. Protect policy changes and verify names do not collide with existing resources.
 
 This policy requires a non-empty owner label on newly created or updated Deployments in bound namespaces.
 
@@ -111,18 +115,20 @@ metadata:
 spec:
   policyName: require-deployment-owner
   validationActions:
-    - Deny
+    - Warn
+    - Audit
   matchResources:
     namespaceSelector:
       matchLabels:
+        kubernetes.io/metadata.name: policy63
         platform.example/policy-profile: restricted-staging
 ~~~
 
-**Scope caution:** Namespace labels are trusted policy inputs; restrict who may change them. Use Audit and/or Warn for rollout rehearsal before Deny. Validate CEL expression and policy binding with server-side dry-run in a supported cluster.
+Save both documents as `require-owner.yaml`. Start with Warn and Audit. After approval replace Warn with Deny and keep Audit. Kubernetes forbids combining Warn and Deny. Audit evidence requires API-server audit logging configured to capture the request. Restrict namespace label writes. Inspect policy status for CEL type warnings and test both CREATE and UPDATE. A successful dry-run of the policy object alone cannot activate it.
 
 ## 7. Gatekeeper ConstraintTemplate example
 
-Gatekeeper uses a ConstraintTemplate plus a Constraint instance. This simplified template denies Deployment objects without the required owner label.
+Gatekeeper uses a ConstraintTemplate plus a Constraint instance. This template reports missing and empty owner values. The example uses Gatekeeper 3.19’s default Rego v0 syntax. Save the documents separately as `template.yaml` and `constraint.yaml`.
 
 ~~~yaml
 apiVersion: templates.gatekeeper.sh/v1
@@ -139,7 +145,8 @@ spec:
       rego: |
         package k8srequiredowner
         violation[{"msg": msg}] {
-          not input.review.object.metadata.labels["platform.example/owner"]
+          labels := object.get(input.review.object.metadata, "labels", {})
+          object.get(labels, "platform.example/owner", "") == ""
           msg := "Deployment must include platform.example/owner label"
         }
 ---
@@ -154,7 +161,7 @@ spec:
       - apiGroups: ["apps"]
         kinds: ["Deployment"]
     namespaces:
-      - demo-staging
+      - policy63
 ~~~
 
 **Important:** Apply the ConstraintTemplate first, wait for its generated CRD to become established, then apply the Constraint. Rego and template API compatibility must be validated against the installed Gatekeeper version. The example starts in dryrun mode.
@@ -169,7 +176,6 @@ kind: ClusterPolicy
 metadata:
   name: require-owner-staging
 spec:
-  validationFailureAction: Audit
   background: true
   rules:
     - name: deployment-owner
@@ -177,10 +183,12 @@ spec:
         any:
           - resources:
               kinds:
-                - Deployment
+                - apps/v1/Deployment
               namespaces:
-                - demo-staging
+                - policy63
       validate:
+        failureAction: Audit
+        allowExistingViolations: false
         message: "Deployment requires platform.example/owner label"
         pattern:
           metadata:
@@ -188,18 +196,18 @@ spec:
               platform.example/owner: "?*"
 ~~~
 
-Kyverno enforcement configuration and policy API shape can change between major releases. Validate this example against the pinned Kyverno version and CRD. Start with Audit and promote to Enforce only after evaluating policy reports and false positives.
+Save as `kyverno-owner.yaml`. The rule uses validate.failureAction. The older policy-level validationFailureAction is deprecated. Review existing violations before Enforce because allowExistingViolations is false. Check whether a newer installation still serves this ClusterPolicy API before migrating it.
 
 ## 9. Compare equivalent outcomes
 
-| Input | Native VAP | Gatekeeper | Kyverno |
+| Deployment in policy63 with required namespace profile | Native Warn + Audit | Gatekeeper dryrun | Kyverno Audit |
 | --- | --- | --- | --- |
-| Deployment with owner label | Allow | No violation | Pass |
-| Deployment without owner | Deny when bound | Violation in dryrun | Audit finding |
-| Namespace outside scope | Not bound | Not matched | Not matched |
-| Policy engine unavailable | Native evaluation | Depends on webhook failurePolicy | Depends on webhook failurePolicy |
+| Non-empty owner | Pass | No violation | Pass |
+| Missing labels, missing owner or empty owner | Warning and audit | Violation | Audit finding |
+| Same violation after enforcing that engine | Deny | Deny | Deny |
+| Different namespace | Outside scope | Outside scope | Outside scope |
 
-Do not assume the three examples have identical enforcement modes: native VAP is shown with Deny, Gatekeeper dryrun and Kyverno Audit specifically to demonstrate rollout safety.
+Only the native binding also requires the profile label. Keep it present throughout the comparison. Test one engine at a time against fresh resource names. A policy report may lag admission. Use an isolated persisted synthetic resource for background scans because a server dry-run creates no stored object. Confirm that each denial identifies the expected policy.
 
 ## 10. Container image policy design
 
@@ -218,16 +226,60 @@ For production applications, consider:
 
 A digest alone proves content identity, not publisher trust. Combine digest pinning with signature/provenance verification where supported.
 
+### Deployment image fixture
+
+For Lab D save this second pair as `images.yaml`. It checks this lab’s single approved repository and a lowercase SHA-256 digest on ordinary and init containers. Introduce it separately from the owner policy. It does not verify signatures or cover standalone Pods, other controllers or the pods/ephemeralcontainers subresource. Require separate controls on those paths before claiming cluster-wide coverage.
+
+~~~yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: policy63-images
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments"]
+  validations:
+    - expression: >-
+        object.spec.template.spec.containers.all(c,
+          c.image.matches('^registry[.]example[.]internal/demo/web@sha256:[0-9a-f]{64}$')) &&
+        (!has(object.spec.template.spec.initContainers) ||
+          object.spec.template.spec.initContainers.all(c,
+            c.image.matches('^registry[.]example[.]internal/demo/web@sha256:[0-9a-f]{64}$')))
+      message: "Use the approved demo repository and immutable SHA-256 digest"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: policy63-images
+spec:
+  policyName: policy63-images
+  validationActions: [Warn, Audit]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: policy63
+~~~
+
 ## 11. Pod Security Admission and policy engines
 
 Kubernetes Pod Security Admission provides baseline/restricted controls through namespace labels. Gatekeeper, Kyverno and VAP can enforce additional organization-specific rules.
 
+Use a single Bash session with a verified disposable context. Match the API endpoint and cluster identity to the lab inventory. Have the lab administrator provision a fresh namespace named policy63 before proceeding.
+
 ~~~bash
-kubectl get namespace demo-staging --show-labels
-kubectl label namespace demo-staging   pod-security.kubernetes.io/warn=restricted   pod-security.kubernetes.io/audit=restricted   --overwrite
+set -eu -o pipefail
+read -r -p "Verified disposable context: " ctx
+[[ -n "$ctx" && "$ctx" == "$(kubectl config current-context)" ]] || exit 1
+k63() { kubectl --context "$ctx" "$@"; }
+k63 get namespace policy63 --show-labels
 ~~~
 
-Apply enforcement labels only after confirming application and system compatibility. Namespace labels and admission exceptions must be access-controlled.
+Through the approved namespace workflow add `platform.example/policy-profile=restricted-staging`, `pod-security.kubernetes.io/warn=restricted` and `pod-security.kubernetes.io/audit=restricted`. Pin warn-version and audit-version to a supported minor such as v1.32 on a 1.32 cluster. Preserve existing enforcement. Check defaults and exemptions. Warning and audit apply to workload templates. Enforcement applies to resulting Pods, so an admitted Deployment can still fail to create Pods.
 
 ## 12. Policy-as-code repository
 
@@ -258,6 +310,75 @@ gitops/
 
 Protect policy files and exception registers with CODEOWNERS or equivalent mandatory review.
 
+### Shared Deployment fixture
+
+Save as `compliant-deployment.yaml` in a clean test directory. Use only dry-run or offline evaluation with this synthetic digest. For a live workload supply a verified compatible image and rerun the checks.
+
+~~~yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: owner-good
+  namespace: policy63
+  labels:
+    platform.example/owner: platform-team
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: owner-good
+  template:
+    metadata:
+      labels:
+        app: owner-good
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+~~~
+
+Generate separate objects with Python and PyYAML. Keep invalid fixtures outside every Argo CD source path.
+
+~~~python
+from pathlib import Path
+import yaml
+
+for suffix, labels in [
+    ("missing", None),
+    ("empty", {"platform.example/owner": ""}),
+    ("other", {"team": "demo"}),
+]:
+    text = Path("compliant-deployment.yaml").read_text()
+    obj = yaml.safe_load(text.replace("owner-good", "owner-" + suffix))
+    if labels is None:
+        del obj["metadata"]["labels"]
+    else:
+        obj["metadata"]["labels"] = labels
+    with Path(suffix + "-owner-deployment.yaml").open("x") as stream:
+        yaml.safe_dump(obj, stream)
+~~~
+
+Run these offline checks once for each fixture. Inspect the named violation and pass counts. A tool failure, skipped policy or empty match does not demonstrate rejection. Gatekeeper dryrun violations can still yield a successful CLI exit.
+
+~~~bash
+fixture=compliant-deployment.yaml
+gator test -f template.yaml -f constraint.yaml -f "$fixture" -o json
+kyverno apply kyverno-owner.yaml --resource "$fixture" --table
+~~~
+
 ## 13. GitLab CI policy-validation pipeline
 
 ~~~yaml
@@ -282,12 +403,12 @@ validate_schema:
 policy_test:
   stage: policy
   image: registry.example.internal/ci/policy-tools:PINNED_VERSION
-  needs: [render_manifests]
+  needs: [render_manifests, validate_schema]
   script:
     - ./ci/test-admission-policies.sh rendered.yaml
 ~~~
 
-The custom image and script are interfaces to implement, not built-in tools. CRDs need approved schemas. Run engine-specific tests (for example Gatekeeper Rego tests or Kyverno CLI tests) against both allowed and denied manifests.
+Use verified digest-pinned images and a non-sensitive render only. For sensitive inputs keep rendering and checks together on an isolated runner without uploading manifests. Require passing jobs on the exact MR revision and protect the CI definition and policy scripts. The custom image and script are interfaces to implement, not built-in tools. CRDs need approved schemas. Run engine-specific tests (for example Gatekeeper Rego tests or Kyverno CLI tests) against both allowed and denied manifests.
 
 ## 14. Argo CD policy deployment ordering
 
@@ -320,7 +441,7 @@ Every exception should include:
 ~~~yaml
 exceptionId: SEC-EXCEPTION-123
 environment: staging
-namespace: demo-staging
+namespace: policy63
 policy: require-owner-staging
 resource: demo-legacy
 reason: legacy migration with approved remediation
@@ -333,7 +454,7 @@ compensatingControls:
   - temporary read-only access
 ~~~
 
-This is a **documentation schema**, not a native Kubernetes exception resource. Actual Gatekeeper/Kyverno/VAP exceptions must use supported engine mechanisms and must not grant unintended cross-namespace bypass. Expired exceptions must be reviewed and removed.
+The historical example has expired and authorizes no access. This is a **documentation schema**, not a native Kubernetes exception resource. Actual Gatekeeper/Kyverno/VAP exceptions must use supported engine mechanisms and must not grant unintended cross-namespace bypass. Expired exceptions must be reviewed and removed.
 
 ## 17. Observability
 
@@ -352,18 +473,20 @@ Metric names differ by version and engine. Discover actual Prometheus series bef
 
 ## 18. Lab A — Native VAP audit to deny
 
-1. Create a disposable namespace with policy-profile label.
+1. Verify the namespace and both selector labels from section 11.
 2. Apply a VAP and binding with Audit/Warn rather than Deny.
-3. Apply a compliant Deployment with owner label.
+3. Server dry-run a fresh compliant Deployment with the owner label.
 4. Dry-run a noncompliant Deployment.
 5. Review warnings/audit evidence.
 6. Switch the binding to Deny after approval.
 7. Confirm the noncompliant Deployment is rejected.
 
 ~~~bash
-kubectl --context STAGING_CONTEXT apply --dry-run=server -f compliant-deployment.yaml
-kubectl --context STAGING_CONTEXT apply --dry-run=server -f missing-owner-deployment.yaml
+k63 -n policy63 create --dry-run=server -f compliant-deployment.yaml
+k63 -n policy63 create --dry-run=server -f missing-owner-deployment.yaml
 ~~~
+
+Run both requests before and after the mode change, using unused names. Repeat the second request separately for empty and unrelated labels. In enforcement mode expect a nonzero exit and the named owner denial. Run each expected failure independently with the verified helper. For UPDATE, dry-run a label removal from a persisted compliant fixture and verify the same policy. Restore audit mode before testing another engine.
 
 **Pass:** compliant workload accepted, noncompliant workload denied only after enforcement approval.
 
@@ -378,9 +501,9 @@ kubectl --context STAGING_CONTEXT apply --dry-run=server -f missing-owner-deploy
 7. Switch to deny only after validation.
 
 ~~~bash
-kubectl get constrainttemplates
-kubectl get k8srequiredowner
-kubectl describe k8srequiredowner require-owner-staging
+k63 get constrainttemplates.templates.gatekeeper.sh k8srequiredowner
+k63 wait --for=condition=Established crd/k8srequiredowners.constraints.gatekeeper.sh --timeout=120s
+k63 get k8srequiredowner require-owner-staging -o jsonpath='{.status.totalViolations}'
 ~~~
 
 **Pass:** audit detects violations and enforcement blocks the intended resources without affecting system namespaces.
@@ -390,32 +513,31 @@ kubectl describe k8srequiredowner require-owner-staging
 1. Install a pinned Kyverno release.
 2. Apply the ClusterPolicy in Audit mode.
 3. Deploy compliant and noncompliant synthetic resources.
-4. Inspect PolicyReports or ClusterPolicyReports as supported by the installed version.
+4. Inspect namespaced PolicyReports for the persisted Deployments. Verify report controllers and available API versions.
 5. Change to Enforce in staging after approval.
 6. Verify the noncompliant resource is denied.
 
 ~~~bash
-kubectl get clusterpolicy require-owner-staging
-kubectl get policyreports -A
-kubectl get clusterpolicyreports
+k63 get clusterpolicy require-owner-staging
+k63 -n policy63 get policyreports
 ~~~
 
 **Pass:** reports identify violations and enforcement behaves as documented.
 
 ## 21. Lab D — Image registry and digest controls
 
-1. Define approved test registry prefixes.
+1. Review section 10 and bind the example in Warn and Audit. After testing, replace Warn with Deny only in the disposable scope.
 2. Validate an immutable digest reference.
 3. Test a mutable latest tag.
 4. Test an image from an unauthorized registry.
 5. Verify signature checks where supported.
 6. Record denial messages and remediation steps.
 
-**Pass:** unauthorized or mutable images are rejected, while approved signed digests pass.
+**Pass** when fresh Deployment dry-runs reject mutable, malformed and unapproved references in both container lists and accept the approved digest. Record signature verification separately.
 
 ## 22. Lab E — Privileged Pod and host access denial
 
-1. Use Pod Security Admission warn/audit restricted labels in staging.
+1. Confirm Pod Security Admission warn/audit restricted labels. Use direct Pod fixtures and server-side dry-run only. Verify enforcement separately in an approved isolated scope.
 2. Test a compliant non-root Pod.
 3. Dry-run a privileged Pod.
 4. Test hostPath or hostNetwork usage.
@@ -437,7 +559,7 @@ kubectl get clusterpolicyreports
 
 ## 24. Lab G — Argo CD admission rejection
 
-1. Commit a deliberately noncompliant staging Deployment.
+1. Use a disposable Argo CD Application with a fixture accepted in audit mode. Activate approved enforcement and retry a noncompliant update in the isolated harness. Do not weaken protected branch checks.
 2. Observe Argo CD sync failure.
 3. Inspect Kubernetes admission denial details.
 4. Correct the manifest in Git.
@@ -450,13 +572,13 @@ kubectl get clusterpolicyreports
 
 1. Select a disposable staging policy engine.
 2. Record webhook failurePolicy and availability.
-3. Simulate controller/webhook unavailability in staging.
-4. Attempt a safe dry-run admission request.
+3. Model webhook unavailability on paper. Only exercise an actual outage on an isolated cluster with an approved recovery path.
+4. Predict the result of a dry-run admission request. Execute only during an approved live drill.
 5. Observe fail-closed or fail-open behavior.
 6. Restore controller and validate certificates/endpoints.
 7. Document recovery and security tradeoffs.
 
-**Pass:** operators understand actual outage behavior and can recover without globally disabling production policy.
+**Pass** the tabletop with a documented prediction and restoration plan. Record live behavior separately.
 
 ## 26. Lab I — Time-bound exception
 
@@ -581,7 +703,23 @@ Evidence archive reference:
 9. Why can mutation cause GitOps drift?
 10. How should an admission-controller outage be recovered?
 
+### Answer key
+
+1. CI checks the proposed manifests. Admission evaluates actual API writes.
+2. Argo CD uses the same API and needs a compliant request.
+3. Native VAP uses CEL, Gatekeeper uses Rego in this example and Kyverno uses validation patterns.
+4. Start with observation to measure false positives and scope before blocking writes.
+5. Fail can block recovery on webhook errors. Ignore can admit unchecked requests. Neither overrides an explicit webhook denial.
+6. A digest identifies content. Signature verification establishes publisher evidence.
+7. Narrow and expire exemptions to avoid permanent gaps.
+8. Blocking system Pods can disrupt networking, recovery and the policy engine itself.
+9. Mutations may change live fields that Git still manages.
+10. Restore the approved service, verify certificates and endpoints, retest allowed and denied requests and check for temporary exceptions.
+
 ## 35. References
+
+- [Gatekeeper ConstraintTemplates](https://open-policy-agent.github.io/gatekeeper/website/docs/constrainttemplates/)
+- [Kyverno validation rules](https://kyverno.io/docs/policy-types/cluster-policy/validate/)
 
 - [Kubernetes Admission Controllers](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/)
 - [ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
@@ -593,4 +731,4 @@ Evidence archive reference:
 
 ---
 
-**Chapter 063 complete.** Next: **Chapter 064 — Policy-as-Code Supply Chain Security, Image Signing and Provenance Enforcement**.
+[← Previous · 062](062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md) · [GitOps index](../README.md) · [Next · 064 →](064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md)

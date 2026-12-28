@@ -17,6 +17,20 @@ Business continuity includes alternative operational procedures, communications,
 
 A successful Argo CD sync does not prove business continuity: the app may still be unavailable, its data stale, or its users unable to authenticate. Test an actual business transaction.
 
+### Worked continuity plan
+
+A synthetic order service loses access to its database. The business owner authorizes read-only order history only when its freshness is known and displayed. Otherwise show an unavailable status. Suspend confirmations until durable writes are verified.
+
+| Decision | Owner | Evidence |
+|---|---|---|
+| Activate fallback | Incident commander and business owner | Impact start, affected functions and agreed maximum interruption |
+| Record deferred requests | Operations lead | Approved independent queue, unique request IDs, expiry and capacity |
+| Stop intake | Safety officer | Queue full, ambiguous acknowledgement, compromised access or loss of monitoring |
+| Resume processing | Data lead | One proven writer, deduplicated replay and reconciled request ledger |
+| Return to normal | Business owner | Verified client transaction, cleared backlog and accepted residual risk |
+
+If a durable independent queue is unavailable, reject new requests explicitly. Never report an uncommitted order as accepted. Rehearse a responder handoff and a vendor outage using an offline copy of the contact list. Agree how long the fallback can operate before escalation.
+
 ## 3. Architecture and failure-domain model
 
 ```text
@@ -46,6 +60,12 @@ Model independent and correlated failure domains: process, pod, node, AZ, region
 **Recovery:** execute the documented runbook and verify user-facing transactions, not merely healthy Pods.  
 **Learning:** publish evidence, corrective actions and next drill.
 
+### Example hypothesis and stop conditions
+
+For an isolated Git dependency drill, collect ten minutes of baseline data with one synthetic client transaction every ten seconds. Require all 60 checks to succeed. Test an uncached approved revision against an unavailable mock Git endpoint. Expect a comparison alert within 90 seconds and uninterrupted existing client traffic. Restore the endpoint as soon as the alert fires. Stop at 90 seconds if detection fails. Configure an independent 120-second maximum fault lifetime and test its expiry in advance.
+
+Abort immediately on a failed or missed client check, unexpected target, lost safety signal or uncertain data integrity. Confirm fault removal even if the injector exits. Require convergence to the approved revision within five minutes of removal and twelve consecutive successful ten-second checks. A missed detection deadline fails the drill even if recovery succeeds. These limits are illustrative and specific to this scenario.
+
 ### Safety guardrails
 
 - Confirm cluster context, namespace, ownership, workload labels, approvals and rollback before touching resources.
@@ -65,301 +85,309 @@ Model independent and correlated failure domains: process, pod, node, AZ, region
 | 3 | Isolated dependency outage | Graceful degradation and retry |
 | 4 | Clean-room restore | Verified data and GitOps bootstrap |
 | 5 | Staging regional recovery | Fencing, cutover and failback |
-| 6 | Approved production resilience testing | Separate formal change and executive risk approval |
+| 6 | Coordinated staging exercise | Independent stop, fallback operations and verified handoff |
 
 Advance only when the prior level is demonstrably safe and repeatable.
 
 ## 6. Preflight for hands-on labs
 
-```bash
-export LAB_NS=gitops-chaos-lab
-export LAB_DEPLOY=synthetic-api
-export LAB_HEALTH_URL=https://lab.example.invalid/health
-export LAB_RESTORE=lab093-restore
-kubectl config current-context
-kubectl cluster-info
-kubectl -n "$LAB_NS" get deploy,pods,svc -o wide
-kubectl -n argocd get applications -o wide
-```
+Save this helper as game-context.sh in a trusted directory. Run each later Bash block separately from that directory. Use a single trusted kubeconfig and context names from approved inventory. Supply the kube-system UID of each cluster as MGMT_UID or LAB_UID and the workload namespace UID as LAB_NS_UID. Verify the cloud account, API endpoint, TLS trust and operator independently. Use read-only credentials. The examples assume a management namespace named argocd.
 
-The names and URLs above are placeholders. Use an isolated cluster, approved synthetic application, bounded test window, and explicit rollback procedure. Tools such as Chaos Mesh or Litmus may be used only after version, CRD, RBAC and namespace scope are reviewed.
+~~~bash
+set -euo pipefail
+LAB_NS=gitops-chaos-lab
+LAB_DEPLOY=synthetic-api
+game_context() {
+  local context expected actual
+  : "${LAB_CONFIG:?}"
+  case "$1" in
+    management) context=${MGMT_CONTEXT:?}; expected=${MGMT_UID:?} ;;
+    workload) context=${LAB_CONTEXT:?}; expected=${LAB_UID:?} ;;
+    *) return 2 ;;
+  esac
+  k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$context" --request-timeout=20s)
+  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
+  [[ "$actual" == "$expected" ]] || return 1
+  if [[ "$1" == workload ]]; then
+    actual=$("${k[@]}" get namespace "$LAB_NS" -o jsonpath='{.metadata.uid}') || return 1
+    [[ "$actual" == "${LAB_NS_UID:?}" ]] || return 1
+  fi
+}
+~~~
+
+Run the helper calls as standalone statements under the script's fail-fast settings. Any missing input, denial or mismatch stops the exercise. For another region use its separately verified inventory in a fresh session. Check fault-tool versions, permissions and namespace isolation before use. These commands inspect state only.
 
 ## 7. Hands-on labs (18)
 
-For **every** lab: write the hypothesis, owner, blast radius, steady-state baseline, abort condition, observation timestamps, expected result, recovery step and evidence location. The commands below are inspection/verification aids; fault creation requires an approved staging-specific implementation.
+For each lab, record the hypothesis, owner, expected baseline, scope, abort thresholds, rollback owner, evidence type and UTC timeline. Test one fault at a time. Use RB-02 for every stop. Restore and verify baseline before the next exercise. Keep test messages on exercise channels.
 
 ### Lab 01 — Establish recovery baseline
 
-**Exercise:** Capture healthy application SLI, reconciliation lag, Git revision and recovery timestamps.
+Record independent client success, latency, revision, image digest, ready endpoints and reconciliation age. Confirm that the operator and safety observer see the same healthy baseline.
 
-```bash
-kubectl config current-context
-kubectl -n argocd get applications -o wide
-kubectl -n "$LAB_NS" get deploy,pods,svc -o wide
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context management
+"${k[@]}" -n argocd get applications.argoproj.io,applicationsets.argoproj.io
+game_context workload
+"${k[@]}" -n "$LAB_NS" get deployments,pods,services -o wide
+~~~
 
-**Acceptance:** Baseline recorded before faults. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Every signal has an owner, timestamp and approved target.
 
 ### Lab 02 — Dependency graph tabletop
 
-**Exercise:** Map Git, registry, Argo CD, DNS, IdP, KMS, CNI, CSI, database and traffic manager.
+Map Git, runner, registry, DNS, identity, backup, KMS, storage and traffic dependencies. Remove one shared identity provider on paper. Walk through fallback access and vendor escalation.
 
-```bash
-kubectl -n argocd get deployments,statefulsets
-kubectl get storageclass
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context management
+"${k[@]}" -n argocd get deployments,statefulsets
+game_context workload
+"${k[@]}" get storageclasses
+~~~
 
-**Acceptance:** Critical path and owners signed. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** The team can locate independent recovery access and name the first blocked business function.
 
 ### Lab 03 — Game-day roles
 
-**Exercise:** Assign incident commander, safety officer, observer, DB owner, platform operator and communications owner.
+Assign the Section 10 roles. Have the primary responder hand off to a backup. Ask the incoming responder to repeat the next decision, deadline and stop signal.
 
-```bash
-date -u +%FT%TZ
-kubectl config get-contexts
-```
-
-**Acceptance:** RACI and stop word documented. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Record explicit acceptance and UTC transfer time. Without acknowledgement, the outgoing responder retains ownership and escalates.
 
 ### Lab 04 — Synthetic service probe
 
-**Exercise:** Run read and write synthetic checks against a disposable endpoint with bounded frequency.
+Use a dedicated staging hostname whose synthetic read endpoint returns the literal body ready. The check below accepts only HTTP 200 with that body. It does not establish write safety.
 
-```bash
-curl --fail --silent --show-error --max-time 5 "$LAB_HEALTH_URL"
-```
+~~~bash
+set -euo pipefail
+: "${APPROVED_LAB_HOST:?}"
+[[ "$APPROVED_LAB_HOST" =~ ^[a-z0-9][a-z0-9.-]+$ ]]
+reply=$(curl -q -fsS --connect-timeout 2 --max-time 5 \
+  --write-out '|%{http_code}' "https://$APPROVED_LAB_HOST/health")
+[[ "$reply" == 'ready|200' ]]
+~~~
 
-**Acceptance:** Known-good business transaction. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Use the approved transaction harness separately to create a unique synthetic order, read it back and retry with the same idempotency key. Verify exactly one durable record. If a write times out, check its status before retrying.
 
 ### Lab 05 — Git outage simulation
 
-**Exercise:** In an isolated test Argo CD instance, revoke access to a mock Git endpoint; do not change real production credentials.
+Use the Section 4 mock Git outage. Compare the last observed revision with a newly approved test commit. A cached render may mask the fault.
 
-```bash
-kubectl -n argocd get applications -o wide
-kubectl -n argocd get pods -l app.kubernetes.io/name=argocd-repo-server
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context management
+"${k[@]}" -n argocd get applications.argoproj.io,applicationsets.argoproj.io
+"${k[@]}" -n argocd get pods -o wide
+~~~
 
-**Acceptance:** Staleness detected and recovered. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Measure alert latency and verify convergence after restoring access. Use independent transaction evidence throughout.
 
 ### Lab 06 — Registry outage simulation
 
-**Exercise:** Point a disposable deployment at an intentionally unavailable test image; inspect events; restore original image digest.
+Isolate a disposable registry endpoint and request a policy-approved image on a fresh lab node. Keep the healthy baseline serving. Distinguish a rejected admission request from an admitted Pod waiting on a pull.
 
-```bash
-kubectl -n "$LAB_NS" describe deployment "$LAB_DEPLOY"
-kubectl -n "$LAB_NS" get events --sort-by=.lastTimestamp | tail -20
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" -n "$LAB_NS" get deployment "$LAB_DEPLOY"
+"${k[@]}" -n "$LAB_NS" get events --sort-by=.metadata.creationTimestamp -o custom-columns=OBJECT:.involvedObject.name,REASON:.reason
+~~~
 
-**Acceptance:** Image pull alert and safe rollback. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Correlate the failure with the registry and confirm a cold pull of the verified digest after recovery. Event creation order may hide repeated occurrences.
 
 ### Lab 07 — Controller pod failure
 
-**Exercise:** In a disposable Argo CD installation with verified redundancy, disrupt one pod through approved fault tool.
+Record controller shard ownership before a bounded interruption of one disposable replica. Check an affected and an unaffected cluster. Do not assume a second replica immediately takes over the same shard.
 
-```bash
-kubectl -n argocd get pods -o wide
-kubectl -n argocd get deploy,sts,pdb
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context management
+"${k[@]}" -n argocd get pods,deployments,statefulsets,pdb -o wide
+~~~
 
-**Acceptance:** Queue and recovery measurements. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Capture oldest pending change, queue recovery and convergence to the approved revision for each destination.
 
 ### Lab 08 — DNS failure tabletop
 
-**Exercise:** Model resolver outage without altering cluster DNS; identify alternative checks and fail-safe routing.
+Identify the configured resolver, cache and upstream DNS path. Compare a simulated resolution failure with a ClusterIP that resolves but has no usable backends.
 
-```bash
-kubectl -n kube-system get deploy coredns
-kubectl -n "$LAB_NS" get svc,endpointslices
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" -n "$LAB_NS" get services,endpointslices.discovery.k8s.io
+~~~
 
-**Acceptance:** DNS dependency and contingency. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Explain how to verify resolution, backend readiness and TLS separately without changing cluster DNS.
 
 ### Lab 09 — Network partition model
 
-**Exercise:** Use a sandbox-only network-policy experiment with an allowlist and explicit automatic cleanup.
+Use a disposable non-host-network client and baseline new connections to the test API and a control endpoint. Model a single blocked path. Check every applicable allow rule because NetworkPolicy permissions combine additively.
 
-```bash
-kubectl -n "$LAB_NS" get networkpolicy -o yaml
-kubectl -n "$LAB_NS" get pods -o wide
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" -n "$LAB_NS" get networkpolicies.networking.k8s.io
+"${k[@]}" -n "$LAB_NS" get pods -o wide
+~~~
 
-**Acceptance:** Scope and recovery proven. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** For a live lab require dataplane evidence, continued control traffic and restored new connections after cleanup. A timeout alone is inconclusive.
 
-### Lab 10 — Node-loss rehearsal
+### Lab 10 — Planned node maintenance and node-loss limits
 
-**Exercise:** Drain only a disposable node in an isolated lab after verifying placement and PDBs; do not touch shared nodes.
+Rehearse planned maintenance on an approved dedicated node. Check every resident workload, available capacity, volume topology and applicable eviction budgets. Stop if eviction is blocked. Never bypass the budget.
 
-```bash
-kubectl get nodes -L topology.kubernetes.io/zone
-kubectl -n "$LAB_NS" get pdb,pods -o wide
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" get nodes -L topology.kubernetes.io/zone
+"${k[@]}" -n "$LAB_NS" get pdb,pods -o wide
+~~~
 
-**Acceptance:** Workload rescheduled and SLI restored. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Verify replacement placement, client health and restoration of scheduling eligibility. A drain exercises voluntary eviction. Model abrupt node loss separately and do not claim zone-loss tolerance.
 
 ### Lab 11 — Admission outage tabletop
 
-**Exercise:** Simulate a webhook timeout on paper and test a disposable policy controller in a separate lab.
+Inspect matching rules, namespace scope, timeout and failurePolicy. Walk through both a transport timeout and an explicit denial. Fail rejects on webhook error. Ignore lets admission continue on that error. An explicit denial still rejects a matching request.
 
-```bash
-kubectl get validatingwebhookconfigurations
-kubectl get mutatingwebhookconfigurations
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" get validatingwebhookconfigurations,mutatingwebhookconfigurations
+~~~
 
-**Acceptance:** Failure policy understood. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Identify an approved recovery path for the webhook itself. Do not weaken shared policies.
 
 ### Lab 12 — Secrets dependency outage
 
-**Exercise:** Use a mock secret backend or expired synthetic secret, not real credential rotation.
+Use an isolated mock secret provider. Compare the provider version, controller refresh, mounted version and actual process adoption using nonsecret markers. The command assumes External Secrets Operator is installed.
 
-```bash
-kubectl -n "$LAB_NS" get externalsecret
-kubectl -n "$LAB_NS" get events --sort-by=.lastTimestamp | tail -20
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" -n "$LAB_NS" get externalsecrets.external-secrets.io -o name
+~~~
 
-**Acceptance:** Secret refresh and alert verified. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Verify stale-version detection, fresh access after restoration and denial for an unrelated identity. For environment-variable consumers recreate the disposable Pods under review.
 
 ### Lab 13 — Capacity saturation
 
-**Exercise:** Run a bounded load test against a disposable deployment; stop before quota or SLO guardrails are exceeded.
+Set a load ceiling, cost limit, duration and automatic stop. Increase synthetic demand in steps. Verify requests and HPA bounds first. The top command requires the resource metrics API.
 
-```bash
-kubectl -n "$LAB_NS" top pods
-kubectl -n "$LAB_NS" get hpa,resourcequota
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" -n "$LAB_NS" top pods
+"${k[@]}" -n "$LAB_NS" get hpa,resourcequota
+~~~
 
-**Acceptance:** Threshold alert and auto-recovery. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Measure latency, errors, saturation, alert delivery and stabilization after stopping demand. Distinguish a quota rejection from a Pending Pod.
 
 ### Lab 14 — Backup restore game day
 
-**Exercise:** Restore a namespace-scoped synthetic Velero backup to a fresh destination; verify objects and checksums.
+Use the [Chapter 092](092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) namespace-mapping fixture with its original namespace checks. Restore to independent storage for the separate database exercise. Confirm the controller and backup location before reading results.
 
-```bash
-velero backup get
-velero restore get
-velero restore describe "$LAB_RESTORE" --details
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" -n velero get backups.velero.io,restores.velero.io
+~~~
 
-**Acceptance:** Restore success independently verified. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Verify item-level status and marker contents. A ConfigMap restore cannot establish database recoverability. Compare the recovered transaction ledger and application invariants separately.
 
 ### Lab 15 — Database writer fencing tabletop
 
-**Exercise:** Use synthetic data and simulated authority tokens; prove that a second writer cannot be promoted before old writer fencing.
+Present three simulated states to the data lead. The former primary is unreachable, the fence is confirmed but replay is incomplete, or the fence and final consistency checks are verified.
 
-```bash
-kubectl -n "$LAB_NS" get pods,svc,endpointslices
-```
-
-**Acceptance:** Single-writer invariant recorded. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Keep the first two cases read-only. Only the third may proceed to an approved promotion decision. Record decision quality as tabletop evidence. Actual fencing needs a separate reconnect and write-denial test.
 
 ### Lab 16 — Regional failover dry run
 
-**Exercise:** Rebuild disposable service in secondary lab cluster, validate Git revision and data consistency; no live DNS changes.
+Rebuild a secondary sandbox using its verified context and approved Git revision. Test private routing and read-only operations without changing live DNS. Compare exact targets, roles, approved artifact digests and recovery point.
 
-```bash
-kubectl config get-contexts
-kubectl -n "$LAB_NS" get deployments -o wide
-```
+~~~bash
+source ./game-context.sh || exit 1
+game_context management
+"${k[@]}" -n argocd get applications.argoproj.io,applicationsets.argoproj.io
+game_context workload
+"${k[@]}" -n "$LAB_NS" get deployments,pods,services -o wide
+~~~
 
-**Acceptance:** Measured recovery time and data loss. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Record rebuild time, verified point and unresolved dependencies. Without interruption and client cutover, end-to-end downtime is unmeasured.
 
 ### Lab 17 — Failback rehearsal
 
-**Exercise:** Reconcile authoritative state and practice reverse traffic plan in staging; do not create dual writers.
+For a tabletop, document the reverse path. For an approved live staging rehearsal, begin only with verified recovery-site authority. Replay recovery writes into the isolated original site. Quiesce and fence the current writer before final catch-up and reverse promotion.
 
-```bash
-git rev-parse HEAD
-kubectl -n argocd get applications -o wide
-```
-
-**Acceptance:** Reversible, approved failback. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Verify parity, former-writer denial, one successful client write/read and downstream processing. If authority is uncertain stop writes and use RB-07. A plan alone is not live evidence.
 
 ### Lab 18 — Blind game day and assessment
 
-**Exercise:** Safety officer selects one approved scenario, observers timestamp detection, mitigation, restore, communications and score.
+The safety officer selects one previously tested scenario. Responders may be unaware of the fault, but the safety team must know the target, duration, stop procedure and expected impact. Observe detection, handoff, mitigation and recovery.
 
-```bash
-date -u +%FT%TZ
-kubectl -n "$LAB_NS" get pods,svc -o wide
-```
-
-**Acceptance:** Evidence-backed 100-point acceptance. **Rollback/abort:** stop any fault at the first unexpected scope or SLO breach, revert only the disposable test change, and re-run the business transaction.
+**Acceptance.** Compare timestamps and independent evidence with approved targets. Apply Section 12 and record incomplete tests without awarding operational acceptance.
 
 ## 8. Twenty troubleshooting scenarios
 
 | # | Failure | Initial evidence | Response and recovery gate |
 |---|---|---|---|
-| 1 | Git provider unreachable | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 2 | Git mirror lag | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 3 | OCI registry unavailable | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 4 | Image signature mismatch | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 5 | Argo CD repo-server OOM | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 6 | Application controller backlog | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 7 | Redis unavailable | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 8 | Cluster API throttling | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 9 | CoreDNS failure | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 10 | Ingress certificate expiry | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 11 | External Secrets sync failure | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 12 | KMS access denied | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 13 | Admission webhook timeout | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 14 | AZ node eviction | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 15 | Storage volume attach failure | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 16 | Database replication lag | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 17 | Unfenced old primary | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 18 | Backup restore incomplete | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 19 | Telemetry outage | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
-| 20 | Secondary region capacity exhausted | Capture affected SLI, events, logs, revision and dependency health | Isolate blast radius; follow owner-approved runbook; prove user transaction and no data regression |
+| 1 | Git provider unreachable | Resolver, TLS and fetch errors from repo-server | Freeze releases and verify an uncached fetch of the approved commit after repair |
+| 2 | Git mirror lag | Approved SHA versus mirror ref and object availability | Hold promotion until history and required artifacts match |
+| 3 | OCI registry unavailable | Admission result, pull events and registry availability | Restore access and verify cold pull by digest |
+| 4 | Image signature mismatch | Digest, trusted signer and policy decision | Quarantine artifact and require verified replacement under unchanged policy |
+| 5 | Argo CD repo-server OOM | Termination reason and peak render memory | Bound parallelism and verify representative renders under load |
+| 6 | Application controller backlog | Oldest queued item and affected shard | Repair bottleneck and verify convergence across destinations |
+| 7 | Redis unavailable | Argo CD cache connectivity and authentication | Restore approved cache service and check fresh comparisons |
+| 8 | Cluster API throttling | Client limiter messages versus server 429s | Reduce bursts and check request latency and queue drain |
+| 9 | CoreDNS failure | Resolver endpoints and upstream response codes | Repair affected path and verify fresh internal and external lookups |
+| 10 | Ingress certificate expiry | Served chain, hostname and validity by ingress address | Renew via approved issuer and verify every endpoint with TLS checks enabled |
+| 11 | External Secrets sync failure | Provider version and refresh conditions | Repair binding and verify process adoption by marker |
+| 12 | KMS access denied | Audit denial, principal, key location and state | Restore minimal authorized access and test synthetic decryption |
+| 13 | Admission webhook timeout | Matched request, webhook latency, endpoints and policy | Recover webhook and retest allowed and denied fixtures |
+| 14 | Zone disruption | Zone placement, node conditions and available replicas | Restore capacity and verify topology and client health after rescheduling |
+| 15 | Storage volume attach failure | Attach events, volume zone and previous attachment | Prove old host isolation before provider recovery and check data integrity |
+| 16 | Database replication lag | Durable replay position versus acknowledged ledger | Hold promotion until replay and recovery target are verified |
+| 17 | Unfenced old primary | Writer lease and storage access from former site | Block writes and require confirmed fencing including reconnect denial |
+| 18 | Backup restore incomplete | Skipped objects, volume status and restore errors | Correct dependencies and repeat into clean isolation before validation |
+| 19 | Telemetry outage | Missing heartbeat and independent probe coverage | Stop injection and verify end-to-end alert delivery before retry |
+| 20 | Secondary region capacity exhausted | Quota, scheduling events and load headroom | Hold traffic shift until capacity passes representative synthetic load |
 
-## 9. Eight production-grade runbooks
+## 9. Eight recovery runbooks
+
+For each runbook record the change ID, operator, timestamps, sanitized actions, stop decisions, measured impact and owner signoff in Section 13. If a gate fails, stop and escalate to incident command.
 
 ### RB-01 — Game-day authorization
 
-**Trigger and execution:** Approve hypothesis, blast radius, fault owner, rollback, abort thresholds and evidence store; announce start and stop window.
-
-**Evidence and closeout:** record incident/change ID, operator, UTC timestamps, approved command history, SLO changes, abort decisions, restored business transaction, owner signoff and follow-up action.
+Approve hypothesis, blast radius, fault owner, rollback, abort thresholds and evidence store and test independent expiry. Announce start and stop window.
 
 ### RB-02 — Safety stop
 
-**Trigger and execution:** On unknown context, production impact, data inconsistency, SLO breach or missing owner: halt injection, revert isolated changes, confirm user impact and escalate.
-
-**Evidence and closeout:** record incident/change ID, operator, UTC timestamps, approved command history, SLO changes, abort decisions, restored business transaction, owner signoff and follow-up action.
+On unknown context, production impact, data inconsistency, SLO breach or missing owner: halt injection, verify fault removal independently, revert only approved isolated changes, confirm user impact and escalate.
 
 ### RB-03 — Git and registry failure
 
-**Trigger and execution:** Check source reachability, pinned revision and digest; hold new releases, preserve running service, recover trusted mirror and validate provenance.
-
-**Evidence and closeout:** record incident/change ID, operator, UTC timestamps, approved command history, SLO changes, abort decisions, restored business transaction, owner signoff and follow-up action.
+Check source reachability, pinned revision and digest; hold new releases, preserve running service, recover trusted mirror and validate provenance.
 
 ### RB-04 — Argo CD degradation
 
-**Trigger and execution:** Inspect controller/repo-server metrics, queues and events; restore capacity or connectivity and verify convergence without mass pruning.
-
-**Evidence and closeout:** record incident/change ID, operator, UTC timestamps, approved command history, SLO changes, abort decisions, restored business transaction, owner signoff and follow-up action.
+Inspect controller/repo-server metrics, queues and events; restore capacity or connectivity and verify convergence without mass pruning.
 
 ### RB-05 — Cluster and network impairment
 
-**Trigger and execution:** Assess API, CNI, DNS, ingress and quotas; preserve control-plane evidence, use provider-supported recovery and run synthetic tests.
-
-**Evidence and closeout:** record incident/change ID, operator, UTC timestamps, approved command history, SLO changes, abort decisions, restored business transaction, owner signoff and follow-up action.
+Assess API, CNI, DNS, ingress and quotas; preserve control-plane evidence, use provider-supported recovery and run synthetic tests.
 
 ### RB-06 — Secrets and identity outage
 
-**Trigger and execution:** Validate IdP, KMS, workload identity and external secrets; recover approved DR credentials without logging plaintext.
-
-**Evidence and closeout:** record incident/change ID, operator, UTC timestamps, approved command history, SLO changes, abort decisions, restored business transaction, owner signoff and follow-up action.
+Validate IdP, KMS, workload identity and external secrets; recover approved DR credentials without logging plaintext.
 
 ### RB-07 — Data recovery and fencing
 
-**Trigger and execution:** Identify last consistent restore point, require old-writer isolation before promotion, verify transaction invariants and measured RPO.
-
-**Evidence and closeout:** record incident/change ID, operator, UTC timestamps, approved command history, SLO changes, abort decisions, restored business transaction, owner signoff and follow-up action.
+Identify last consistent restore point, require old-writer isolation before promotion, confirm the former writer cannot write even after reconnect and verify transaction invariants against the independent ledger.
 
 ### RB-08 — Region failover and failback
 
-**Trigger and execution:** Gate traffic cutover on verified service and data health, monitor clients, re-seed old region and re-establish a single authoritative writer.
+Apply RB-07 before either promotion. Gate progressive traffic cutover on verified service and data health, monitor clients, re-seed the fenced old region and require Lab 17 before returning traffic.
 
-**Evidence and closeout:** record incident/change ID, operator, UTC timestamps, approved command history, SLO changes, abort decisions, restored business transaction, owner signoff and follow-up action.
 
 ## 10. Incident communications and roles
 
@@ -373,19 +401,41 @@ kubectl -n "$LAB_NS" get pods,svc -o wide
 | Communications lead | Stakeholder updates, status timeline and external coordination |
 | Observer/scribe | Evidence, metrics, timestamps and corrective actions |
 
-Use a fixed update cadence agreed during the preflight. Do not report “recovered” until a synthetic business transaction passes and relevant data invariants are verified.
+At handoff, record impact, active mitigations, outstanding risks, decision owner and the incoming commander’s acknowledgement. Use a fixed update cadence agreed during the preflight. Do not report “recovered” until a synthetic business transaction passes and relevant data invariants are verified.
 
 ## 11. Recovery metrics
 
 - **Detection time:** first fault to actionable alert.
 - **Mitigation time:** first actionable alert to contained customer impact.
-- **Observed RTO:** declared incident start to verified restoration of the agreed service.
-- **Observed RPO:** last recoverable committed transaction to failure boundary.
-- **Reconciliation recovery:** desired Git revision to stable, healthy application state.
-- **Error budget consumed:** failed requests over the measured window, using the service's approved SLI.
-- **Operational readiness:** percentage of critical recovery steps successfully executed without undocumented intervention.
+- **Recovery duration:** from first service impact to verified restoration of the agreed business function, including the required stability interval. Compare with the recovery time objective (RTO). Record declaration separately.
+- **Recovery point gap:** elapsed time from the latest consistent recovered checkpoint to the disruption boundary. Compare with the recovery point objective (RPO). Verify the complete transaction prefix against an independent durable ledger. A recent row can conceal earlier gaps. Without trustworthy timestamps or a verified checkpoint report unknown.
+- **Reconciliation recovery:** time from restoring source access to stable health at the approved revision.
+- **Request error budget:** divide bad eligible requests attributable to the exercise by the allowed bad requests for the entire SLO window. Use the same population and window for the denominator. With 100,000 eligible requests and a 99.9% target, 100 failures are allowed. Twenty exercise failures consume 20% of that budget. Report separately from previous consumption. Zero eligible requests or zero budget makes this ratio undefined. Keep synthetic staging traffic separate from production accounting.
 
-Do not substitute a green Pod or Argo CD Healthy status for an end-to-end service SLI.
+For example, impact begins at 10:00 UTC, declaration follows at 10:04 and verified stable recovery occurs at 10:17. A consistent checkpoint at 09:58 gives a two-minute gap. A five-minute RPO passes while a fifteen-minute RTO fails.
+
+### Offline ledger exercise
+
+Use synthetic committed IDs in commit order and an independent recovered snapshot taken before reopening writes. Each ID represents one durable order. This example assumes a single ordered stream, no deletes and no in-flight transactions. Only a missing suffix is a candidate for loss measurement. Investigate every discrepancy before replay. Check amounts, side effects and cross-table consistency separately.
+
+~~~python
+def missing_suffix(committed, recovered):
+    for stream in (committed, recovered):
+        if not isinstance(stream, list) or any(
+            not isinstance(key, str) or not key.strip() for key in stream
+        ):
+            raise ValueError("expected a list of nonblank order IDs")
+        if len(set(stream)) != len(stream):
+            raise ValueError("duplicate durable order")
+    if not committed or not recovered:
+        raise ValueError("insufficient checkpoint evidence")
+    if recovered != committed[:len(recovered)]:
+        raise ValueError("gap, unexpected order or divergent history")
+    return committed[len(recovered):]
+
+
+assert missing_suffix(["A", "B", "C"], ["A", "B"]) == ["C"]
+~~~
 
 ## 12. Acceptance scorecard (100 points)
 
@@ -401,7 +451,7 @@ Do not substitute a green Pod or Argo CD Healthy status for an end-to-end servic
 | RCA, remediation and retest plan | 10 |
 | **Total** | **100** |
 
-**Pass threshold:** at least 90/100 and all mandatory gates: approved isolated scope, working stop mechanism, verified application transaction, no plaintext secret exposure, no dual writer, measured RPO/RTO, and documented rollback.
+Require at least 90 points. Award each row in full only with evidence for every listed element, otherwise award zero. Mandatory gates override the score. Require approved isolation, tested stop and rollback, successful business transaction, protected secrets, continuous single-writer enforcement, verified integrity and both recovery objectives met. A breached gate fails the drill. Missing mandatory evidence leaves acceptance pending. A tabletop or dry run can meet its learning objectives while operational acceptance remains pending.
 
 ## 13. Game-day evidence template
 
@@ -411,8 +461,11 @@ Business service and SLO:
 Hypothesis and injected fault:
 Change approval / safety officer:
 Baseline and abort thresholds:
-Start UTC / detection UTC / mitigation UTC / recovery UTC:
-Observed RPO / observed RTO:
+Evidence type / fault expiry / removal verified:
+Injection UTC / impact UTC / declaration UTC / detection UTC / mitigation UTC / recovery UTC:
+Checkpoint UTC / ledger discrepancies:
+RPO target and measured gap / RTO target and measured duration:
+Mandatory gates and evidence links:
 Argo CD revision / application health:
 Synthetic transaction result:
 Database consistency / fencing proof:
@@ -427,4 +480,17 @@ Next retest:
 
 Remove only explicitly identified disposable chaos resources after verifying the test application's steady state, authoritative database writer, GitOps revision and user-facing health. Preserve the approved evidence packet and audit trail. A game day is complete only when findings are assigned owners and deadlines, the recovery playbook is updated, and a follow-up test is scheduled.
 
-**Next:** Chapter 094 — Enterprise GitOps Operational Readiness, Resilience Testing and Recovery Automation.
+### Primary references
+
+- [Kubernetes disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+- [Admission webhook failure policy](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)
+- [NetworkPolicy isolation](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [Resource metrics prerequisites](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/)
+- [Google Cloud disaster recovery planning](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
+- [SRE alerting and error budgets](https://sre.google/workbook/alerting-on-slos/)
+- [AWS FIS stop conditions](https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html)
+- [Incident command and handoff](https://sre.google/sre-book/managing-incidents/)
+
+---
+
+[← Previous · 092](092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) · [GitOps index](../README.md) · [Next · 094 →](094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md)

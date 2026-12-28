@@ -57,16 +57,40 @@ Adapt severity to organization policy; do not infer severity solely from an Argo
 
 ## 5. Evidence preservation
 
+Save the following as incident-context.sh in a trusted working directory. Run each later Bash block as a separate script there. Use a trusted single-file LAB_CONFIG and independently reviewed context and kube-system namespace UID pairs for each plane. Set WORKLOAD_CONTEXT and WORKLOAD_UID for the demo, RUNNER_CONTEXT and RUNNER_UID for CI, and MGMT_CONTEXT and MGMT_UID for Argo CD. If two roles share a cluster, inventory that explicitly. Verify credentials, provider resource ID, TLS trust and account before use. The operator needs read access to the namespace UID. Stop on mismatch or missing access.
+
 ~~~bash
-kubectl config current-context
-kubectl -n demo-staging get pods,deploy,svc,ingress -o wide
-kubectl -n demo-staging get events --sort-by=.lastTimestamp
-kubectl -n demo-staging describe deploy demo-api
-kubectl -n demo-staging logs deploy/demo-api --since=30m --timestamps
-kubectl -n demo-staging get deploy demo-api -o yaml
+set -euo pipefail
+select_plane() {
+  local context expected actual
+  : "${LAB_CONFIG:?}"
+  case "$1" in
+    workload) context=${WORKLOAD_CONTEXT:?}; expected=${WORKLOAD_UID:?} ;;
+    runner) context=${RUNNER_CONTEXT:?}; expected=${RUNNER_UID:?} ;;
+    management) context=${MGMT_CONTEXT:?}; expected=${MGMT_UID:?} ;;
+    *) return 2 ;;
+  esac
+  k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$context" --request-timeout=20s)
+  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
+  [[ "$actual" == "$expected" ]] || { echo "Cluster identity mismatch" >&2; return 1; }
+}
 ~~~
 
-Redact Secret values, token-bearing annotations and sensitive environment variables before sharing output. Avoid dumping all Kubernetes Secrets or kubeconfigs into tickets.
+Capture a minimal workload baseline. Record time before and after collection.
+
+~~~bash
+source ./incident-context.sh || exit 1
+select_plane workload
+date -u '+%Y-%m-%dT%H:%M:%SZ'
+"${k[@]}" -n demo-staging get pods,deployments,replicasets,services,ingresses
+"${k[@]}" -n demo-staging get events --sort-by=.metadata.creationTimestamp \
+  -o custom-columns='CREATED:.metadata.creationTimestamp,OBJECT:.involvedObject.name,REASON:.reason,COUNT:.count'
+"${k[@]}" -n demo-staging get deployment demo-api \
+  -o custom-columns='GEN:.metadata.generation,SEEN:.status.observedGeneration,READY:.status.readyReplicas,IMAGE:.spec.template.spec.containers[*].image'
+date -u '+%Y-%m-%dT%H:%M:%SZ'
+~~~
+
+Creation time orders event objects. Repeated occurrences may be aggregated. Check eventTime, series.lastObservedTime or legacy lastTimestamp when available. Events expire and cannot replace audit logs. Preserve original evidence in restricted storage with collection time, source, custodian and integrity checks. Share a redacted copy only. Avoid full manifests, unrestricted descriptions, credentials and raw environment variables in incident channels.
 
 ## 6. Incident timeline contract
 
@@ -83,27 +107,37 @@ Observed result:
 Next hypothesis:
 ~~~
 
-Different systems may have clock skew. Normalize timestamps to UTC and retain source timestamps.
+Record object UIDs and generation numbers so replacements with the same name remain distinguishable. Track user-impact onset, detection, declaration, mitigation and verified recovery separately. Different systems may have clock skew. Normalize timestamps to UTC and retain source timestamps.
 
 ## 7. Hypothesis-driven troubleshooting
 
 For each hypothesis, state expected evidence, falsifying evidence, safe test, mitigation and confidence. Do not conclude that the most recent deployment caused an outage without correlation and mechanism.
 
+### Worked example — a failed revision with a healthy Deployment
+
+At 10:02 UTC a staging Service selector changed. At 10:03 probes began returning 503 while all three API Pods remained Ready. The ClusterIP still resolved. Inspecting every EndpointSlice showed no ready backend matching the new selector. Compare the prior selector and Pod labels, then test the approved correction on a disposable copy. If ready backends were present throughout, investigate the Gateway and upstream health checks instead.
+
+At 10:09 a reviewed selector revert restored backend membership. At 10:11 independent probes completed the agreed validation window. The selector mismatch explains the routing failure. The missing release check explains why it escaped. Assign the platform team a regression test that rejects an overlay with no matching Pod labels and verifies the corrected overlay. Record a due date and retain the test result before closing the action. These times are illustrative.
+
 ## 8. GitLab pipeline failures
 
 Inspect failed stage, runner status, job timeout, cache, image pull, registry auth, protected variable scope, OIDC audience, branch rules, artifact retention and deployment approvals.
 
-A green pipeline does not prove a healthy application. Correlate commit and immutable digest with the running Pod imageID.
+A green pipeline does not prove a healthy application. Link the source commit to the pipeline, artifact digest, GitOps commit, Argo CD revision and running Pod. For a multi-platform image verify the selected platform manifest under the signed index before comparing runtime identifiers.
 
 ## 9. GitLab runner and Kubernetes executor
 
 ~~~bash
-kubectl -n gitlab-runner get pods -o wide
-kubectl -n gitlab-runner get events --sort-by=.lastTimestamp
-kubectl -n gitlab-runner describe pods
+source ./incident-context.sh || exit 1
+select_plane runner
+: "${JOB_NAMESPACE:?}"
+[[ "$JOB_NAMESPACE" =~ ^[a-z0-9][a-z0-9-]*$ ]]
+"${k[@]}" -n "$JOB_NAMESPACE" get pods
+"${k[@]}" -n "$JOB_NAMESPACE" get events --sort-by=.metadata.creationTimestamp \
+  -o custom-columns='OBJECT:.involvedObject.name,REASON:.reason,COUNT:.count'
 ~~~
 
-Namespace and installation method vary. Check pending Pods, scheduling, image pull, ServiceAccount permissions, job concurrency and node pressure.
+Use the approved executor job namespace, which can differ from the runner manager namespace. A queued job may have no Pod yet. Check runner availability, concurrency, protected refs and whether a runner has every required job tag. If the runner accepted the job, check API authorization and admission before investigating a created Pod's scheduling, image pulls and node pressure.
 
 ## 10. Container artifact integrity
 
@@ -111,25 +145,30 @@ Check registry endpoint, digest, signature, attestation, imagePullSecrets, admis
 
 ## 11. Helm rendering and configuration
 
+Use a reviewed chart with locked dependencies, nonsecret values and no hooks, CRDs or cluster-scoped objects. In this fixture permit only a namespaced Deployment and Service. Confirm the context is an isolated staging cluster. The example renders locally and pipes directly to server dry-run without leaving a rendered file behind.
+
 ~~~bash
-helm lint ./chart
-helm template demo-api ./chart -f values-staging.yaml > rendered.yaml
-kubectl apply --dry-run=client -f rendered.yaml
+source ./incident-context.sh || exit 1
+select_plane workload
+helm lint ./chart -f values-staging.yaml
+helm template demo-api ./chart --namespace demo-staging -f values-staging.yaml --no-hooks |
+  "${k[@]}" -n demo-staging apply --dry-run=server --validate=strict -f - -o name
 ~~~
 
-Client dry-run does not exercise all server-side admission or resource discovery. Use server-side dry-run in approved staging context when needed.
+Server dry-run still transmits objects to the API and requires authorization. Restrict the identity to the approved kinds and namespace. Review chart scope separately because a namespace flag cannot confine cluster-scoped resources. A failed render, unavailable webhook or unsupported dry-run is inconclusive for admission. Never fall back to a live apply. A successful preview does not exercise scheduling, image pulls or later Pod admission. Match Argo CD's release name, chart version, values precedence, API capabilities and rendering options when reproducing discrepancies.
 
 ## 12. Argo CD reconciliation failures
 
 ~~~bash
-kubectl -n argocd get applications.argoproj.io
-kubectl -n argocd get applicationsets.argoproj.io
-kubectl -n argocd get appprojects.argoproj.io
-kubectl -n argocd get pods
-kubectl -n argocd logs deploy/argocd-repo-server --since=20m
+source ./incident-context.sh || exit 1
+select_plane management
+"${k[@]}" -n argocd get applications.argoproj.io \
+  -o custom-columns='APP:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,OP:.status.operationState.phase,REV:.status.sync.revision'
+"${k[@]}" -n argocd get applicationsets.argoproj.io,appprojects.argoproj.io
+"${k[@]}" -n argocd get deployments,statefulsets,pods
 ~~~
 
-Inspect actual installation topology; application-controller may run as StatefulSet. Distinguish repository access, manifest generation, RBAC, project destination, API connectivity and resource health.
+Use the installed management namespace and check whether Applications are allowed in other namespaces. For multiple sources inspect status.sync.revisions and match each entry to its source. Inspect conditions and operation timestamps. A previous successful operation can be stale. Separate comparison or rendering errors from destination authorization, admission and runtime failures. Select the actual repo-server or controller Pod and container for time-bounded, redacted logs.
 
 ## 13. Argo CD drift and ownership
 
@@ -141,38 +180,59 @@ Avoid force-sync on stateful resources without a resource-level impact review.
 
 Check generator input, selectors, merge/matrix expansion, expected Application count, cluster labels and production destination restrictions. Unexpected generated Application deletion can be more dangerous than a failed creation.
 
-Freeze automatic destructive actions and inspect the exact diff before correction.
+Block new syncs and inspect running operations before touching a selector. Compare names, owners, repositories, revisions, destinations and rendered objects with approved inventory. Equal counts can conceal substitutions. Check effective controller policy, finalizers and owner references. With effective create-update a removed target may leave a syncable Application. Parent deletion may still trigger garbage collection. Never delete the parent to pause rollout.
 
 ## 15. Kubernetes Pod lifecycle
 
 ~~~bash
-kubectl -n demo-staging get pods -o wide
-kubectl -n demo-staging describe pod POD_NAME
-kubectl -n demo-staging logs POD_NAME --previous --timestamps
-kubectl -n demo-staging get deploy demo-api -o yaml
+source ./incident-context.sh || exit 1
+select_plane workload
+: "${POD:?}" "${CONTAINER:?}"
+[[ "$POD" =~ ^[a-z0-9][a-z0-9.-]*$ && "$CONTAINER" =~ ^[a-z0-9][a-z0-9-]*$ ]]
+"${k[@]}" -n demo-staging get pod "$POD" \
+  -o custom-columns='UID:.metadata.uid,PHASE:.status.phase,NODE:.spec.nodeName,CONTAINERS:.status.containerStatuses[*].name,RESTARTS:.status.containerStatuses[*].restartCount,LAST:.status.containerStatuses[*].lastState.terminated.reason'
+"${k[@]}" -n demo-staging logs "$POD" -c "$CONTAINER" --timestamps --since=30m --tail=200
+if [[ "${READ_PREVIOUS:-no}" == yes ]]; then
+  "${k[@]}" -n demo-staging logs "$POD" -c "$CONTAINER" --previous --timestamps --since=30m --tail=200
+fi
 ~~~
 
-Pending: scheduling, PVC, quota or admission. ImagePullBackOff: registry/identity/digest. CrashLoopBackOff: process exit, probes, dependencies, configuration or resource pressure.
+Use only a verified Pod and container in a restricted session. Inspect init container statuses separately. Set READ_PREVIOUS=yes only for a restarted container. Previous logs refer to the previous instance in this Pod and may be unavailable after rotation or replacement. Check central retention for older evidence.
+
+| Observation | Next check |
+| --- | --- |
+| Desired replicas but no Pod | ReplicaSet FailedCreate events, quota, admission and authorization. A rejected creation has no Pod phase. |
+| Pending without node assignment | PodScheduled condition, FailedScheduling, resource requests, constraints and volume binding. |
+| Pending with a node | Sandbox setup, volume mounts, init containers and image pulls. |
+| ImagePullBackOff | Inspect the waiting message and events for missing digest, registry access, platform mismatch or network failure. |
+| CrashLoopBackOff | Check termination reason, exit code, timestamps, OOM evidence and startup or liveness failures. Readiness failure alone does not restart a container. |
+
+Backoff reasons shown by kubectl are not Pod phases.
 
 ## 16. Scheduling and autoscaling
 
 Inspect requests/limits, node allocatable, taints/tolerations, affinity, topology spread, HPA metrics, cluster autoscaler/Karpenter and PodDisruptionBudget.
 
-Do not increase limits or node count blindly; identify bottleneck and capacity cost.
+Scheduling uses requests and allocatable capacity. Raising a CPU limit does not create room for an unschedulable Pod. Check whether a new node could satisfy all constraints. A disruption budget affects voluntary evictions and can obstruct a drain. It does not reserve capacity for initial scheduling.
 
 ## 17. Network and DNS
 
 ~~~bash
-kubectl -n demo-staging get svc,endpointslices
-kubectl -n demo-staging get networkpolicy
-kubectl -n kube-system get pods
+source ./incident-context.sh || exit 1
+select_plane workload
+"${k[@]}" -n demo-staging get service demo-api \
+  -o custom-columns='TYPE:.spec.type,SELECTOR:.spec.selector,PORT:.spec.ports[*].port,TARGET:.spec.ports[*].targetPort'
+"${k[@]}" -n demo-staging get endpointslices.discovery.k8s.io \
+  -l kubernetes.io/service-name=demo-api \
+  -o custom-columns='SLICE:.metadata.name,PODS:.endpoints[*].targetRef.name,READY:.endpoints[*].conditions.ready,PORTS:.ports[*].port'
+"${k[@]}" -n demo-staging get networkpolicies.networking.k8s.io
 ~~~
 
-Validate DNS resolution, Service selectors, EndpointSlices, ingress/Gateway rules, TLS, CNI enforcement, cloud firewall, NAT and private endpoint access. Kubernetes NetworkPolicy depends on the active dataplane.
+For a selector-backed ClusterIP Service, DNS may resolve while no ready backend exists. Inspect every slice, matched Pod labels, readiness, termination, publishNotReadyAddresses and named target ports. Check individual endpoint conditions when summary columns omit values. Compare requests from the same approved client through DNS, Service, ingress and Gateway. Verify both client egress and backend ingress. Policies are additive within each direction. Check dataplane support, firewalls, TLS and private DNS before attributing a timeout to policy.
 
 ## 18. Workload identity and secrets
 
-Distinguish EKS IRSA/Pod Identity, AKS Entra Workload ID and GKE Workload Identity Federation. Verify issuer, audience, subject, scoped IAM and cloud resource permission.
+Distinguish EKS IRSA/Pod Identity, AKS Entra Workload ID and GKE Workload Identity Federation. For OIDC check issuer, audience and subject. For EKS Pod Identity inspect association, agent and role trust. For GKE verify the workload pool, namespace, KSA and direct versus impersonated principal. Confirm caller identity and resource grants. Separate failed credential issuance, authenticated denial and network failure.
 
 For CSI/External Secrets failures, check controller, SecretStore scope, provider endpoint, KMS, rotation and app reload. Never print live secret contents.
 
@@ -180,7 +240,7 @@ For CSI/External Secrets failures, check controller, SecretStore scope, provider
 
 Investigate PVC Pending, CSI mount errors, disk saturation, storage latency, replication lag, backup age and database errors. A storage outage can manifest as API latency or CrashLoopBackOff.
 
-Do not delete PVCs, force-promote databases or forcemerge storage as a generic incident fix.
+Protect volumes, source evidence and backup copies. Do not delete PVCs or force database promotion to clear symptoms. For single-writer failover follow [Chapter 085](../17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md). Prove the former writer cannot commit, validate the recovery point and stay read-only if either check is uncertain.
 
 ## 20. Observability triangulation
 
@@ -218,6 +278,8 @@ Every action needs an owner, due date, verification method and status.
 
 Provide concise impact, affected users/regions, mitigation, data-integrity status, next update and current uncertainty. Do not promise an ETA without supporting evidence.
 
+Illustrative exercise update at 10:05 UTC — “Some requests to the staging API have returned 503 since 10:03 UTC. We are checking a recent Service selector change. Data integrity remains unverified. Our next update will be at 10:15 UTC.” Keep exercise messages in a designated test channel.
+
 ## 24. Post-incident review
 
 Conduct blameless review with timeline, impact metrics, contributing conditions, what worked, what failed and testable follow-ups. Link incident evidence and changes while protecting sensitive data.
@@ -225,6 +287,8 @@ Conduct blameless review with timeline, impact metrics, contributing conditions,
 ## 25. Acceptance criteria
 
 The team must diagnose at least one CI failure, one Argo CD failure, one Kubernetes runtime issue, one identity/network issue and one stateful dependency issue; complete an integrated incident and produce RCA with verified actions.
+
+Before each fault, record the healthy baseline, authorization, one disposable target, time limit, abort criteria and rollback owner. Stop if affected scope grows or independent monitoring is lost. Restore baseline and revoke temporary access after each exercise.
 
 ## 26. Lab A — Incident baseline
 
@@ -240,10 +304,10 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 ## 27. Lab B — GitLab runner failure
 
 1. Use disposable runner/job fixture.
-2. Introduce invalid runner tag.
+2. Require a unique test tag absent from all eligible runners.
 3. Observe queued job.
 4. Inspect runner availability and tags.
-5. Correct fixture.
+5. Cancel the queued fixture and create a corrected test pipeline with a matching runner.
 6. Verify successful job and timeline.
 
 **Pass:** scheduler/runner issue distinguished from code failure.
@@ -262,18 +326,18 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 ## 29. Lab D — Registry digest mismatch
 
 1. Build signed synthetic image.
-2. Reference invalid digest in staging.
-3. Observe image pull failure.
-4. Inspect Pod events and registry.
-5. Restore approved digest.
-6. Verify running imageID.
+2. Test an unapproved digest with a server dry-run and record any admission denial.
+3. Separately simulate a missing manifest with a disposable registry fixture and policy-approved reference or replay a sanitized manifest-not-found event.
+4. Distinguish a rejected Pod request from a kubelet pull failure after admission. Never bypass policy.
+5. Restore the approved reference and registry fixture.
+6. Verify runtime provenance. Mark replay-only evidence as simulated.
 
 **Pass:** artifact mismatch diagnosed.
 
 ## 30. Lab E — Helm render error
 
 1. Create disposable chart values.
-2. Introduce invalid required value.
+2. Omit a required field enforced by the chart schema or a required template expression.
 3. Run helm lint/template.
 4. Capture render error.
 5. Correct values.
@@ -281,11 +345,11 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 
 **Pass:** failure found before reconciliation.
 
-## 31. Lab F — Argo CD repo-server outage
+## 31. Lab F — Git source unavailable to repo-server
 
 1. Use disposable staging Argo CD instance or approved isolated fixture.
 2. Simulate unavailable Git source.
-3. Observe manifest generation error.
+3. Request comparison against an uncached test revision and inspect fetch or comparison errors. Cached results can mask the fault.
 4. Inspect repo-server logs.
 5. Restore repository connectivity.
 6. Verify reconciliation without force/prune.
@@ -305,12 +369,12 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 
 ## 33. Lab H — ApplicationSet selector error
 
-1. Record expected generated Applications.
-2. Apply harmless wrong staging selector.
-3. Inspect target count.
-4. Prevent deletion/prune.
-5. Correct selector.
-6. Validate target inventory.
+1. Record the expected generated Applications and any retained targets.
+2. Inspect preservation settings and finalizers before proposing changes. Keep sync blocked.
+3. Change a selector in an offline fixture only.
+4. Test both an omitted target and an unauthorized replacement with unchanged count.
+5. Require the inventory check to reject both proposals.
+6. Restore the selector and verify the full set of names and destinations.
 
 **Pass:** fleet targeting error contained.
 
@@ -327,10 +391,10 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 
 ## 35. Lab J — Pod Pending
 
-1. Create Pod with impossible test node selector.
+1. Use a disposable Deployment with a Pod template requiring a label absent from all eligible node pools.
 2. Observe Pending.
 3. Inspect scheduler events.
-4. Remove invalid constraint.
+4. Correct the Deployment template under review. Observe the replacement Pod instead of patching the existing Pod selector.
 5. Verify placement.
 6. Document scheduling root cause.
 
@@ -340,7 +404,7 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 
 1. Deploy synthetic frontend/API.
 2. Misconfigure disposable Service selector.
-3. Observe missing EndpointSlices.
+3. Confirm DNS still resolves for the ClusterIP and check for zero usable endpoints, including empty slices.
 4. Inspect DNS and service discovery.
 5. Correct selector.
 6. Verify traffic.
@@ -350,8 +414,8 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 ## 37. Lab L — NetworkPolicy denial
 
 1. Confirm active CNI enforcement.
-2. Apply scoped staging egress deny.
-3. Observe synthetic API timeout.
+2. Baseline the permitted and unrelated test paths. Isolate only the disposable client and inspect other egress allows.
+3. Use a fresh connection. Correlate a failed request with policy evidence and an unaffected control.
 4. Verify DNS and endpoint rules.
 5. Restore narrowly allowed path.
 6. Verify unrelated egress remains denied.
@@ -363,7 +427,7 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 1. Create synthetic provider secret.
 2. Mount through supported integration.
 3. Rotate secret.
-4. Observe stale app read.
+4. Measure provider version, mounted version and process adoption with a nonsecret marker. Use a deliberately caching fixture to reproduce lag.
 5. Trigger approved reload.
 6. Verify new version and audit.
 
@@ -376,7 +440,7 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 3. Observe latency/error and Pod events.
 4. Correlate app trace and storage metrics.
 5. Restore endpoint and verify data.
-6. Check backup integrity.
+6. Restore a verified backup to separate storage and compare the logical checksum and acknowledged commit ledger.
 
 **Pass:** storage incident mitigated without data loss.
 
@@ -409,14 +473,14 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 3. Identify contributing conditions.
 4. Quantify SLO/error-budget impact.
 5. Assign corrective actions.
-6. Schedule validation.
+6. Replay the corrected fixture and record regression results. Leave untested actions open.
 
 **Pass:** RCA is testable, not blame-based.
 
 ## 43. Lab R — Integrated failure game day
 
 1. Trigger harmless GitLab runner delay.
-2. Introduce staging ApplicationSet target mismatch.
+2. Submit the target mismatch to the offline placement check. Do not reconcile it.
 3. Inject app dependency timeout.
 4. Triage user impact and change history.
 5. Contain fleet promotion and restore.
@@ -438,11 +502,11 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 | 7 | Argo CD OutOfSync | Drift/defaulting | Compare diff |
 | 8 | ApplicationSet target spike | Generator expansion | Freeze placement |
 | 9 | AppProject denies sync | Source/destination | Correct scope |
-| 10 | Pod Pending | Scheduling/quota | Inspect events |
+| 10 | Pod Pending | Scheduling or startup | Inspect events |
 | 11 | CrashLoopBackOff | Process/probe | Inspect previous logs |
 | 12 | OOMKilled | Memory pressure | Profile workload |
 | 13 | Service has no endpoints | Selector/readiness | Fix Service |
-| 14 | DNS lookup fails | CoreDNS/egress | Verify resolver |
+| 14 | DNS lookup fails | Resolver/egress | Verify resolver |
 | 15 | NetworkPolicy blocks API | Egress/ingress | Test policy |
 | 16 | Cloud IAM AccessDenied | Workload federation | Correct trust |
 | 17 | Secret stale | CSI/reload | Verify rotation |
@@ -497,7 +561,7 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 3. Check secret driver, version and reload.
 4. Test DNS, NetworkPolicy and private endpoints.
 5. Restore least-privilege access.
-6. Confirm negative authorization tests still fail.
+6. Require an explicit authorization denial from the expected identity and a successful authorized control.
 7. Preserve cloud/Kubernetes audit.
 
 ## 50. Runbook — stateful dependency degradation
@@ -507,7 +571,7 @@ The team must diagnose at least one CI failure, one Argo CD failure, one Kuberne
 3. Inspect PVC/CSI, latency, replication and backup.
 4. Restore safe dependency or failover through approved runbook.
 5. Validate data integrity and user requests.
-6. Measure RPO/RTO if recovery required.
+6. If recovery is required compare the verified data gap and downtime through client validation with approved RPO and RTO.
 7. Document contributing conditions.
 
 ## 51. Runbook — high-severity incident command
@@ -602,9 +666,20 @@ Reviewer and sign-off:
 
 ## 57. References
 
+- [Pod lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
+- [Pod updates](https://kubernetes.io/docs/concepts/workloads/pods/)
+- [EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
+- [Container log options](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/)
+- [API dry-run behavior](https://kubernetes.io/docs/reference/using-api/api-concepts/)
+- [Local Helm rendering](https://helm.sh/docs/helm/helm_template/)
+- [ApplicationSet modification controls](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)
+- [GitLab runner selection](https://docs.gitlab.com/ci/runners/configure_runners/)
+- [Blameless postmortems](https://sre.google/workbook/postmortem-culture/)
+- [Resource quota rejection](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+
 - [Kubernetes debugging](https://kubernetes.io/docs/tasks/debug/)
 - [Kubernetes events](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_events/)
-- [Argo CD troubleshooting](https://argo-cd.readthedocs.io/en/stable/operator-manual/troubleshooting/)
+- [Argo CD FAQ](https://argo-cd.readthedocs.io/en/stable/faq/)
 - [Argo CD ApplicationSet](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/)
 - [GitLab CI/CD troubleshooting](https://docs.gitlab.com/ci/)
 - [Prometheus](https://prometheus.io/docs/)
@@ -615,4 +690,6 @@ Reviewer and sign-off:
 
 **Chapter 088 complete.**
 
-**Next:** Chapter 089 — GitOps Production Incident Response, On-Call Operations and Reliability Game Days.
+---
+
+[← Previous · 087](087-gitops-slis-slos-error-budgets-reliability-alerting.md) · [GitOps index](../README.md) · [Next · 089 →](089-gitops-production-incident-response-oncall-operations-reliability-game-days.md)

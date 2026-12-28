@@ -3,9 +3,9 @@
 **Part 06 — Kubernetes Deployment Fundamentals** | **Chapter 027 / 100**  
 **Audience:** SRE, infrastructure and platform engineers  
 **Tools:** Kubernetes, kubectl, GitLab CI, Helm (preview), Argo CD (preview), External Secrets Operator (optional)  
-**Reference:** One shared cluster with four namespaces: \`demo-dev\`, \`demo-test\`, \`demo-staging\`, \`demo-prod\`.
+**Reference:** One shared cluster with four namespaces: `demo-dev`, `demo-test`, `demo-staging`, `demo-prod`.
 
-> **Safety:** This lab uses only generic names and a disposable \`demo-dev\` namespace. Never commit live credentials to Git, print secret values in CI logs, or assume a namespace alone is a strong security boundary. Use a separately governed production cluster when workload risk warrants it.
+> **Safety:** This lab uses only generic names and a disposable `demo-dev` namespace. Never commit live credentials to Git, print secret values in CI logs, or assume a namespace alone is a strong security boundary. Use a separately governed production cluster when workload risk warrants it.
 
 ## 1. Learning objectives
 
@@ -23,35 +23,18 @@ By the end, you can:
 
 ## 2. Configuration architecture
 
-\`\`\`text
-GitLab CI
-  |
-  +--> build and scan image once -> registry@sha256:...
-  |
-  v
-GitOps repository (reviewed)
-  |
-  +--> charts/demo-app/
-  +--> environments/dev/values.yaml
-  +--> environments/test/values.yaml
-  +--> environments/staging/values.yaml
-  +--> environments/prod/values.yaml
-  |
-  +--> nonsecret ConfigMaps / policy manifests
-  +--> ExternalSecret references (NOT secret values)
-  |
-  v
-Argo CD per-environment Application
-  |
-  +--> demo-dev
-  +--> demo-test
-  +--> demo-staging
-  +--> demo-prod
-           |
-     External Secrets Operator
-           |
-    approved secret provider
-\`\`\`
+```mermaid
+flowchart TD
+    A["GitLab verifies the image digest"] --> B["Reviewed GitOps change"]
+    B --> C["Argo CD Application per namespace"]
+    C --> D["ConfigMap"]
+    C --> E["ExternalSecret reference"]
+    E --> F["External Secrets Operator"]
+    G["Approved provider and scoped identity"] --> F
+    F --> H["Kubernetes Secret"]
+    D --> I["Workload configuration"]
+    H --> I
+```
 
 **Core distinction:** A GitOps repository should describe desired configuration and secret *references*. Sensitive values should be stored in a dedicated secret manager and made available using an approved mechanism.
 
@@ -68,34 +51,43 @@ Argo CD per-environment Application
 | CSI Secrets Store | Provider-backed mounted secrets | Driver/provider support and rotation behavior vary |
 | Helm values | Environment-specific template inputs | Do not put plaintext secrets in Git |
 
-A Kubernetes Secret object can still be read by authorized API clients and, depending on access, by workloads and nodes. Encryption at rest does not replace least-privilege access.
+Ordinary ConfigMap and Secret volume updates propagate eventually. A `subPath` mount does not receive those updates. Applications that read files only at startup still require a reload or replacement. Environment variables are fixed when a container starts. A Kubernetes Secret object can still be read by authorized API clients and, depending on access, by workloads and nodes. Encryption at rest does not replace least-privilege access.
 
 ## 4. Hands-on lab prerequisites
 
-- An authorized disposable Kubernetes cluster or \`demo-dev\` namespace.
-- \`kubectl\` access to create ConfigMaps, Deployments and Services.
-- A verified immutable \`demo-app\` image digest from Chapter 026.
-- Permission to inspect namespace policies.
-- No production secrets.
+- Use a fresh, authorized `demo-dev` sandbox, Bash, Python 3.12, curl and kubectl. Use a separate checkout for this chapter. Create `src/`, `tests/` and `k8s/`.
+- Verify the namespace controls from [Chapter 026](026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md). Stop if any lab names or matching Pod labels are already in use. Do not update [Chapter 026](026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) or GitOps-managed resources in place.
+- Use the new image built in section 5. Private registries need approved pull access for the dedicated ServiceAccount.
+- Use one Bash session for cluster commands. Compare the displayed API endpoint to your training inventory and keep kubeconfig unchanged.
 
-Validate context and permissions:
+```bash
+kubectl config get-contexts
+read -r -p "Approved training context: " LAB_CONTEXT
+kubectl --context="${LAB_CONTEXT:?missing context}" config view --minify \
+  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+read -r -p "Retype context after checking endpoint: " confirmed
+lab() {
+  [[ -n "${LAB_CONTEXT:-}" && "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  kubectl --context="$LAB_CONTEXT" --namespace=demo-dev "$@"
+}
+for resource in configmaps serviceaccounts deployments.apps services; do
+  lab auth can-i create "$resource"
+done
+lab auth can-i patch deployments.apps
+lab auth can-i patch configmaps
+lab auth can-i create pods --subresource=portforward
+lab auth can-i get secrets || echo "No Secret access confirmed. Review any API error."
+```
 
-\`\`\`bash
-kubectl config current-context
-kubectl auth can-i create configmaps -n demo-dev
-kubectl auth can-i create deployments -n demo-dev
-kubectl auth can-i get secrets -n demo-dev
-\`\`\`
-
-The last command is a permission **check**, not an instruction to grant secret access. Lack of secret read permission is expected for many operators.
+Stop if a required check fails. Also confirm read, watch and cleanup access to lab objects. The final Secret authorization query only checks permission. A denial is expected for many users and does not block the configuration lab.
 
 ## 5. Lab A — ConfigMap-driven application configuration
 
 For a fully executable configuration lab, use a small Python application that reads nonsecret environment variables.
 
-Create \`src/server.py\`:
+Create `src/server.py`:
 
-\`\`\`python
+```python
 import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -108,14 +100,17 @@ def config():
     }
 
 
+def response(path):
+    if path == "/healthz":
+        return 200, {"status": "ok"}
+    if path == "/config":
+        return 200, config()
+    return 404, {"error": "not found"}
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/healthz":
-            code, body = 200, {"status": "ok"}
-        elif self.path == "/config":
-            code, body = 200, config()
-        else:
-            code, body = 404, {"error": "not found"}
+        code, body = response(self.path)
         data = json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
@@ -126,15 +121,40 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
-\`\`\`
+```
 
-Create empty \`src/__init__.py\`. Build and publish this training image using the secure build procedure from Chapter 021. **Record its real digest.** Do not use the Chapter 026 image if it lacks the \`/config\` endpoint.
+Create empty `src/__init__.py`. Use the Dockerfile and context allowlist from [Chapter 021](../05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md). Save this chapter’s tests as `tests/test_server.py`.
+
+```python
+import os
+import unittest
+from unittest.mock import patch
+from src.server import response
+
+
+class ServerTests(unittest.TestCase):
+    def test_health(self):
+        self.assertEqual(response("/healthz"), (200, {"status": "ok"}))
+
+    def test_missing(self):
+        self.assertEqual(response("/missing"), (404, {"error": "not found"}))
+
+    def test_config(self):
+        for value, enabled in [("false", False), ("true", True), ("TRUE", True)]:
+            with patch.dict(os.environ, {"APP_ENV": "dev", "FEATURE_ENABLED": value,
+                                         "API_TOKEN": "synthetic"}, clear=True):
+                self.assertEqual(response("/config"), (
+                    200, {"environment": "dev", "feature_enabled": enabled}
+                ))
+```
+
+Run `python -B -m unittest discover -s tests -v`. Commit the reviewed training files and use Chapter 021 steps 5–10 in a clean checkout. Record the actual verified image reference. This training endpoint exposes only two nonsecret fields. Never return the complete environment or expose the debug endpoint publicly.
 
 ### ConfigMap
 
-\`k8s/configmap.yaml\`:
+`k8s/configmap.yaml`:
 
-\`\`\`yaml
+```yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -143,24 +163,15 @@ metadata:
 data:
   APP_ENV: dev
   FEATURE_ENABLED: "false"
-  LOG_LEVEL: info
-\`\`\`
+```
 
-Apply:
-
-\`\`\`bash
-kubectl apply --dry-run=server -f k8s/configmap.yaml
-kubectl apply -f k8s/configmap.yaml
-kubectl describe configmap demo-app-config -n demo-dev
-\`\`\`
-
-**Do not place secrets in this ConfigMap.**
+Save this file for the grouped creation step below. **Do not place secrets in this ConfigMap.**
 
 ### Deployment
 
-\`k8s/deployment.yaml\`:
+`k8s/deployment.yaml`:
 
-\`\`\`yaml
+```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -170,12 +181,13 @@ spec:
   replicas: 2
   selector:
     matchLabels:
-      app: demo-app
+      app.kubernetes.io/name: demo-app
   template:
     metadata:
       labels:
-        app: demo-app
+        app.kubernetes.io/name: demo-app
     spec:
+      serviceAccountName: demo-app
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -215,13 +227,13 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-\`\`\`
+```
 
-Replace the image placeholder with the **real digest** from your authorized registry.
+Replace the entire image value with the approved `repository@sha256:…` reference, including exactly one digest prefix. Save the ServiceAccount in section 9 as `k8s/serviceaccount.yaml` before proceeding.
 
-\`k8s/service.yaml\`:
+`k8s/service.yaml`:
 
-\`\`\`yaml
+```yaml
 apiVersion: v1
 kind: Service
 metadata:
@@ -229,71 +241,92 @@ metadata:
   namespace: demo-dev
 spec:
   selector:
-    app: demo-app
+    app.kubernetes.io/name: demo-app
   ports:
     - name: http
       port: 80
       targetPort: http
   type: ClusterIP
-\`\`\`
+```
 
-Apply and verify:
+Validate all four files before creating any objects. The create commands avoid overwriting existing resources. Record the UID of every created object, including partial runs.
 
-\`\`\`bash
-kubectl apply --dry-run=server -f k8s/deployment.yaml
-kubectl apply -f k8s/deployment.yaml
-kubectl apply -f k8s/service.yaml
-kubectl rollout status deployment/demo-app -n demo-dev --timeout=180s
-kubectl port-forward -n demo-dev service/demo-app 8080:80
-\`\`\`
+```bash
+(
+  set -e
+  files=(k8s/serviceaccount.yaml k8s/configmap.yaml k8s/deployment.yaml k8s/service.yaml)
+  for file in "${files[@]}"; do
+    lab create --dry-run=server --validate=strict -f "$file"
+  done
+  image=$(lab create --dry-run=client -f k8s/deployment.yaml \
+    -o jsonpath='{.spec.template.spec.containers[0].image}')
+  [[ "$image" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
+  read -r -p "Approved full image reference: " approved
+  [[ "$image" == "$approved" ]]
+  for file in "${files[@]}"; do
+    lab create --save-config -f "$file" -o jsonpath='{.kind}{" "}{.metadata.uid}{"\n"}'
+  done
+  lab rollout status deployment/demo-app --timeout=240s
+)
+```
+
+Continue only on success. Server dry run cannot prove that future Pods will pass admission or pull the image.
+
+```bash
+lab get pods -l app.kubernetes.io/name=demo-app -o wide
+lab port-forward --address 127.0.0.1 service/demo-app 8080:80
+```
 
 In a second terminal:
 
-\`\`\`bash
-curl --fail --silent http://127.0.0.1:8080/config
-\`\`\`
+```bash
+curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/config
+```
 
 Expected:
 
-\`\`\`json
+```json
 {"environment": "dev", "feature_enabled": false}
-\`\`\`
+```
 
-Stop port-forward when finished.
+Stop port-forward with Ctrl+C. This checks one selected Pod. For both replicas, repeat with `lab port-forward --address 127.0.0.1 pod/POD_NAME 8080:8080` separately for each actual Pod name. For Service DNS and routing use the approved in-cluster client procedure from Chapter 026 with `/config`.
 
 ## 6. Lab B — Configuration change and restart semantics
 
-Change \`FEATURE_ENABLED\` to \`"true"\` in \`k8s/configmap.yaml\`:
+Change `FEATURE_ENABLED` to `"true"` in `k8s/configmap.yaml`:
 
-\`\`\`bash
-kubectl apply -f k8s/configmap.yaml
-\`\`\`
+```bash
+lab apply -f k8s/configmap.yaml
+lab get configmap demo-app-config -o jsonpath='{.data.FEATURE_ENABLED}{"\n"}'
+```
 
-**Important:** Existing Pods do **not** automatically refresh environment variables sourced from a ConfigMap. Restart the Deployment in this manual lab:
+**Important:** Existing Pods do **not** automatically refresh environment variables sourced from a ConfigMap. Before restart, verify the ConfigMap shows `true` while the same running containers still report `false`. Record Pod UIDs and restart counts because replacements may already have the new value. Then restart this unmanaged Deployment:
 
-\`\`\`bash
-kubectl rollout restart deployment/demo-app -n demo-dev
-kubectl rollout status deployment/demo-app -n demo-dev --timeout=180s
-\`\`\`
+```bash
+lab rollout restart deployment/demo-app && \
+  lab rollout status deployment/demo-app --timeout=240s
+```
 
-Recheck \`/config\`; expected \`feature_enabled: true\`.
+After rollout, list the new Pods and establish fresh port-forwards. Expect `feature_enabled: true` on both replicas. An old tunnel can close when its Pod terminates.
 
 For GitOps, avoid ad hoc restarts as the steady-state release mechanism. Prefer versioned ConfigMap names or a reviewed checksum annotation in the Pod template so configuration changes produce a new Deployment revision. Argo CD will otherwise reconcile the ConfigMap but may leave existing environment-variable values unchanged.
 
 ## 7. Secrets: safe handling and limitations
 
-Kubernetes Secrets are **not** encrypted merely because their \`data\` fields are base64 encoded. Require:
+Kubernetes Secrets are **not** encrypted merely because their `data` fields are base64 encoded. Require:
 
 - Encryption at rest for Kubernetes API storage.
-- Least-privilege RBAC for read/list/watch.
+- Restrict `get`, `list` and `watch` on Secrets. Each can expose values. Permission to create Pods or modify workloads can also expose namespace Secrets indirectly through mounts or environment variables. Restrict exec and debug access.
 - Restricted access to Pods, nodes and backup data.
 - External secret manager and workload identity where possible.
 - Rotation, revocation, audit logging and secret-scanning policies.
 - No secret values in Git, Helm values, CI artifacts or command history.
 
+By default, upstream Kubernetes stores Secrets unencrypted in etcd unless encryption at rest is configured. Verify your cluster’s actual provider configuration and backup controls. A Pod can consume a referenced Secret through the kubelet without granting the application ServiceAccount API read permission.
+
 ### Disposable Secret example — illustration only
 
-\`\`\`yaml
+```yaml
 apiVersion: v1
 kind: Secret
 metadata:
@@ -302,17 +335,17 @@ metadata:
 type: Opaque
 stringData:
   EXAMPLE_TOKEN: "not-a-real-secret"
-\`\`\`
+```
 
 **Do not commit actual secrets.** This object uses a harmless placeholder solely to illustrate the API schema. For real environments, prefer an external secret provider and approved synchronization mechanism.
 
-Avoid \`kubectl get secret -o yaml\` in incident notes or CI logs, because encoded secret material can be exposed.
+Avoid `kubectl get secret -o yaml` in incident notes or CI logs, because encoded secret material can be exposed.
 
 ## 8. External Secrets Operator architecture
 
-ESO typically reconciles an \`ExternalSecret\` resource, reads a secret through a configured \`SecretStore\` or \`ClusterSecretStore\`, and creates/updates a Kubernetes Secret.
+ESO typically reconciles an `ExternalSecret` resource, reads a secret through a configured `SecretStore` or `ClusterSecretStore`, and creates/updates a Kubernetes Secret.
 
-\`\`\`text
+```text
 ExternalSecret (namespace)
        |
        v
@@ -326,17 +359,18 @@ AWS Secrets Manager / Azure Key Vault / Google Secret Manager / Vault
        |
        v
 Kubernetes Secret -> Pod consumption
-\`\`\`
+```
 
-Illustrative \`ExternalSecret\` (requires ESO CRDs, a configured \`SecretStore\` and an existing authorized provider key):
+Illustrative `ExternalSecret` (requires ESO CRDs, a configured `SecretStore` and an existing authorized provider key):
 
-\`\`\`yaml
+```yaml
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: demo-app-credentials
   namespace: demo-dev
 spec:
+  refreshPolicy: Periodic
   refreshInterval: 1h
   secretStoreRef:
     kind: SecretStore
@@ -344,25 +378,26 @@ spec:
   target:
     name: demo-app-credentials
     creationPolicy: Owner
+    deletionPolicy: Retain
   data:
     - secretKey: API_TOKEN
       remoteRef:
         key: training/demo-app
         property: token
-\`\`\`
+```
 
 **Not directly runnable:** ESO API versions, provider authentication and secret-store schema depend on installed operator version. Validate against the cluster CRDs before applying. Never point a disposable lab at production secret paths.
 
-Check status without printing secret values:
+Use a namespaced store in `demo-dev` with provider access limited to the training key. Restrict who can edit ExternalSecrets and stores. A shared ClusterSecretStore needs explicit namespace controls. The provider must support the selected property. The sample application does not consume this optional Secret.
 
-\`\`\`bash
-kubectl get externalsecret -n demo-dev
-kubectl describe externalsecret demo-app-credentials -n demo-dev
-kubectl get secret demo-app-credentials -n demo-dev \
-  -o jsonpath='{.metadata.name}'
-\`\`\`
+Check the controller’s readiness and refresh timestamp without fetching Secret objects:
 
-The last command requires secret metadata read permission and should be skipped if not authorized.
+```bash
+lab get externalsecrets.external-secrets.io demo-app-credentials \
+  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}{" "}{.status.refreshTime}{"\n"}'
+```
+
+Compare readiness and refresh time with the expected rotation. A successful refresh does not prove application reload. A JSONPath projection on `kubectl get secret` would still require permission to read the full Secret. With `Retain`, provider deletion can leave an old Secret present. With `Owner`, deleting the ExternalSecret can garbage-collect its target independently of provider deletion policy. Check ownership before cleanup.
 
 ## 9. Workload identity and least privilege
 
@@ -378,16 +413,16 @@ An identity should be bound to the specific namespace/service account and only t
 
 ### Dedicated ServiceAccount
 
-\`\`\`yaml
+```yaml
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: demo-app
   namespace: demo-dev
 automountServiceAccountToken: false
-\`\`\`
+```
 
-If the application needs no Kubernetes API access, use \`automountServiceAccountToken: false\`. If a cloud workload identity integration requires a projected service-account token, configure that specific flow and audience explicitly; do not disable required identity token projection without testing the provider integration.
+If the application needs no Kubernetes API access, use `automountServiceAccountToken: false`. If a cloud workload identity integration requires a projected service-account token, configure that specific flow and audience explicitly; do not disable required identity token projection without testing the provider integration.
 
 ## 10. Environment isolation controls
 
@@ -410,9 +445,9 @@ Recommended controls:
 
 ### Example default-deny ingress and egress
 
-\`k8s/networkpolicy.yaml\`:
+`k8s/networkpolicy.yaml`:
 
-\`\`\`yaml
+```yaml
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -423,13 +458,13 @@ spec:
   policyTypes:
     - Ingress
     - Egress
-\`\`\`
+```
 
-**Warning:** Applying this policy may immediately break DNS, registry access, telemetry and application dependencies. Do **not** apply it until explicit allow policies for required flows are designed and tested. NetworkPolicy enforcement depends on the installed CNI. A default-deny policy is not a complete egress firewall.
+**Review only.** The empty selector covers every Pod in the namespace. This policy adds no allowed traffic. Other selecting policies can still allow traffic because rules are additive. Plan and test client egress, server ingress, DNS, telemetry and provider access using an enforcing CNI. For an isolated source and destination both sides must permit the flow. Node-originated image pulls normally occur outside Pod egress policy. A failed pull alone does not demonstrate egress isolation.
 
 ## 11. GitOps repository layout
 
-\`\`\`text
+```text
 gitops/
 ├── charts/demo-app/
 ├── environments/
@@ -446,24 +481,23 @@ gitops/
     ├── demo-test.yaml
     ├── demo-staging.yaml
     └── demo-prod.yaml
-\`\`\`
+```
 
 Example nonsecret values:
 
-\`\`\`yaml
+```yaml
 image:
   repository: registry.example.com/training/demo-app
   digest: sha256:REPLACE_WITH_REAL_DIGEST
 config:
   appEnv: dev
   featureEnabled: false
-  logLevel: info
 externalSecret:
   storeName: demo-secret-store
   remoteKey: training/demo-app
-\`\`\`
+```
 
-Do not include actual \`API_TOKEN\` values in GitOps values files.
+Render `config.featureEnabled` as a quoted string in ConfigMap `data`, for example `{{ .Values.config.featureEnabled | quote }}`. Helm booleans and ConfigMap strings are different types. Keep the key reference in Git and the actual `API_TOKEN` in the provider.
 
 ## 12. GitLab CI configuration checks
 
@@ -479,32 +513,45 @@ GitLab CI should validate:
 
 **Example GitLab job (template):**
 
-\`\`\`yaml
+```yaml
+stages: [validate]
 config_policy_check:
   stage: validate
-  image: registry.example.com/platform/helm@sha256:<APPROVED_TOOL_DIGEST>
+  image:
+    name: "registry.example.com/platform/helm@sha256:<APPROVED_TOOL_HEX>"
+    entrypoint: [""]
   tags: [mr-validation]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
   script:
-    - helm lint charts/demo-app
-    - helm template demo-app charts/demo-app -f environments/dev/values.yaml > rendered.yaml
-\`\`\`
+    - |
+      set -eu
+      for env in dev test staging prod; do
+        file="environments/$env/values.yaml"
+        test -s "$file"
+        helm lint charts/demo-app --strict --namespace "demo-$env" -f "$file"
+        helm template demo-app charts/demo-app --namespace "demo-$env" -f "$file" >/dev/null
+      done
+```
 
-Replace the tool image with an actual approved digest and ensure the chart exists. This validates rendering only; use a separate policy engine and cluster admission tests to verify security requirements. Do not give MR validation jobs production cluster credentials.
+Supply an approved image with a shell and Helm, all four values files and a complete chart. This checks lint and rendering only. Add separate checks for rendered namespaces, literal Secret data, digest, RBAC and network constraints. Keep rendered data out of logs and artifacts. Use synthetic inputs and no production cluster credentials.
 
 ## 13. Failure-injection lab
 
-Perform only in the disposable namespace.
+Run one change at a time on your disposable resources. For A and C, edit the indicated field, run `lab apply -f k8s/deployment.yaml` and inspect the rollout. Restore the original manifest, reapply, check `lab rollout status deployment/demo-app --timeout=240s` and recheck both replicas before continuing.
 
 ### Test A — Missing ConfigMap
 
-Temporarily change \`configMapRef.name\` to a nonexistent ConfigMap.
+Temporarily change `configMapRef.name` to a nonexistent ConfigMap.
 
 **Expected:** Pod startup fails with a configuration error (for a required reference). Inspect events:
 
-\`\`\`bash
-kubectl describe pods -n demo-dev -l app=demo-app
-kubectl get events -n demo-dev --sort-by=.lastTimestamp
-\`\`\`
+```bash
+lab describe pods -l app.kubernetes.io/name=demo-app
+lab get events --sort-by=.metadata.creationTimestamp
+```
 
 **Recovery:** Restore the correct ConfigMap name.
 
@@ -520,7 +567,7 @@ Change ConfigMap data without restarting the Deployment.
 
 Use a nonexistent digest in a disposable manifest.
 
-**Expected:** Image pull failure.
+**Expected:** A well-formed absent digest can cause image pull failure. Record an admission denial separately if policy rejects the change first.
 
 **Recovery:** Restore the approved digest and validate registry permissions.
 
@@ -528,13 +575,13 @@ Use a nonexistent digest in a disposable manifest.
 
 In a disposable ESO test, use a nonexistent provider key.
 
-**Expected:** \`ExternalSecret\` reports a synchronization failure; no valid new secret value is obtained.
+**Expected:** After reconciliation, inspect the Ready condition and timestamp for sync failure. Previously synchronized data may still be present.
 
 **Recovery:** Restore the authorized key reference and verify controller status. Never paste secret values into logs.
 
 ### Test E — Cross-namespace access denied
 
-Use \`kubectl auth can-i\` with an authorized test identity to check secret access in another environment.
+Use `kubectl auth can-i` with an authorized test identity to check secret access in another environment.
 
 **Expected:** Least-privilege identities cannot read unrelated environment secrets. Do not impersonate identities without authorization.
 
@@ -548,7 +595,7 @@ Review the default-deny policy in dry run and plan DNS/egress exceptions. Apply 
 
 | Symptom | Likely cause | Investigation |
 | --- | --- | --- |
-| \`CreateContainerConfigError\` | Missing ConfigMap/Secret key or reference | Pod events and references |
+| `CreateContainerConfigError` | Missing ConfigMap/Secret key or reference | Pod events and references |
 | App sees stale config | Env var snapshot | Pod revision and rollout |
 | Secret sync fails | ESO provider auth/key/permissions | ExternalSecret status and controller logs |
 | Unexpected secret access | Excessive RBAC or workload identity | RoleBindings and audit logs |
@@ -556,7 +603,7 @@ Review the default-deny policy in dry run and plan DNS/egress exceptions. Apply 
 | Service cannot reach dependency | NetworkPolicy/DNS/egress | CNI and DNS flow tests |
 | Config change not deployed | GitOps drift or missing template checksum | Argo CD diff and Pod template |
 | ImagePullBackOff | Digest, registry auth or architecture | Pod events and registry |
-| Namespace quota exceeded | Resource requests/limits | \`kubectl describe quota\` |
+| Namespace quota exceeded | Resource requests/limits | `kubectl describe quota` |
 | Wrong environment configuration | Values overlay or Application destination | Rendered manifests and Argo CD spec |
 
 ## 15. Incident response and recovery
@@ -589,13 +636,14 @@ Use observed baselines before setting alert thresholds.
 
 ## 17. Cleanup
 
-For resources created solely for this lab:
+Compare the live UIDs with section 5 before removing any resources.
 
-\`\`\`bash
-kubectl delete -f k8s/service.yaml --ignore-not-found
-kubectl delete -f k8s/deployment.yaml --ignore-not-found
-kubectl delete -f k8s/configmap.yaml --ignore-not-found
-\`\`\`
+```bash
+lab get service/demo-app deployment/demo-app configmap/demo-app-config serviceaccount/demo-app \
+  -o custom-columns='KIND:.kind,NAME:.metadata.name,UID:.metadata.uid'
+```
+
+Only for matching lab-owned objects, delete the Service and Deployment with `lab delete service/demo-app` and `lab delete deployment/demo-app --cascade=foreground --wait=true --timeout=180s`. Confirm no remaining workloads depend on the configuration or identity before running `lab delete configmap/demo-app-config` and `lab delete serviceaccount/demo-app`. Skip missing or replaced objects.
 
 Delete an ExternalSecret, Secret, NetworkPolicy or namespace only if you created it in an isolated lab and are explicitly authorized. If Argo CD owns the resources, clean up through a reviewed GitOps change.
 
@@ -615,7 +663,7 @@ Delete an ExternalSecret, Secret, NetworkPolicy or namespace only if you created
 
 ## 19. Evidence worksheet
 
-\`\`\`text
+```text
 CHAPTER 027 — CONFIGURATION, SECRETS AND ENVIRONMENT ISOLATION
 Date:
 Cluster context:
@@ -637,7 +685,7 @@ Recovery validation:
 GitOps values review:
 Reviewer:
 Open risks and owners:
-\`\`\`
+```
 
 ## 20. Knowledge checks
 
@@ -654,4 +702,25 @@ Open risks and owners:
 
 **Pass:** You deploy nonsecret environment configuration, validate configuration updates and restart behavior, diagnose missing references, and document least-privilege secret management and namespace isolation controls.
 
-**Next: Chapter 028 — Kubernetes Services, Ingress, DNS and Application Connectivity for GitOps.**
+## Official references
+
+- [ConfigMaps](https://kubernetes.io/docs/concepts/configuration/configmap/)
+- [Secrets](https://kubernetes.io/docs/concepts/configuration/secret/)
+- [Secret handling practices](https://kubernetes.io/docs/concepts/security/secrets-good-practices/)
+- [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [ServiceAccounts](https://kubernetes.io/docs/concepts/security/service-accounts/)
+- [Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
+- [ESO ExternalSecret](https://external-secrets.io/latest/api/externalsecret/)
+- [ESO SecretStore](https://external-secrets.io/latest/api/secretstore/)
+- [ESO resource lifecycle](https://external-secrets.io/latest/guides/ownership-deletion-policy/)
+- [Helm template](https://helm.sh/docs/helm/helm_template/)
+- [Helm lint](https://helm.sh/docs/helm/helm_lint/)
+- [GitLab rules](https://docs.gitlab.com/ci/jobs/job_rules/)
+- [Argo CD projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
+- [EKS identities](https://docs.aws.amazon.com/eks/latest/userguide/service-accounts.html)
+- [AKS workload identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
+- [GKE workload identity](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+
+---
+
+[← Previous · 026](026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) · [GitOps index](../README.md) · [Next · 028 →](028-kubernetes-services-ingress-dns-application-connectivity-gitops.md)

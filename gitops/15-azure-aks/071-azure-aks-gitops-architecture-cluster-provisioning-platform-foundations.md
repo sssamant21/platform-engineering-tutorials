@@ -24,41 +24,14 @@ By the end of this chapter, you will be able to:
 
 ## 2. AKS production reference architecture
 
-~~~text
-Microsoft Entra ID / Azure RBAC / PIM
-                  |
-         Azure subscription
-                  |
-        Terraform IaC pipeline
-                  |
- Resource group / VNet / subnets / NSGs / UDRs
-                  |
-     Private AKS managed control plane
-                  |
-         System node pool (AZ spread)
-             |           |
-          CoreDNS    Argo CD controller
-             |           |
-       Azure CNI    GitOps reconciliation
-             |
-      User node pools / autoscaling
-             |
-   Workload identity / ACR pull
-             |
-   Application Deployments and Services
-             |
- Azure Load Balancer / ingress / Private DNS
-             |
- Azure Monitor / Managed Prometheus / Grafana
-             |
-  Azure Activity Log / Kubernetes audit logs
-
-GitLab CI -> tests, scan, sign -> protected GitOps MR
-                                      |
-                                  Argo CD
-                                      |
-                              AKS desired state
-~~~
+| Path | Responsibility |
+| --- | --- |
+| Provisioning | Federated Terraform identity → resource group, VNet, roles, AKS and pools |
+| Administration | Operator → private DNS and routing → AKS API → Entra authentication and scoped authorization |
+| Image pull | Node kubelet identity → ACR repository |
+| Application access | Labeled Pod → federated ServiceAccount token → Entra → permitted Azure resource |
+| Delivery | GitLab test, scan and sign → approved GitOps revision → Argo CD → AKS |
+| Diagnostics | Azure management events, Kubernetes audit logs and workload telemetry → separate evidence streams |
 
 **Ownership boundary:** Terraform owns Azure infrastructure and foundational AKS configuration. Argo CD owns explicitly delegated Kubernetes applications and controllers. AKS owns the managed control plane. Never assign Terraform and Argo CD conflicting ownership of the same Kubernetes resource.
 
@@ -84,7 +57,7 @@ Feature support, defaults and supported Kubernetes versions change. Check the se
 - Choose private API access and authorized operational connectivity.
 - Use a dedicated system node pool with sufficient resilient capacity.
 - Use user node pools for applications with scoped labels, taints and autoscaling.
-- Size VNet and node subnets for nodes, Services and growth.
+- Size node subnets for nodes, surge and other subnet consumers. Reserve separate Service and overlay ranges.
 - Design private DNS, outbound egress and Azure service endpoints.
 - Restrict control-plane and node access using Microsoft Entra and least privilege.
 - Use OIDC issuer and workload identity federation for cloud access.
@@ -101,11 +74,29 @@ Feature support, defaults and supported Kubernetes versions change. Check the se
 - Approved IP address ranges, Azure region, Kubernetes version and VM SKUs.
 - Azure Policy, Log Analytics and cost budget design.
 
+Use a private Bash session with jq, tracing disabled and an isolated Azure CLI configuration. Populate the four APPROVED variables from the change record before login. This example uses a human Azure public cloud user and the exact account name reported by Azure CLI. Keep the session for later checks. CI uses a separate federated principal.
+
 ~~~bash
-az login
-az account show --output table
-az account list --output table
-az provider show --namespace Microsoft.ContainerService --query registrationState -o tsv
+set -eu -o pipefail
+umask 077
+sub=${APPROVED_SUBSCRIPTION_ID:?required}
+tenant=${APPROVED_TENANT_ID:?required}
+operator=${APPROVED_OPERATOR_UPN:?required}
+region=${APPROVED_REGION:?required}
+rg=rg-aks-staging
+cluster=aks-staging
+az login --tenant "$tenant" --output none
+az account set --subscription "$sub"
+account71() {
+  az account show --output json |
+    jq -e --arg sub "$sub" --arg tenant "$tenant" --arg who "$operator" '
+      .id == $sub and .tenantId == $tenant and .state == "Enabled" and
+      .environmentName == "AzureCloud" and .user.type == "user" and
+      .user.name == $who' >/dev/null
+}
+account71 || exit 1
+[[ "$(az provider show --subscription "$sub" --namespace Microsoft.ContainerService \
+  --query registrationState -o tsv)" == Registered ]] || exit 1
 terraform version
 kubectl version --client
 helm version
@@ -126,6 +117,8 @@ Use Azure Policy and resource locks deliberately; a lock can also block legitima
 
 **Azure CNI Pod Subnet:** Pod addresses come from delegated or configured Azure networking subnets under the supported model; plan capacity, routes and policies carefully.
 
+**Kubenet migration:** Microsoft schedules AKS kubenet retirement for 31 March 2028. Inventory existing clusters, route-table dependencies and address ranges. Check eligibility for the documented Overlay migration, test disruption and have a replacement-cluster path if needed.
+
 Avoid assuming that changing networking modes is a simple in-place toggle. Migration may require cluster replacement or documented supported steps.
 
 ## 8. VNet, subnet and DNS layout
@@ -141,13 +134,15 @@ Service CIDR:     10.96.0.0/16
 DNS service IP:   10.96.0.10
 ~~~
 
+Overlay allocates one /24 per node. This /16 supplies 256 such blocks, independent of the configured Pod limit. Three system nodes plus six application nodes and an illustrative one surge node per pool require 11 blocks. The /20 node subnet has 4,091 addresses after Azure reservations, before other consumers. Count private endpoint and load balancer addresses where allocated. Service IPs come from the Service CIDR. The DNS IP must be inside it and distinct from the first service address. The two /24 infrastructure subnets below the node subnet in the diagram are reserved only.
+
 These ranges are illustrative. Validate they do not overlap on-premises networks, peered VNets, VPN/ExpressRoute routes or connected clusters. Actual AKS configuration must follow supported Azure CNI Overlay and private cluster requirements.
 
 ## 9. Private cluster connectivity
 
 Private AKS requires a supported network path and DNS resolution for the private API endpoint. Choose an approved management network, VPN, ExpressRoute, private runner or jump-host architecture.
 
-Never work around a private DNS issue by making the production API broadly public. Review private DNS zone ownership and VNet links.
+Never work around a private DNS issue by making the production API broadly public. Review private DNS zone ownership and VNet links. A public DNS name for a private endpoint does not by itself expose a public API. The example disables that name and relies on AKS-managed private DNS.
 
 ## 10. Terraform project structure
 
@@ -163,14 +158,16 @@ aks-foundations/
     outputs.tf
     environments/
       staging.tfvars
+      staging.backend.hcl
   gitops/
     bootstrap/
     clusters/aks-staging/
       platform/
       applications/
   ci/
-    validate-terraform.sh
-    validate-gitops.sh
+    validate-aks-security.sh
+    validate-network-ranges.sh
+    create-approved-plan.sh
   runbooks/
     cluster-access.md
     node-pool-recovery.md
@@ -184,12 +181,13 @@ Use remote Terraform state with encryption, access control and locking. Never co
 
 ~~~hcl
 terraform {
-  required_version = ">= 1.7.0"
+  required_version = ">= 1.7.0, < 2.0.0"
+  backend "azurerm" {}
 
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 4.0"
+      version = "= 4.40.0"
     }
   }
 }
@@ -197,16 +195,18 @@ terraform {
 provider "azurerm" {
   features {}
   subscription_id = var.subscription_id
+  tenant_id       = var.tenant_id
 }
 
 variable "subscription_id" { type = string }
 variable "location" { type = string }
 variable "resource_group_name" { type = string }
 variable "cluster_name" { type = string }
-variable "ssh_public_key" { type = string }
+variable "tenant_id" { type = string }
+variable "kubernetes_version" { type = string }
 ~~~
 
-Pin exact provider constraints according to your approved compatibility matrix. Version examples are not a substitute for testing against the selected AKS region and Azure API.
+Use this provider version as a reproducible example. Verify it against your approved matrix, generate and review the provider lock file in a trusted environment and commit it. Supply the tenant and subscription IDs, region, resource group and cluster from section 5 plus an exact supported Kubernetes patch in environments/staging.tfvars. Configure a separate, pre-created remote state container and environment key through a nonsecret backend file. Authenticate the backend separately with Entra credentials. Version examples are not a substitute for testing against the selected AKS region and Azure API.
 
 ## 12. Terraform resource group and network
 
@@ -243,6 +243,23 @@ Use system-assigned or user-assigned managed identity as appropriate. AKS cluste
 
 For a bring-your-own subnet, grant the minimum required subnet permissions to the cluster identity. For ACR pulls, grant the kubelet identity appropriate registry pull permissions under the chosen ACR authorization mode.
 
+Create the control-plane identity before AKS so that its network permissions can be assigned first. This example scopes Network Contributor to the node subnet. Confirm the required actions for your routing, DNS and load balancer design. The provisioning identity needs role-assignment permissions at the target scope and permission to attach the identity. Allow for propagation. Terraform ordering alone cannot ensure effective access.
+
+~~~hcl
+resource "azurerm_user_assigned_identity" "control" {
+  name                = "id-aks-staging-control"
+  location            = azurerm_resource_group.aks.location
+  resource_group_name = azurerm_resource_group.aks.name
+}
+
+resource "azurerm_role_assignment" "subnet" {
+  scope                = azurerm_subnet.nodes.id
+  role_definition_name = "Network Contributor"
+  principal_id         = azurerm_user_assigned_identity.control.principal_id
+  principal_type       = "ServicePrincipal"
+}
+~~~
+
 Avoid granting Contributor across an entire subscription.
 
 ## 14. Terraform AKS cluster example
@@ -254,34 +271,45 @@ resource "azurerm_kubernetes_cluster" "aks" {
   resource_group_name = azurerm_resource_group.aks.name
   dns_prefix          = "aks-staging"
 
-  private_cluster_enabled = true
-  oidc_issuer_enabled     = true
-  workload_identity_enabled = true
+  depends_on                          = [azurerm_role_assignment.subnet]
+  kubernetes_version                  = var.kubernetes_version
+  role_based_access_control_enabled   = true
+  local_account_disabled              = true
+  private_cluster_enabled             = true
+  private_cluster_public_fqdn_enabled = false
+  private_dns_zone_id                 = "System"
+  oidc_issuer_enabled                 = true
+  workload_identity_enabled           = true
 
   default_node_pool {
-    name           = "system"
-    vm_size        = "Standard_D4s_v5"
-    node_count     = 3
-    vnet_subnet_id = azurerm_subnet.nodes.id
-    zones          = ["1", "2", "3"]
+    name                         = "system"
+    vm_size                      = "Standard_D4s_v5"
+    node_count                   = 3
+    vnet_subnet_id               = azurerm_subnet.nodes.id
+    zones                        = ["1", "2", "3"]
     only_critical_addons_enabled = true
   }
 
   identity {
-    type = "SystemAssigned"
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.control.id]
   }
 
   network_profile {
-    network_plugin = "azure"
+    network_plugin      = "azure"
     network_plugin_mode = "overlay"
-    load_balancer_sku = "standard"
-    pod_cidr        = "10.244.0.0/16"
-    service_cidr    = "10.96.0.0/16"
-    dns_service_ip  = "10.96.0.10"
+    network_data_plane  = "cilium"
+    network_policy      = "cilium"
+    outbound_type       = "loadBalancer"
+    load_balancer_sku   = "standard"
+    pod_cidr            = "10.244.0.0/16"
+    service_cidr        = "10.96.0.0/16"
+    dns_service_ip      = "10.96.0.10"
   }
 
   azure_active_directory_role_based_access_control {
     azure_rbac_enabled = true
+    tenant_id          = var.tenant_id
   }
 
   tags = {
@@ -302,10 +330,15 @@ resource "azurerm_kubernetes_cluster_node_pool" "apps" {
   vm_size               = "Standard_D4s_v5"
   mode                  = "User"
   auto_scaling_enabled  = true
+  node_count            = 2
   min_count             = 2
   max_count             = 6
   vnet_subnet_id        = azurerm_subnet.nodes.id
   zones                 = ["1", "2", "3"]
+
+  lifecycle {
+    ignore_changes = [node_count]
+  }
 
   node_labels = {
     "workload-tier" = "applications"
@@ -313,32 +346,74 @@ resource "azurerm_kubernetes_cluster_node_pool" "apps" {
 }
 ~~~
 
-Verify node-pool autoscaling attribute names against the pinned azurerm provider schema. Do not use Spot for all system components. Plan max surge, PodDisruptionBudgets and safe node image updates.
+The autoscaler owns the live count after creation. Keep min_count and max_count under review. Two nodes cannot occupy all three zones. Check actual placement and plan for zone loss. The loadBalancer outbound option can create a public egress IP even with a private API. If that violates policy, redesign egress before applying. Confirm Linux Overlay and Cilium support and verify enforcement with both allowed and denied traffic. Do not use Spot for all system components. Plan max surge, PodDisruptionBudgets and safe node image updates.
 
 ## 16. Terraform review and deployment
 
+Use a dedicated provisioning session. Verify provider, backend and tfvars independently against the change record. The operator checks do not constrain Terraform credentials. Set PRIVATE_PLAN_ROOT to an approved encrypted directory outside Git. Review sensitive output privately with recording disabled.
+
 ~~~bash
+set -eu -o pipefail
+umask 077
+plans=$(mktemp -d "${PRIVATE_PLAN_ROOT:?required}/aks.XXXXXXXX")
+plans=$(cd "$plans" && pwd -P)
 terraform -chdir=terraform fmt -check
-terraform -chdir=terraform init
+terraform -chdir=terraform init -lockfile=readonly -backend-config=environments/staging.backend.hcl
 terraform -chdir=terraform validate
-terraform -chdir=terraform plan -var-file=environments/staging.tfvars -out=staging.tfplan
-terraform -chdir=terraform show staging.tfplan
+terraform -chdir=terraform plan -var-file=environments/staging.tfvars -out="$plans/staging.tfplan"
+terraform -chdir=terraform show "$plans/staging.tfplan"
 ~~~
+
+Bind approval to the reviewed plan, source commit and state key. Reject stale plans. Dispose of private artifacts according to retention policy.
 
 Apply the approved plan through a protected pipeline. Ensure the executing principal has only the permissions necessary for the infrastructure being created.
 
 ## 17. AKS authentication with kubelogin
 
+Arrange management-plane access to read the AKS resource and obtain user credentials (Azure Kubernetes Service Cluster User Role) separately from Kubernetes API permissions. For the observer use Azure Kubernetes Service RBAC Reader scoped to the cluster resource ID plus /namespaces/demo-staging. Review inherited grants and group memberships. Use an independently authorized platform operator for node and webhook inventory. Keep an audited emergency Entra access path tested before disabling local accounts.
+
+Return to the section 5 operator shell. Use only a fresh Azure-generated file, never admin credentials. The example checks the private host against Azure Resource Manager and requires embedded CA data with TLS verification enabled. It does not independently pin a CA fingerprint.
+
 ~~~bash
-az account set --subscription SUBSCRIPTION_ID
-az aks get-credentials \
-  --resource-group rg-aks-staging \
-  --name aks-staging \
-  --overwrite-existing
-kubelogin convert-kubeconfig -l azurecli
-kubectl config current-context
-kubectl get nodes -o wide
+set -eu -o pipefail
+umask 077
+rid="/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.ContainerService/managedClusters/$cluster"
+private71() {
+  account71 || return 1
+  az aks show --subscription "$sub" -g "$rg" -n "$cluster" -o json |
+    jq -er --arg id "$rid" --arg region "$region" '
+      select((.id | ascii_downcase) == ($id | ascii_downcase) and
+        .location == $region and .provisioningState == "Succeeded" and
+        .apiServerAccessProfile.enablePrivateCluster == true and
+        .disableLocalAccounts == true and .aadProfile.managed == true and
+        (.aadProfile.enableAzureRbac // .aadProfile.enableAzureRBAC) == true) |
+      .privateFqdn | select(type == "string" and length > 0) | ascii_downcase'
+}
+host71=$(private71)
+work71=$(mktemp -d)
+cfg71="$work71/config"
+az aks get-credentials --subscription "$sub" -g "$rg" -n "$cluster" \
+  --file "$cfg71" --context "$cluster" --format exec
+KUBECONFIG="$cfg71" kubelogin convert-kubeconfig -l azurecli
+k71() {
+  local live
+  live=$(private71) || return 1
+  [[ -n "$live" && "$live" == "$host71" && -s "$cfg71" ]] || return 1
+  kubectl --kubeconfig "$cfg71" config view --minify --raw -o json |
+    jq -e --arg name "$cluster" --arg url "https://$live" '
+      ."current-context" == $name and (.clusters | length) == 1 and
+      .contexts[0].context.cluster == .clusters[0].name and
+      (.clusters[0].cluster |
+        ((.server | ascii_downcase) == $url or (.server | ascii_downcase) == ($url + ":443")) and
+        .["insecure-skip-tls-verify"] != true and
+        .["tls-server-name"] == null and .["proxy-url"] == null and
+        (.["certificate-authority-data"] | type == "string" and length > 0))' >/dev/null || return 1
+  kubectl --kubeconfig "$cfg71" --context "$cluster" "$@"
+}
+k71 get nodes -L agentpool,topology.kubernetes.io/zone
 ~~~
+
+For the observer repeat the setup in a separate approved user session and omit the last node query. Run k71 auth can-i list pods -n demo-staging expecting yes, then k71 auth can-i get secrets -n demo-staging expecting no. The latter normally returns status 1. Capture the reply inside an if statement under errexit. Treat transport and authentication errors as inconclusive. Delete the temporary kubeconfig and its private directory after the session. Never print the raw view or enable shell tracing.
 
 For a private cluster, these commands must run from an authorized network. Microsoft Entra authentication and Kubernetes authorization are distinct; successfully obtaining a token does not guarantee cluster permissions.
 
@@ -372,9 +447,17 @@ spec:
         azure.workload.identity/use: "true"
     spec:
       serviceAccountName: demo-azure-reader
+      nodeSelector:
+        workload-tier: applications
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: app
           image: registry.example.internal/demo/azure-reader@sha256:REPLACE_WITH_REAL_DIGEST
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
           resources:
             requests:
               cpu: 100m
@@ -383,24 +466,27 @@ spec:
               memory: 256Mi
 ~~~
 
-Both client ID and image digest are placeholders. The Pod label is important for supported Azure Workload Identity webhook injection behavior. Configure exact federated credential subject and narrow Azure resource permissions before testing.
+Use the exact cluster OIDC issuer URL including its trailing slash, subject system:serviceaccount:demo-staging:demo-azure-reader and audience api://AzureADTokenExchange. Put the workload identity client ID in the annotation. Assign the required data role to its principal ID on the test resource. Use a non-root image with a supported Azure Identity SDK and a known synthetic read operation. Confirm the intended identity and repeat with an unrelated ServiceAccount. Allow for propagation and cached tokens. Both client ID and image digest are placeholders. The Pod label is important for supported Azure Workload Identity webhook injection behavior. Configure exact federated credential subject and narrow Azure resource permissions before testing.
 
 ## 19. Azure Container Registry integration
 
-Use a private ACR and approved pull authorization for the kubelet identity. With ABAC-enabled registries, role names and authorization semantics may differ from traditional AcrPull assignments. Verify the registry's permission mode.
+Use a private ACR and approved pull authorization for the kubelet identity. For registry RBAC use AcrPull at the registry. For RBAC Registry + ABAC Repository Permissions use Container Registry Repository Reader with an approved repository condition. Do not use attach-acr for ABAC registries. Grant access to the kubelet object ID, separate from the control plane and Pod identities. Verify the registry's permission mode.
 
 ~~~bash
-az acr show --name ACR_NAME --query '{id:id,loginServer:loginServer}' -o json
-az aks show -g rg-aks-staging -n aks-staging \
+set -eu -o pipefail
+account71 || exit 1
+az acr show --subscription "$sub" --name "${APPROVED_ACR_NAME:?required}" \
+  --query '{id:id,loginServer:loginServer,mode:roleAssignmentMode}' -o json
+az aks show --subscription "$sub" -g "$rg" -n "$cluster" \
   --query '{identity:identity,kubeletIdentity:identityProfile.kubeletidentity}' -o json
-kubectl -n demo-staging get pods
+k71 -n demo-staging get pods
 ~~~
 
-Never put registry admin credentials in application manifests or Git.
+Check private endpoint DNS and TCP/443 from the node network. Replace the example image host with the approved registry login server. An absent roleAssignmentMode warrants a separate registry check. Never put registry admin credentials in application manifests or Git.
 
 ## 20. Argo CD bootstrap and GitOps ownership
 
-Install Argo CD using a pinned, tested Helm chart or approved manifest release. Place Argo CD on stable system capacity with appropriate tolerations and resource requests. Configure SSO, scoped AppProjects, repository credentials and audit logging.
+Install Argo CD using a pinned, tested Helm chart or approved manifest release. For the tainted system pool, verify the node labels and configure a nodeSelector for agentpool=system plus a CriticalAddonsOnly toleration with operator Exists and effect NoSchedule on each intended component and bootstrap Job. A toleration alone does not select a pool. Check resource reservations, replica spread and the ability to restart without application nodes. Configure SSO, scoped AppProjects, repository credentials and audit logging.
 
 ~~~text
 Terraform -> AKS cluster, identities, networking, system node pool
@@ -421,31 +507,37 @@ Do not configure overlapping Terraform and Argo CD control of the same Helm rele
 ## 21. GitLab CI validation example
 
 ~~~yaml
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
 stages: [validate, policy, plan]
 
 terraform_validate:
   stage: validate
-  image: registry.example.internal/ci/terraform:PINNED_DIGEST
+  image: registry.example.internal/ci/terraform@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
     - terraform -chdir=terraform fmt -check
-    - terraform -chdir=terraform init -backend=false
+    - terraform -chdir=terraform init -backend=false -lockfile=readonly
     - terraform -chdir=terraform validate
 
 policy_check:
   stage: policy
-  image: registry.example.internal/ci/policy-tools:PINNED_DIGEST
+  image: registry.example.internal/ci/policy-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
     - ./ci/validate-aks-security.sh
     - ./ci/validate-network-ranges.sh
 
 terraform_plan:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
   stage: plan
-  image: registry.example.internal/ci/terraform-azure:PINNED_DIGEST
+  image: registry.example.internal/ci/terraform-azure@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
     - ./ci/create-approved-plan.sh
 ~~~
 
-Scripts and internal images are illustrative. Use short-lived GitLab-to-Azure workload identity federation where supported and restrict plan artifacts because they may contain sensitive values. Require manual approval for infrastructure apply.
+Run validation and policy checks on isolated runners without Azure credentials. Bind any federated planning identity to the protected project and ref, then verify the tenant, subscription and state before planning. Use fresh working directories so backend-disabled initialization cannot inherit earlier state. Scripts and internal images are illustrative. Use short-lived GitLab-to-Azure workload identity federation where supported and restrict plan artifacts because they may contain sensitive values. Require manual approval for infrastructure apply.
 
 ## 22. Platform observability
 
@@ -477,13 +569,18 @@ Do not assume Azure RBAC alone enforces all Kubernetes admission and Pod securit
 Before upgrades, check target Kubernetes version availability, deprecated APIs, admission webhooks, CNI/CSI compatibility, node pool surge capacity, PodDisruptionBudgets and backups.
 
 ~~~bash
-az aks get-upgrades -g rg-aks-staging -n aks-staging -o table
-az aks show -g rg-aks-staging -n aks-staging --query kubernetesVersion -o tsv
-kubectl get nodes -o wide
-kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations
+set -eu -o pipefail
+account71 || exit 1
+az aks get-upgrades --subscription "$sub" -g "$rg" -n "$cluster" -o table
+az aks show --subscription "$sub" -g "$rg" -n "$cluster" \
+  --query '{requested:kubernetesVersion,current:currentKubernetesVersion}' -o json
+k71 get nodes -o wide
+k71 get validatingwebhookconfigurations,mutatingwebhookconfigurations
 ~~~
 
-AKS control-plane downgrade is not a routine rollback strategy. Rehearse staged upgrades and forward recovery in a separate environment.
+AKS control-plane downgrade is not a routine rollback strategy. Follow the supported upgrade path returned for this cluster. Rehearse the control plane first and rotate pools in batches, checking surge quota, drain events, DNS, admission and workload SLOs before continuing. If an update stalls, stop subsequent batches and inspect the operation before retrying. Maintain a forward fix or tested replacement-cluster path.
+
+For every lab, record the owner, baseline, cost and time limit, stop criteria and recovery revision. Stop on unexpected access, public exposure, unapproved resources or loss of isolation. Keep simulated outcomes separate from live acceptance. Complete the registry preflight before the workload identity lab if the test image uses private ACR.
 
 ## 25. Lab A — Azure subscription and security preflight
 
@@ -523,8 +620,8 @@ AKS control-plane downgrade is not a routine rollback strategy. Rehearse staged 
 1. Obtain kubeconfig from approved operator workstation.
 2. Convert kubeconfig to Azure CLI login mode.
 3. Verify read-only namespace access.
-4. Attempt unauthorized Secret read.
-5. Capture authorization denial.
+4. Check Secret read permission without retrieving data as in section 17.
+5. Confirm the denial. For a real audit 403 use a harmless synthetic resource outside the authorized namespace and verify the reason.
 6. Confirm break-glass procedure without using it routinely.
 
 **Pass:** authentication and authorization boundaries are proven.
@@ -532,8 +629,8 @@ AKS control-plane downgrade is not a routine rollback strategy. Rehearse staged 
 ## 29. Lab E — System and user node pools
 
 1. Verify system node pool and AZ placement.
-2. Create user node pool with autoscaling.
-3. Deploy synthetic workload with user-pool affinity.
+2. Verify the Terraform-managed user pool and its autoscaling bounds. Avoid creating a duplicate.
+3. Deploy a synthetic workload selecting workload-tier=applications and request more than current application capacity within the approved budget.
 4. Observe scheduling and scale-up.
 5. Verify critical system Pods remain on stable capacity.
 6. Record scale-down and cost impact.
@@ -568,8 +665,8 @@ AKS control-plane downgrade is not a routine rollback strategy. Rehearse staged 
 2. Grant kubelet identity narrowly scoped pull access.
 3. Push synthetic digest-pinned image.
 4. Deploy it to AKS.
-5. Remove pull access in staging and observe ImagePullBackOff.
-6. Restore permission and verify recovery.
+5. Use a dedicated denied test repository or separate registry with a valid, uncached digest and imagePullPolicy Always. Confirm the actual authorization error in Pod events. A pull backoff can also indicate DNS, image or routing errors.
+6. Restore the permitted reference, verify the Pod becomes Ready and preserve redacted evidence. Never revoke shared kubelet permissions for this trial.
 
 **Pass:** image pulls depend on controlled identity, not registry admin credentials.
 
@@ -608,10 +705,10 @@ AKS control-plane downgrade is not a routine rollback strategy. Rehearse staged 
 
 ## 36. Lab L — Workload identity failure injection
 
-1. Remove a narrow test Azure role assignment.
+1. Use a dedicated test identity and synthetic resource. Pre-stage recovery, then remove only the test assignment.
 2. Trigger authorized synthetic API request.
 3. Observe authorization failure.
-4. Inspect workload identity federation and Azure Activity Logs.
+4. Distinguish failed token exchange from a denied resource operation. Check Entra sign-in evidence, Activity Log for the role change and the target resource’s data-plane diagnostics. Allow for propagation.
 5. Restore minimum required permission.
 6. Verify successful request.
 
@@ -619,7 +716,7 @@ AKS control-plane downgrade is not a routine rollback strategy. Rehearse staged 
 
 ## 37. Lab M — Node pool pressure and recovery
 
-1. Create synthetic CPU pressure using resource requests.
+1. Increase synthetic CPU requests to create scheduling pressure. Requests reserve capacity and do not produce actual CPU utilization.
 2. Observe Pending Pods and autoscaler behavior.
 3. Review VM SKU availability and Azure quota.
 4. Simulate a constrained max-count setting.
@@ -632,7 +729,7 @@ AKS control-plane downgrade is not a routine rollback strategy. Rehearse staged 
 
 1. Enable approved AKS diagnostic settings.
 2. Generate authorized and denied API requests.
-3. Verify Azure Activity Log and Kubernetes audit evidence.
+3. Use AKS kube-audit diagnostics for Kubernetes requests, including reads. Separately correlate an approved Azure management change in Activity Log.
 4. Validate node and Pod metrics.
 5. Trigger a synthetic alert.
 6. Verify alert routing and retention.
@@ -641,8 +738,8 @@ AKS control-plane downgrade is not a routine rollback strategy. Rehearse staged 
 
 ## 39. Lab O — AKS bootstrap recovery
 
-1. Capture Terraform state backup and approved GitOps revision.
-2. Simulate disposable Argo CD configuration loss.
+1. Verify protected state version recovery and record only its reference and approved GitOps revision.
+2. Use a separate disposable bootstrap environment. Hold sync and prune and never delete live Applications or CRDs to simulate loss.
 3. Reinstall pinned Argo CD release.
 4. Restore repository and AppProject configuration.
 5. Reconcile synthetic application.
@@ -680,7 +777,7 @@ AKS control-plane downgrade is not a routine rollback strategy. Rehearse staged 
 3. Check VNet/subnet role assignments and DNS prerequisites.
 4. Validate selected VM SKU and AZ support.
 5. Repair only failed dependencies.
-6. Reapply reviewed Terraform plan.
+6. Refresh inventory after partial creation. Generate and review a fresh plan before retrying.
 7. Record root cause and cost impact.
 
 ## 42. Runbook — AKS private API access outage
@@ -723,13 +820,17 @@ AKS control-plane downgrade is not a routine rollback strategy. Rehearse staged 
 6. Validate admission, secrets and workload identities.
 7. Confirm application SLO and record Git revision.
 
+### Teardown after acceptance testing
+
+Remove synthetic workloads through Git. Keep controllers running until load balancer and storage cleanup is verified. Check retained disks, snapshots, DNS links, role assignments, private endpoints and log retention separately. Review a fresh teardown plan against the dedicated state and approved inventory. Preserve the state backend, shared identities, registries and required backups. Verify resource inventory and residual charges after cleanup.
+
 ## 46. Evidence template
 
 ~~~text
 Change / lab ID:
 Azure tenant and subscription:
 Resource group, region and AKS cluster:
-Terraform state and plan:
+Protected state version and reviewed plan reference:
 AKS version and private endpoint mode:
 System/user node pools and VM SKUs:
 VNet, subnets, Pod CIDR and Service CIDR:
@@ -791,6 +892,19 @@ Owner and reviewer:
 9. What is the safe recovery approach for a failed AKS upgrade?
 10. Which evidence demonstrates that the AKS foundation is production-ready?
 
+### Answer guide
+
+1. AKS uses Entra federation with the cluster issuer. EKS supports IRSA and EKS Pod Identity.
+2. Dedicated capacity and placement rules protect critical services from application pressure.
+3. Overlay conserves VNet addresses when workloads do not need directly routable VNet Pod addresses.
+4. Clients need the API name to resolve to a reachable private address.
+5. Entra authenticates the principal. Check the configured Azure authorization roles and applicable Kubernetes bindings separately.
+6. The issuer, subject and audience identify the trusted token. Incorrect values prevent exchange.
+7. The kubelet pulls the container image before workload code can use its own identity.
+8. A persistent administrative credential increases exposure and bypasses reviewed delivery controls.
+9. Stop further changes, check operation state and compatibility, then repair forward or use a tested replacement.
+10. Retain private endpoint checks, scoped grant and denial evidence, signed release history, measured recovery, operational telemetry and independent review.
+
 ## 50. References
 
 - [Azure Kubernetes Service documentation](https://learn.microsoft.com/azure/aks/)
@@ -798,16 +912,25 @@ Owner and reviewer:
 - [AKS private clusters](https://learn.microsoft.com/azure/aks/private-clusters)
 - [Azure CNI Overlay](https://learn.microsoft.com/azure/aks/azure-cni-overlay)
 - [AKS workload identity](https://learn.microsoft.com/azure/aks/workload-identity-overview)
-- [AKS Microsoft Entra integration](https://learn.microsoft.com/azure/aks/enable-authentication-microsoft-entra-id)
-- [AKS Azure RBAC](https://learn.microsoft.com/azure/aks/manage-azure-rbac)
+- [AKS Microsoft Entra integration](https://learn.microsoft.com/azure/aks/entra-id-control-plane-authentication)
+- [AKS Azure RBAC](https://learn.microsoft.com/azure/aks/entra-id-authorization)
 - [AKS node pools](https://learn.microsoft.com/azure/aks/create-node-pools)
 - [AKS monitoring](https://learn.microsoft.com/azure/aks/monitor-aks)
 - [Terraform AzureRM provider](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs)
 - [Argo CD](https://argo-cd.readthedocs.io/en/stable/)
 - [GitLab CI/CD](https://docs.gitlab.com/ci/)
 
+- [AKS and ACR permissions](https://learn.microsoft.com/azure/aks/cluster-container-registry-integration)
+- [System node pools](https://learn.microsoft.com/azure/aks/use-system-pools)
+- [Managed identities](https://learn.microsoft.com/azure/aks/managed-identity-overview)
+- [Workload ID federation](https://learn.microsoft.com/azure/aks/workload-identity-deploy-cluster)
+- [AKS control-plane upgrade](https://learn.microsoft.com/azure/aks/upgrade-aks-control-plane)
+- [Kubenet retirement](https://learn.microsoft.com/azure/aks/configure-kubenet)
+- [Overlay address planning](https://learn.microsoft.com/azure/aks/concepts-network-azure-cni-overlay)
+- [Kubelogin authentication](https://learn.microsoft.com/azure/aks/kubelogin-authentication)
+- [Azure CLI AKS reference](https://learn.microsoft.com/cli/azure/aks?view=azure-cli-latest)
+- [Azure CNI powered by Cilium](https://learn.microsoft.com/azure/aks/azure-cni-powered-by-cilium)
+
 ---
 
-**Chapter 071 complete — Part 15: Azure AKS started.**
-
-**Next:** Chapter 072 — AKS Node Pools, Autoscaling, Scheduling and Production Capacity Management.
+[← Previous · 070](../14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) · [GitOps index](../README.md) · [Next · 072 →](072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md)

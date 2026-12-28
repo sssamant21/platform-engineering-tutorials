@@ -3,7 +3,7 @@
 **Part 09 — Argo CD Applications and ApplicationSets** | **Chapter 043 of 100**  
 **Audience:** SRE, infrastructure and platform operations engineers  
 **Prerequisites:** Chapters 036–042; approved Argo CD control plane, GitLab repository and Helm chart  
-**Lab topology:** ONE Kubernetes cluster, four namespaces: \`demo-dev\`, \`demo-test\`, \`demo-staging\`, \`demo-prod\`; Argo CD in \`argocd\`.
+**Lab topology:** ONE Kubernetes cluster, four namespaces: `demo-dev`, `demo-test`, `demo-staging`, `demo-prod`; Argo CD in `argocd`.
 
 > **Operational safety:** Git and Cluster generators can change the Application inventory when files, directories, registered clusters or labels change. Keep this chapter's deployments in an authorized disposable environment. Use manual Application sync, disable prune and self-heal, protect generator configuration with GitLab approvals, and test deletion/ownership behavior before any production rollout. Never use real credentials in Git or examples.
 
@@ -24,13 +24,13 @@ At completion you can:
 
 ## 2. Architecture
 
-\`\`\`text
+```text
                  GitLab GitOps repository
                 protected branch + MR review
                            |
           +----------------+----------------+
           |                                 |
-   environments/*.json              apps/* directories
+   inventory/*.json              environments/* dirs
        Git file generator            Git directory generator
           |                                 |
           +-------------+-------------------+
@@ -51,7 +51,7 @@ At completion you can:
   Separate future fleet use case:
   Argo CD registered cluster Secrets -> Cluster generator
   -> filtered cluster inventory -> generated Applications
-\`\`\`
+```
 
 **Separation of responsibility:** The ApplicationSet controller generates Applications; the Application controller reconciles each Application's Kubernetes resources. A GitLab CI pipeline should update approved desired-state files, not require broad production Kubernetes credentials.
 
@@ -63,126 +63,126 @@ At completion you can:
 | Git file | Structured JSON/YAML files in Git | Environment/application inventory | Untrusted metadata controls targets |
 | Cluster | Argo CD registered cluster Secrets | Multi-cluster fleet | Label or registration changes affect targets |
 | List | Explicit inline elements | Fixed four-namespace lab | Manual duplication |
-| Matrix | Cartesian product | App × environment | Unexpected scale-up |
+| Matrix | Combinations of two inputs | App × environment | Unexpected scale-up |
 | Merge | Keyed parameter overlays | Cluster-specific configuration | Incorrect precedence |
 
 For the one-cluster/four-namespace tutorial, prefer the **Git file generator** when you want inventory changes reviewed in GitLab. The Cluster generator is introduced as a separate, read-only fleet exercise, not as a claim that four namespaces are four clusters.
 
 ## 4. Repository layout
 
-\`\`\`text
-demo-gitops/
-├── environments/
-│   ├── dev.json
-│   ├── test.json
-│   ├── staging.json
-│   └── prod.json
-├── charts/demo-app/
-│   ├── Chart.yaml
-│   ├── Chart.lock
-│   ├── values.yaml
-│   ├── values.schema.json
-│   ├── env/
-│   │   ├── dev-values.yaml
-│   │   ├── test-values.yaml
-│   │   ├── staging-values.yaml
-│   │   └── prod-values.yaml
-│   └── templates/
-├── argocd/
-│   ├── projects/demo-platform.yaml
-│   └── applicationsets/demo-git-environments.yaml
-├── tools/
-│   └── validate-environments.py
-└── docs/
-    ├── change-policy.md
-    ├── incident-runbook.md
-    └── evidence.md
-\`\`\`
+Start with the reviewed [Chapter 041](../09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.md) checkout. Retain its four standalone manifests as offline references only. Use a fresh disposable control plane for live work. The List and Git examples generate the same names and cannot manage them together.
 
-Keep generator files and ApplicationSet definitions under protected CODEOWNERS review. Do not allow arbitrary unreviewed branches to drive production Applications.
+```text
+demo-gitops/
+├── inventory/                 # exactly four JSON files
+├── environments/              # dev, test, staging and prod each contain values.yaml
+├── charts/                    # demo-app and platform-common
+├── apps/                      # reference Application manifests
+├── projects/demo-platform.yaml
+├── applicationsets/demo-git-environments.yaml
+└── tests/                     # earlier preflight scripts and check-git.py
+```
+
+Protect inventory, overlays, chart, parent definition, CI configuration and tests through enforced review. Run trusted validation in isolation without deployment credentials.
 
 ## 5. Environment inventory files
 
-Example \`environments/dev.json\`:
+Save one object per file in UTF-8. Use ordinary files with no subdirectories or links.
 
-\`\`\`json
-{
-  "name": "dev",
-  "namespace": "demo-dev",
-  "valuesFile": "dev-values.yaml"
-}
-\`\`\`
+| File | Entire JSON object |
+| --- | --- |
+| `inventory/dev.json` | `{"name":"dev"}` |
+| `inventory/test.json` | `{"name":"test"}` |
+| `inventory/staging.json` | `{"name":"staging"}` |
+| `inventory/prod.json` | `{"name":"prod"}` |
 
-Other files:
-
-\`\`\`json
-{"name":"test","namespace":"demo-test","valuesFile":"test-values.yaml"}
-\`\`\`
-
-\`\`\`json
-{"name":"staging","namespace":"demo-staging","valuesFile":"staging-values.yaml"}
-\`\`\`
-
-\`\`\`json
-{"name":"prod","namespace":"demo-prod","valuesFile":"prod-values.yaml"}
-\`\`\`
-
-Treat \`name\`, \`namespace\` and \`valuesFile\` as a restricted allowlist. Do not let arbitrary inventory files select \`kube-system\`, the Argo CD namespace, privileged Projects or unregistered cluster APIs.
+The name determines the Application, namespace and overlay together. A missing-key error catches absent fields. Only the inventory checks enforce allowed values and reject extra fields. Git file globbing varies with controller configuration. A single star can match more deeply than expected under legacy behavior. Reject every unexpected entry in this dedicated directory and compare real preview output before use.
 
 ## 6. Lab A — Validate environment inventory before merge
 
-A simple dependency-free validator, \`tools/validate-environments.py\`:
+Save section 7 first. Save the following as `tests/check-git.py` and run from the checkout root with Python 3.10+ and PyYAML. This fixture checker accepts only the literal name expression and compares each result with the independently reviewed Application. Its explicit checks remain active under Python optimization. Protect the reference files against unreviewed changes too.
 
-\`\`\`python
-import json
+```python
 from pathlib import Path
+import yaml
 
-expected = {
-    "dev": ("demo-dev", "dev-values.yaml"),
-    "test": ("demo-test", "test-values.yaml"),
-    "staging": ("demo-staging", "staging-values.yaml"),
-    "prod": ("demo-prod", "prod-values.yaml"),
-}
-root = Path(__file__).resolve().parents[1]
-files = sorted((root / "environments").glob("*.json"))
-assert len(files) == len(expected), "Unexpected environment inventory count"
+class Unique(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep=deep)
+        if len(result) != len(node.value):
+            raise ValueError("Duplicate YAML key")
+        return result
 
-seen = set()
-for file in files:
-    obj = json.loads(file.read_text(encoding="utf-8"))
-    assert set(obj) == {"name", "namespace", "valuesFile"}, file
-    name = obj["name"]
-    assert name in expected and name not in seen, file
-    assert (obj["namespace"], obj["valuesFile"]) == expected[name], file
-    assert file.stem == name, file
-    values = root / "charts" / "demo-app" / "env" / obj["valuesFile"]
-    assert values.is_file(), f"Missing values file: {values}"
-    seen.add(name)
-assert seen == set(expected), "Missing expected environments"
-print("PASS: four approved environments, namespaces and chart-local values")
-\`\`\`
+def load(path):
+    return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=Unique)
 
-Run:
+def check(ok, reason):
+    if not ok:
+        raise SystemExit(reason)
 
-\`\`\`bash
-python tools/validate-environments.py
-\`\`\`
+def expand(value, env):
+    if isinstance(value, str):
+        value = value.replace("{{ .name }}", env)
+        check("{{" not in value and "}}" not in value, "Unsupported expression")
+    elif isinstance(value, list):
+        return [expand(item, env) for item in value]
+    elif isinstance(value, dict):
+        return {k: expand(v, env) for k, v in value.items()}
+    return value
 
-**Windows PowerShell:**
+doc = load("applicationsets/demo-git-environments.yaml")
+check(set(doc) == {"apiVersion", "kind", "metadata", "spec"} and
+      doc["apiVersion"] == "argoproj.io/v1alpha1" and doc["kind"] == "ApplicationSet" and
+      doc["metadata"] == dict(name="demo-git-environments", namespace="argocd"), "Identity")
+spec = doc["spec"]
+check(set(spec) == {"goTemplate", "goTemplateOptions", "generators", "template", "syncPolicy"}
+      and spec["goTemplate"] is True and spec["goTemplateOptions"] == ["missingkey=error"],
+      "Unexpected template settings")
+check(spec["syncPolicy"].get("preserveResourcesOnDeletion") is True and
+      spec["syncPolicy"] == dict(applicationsSync="create-update", preserveResourcesOnDeletion=True),
+      "Retention policy")
+envs = ("dev", "test", "staging", "prod")
+import json
 
-\`\`\`powershell
-py .\tools\validate-environments.py
-\`\`\`
+def unique(pairs):
+    result = dict(pairs)
+    check(len(result) == len(pairs), "Duplicate JSON key")
+    return result
 
-Expected output: \`PASS: four approved environments, namespaces and chart-local values\`.
+repo = "https://gitlab.example.com/platform/demo-gitops.git"
+git = dict(repoURL=repo, revision="main", files=[dict(path="inventory/*.json")])
+check(spec["generators"] == [{"git": git}], "Generator changed")
+folder = Path("inventory")
+check(folder.is_dir() and not folder.is_symlink(), "Inventory directory")
+check({p.name for p in folder.iterdir()} == {e + ".json" for e in envs},
+      "Missing or extra entry, including subdirectories")
+for env in envs:
+    file = folder / (env + ".json")
+    check(file.is_file() and not file.is_symlink(), "Inventory must be a regular file")
+    obj = json.loads(file.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    check(obj == {"name": env}, f"{file}: expected only the matching name")
+    overlay = Path("environments") / env / "values.yaml"
+    check(overlay.is_file() and overlay.resolve() == Path.cwd() / overlay,
+          f"Missing or redirected overlay for {env}")
+    name = "demo-app-" + env
+    generated = expand(spec["template"], obj["name"])
+    check(set(generated) == {"metadata", "spec"}, "Unexpected template fields")
+    generated.update(apiVersion=doc["apiVersion"], kind="Application")
+    check(generated == load(f"apps/{name}.yaml"), f"{name}: template mismatch")
+    print(name, generated["spec"]["destination"]["namespace"])
+```
 
-This validator intentionally **fails closed** for extra environment files. In a production platform, replace hardcoded allowlists with a reviewed policy-as-code schema and approved inventory source, not an unrestricted discovery glob.
+```bash
+python tests/check-git.py
+```
+
+Windows PowerShell with the Python launcher can use `py -3 tests/check-git.py`. Expect four matching name and namespace pairs. This local comparison cannot establish what the controller actually discovers.
 
 ## 7. Git file generator ApplicationSet
 
-\`argocd/applicationsets/demo-git-environments.yaml\`:
+Save as `applicationsets/demo-git-environments.yaml`. Replace the training URL consistently in the authorized lab, including checks and reference files. The generator revision selects inventory. The Application target revision selects chart and values. Both track a moving branch here and may resolve at different times. Record both commits and repeat review if either changes.
 
-\`\`\`yaml
+```yaml
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -190,17 +190,17 @@ metadata:
   namespace: argocd
 spec:
   goTemplate: true
-  goTemplateOptions:
-    - missingkey=error
+  goTemplateOptions: ["missingkey=error"]
   generators:
     - git:
         repoURL: https://gitlab.example.com/platform/demo-gitops.git
         revision: main
         files:
-          - path: environments/*.json
+          - path: inventory/*.json
   template:
     metadata:
-      name: 'demo-app-{{.name}}'
+      name: 'demo-app-{{ .name }}'
+      namespace: argocd
     spec:
       project: demo-platform
       source:
@@ -208,129 +208,107 @@ spec:
         targetRevision: main
         path: charts/demo-app
         helm:
-          releaseName: demo-app
           valueFiles:
-            - 'env/{{.valuesFile}}'
+            - '../../environments/{{ .name }}/values.yaml'
       destination:
         server: https://kubernetes.default.svc
-        namespace: '{{.namespace}}'
-      syncPolicy:
-        syncOptions:
-          - CreateNamespace=false
+        namespace: 'demo-{{ .name }}'
   syncPolicy:
     applicationsSync: create-update
-\`\`\`
+    preserveResourcesOnDeletion: true
+```
 
-**Template detail:** \`goTemplate: true\` requires Go template expressions such as \`{{.name}}\`. Do not mix with fasttemplate syntax \`{{name}}\`. \`missingkey=error\` catches absent required fields.
+Use Go syntax such as `{{ .name }}` in individual string fields. Leave the release name at its Application default. Omitting automated sync keeps workload delivery manual, while inventory changes can still update Applications.
 
-**Deletion caution:** \`applicationsSync: create-update\` prevents the controller's routine deletion of generated Applications, but does not guarantee retention when the ApplicationSet itself is deleted or garbage collection/finalizers are involved. Review owner references and deletion semantics before changing generator inventory.
+Verify the controller's effective `--policy` and `--enable-policy-override` settings. A controller policy can take precedence and per-set overrides are disabled by default. Stop unless effective behavior is confirmed. With effective `create-update`, removing an input can leave a stale Application. Deleting the parent can still garbage-collect children. For new children, `preserveResourcesOnDeletion: true` suppresses the Argo CD workload deletion finalizer. Inspect real finalizers and plan for retained, unmanaged workloads.
 
 ## 8. AppProject boundary
 
-Use a platform-owned Project:
-
-\`\`\`yaml
-apiVersion: argoproj.io/v1alpha1
-kind: AppProject
-metadata:
-  name: demo-platform
-  namespace: argocd
-spec:
-  sourceRepos:
-    - https://gitlab.example.com/platform/demo-gitops.git
-  destinations:
-    - server: https://kubernetes.default.svc
-      namespace: demo-dev
-    - server: https://kubernetes.default.svc
-      namespace: demo-test
-    - server: https://kubernetes.default.svc
-      namespace: demo-staging
-    - server: https://kubernetes.default.svc
-      namespace: demo-prod
-  clusterResourceWhitelist: []
-\`\`\`
-
-The Project enforces Argo CD source/destination policy, but Kubernetes RBAC and admission still govern actual API changes. Restrict who can modify the Project and the ApplicationSet template.
+Reuse the platform-owned `projects/demo-platform.yaml` from Chapter 041 section 8, including its namespaced resource allowlist and empty cluster resource allowlist. Confirm all four destinations and the exact repository. The Project alone cannot enforce the pairing between a file and a namespace. Restrict parent changes and enforce Kubernetes RBAC and admission independently.
 
 ## 9. Lab B — Preflight and dry run
 
-Read-only:
+Use the reviewed scripts from Chapters 040–041 with Bash and Helm. Expect 20 distinct resources in total. Keep synthetic images offline.
 
-\`\`\`bash
-kubectl config current-context
-kubectl get crd applicationsets.argoproj.io
-kubectl get pods,deployments -n argocd
-kubectl get appprojects.argoproj.io -n argocd
-kubectl get applications.argoproj.io -n argocd
-kubectl get applicationsets.argoproj.io -n argocd
-\`\`\`
+```bash
+set -eu -o pipefail
+python tests/check-git.py
+bash tests/preflight.sh
+python tests/ownership.py
+```
 
-Validate local manifests:
+For live checks use the verified helpers in [Chapter 038](../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) with an authorized platform identity. Confirm context, namespaces, repository access, installed CRDs, controller readiness and policy. Check for overlapping parents, Applications and workload owners across the managed scope. Stop on any conflict or incomplete visibility.
 
-\`\`\`bash
-python tools/validate-environments.py
-kubectl apply --dry-run=client -f argocd/applicationsets/demo-git-environments.yaml
-helm dependency build charts/demo-app
-helm lint charts/demo-app
-\`\`\`
+```bash
+lab_kube get crd applicationsets.argoproj.io
+lab_kube get pods,deployments -n argocd
+lab_kube get appprojects.argoproj.io demo-platform -n argocd
+lab_kube get applications.argoproj.io,applicationsets.argoproj.io -n argocd
+setfile=applicationsets/demo-git-environments.yaml
+lab_kube create --dry-run=server --validate=strict -n argocd -f "$setfile"
+lab_argo appset generate "$setfile" --appset-namespace argocd -o yaml
+```
 
-Where server-side dry-run is authorized:
-
-\`\`\`bash
-kubectl apply --dry-run=server -f argocd/applicationsets/demo-git-environments.yaml
-\`\`\`
-
-Dry-run does **not** execute the generator or prove GitLab connectivity. Inspect actual generated Applications only after an authorized lab apply.
+Admission dry run cannot evaluate Git. The preview needs an Argo CD server and reads the remote revision. Compare all four complete results with the reviewed reference files in a private session. Verify the approved merge is present and unchanged.
 
 ## 10. Lab C — Apply in a disposable cluster
 
-**Precondition:** The \`demo-platform\` AppProject exists and no other ApplicationSet or manually maintained Application already owns \`demo-app-dev\`, \`demo-app-test\`, \`demo-app-staging\`, or \`demo-app-prod\`.
+Only after explicit approval and a fresh conflict check, create the new parent once. Never replace the [Chapter 042](042-argocd-applicationsets-generators-templates-automated-application-provisioning.md) parent in place as part of this exercise.
 
-After approval:
+```bash
+lab_kube create -n argocd -f "$setfile"
+lab_kube get applicationsets.argoproj.io demo-git-environments -n argocd \
+  -o jsonpath='{.metadata.uid}{"\n"}{.status.conditions[*].type}{"\n"}'
+```
 
-\`\`\`bash
-kubectl apply -f argocd/applicationsets/demo-git-environments.yaml
-kubectl get applicationset demo-git-environments -n argocd
-kubectl describe applicationset demo-git-environments -n argocd
-kubectl get applications.argoproj.io -n argocd
-\`\`\`
+Wait for reconciliation. Use jq to check the child inventory against the parent's UID. Retry the read after investigating any mismatch. Do not retry creation.
 
-Expected generated Application names: exactly four, all targeting the same cluster and the approved namespaces. Generated Applications should have manual sync (no \`automated\` stanza). Review \`ownerReferences\` and ApplicationSet controller logs if names or counts are wrong.
+```bash
+parent_uid=$(lab_kube get applicationsets.argoproj.io demo-git-environments -n argocd \
+  -o jsonpath='{.metadata.uid}')
+lab_kube get applications.argoproj.io -n argocd -o json |
+  jq -e --arg uid "${parent_uid:?missing parent UID}" '
+    [.items[] | select(any(.metadata.ownerReferences[]?;
+      .kind == "ApplicationSet" and .controller == true and .uid == $uid))] as $children |
+    ([$children[].metadata.name] | sort) ==
+      ["demo-app-dev","demo-app-prod","demo-app-staging","demo-app-test"] and
+    all($children[];
+      (.metadata.name | sub("^demo-app-"; "")) as $e |
+      .spec.project == "demo-platform" and
+      .spec.destination.server == "https://kubernetes.default.svc" and
+      .spec.destination.namespace == ("demo-" + $e) and
+      .spec.source.repoURL == "https://gitlab.example.com/platform/demo-gitops.git" and
+      .spec.source.path == "charts/demo-app" and .spec.source.targetRevision == "main" and
+      .spec.source.helm.releaseName == null and
+      .spec.source.helm.valueFiles == [("../../environments/" + $e + "/values.yaml")] and
+      .spec.syncPolicy.automated == null and
+      ((.metadata.finalizers // []) | length) == 0)'
+```
 
-## 11. Lab D — Manual Dev deployment
+A true result confirms only these fields. Also check controller conditions, resolved sources, tracking configuration and pending operations. Generated Applications may be OutOfSync before the first authorized deployment.
 
-\`\`\`bash
-argocd app get demo-app-dev
-argocd app diff demo-app-dev
-\`\`\`
+## 11. Lab D — Review and sync Dev only
 
-Only after reviewing the desired/live diff:
+Use the reviewed SHA and diff procedure in [Chapter 039](../08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md) sections 9–10 for the generated Dev Application. Set `app=demo-app-dev`, `ns=demo-dev` and `workload=demo-app-dev-demo-app` in the verified session. Skip standalone Application creation. The ApplicationSet owns the definition. Stop if an unexpected source override, automated sync, pending operation or destructive change appears. Obtain separate approval for the exact Dev sync and confirm the applied revision, endpoints and user-facing health.
 
-\`\`\`bash
-argocd app sync demo-app-dev
-argocd app wait demo-app-dev --sync --health --timeout 300
-kubectl get deployments,pods,services -n demo-dev
-kubectl get endpointslices -n demo-dev
-\`\`\`
-
-Do not sync Test, Staging or Production without their own approvals. Record Git commit, chart version, verified immutable image digest, sync status, health status and HTTP SLIs.
+Leave Test, Staging and Production unsynchronized in this exercise. Fix generated specifications through the reviewed parent or its input, since direct edits can be overwritten.
 
 ## 12. Git directory generator
 
-The directory generator discovers paths such as \`apps/*\`:
+The directory generator discovers paths such as `environments/*`:
 
-\`\`\`yaml
+```yaml
 generators:
   - git:
       repoURL: https://gitlab.example.com/platform/demo-gitops.git
       revision: main
       directories:
-        - path: apps/*
-\`\`\`
+        - path: environments/*
+```
 
-Directory metadata can be used in ApplicationSet templates; verify the installed Argo CD release's parameter names and Go template structure.
+For this alternative, replace the Git files generator and replace all three `{{ .name }}` expressions with `{{ .path.basename }}`. With Go templates `.path.path` contains the matched directory path. Compare the four derived names against the approved set. Exclude rules win over includes. The `apps/` directory holds files in this checkout.
 
-**Operational risk:** A new directory may generate a new Application. Require GitLab CODEOWNERS approval for the \`apps/\` tree, validate names and destination allowlists, and alert on unexpected Application count changes.
+**Operational risk:** A new directory may generate a new Application. Require GitLab CODEOWNERS approval for the `environments/` tree, validate names and destination allowlists, and alert on unexpected Application count changes.
 
 ## 13. Git file generator versus directory generator
 
@@ -350,13 +328,13 @@ Cluster generators discover Argo CD-registered cluster credentials, generally fr
 
 Illustrative selector:
 
-\`\`\`yaml
+```yaml
 generators:
   - clusters:
       selector:
         matchLabels:
           platform.example.com/gitops-enabled: "true"
-\`\`\`
+```
 
 For registered clusters, templates can use generator-provided cluster parameters (such as cluster name and API server address), but exact parameters and labels depend on Argo CD version and registration mode. Verify the live generator output and cluster Secret inventory before deploying.
 
@@ -364,19 +342,18 @@ For registered clusters, templates can use generator-provided cluster parameters
 
 ## 15. Read-only Cluster generator discovery lab
 
-\`\`\`bash
-argocd cluster list
-kubectl get secrets -n argocd -l argocd.argoproj.io/secret-type=cluster
-kubectl get applicationsets.argoproj.io -n argocd
-\`\`\`
+```bash
+lab_argo cluster list
+lab_kube get applicationsets.argoproj.io -n argocd
+```
 
-Do not print cluster Secret data. Record only approved cluster names, API endpoints, labels and registration status. Protect cluster registration, labels and Secrets because they can alter fleet deployment targets.
+Use only the verified lab session. Cluster listing does not establish selector membership. Ask the registration owner to verify the opt-in label against approved metadata. Avoid requesting Secret access for this exercise. Record only approved cluster names, API endpoints, labels and registration status. Protect cluster registration, labels and Secrets because they can alter fleet deployment targets.
 
 ## 16. Future fleet example: filtered clusters
 
 A conceptual multi-cluster ApplicationSet template can select approved cluster registrations and render one Application per cluster:
 
-\`\`\`yaml
+```yaml
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -402,25 +379,23 @@ spec:
         path: charts/demo-app
         helm:
           valueFiles:
-            - env/dev-values.yaml
+            - ../../environments/dev/values.yaml
       destination:
         server: '{{.server}}'
         namespace: demo-dev
-      syncPolicy:
-        syncOptions:
-          - CreateNamespace=false
   syncPolicy:
     applicationsSync: create-update
-\`\`\`
+    preserveResourcesOnDeletion: true
+```
 
-**Do not apply this example.** It requires separately approved cluster registrations, a fleet AppProject, destination namespaces and credential controls. Its purpose is to illustrate cluster parameter substitution, not to turn the one-cluster tutorial into a fleet deployment.
+**Do not apply this example.** Reject duplicate or overlong generated names after normalization and prefixing. Compare each server against the approved fleet inventory. It requires separately approved cluster registrations, a fleet AppProject, destination namespaces and credential controls. Its purpose is to illustrate cluster parameter substitution, not to turn the one-cluster tutorial into a fleet deployment.
 
 ## 17. Matrix and Merge considerations
 
 When combining Git metadata with cluster inventory:
 
-- **Matrix** forms combinations. Three applications × four clusters = twelve generated Applications; confirm the intended cardinality.
-- **Merge** overlays parameter sets by keys; document override precedence and reject duplicates.
+- **Matrix** forms combinations. Three independent app inputs and four clusters produce twelve pairs if parameters are compatible. Dependent selectors can reduce that count. Check unique names and resource ownership.
+- **Merge** overlays parameter sets by keys; later matching overrides win and unmatched overrides are discarded. Use flat merge keys with Go templates and reject duplicate keys within each input.
 - Use explicit environment/cluster allowlists.
 - Reject empty or unexpected generator output.
 - Prevent duplicate Application names.
@@ -430,7 +405,7 @@ For production, require a dry-run inventory diff as part of the GitLab MR review
 
 ## 18. Refresh behavior and webhooks
 
-Git generators discover changes through configured polling/reconciliation and may support webhook-triggered refresh. Do not assume instantaneous discovery. Measure:
+Git generators poll every three minutes by default. Inspect `requeueAfterSeconds`, controller settings and repo-server cache lifetime. The ApplicationSet webhook endpoint is separate from the Argo CD API webhook. Authenticate GitLab events before enabling it. Do not assume instantaneous discovery. Measure:
 
 - Time from GitLab merge to generator refresh.
 - Time to Application object update.
@@ -448,7 +423,7 @@ Required GitLab MR checks:
 2. Compare expected Application names before/after.
 3. Verify no new destination namespace or cluster.
 4. Verify source repository and AppProject remain approved.
-5. Validate chart-local values files.
+5. Validate repository-relative values files.
 6. Render Helm manifests offline.
 7. Require platform CODEOWNERS approval for generator changes.
 8. Require production approval for production inventory changes.
@@ -463,10 +438,10 @@ Never treat a new generator file as a harmless documentation change; it can be a
 | --- | --- | --- |
 | No Applications generated | Git fetch, pattern, controller error | ApplicationSet conditions and repo-server |
 | Unexpected extra Application | Inventory wildcard or new file | Git diff and expected count |
-| Template failure | Missing field or wrong Go syntax | \`missingkey=error\`, parameters |
+| Template failure | Missing field or wrong Go syntax | `missingkey=error`, parameters |
 | Duplicate Application names | Nonunique template output | Naming logic |
 | Destination denied | AppProject restriction | Project and target namespace |
-| Missing values file | Wrong chart-local path | Helm offline render |
+| Missing values file | Wrong relative values path | Helm offline render |
 | Cluster generator empty | Selector or local cluster registration | Cluster Secret labels |
 | Applications generated but OutOfSync | Manual sync not performed | App diff and policy |
 | Application Synced but Degraded | Runtime issue | Pods, probes, registry, endpoints |
@@ -478,13 +453,13 @@ Do not bypass TLS, grant cluster-admin or delete an ApplicationSet as a first re
 
 | Scenario | Injection | Expected result | Recovery |
 | --- | --- | --- | --- |
-| Missing key | Remove \`valuesFile\` from disposable JSON | Template/validation failure | Restore field |
-| Invalid namespace | Set \`namespace\` to \`kube-system\` | CI allowlist failure; Project denies sync | Restore approved namespace |
-| Extra environment | Add \`qa.json\` | CI rejects unexpected inventory | Remove unapproved file |
+| Missing key | Remove `name` from disposable JSON | Template/validation failure | Restore field |
+| Invalid namespace | Add `"namespace":"kube-system"` to JSON | CI rejects extra field, template ignores it | Remove field |
+| Extra environment | Add `qa.json` | CI rejects unexpected inventory | Remove unapproved file |
 | Wrong chart path | Point to nonexistent values | Manifest generation error | Correct path |
 | Invalid Git revision | Use nonexistent branch | Repository comparison error | Restore approved revision |
 | Wrong cluster selector | Use unmatched label | No matching registered clusters | Fix approved selector |
-| Duplicate names | Reuse environment \`name\` | Validator rejects duplicate | Correct unique name |
+| Duplicate names | Reuse environment `name` | Validator rejects duplicate | Correct unique name |
 
 Prefer CI validation and tabletop simulation to destructive live tests. Do not remove production generator entries to test deletion.
 
@@ -500,10 +475,10 @@ Prefer CI validation and tabletop simulation to destructive live tests. Do not r
 6. Stop further generator changes; avoid deleting the ApplicationSet blindly.
 7. Revert the offending GitLab commit through an approved MR.
 8. Review Application owner references, finalizers and deletion behavior.
-9. Confirm the expected four Applications remain and no unauthorized resources were deployed.
+9. With effective `create-update`, a revert can leave the fifth Application behind. Restrict its sync access, identify any deployed resources and obtain separate approval for targeted retirement or ownership transfer. Verify the four expected children and reconcile any workload impact before closure.
 10. Add preventive schema/allowlist and alerting controls.
 
-**Recovery warning:** \`applicationsSync: create-update\` is not a universal deletion-protection guarantee. Treat ApplicationSet deletion as a potentially destructive operation.
+**Recovery warning:** `applicationsSync: create-update` is not a universal deletion-protection guarantee. Treat ApplicationSet deletion as a potentially destructive operation.
 
 ## 23. Observability and SRE alerts
 
@@ -526,7 +501,7 @@ Choose thresholds from measured baselines and approved maintenance windows.
 
 ## 24. EKS, AKS and GKE alignment
 
-The Git file generator works identically when Argo CD is hosted on EKS, AKS or GKE. Cluster generator fleet operations additionally require secure cluster registration, private API access, cloud workload identity, RBAC and network policy.
+The generator uses the same Git inputs across providers. Verify access to each API, network routing, identity integration and RBAC for the actual deployment. The following are examples of platform services.
 
 | Area | EKS | AKS | GKE |
 | --- | --- | --- | --- |
@@ -545,7 +520,7 @@ Do not use static cloud-admin credentials in ApplicationSet cluster Secrets.
 - [ ] Go template missing-key errors enabled.
 - [ ] AppProject source/destination restrictions verified.
 - [ ] Generated Applications remain manual-sync.
-- [ ] Chart-local values and immutable image digests validated.
+- [ ] Repository-relative values and immutable image digests validated.
 - [ ] Cluster generator inspected read-only without registering new clusters.
 - [ ] Generator cardinality and ownership reviewed.
 - [ ] GitLab CODEOWNERS/MR policy documented.
@@ -554,7 +529,7 @@ Do not use static cloud-admin credentials in ApplicationSet cluster Secrets.
 
 ## 26. Evidence worksheet
 
-\`\`\`text
+```text
 CHAPTER 043 — GIT AND CLUSTER GENERATORS
 Date:
 Operator/reviewer:
@@ -580,7 +555,7 @@ Recovery Git commit:
 Audit evidence:
 Open risks:
 Decision: PASS / NOT READY / NOT TESTED
-\`\`\`
+```
 
 ## 27. Knowledge checks
 
@@ -591,7 +566,7 @@ Decision: PASS / NOT READY / NOT TESTED
 5. What can cause a label-selected Cluster generator to return no clusters?
 6. Why are ApplicationSet definitions and inventory files security-sensitive?
 7. What happens when a Matrix generator multiplies parameter sets?
-8. Why does ApplicationSet \`create-update\` not guarantee retention after deletion?
+8. Why does ApplicationSet `create-update` not guarantee retention after deletion?
 9. How do you diagnose a generated Application that is OutOfSync but Healthy?
 10. What is the safest response to an unauthorized generated Application?
 
@@ -599,4 +574,19 @@ Decision: PASS / NOT READY / NOT TESTED
 
 **Pass:** You can manage an approved four-environment inventory using a Git file generator, enforce template and destination policy, inspect registered clusters safely, and recover from unexpected generator changes with evidence.
 
-**Next: Chapter 044 — Argo CD Multi-Source Applications, Helm Values Repositories and ApplicationSet Governance.**
+## Official references
+
+- [Git file globbing](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Git-File-Globbing/)
+- [Controller modification policies](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)
+- [Deletion and retention](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/)
+- [Go templates](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/GoTemplate/)
+- [Git generators](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Git/)
+- [Matrix generator](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Matrix/)
+- [Merge generator](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Merge/)
+- [Cluster generator](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/)
+- [ApplicationSet security](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Security/)
+- [Preview command](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_appset_generate/)
+
+---
+
+[← Previous · 042](042-argocd-applicationsets-generators-templates-automated-application-provisioning.md) · [GitOps index](../README.md) · [Next · 044 →](044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md)

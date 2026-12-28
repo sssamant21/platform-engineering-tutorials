@@ -64,6 +64,10 @@ Record who may create service accounts, bind cloud identities, edit admission po
 
 Select the supported mechanism for each cluster version and operating model. Do not assume the same Kubernetes annotation or token audience works across providers.
 
+Use one disposable namespace per cluster and one identity mechanism per fixture. KSA means Kubernetes ServiceAccount. Precreate demo-staging and verify the account or subscription, project, region, cluster API and namespace UID against the approved inventory. Use a dedicated kubeconfig and explicit context. Do not apply all provider examples to one cluster.
+
+For each test record the actual caller, operation, resource ID, timestamp and outcome without exposing credentials or response bodies. Start with a successful synthetic read. Then repeat from an unrelated identity and test a forbidden action on an expendable resource. Distinguish an authenticated authorization denial from failed token exchange, missing credentials, DNS failure or timeout. If the unrelated KSA cannot acquire credentials, record that separately and repeat with a valid identity lacking resource access. Never treat an unexpected fallback to node credentials as success.
+
 ## 5. EKS IRSA
 
 IRSA maps a Kubernetes ServiceAccount to an IAM role using an OIDC trust policy. The role trust must match the cluster's OIDC issuer and exact namespace/service account subject.
@@ -78,21 +82,25 @@ metadata:
     eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/demo-staging-reader
 ~~~
 
-The annotation alone does not grant access: configure the correct IAM OIDC provider, trust conditions and scoped permissions. Use an SDK credential chain that supports web identity.
+Replace ACCOUNT_ID and register the cluster issuer as an IAM OIDC provider. For this standard AWS example, allow sts:AssumeRoleWithWebIdentity for that provider only. Use exact StringEquals conditions on the issuer host/path suffixed with :aud and :sub. Require sts.amazonaws.com and system:serviceaccount:demo-staging:demo-reader respectively. Grant secretsmanager:GetSecretValue only on the synthetic secret ARN. Check key permissions for a customer-managed KMS key. Use a web-identity-aware SDK and restrict access to node instance metadata.
 
 ## 6. EKS Pod Identity
 
 EKS Pod Identity uses supported Pod Identity associations and agent components to deliver credentials for associated Pods. It has different prerequisites and trust configuration from IRSA.
 
 ~~~bash
-aws eks list-pod-identity-associations \
-  --cluster-name eks-staging --region AWS_REGION
-aws eks describe-cluster \
-  --name eks-staging --region AWS_REGION \
-  --query 'cluster.identity'
+set -euo pipefail
+: "${AWS_REGION:?}" "${EXPECTED_ACCOUNT:?}" "${EXPECTED_CLUSTER_ARN:?}"
+account=$(aws sts get-caller-identity --query Account --output text --region "$AWS_REGION")
+[[ "$account" == "$EXPECTED_ACCOUNT" ]]
+cluster=$(aws eks describe-cluster --name eks-staging --region "$AWS_REGION" \
+  --query cluster.arn --output text)
+[[ "$cluster" == "$EXPECTED_CLUSTER_ARN" ]]
+aws eks list-pod-identity-associations --cluster-name eks-staging \
+  --region "$AWS_REGION" --namespace demo-staging --service-account demo-reader
 ~~~
 
-Check add-on/agent availability, node compatibility, AWS SDK support, IAM role association and network access to the relevant AWS endpoints.
+Run the block as a Bash script with expected values from independent inventory. Inspect the returned association ID using describe-pod-identity-association and verify the role ARN. An empty list is not proof of registration. Use a fresh KSA without the IRSA annotation. The association links the cluster, namespace and KSA to a role in the cluster account. Its trust permits pods.eks.amazonaws.com to use sts:AssumeRole and sts:TagSession. Constrain trust to the approved workload using supported conditions. Confirm agent availability on eligible nodes, supported SDK container credentials, EKS Auth reachability and egress to the secret service. Remove higher-priority credential sources and allow for association propagation.
 
 ## 7. AKS Microsoft Entra Workload ID
 
@@ -123,12 +131,20 @@ spec:
         azure.workload.identity/use: "true"
     spec:
       serviceAccountName: demo-reader
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: app
           image: REGISTRY/demo@sha256:REPLACE_WITH_REAL_DIGEST
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
 ~~~
 
-Validate OIDC issuer, subject, audience, workload identity webhook and Azure SDK support. A valid client ID does not substitute for Key Vault or resource-level RBAC.
+Use a verified digest for a Linux image with a numeric non-root user and a supported Azure Identity SDK. Replace the client ID with that of the approved identity. Enable the AKS OIDC issuer and Workload ID. Match the exact issuer URL including its trailing slash, subject system:serviceaccount:demo-staging:demo-reader and audience api://AzureADTokenExchange for this Azure public cloud example. Verify the webhook mutates a newly created labeled Pod. Grant a data-plane secret read role such as Key Vault Secrets User on a dedicated synthetic vault using Azure RBAC. Check firewall and private DNS separately.
 
 ## 8. GKE Workload Identity Federation
 
@@ -144,7 +160,16 @@ metadata:
     iam.gke.io/gcp-service-account: demo-reader@PROJECT_ID.iam.gserviceaccount.com
 ~~~
 
-This annotation is only for the IAM service account impersonation pattern; direct workload principal access does not require it. Verify node pool support in GKE Standard.
+Choose one method for Lab E.
+
+- For direct access omit the annotation. Grant roles/secretmanager.secretAccessor on the one test secret to the principal below. Use the cluster project's number and workload pool ID even when the secret resides elsewhere.
+- For impersonation replace PROJECT_ID with the IAM service account project. On that account grant roles/iam.workloadIdentityUser to `serviceAccount:CLUSTER_PROJECT_ID.svc.id.goog[demo-staging/demo-reader]`. Annotate the KSA as shown and give the IAM service account the scoped secret grant.
+
+~~~text
+principal://iam.googleapis.com/projects/CLUSTER_PROJECT_NUMBER/locations/global/workloadIdentityPools/CLUSTER_PROJECT_ID.svc.id.goog/subject/ns/demo-staging/sa/demo-reader
+~~~
+
+On Standard verify the workload pool and schedule on a node pool with the GKE metadata server enabled. Identical namespace and KSA names in clusters sharing a pool can represent the same principal. Use separate trust domains or supported cluster conditions and verify cross-cluster denial.
 
 ## 9. Identity contract
 
@@ -156,6 +181,10 @@ workload:
   namespace: demo-staging
   cluster: eks-staging
   provider: aws
+  serviceAccount: demo-reader
+  mechanism: irsa
+  role: demo-staging-reader
+  subject: system:serviceaccount:demo-staging:demo-reader
   cloudResource: synthetic-secret
   permissions: [read]
   rotationOwner: platform-security
@@ -192,7 +221,7 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
 ~~~
 
-This does not permit reading Kubernetes Secrets. Cloud IAM permission and Kubernetes RBAC are separate controls.
+Create the demo-operator KSA separately. This Role grants nine read combinations in the core API group. It omits pods/log, pods/exec, Secrets and events.k8s.io. Other bindings and provider authorizers can still grant access. Treat Pod specifications and events as potentially sensitive. Restrict who may create Pods or change their service accounts and volume sources, since workload creation can expose namespace credentials indirectly.
 
 ## 11. Secret backends
 
@@ -208,7 +237,9 @@ Choose approved CSI or external-secret integration and confirm driver/API versio
 
 Secrets Store CSI Driver, cloud-specific CSI providers and External Secrets Operator can solve different use cases. A mounted secret is not automatically reloaded by the application; a synced Kubernetes Secret is not automatically updated in every container process.
 
-Document rotation latency, error handling, caching, filesystem permissions, Pod restart strategy and audit coverage.
+Identify the actual cloud caller and network path for each integration. A CSI provider may fetch through node components, and an external secret controller may use its own identity. Application egress tests alone cannot establish either path. Restrict who can create secret references and which external stores and keys are accessible.
+
+Verify the installed rotation feature and polling interval. Fixed version references require explicit changes. Avoid subPath for mounts that must refresh. Reopen or watch the mounted file and verify that the process reads the new version. Recreate Pods consuming Secret values through environment variables. Measure provider publication, mount refresh and application adoption separately with nonsecret markers.
 
 ## 13. Secret rotation contract
 
@@ -228,7 +259,7 @@ Revoke old version after grace period
 Audit and close change
 ~~~
 
-Never delete an old version until dependent workloads and rollback requirements have been verified.
+This sequence assumes staged versions. A latest reference may expose a new version immediately. Test with a separate canary reference first. Confirm old credentials are rejected by the consuming service after cutover. Disabling a stored version cannot invalidate a credential already copied elsewhere. Never restore a compromised value.
 
 ## 14. GitLab OIDC federation
 
@@ -244,6 +275,8 @@ AWS / Azure / Google identity federation
 scoped registry or IaC permissions
 ~~~
 
+Request a job-specific GitLab ID token using id_tokens and an audience configured at the intended provider. For a default subject, match the exact project and ref, for example `project_path:platform/demo:ref_type:branch:ref:main`. Verify actual claims and use only condition keys the provider supports. Enforce protected refs, runner isolation and environment approvals in GitLab as well. Never print tokens. A skipped job tests scheduling only. Verify the federation decision separately in a disposable trust domain.
+
 Avoid cloud access keys, Azure client secrets and Google service account JSON keys in CI. Prevent untrusted merge requests from obtaining production identities.
 
 ## 15. Argo CD AppProject restrictions
@@ -252,22 +285,27 @@ Avoid cloud access keys, Azure client secrets and Google service account JSON ke
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
-  name: staging-apps
+  name: security-demo-apps
   namespace: argocd
 spec:
   sourceRepos:
-    - https://gitlab.example.com/platform/gitops.git
+    - https://gitlab.example.com/platform/gitops-apps.git
   destinations:
     - namespace: demo-staging
-      name: eks-staging
+      server: https://eks-staging.example.invalid
     - namespace: demo-staging
-      name: aks-staging
+      server: https://aks-staging.example.invalid
     - namespace: demo-staging
-      name: gke-staging
+      server: https://gke-staging.example.invalid
   clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service
 ~~~
 
-Verify registered destination names. Restrict who can edit AppProjects and cluster registration Secrets; AppProject alone is not a complete authorization boundary.
+Use a separate approved application and substitute exact registered server URLs. The platform team provisions KSAs, Roles, bindings and network policies independently. Do not widen the application project to bootstrap these controls. Review effective project destinations and restrict cluster Secret edits. Enforce namespace, allowed service accounts, volume sources and Service exposure through admission and destination permissions.
 
 ## 16. NetworkPolicy semantics
 
@@ -292,7 +330,24 @@ spec:
           port: 8080
 ~~~
 
-Test both allowed and denied traffic. For egress default-deny, explicitly allow required DNS, identity, metrics and secret endpoints.
+This policy selects demo-staging API Pods only. Its peer selector admits frontend Pods in that same namespace on TCP destination port 8080. A frontend label is not authenticated identity. Restrict who can assign it. For ordinary Pod traffic, policies combine additively within a direction. Any matching allow suffices for that direction, and both source egress and destination ingress must permit a connection. Existing allow rules can invalidate a negative test. Use fresh connections and account for node traffic and address translation.
+
+For Lab K isolate just a disposable, non-hostNetwork client. Prepare the rollback and reviewed allow rules first. Confirm no other egress policy already permits the test traffic.
+
+~~~yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: isolate-egress-probe
+  namespace: demo-staging
+spec:
+  podSelector:
+    matchLabels: {app: egress-probe}
+  policyTypes: [Egress]
+  egress: []
+~~~
+
+Inventory actual resolver paths including TCP and UDP DNS, identity endpoints, metadata proxies and secret APIs. Restore only required flows using supported controls. Standard NetworkPolicy cannot express a DNS hostname allowlist. Verify effective destination addresses and ports on each dataplane.
 
 ## 17. Provider dataplane considerations
 
@@ -308,20 +363,30 @@ Secrets Manager, Key Vault and Secret Manager endpoints may need explicit privat
 
 ## 19. Pod Security Admission
 
+Preview label changes on an isolated namespace with a verified context. Use a supported policy version such as v1.32 on a matching lab cluster. Run the following as a Bash script. It sends a server-side dry run only.
+
 ~~~bash
-kubectl label namespace demo-staging \
+set -euo pipefail
+: "${KUBECONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_NS_UID:?}" "${PSA_VERSION:?}"
+[[ "$PSA_VERSION" =~ ^v1\.[0-9]+$ ]]
+k=(kubectl --kubeconfig "$KUBECONFIG" --context "$LAB_CONTEXT")
+ns_uid=$("${k[@]}" get namespace demo-staging -o jsonpath='{.metadata.uid}')
+[[ "$ns_uid" == "$EXPECTED_NS_UID" ]]
+"${k[@]}" label namespace demo-staging \
   pod-security.kubernetes.io/warn=restricted \
+  pod-security.kubernetes.io/warn-version="$PSA_VERSION" \
   pod-security.kubernetes.io/audit=restricted \
-  --overwrite
+  pod-security.kubernetes.io/audit-version="$PSA_VERSION" \
+  --dry-run=server --overwrite -o name
 ~~~
 
-Start with audit/warn and test workloads before enforcement. Validate compatibility with CSI, monitoring, sidecars and required Linux capabilities.
+Record the original labels including absent keys. Apply reviewed labels through the platform owner for Lab L. Warn and audit alone do not block admission. Check exemptions and effective defaults. Test actual Pod requests with server-side dry run, since enforce applies to Pods and a Deployment may be accepted while its Pods are rejected. Existing Pods are not evicted by relabeling. Check all containers, including injected and init containers.
 
 ## 20. Image provenance and admission
 
 Build once, generate SBOM, sign immutable digest and enforce policy with supported admission tooling. AWS, Azure and Google may offer different native enforcement capabilities; use tested controls and documented exceptions.
 
-A signed image is not necessarily admitted unless policy checks the signature and approved issuer/identity.
+Verify the expected signer or issuer and subject, repository, digest and required attestations in enforcing mode. Test an otherwise compliant unsigned digest and a signed positive control. A registry pull failure cannot prove rejection at admission.
 
 ## 21. Policy-as-code contract
 
@@ -332,6 +397,8 @@ Use Kyverno, Gatekeeper/Policy Controller or approved alternatives according to 
 ## 22. Cross-cloud audit strategy
 
 Collect AWS CloudTrail and EKS audit logs, Azure Activity/diagnostic logs and AKS audit logs, and Google Cloud Audit Logs and GKE audit logs. Distinguish cloud control-plane actions from Kubernetes API actions.
+
+Trace a synthetic read in Secrets Manager through CloudTrail, Key Vault through diagnostic AuditEvent logs and Google Secret Manager through Data Access logs for AccessSecretVersion. Verify collection and permissions before the drill. A direct cloud SDK call need not create a Kubernetes audit event. Generate a separate Kubernetes authorization test and correlate timestamps and identities. Confirm redaction at the source.
 
 Normalize fields for cluster ID, provider, environment, principal, resource, action, result, timestamp and change ID. Respect residency and retention requirements.
 
@@ -351,7 +418,7 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 
 | Threat | Prevention | Detection | Recovery |
 | --- | --- | --- | --- |
-| Stolen static credential | Federation, no keys | IAM audit | Revoke trust |
+| Stolen static credential | Federation, no keys | IAM audit | Disable credential and rotate |
 | Namespace privilege escalation | RBAC, admission | Kubernetes audit | Remove binding |
 | Secret exfiltration | Scoped IAM, private egress | Secret access audit | Rotate/revoke |
 | Lateral movement | NetworkPolicy | Flow logs/policy events | Isolate workload |
@@ -377,7 +444,7 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 3. Deploy synthetic reader.
 4. Verify allowed Secrets Manager read.
 5. Verify denied write and wrong KSA.
-6. Remove test role binding.
+6. Remove the temporary IRSA annotation, role trust and grants. Verify renewal fails and check outstanding session expiry.
 
 **Pass:** IRSA works without static AWS keys.
 
@@ -385,7 +452,7 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 
 1. Confirm supported cluster and agent.
 2. Create scoped Pod Identity association.
-3. Deploy supported SDK workload.
+3. Deploy a fresh supported SDK workload without IRSA or static credentials.
 4. Verify allowed synthetic API read.
 5. Verify unrelated KSA denial.
 6. Remove association.
@@ -407,9 +474,9 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 
 1. Inspect GKE workload pool and node support.
 2. Create synthetic KSA.
-3. Grant exact workload principal resource read.
+3. Use the unannotated direct principal from Section 8 for scoped read access.
 4. Verify authorized Google Secret Manager access.
-5. Verify unauthorized KSA denial.
+5. Verify denial for an unrelated KSA and check same-name access from a second cluster sharing the pool if applicable.
 6. Remove IAM binding.
 
 **Pass:** GKE workload trust is scoped.
@@ -430,7 +497,7 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 1. Create synthetic secret version.
 2. Read from approved workload.
 3. Rotate to new version.
-4. Measure reload latency.
+4. Measure process adoption using a nonsecret version marker. Exercise rollback with a still-valid test version.
 5. Verify old version retirement safely.
 6. Check audit logs for secret exposure.
 
@@ -452,8 +519,8 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 1. Create namespace observer Role.
 2. Bind synthetic operator KSA.
 3. Verify Pod list allowed.
-4. Verify Secret read denied.
-5. Verify cluster-scoped mutation denied.
+4. Check denial of get, list and watch on Secrets using authorization reviews as the test KSA. Never list actual Secrets.
+5. Check denial of namespace creation and sibling namespace Pod reads with authorization reviews.
 6. Revoke binding.
 
 **Pass:** Kubernetes permissions are least-privileged.
@@ -461,19 +528,19 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 ## 35. Lab J — NetworkPolicy positive/negative
 
 1. Verify provider network policy enforcement.
-2. Deploy frontend, API and unauthorized client.
+2. Verify successful TCP/8080 requests from frontend, unrelated client and a frontend in a different namespace before isolation.
 3. Apply ingress policy.
 4. Verify frontend success.
-5. Verify unauthorized client denial.
+5. Repeat both negative paths with new connections and correlate drops with policy evidence. Retest the allowed control.
 6. Restore baseline.
 
 **Pass:** isolation is actually enforced.
 
 ## 36. Lab K — Egress and secret endpoint
 
-1. Apply disposable default-deny egress policy.
-2. Observe denied synthetic secret API call.
-3. Add narrow required DNS/endpoint allowance.
+1. Baseline successful direct SDK and unrelated endpoint calls from the dedicated probe, then apply the Section 16 egress policy.
+2. Identify which flow fails using DNS, connection and policy evidence. A timeout alone is inconclusive.
+3. Allow only reviewed resolver, credential and secret service paths. Verify with fresh credentials.
 4. Verify authorized access.
 5. Verify unrelated egress remains denied.
 6. Revert test policy.
@@ -483,11 +550,11 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 ## 37. Lab L — Pod Security Admission
 
 1. Enable restricted warn/audit labels.
-2. Deploy compliant non-root Pod.
-3. Dry-run privileged Pod.
+2. Check a compliant Linux Pod using Section 7 security settings and a trusted image.
+3. Submit a server-side Pod dry run with one isolated violation such as allowPrivilegeEscalation set to true.
 4. Review admission warnings.
-5. Enforce in disposable namespace.
-6. Verify denial and restore baseline.
+5. Apply enforce=restricted and matching enforce-version under the pod-security.kubernetes.io prefix in the disposable namespace.
+6. Repeat both Pod dry runs. Require the specific admission denial and positive control, then restore original labels.
 
 **Pass:** Pod security is enforced without platform disruption.
 
@@ -496,7 +563,7 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 1. Build synthetic image and sign digest.
 2. Configure supported admission policy.
 3. Deploy trusted digest.
-4. Attempt unsigned synthetic digest.
+4. Request server-side dry-run admission for an unsigned synthetic digest. If unsupported, mark the test pending.
 5. Verify denial.
 6. Record policy and attestation evidence.
 
@@ -506,7 +573,7 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 
 1. Generate approved IAM access event in each provider.
 2. Generate denied secret access event.
-3. Locate cloud and Kubernetes audit records.
+3. Generate a separate Kubernetes API event and locate both audit streams.
 4. Normalize cluster/provider/principal metadata.
 5. Trigger synthetic security alert.
 6. Verify incident routing.
@@ -537,7 +604,7 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 | 7 | CSI secret mount fails | Driver/permissions | Inspect CSI |
 | 8 | Secret rotation stale | App reload/cache | Repair refresh |
 | 9 | GitLab OIDC denied | Claim restriction | Verify protected job |
-| 10 | Kubernetes API Forbidden | RBAC | Correct scoped Role |
+| 10 | Kubernetes API Forbidden | Authorization or admission | Identify the denying control before changing permissions |
 | 11 | NetworkPolicy ignored | Enforcement unavailable | Verify dataplane |
 | 12 | DNS fails after default-deny | Missing egress rule | Allow DNS narrowly |
 | 13 | Secret API timeout | Private endpoint/egress | Repair network |
@@ -551,7 +618,7 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 
 1. Identify cluster, namespace, KSA and cloud resource.
 2. Determine IRSA/Pod Identity, Entra Workload ID or GKE WIF.
-3. Inspect exact trust subject, issuer and audience.
+3. Check issuer, audience and subject for OIDC or the EKS association, agent and role trust for Pod Identity.
 4. Verify scoped IAM permission and SDK support.
 5. Restore correct binding without static keys.
 6. Test allowed and denied calls.
@@ -562,7 +629,7 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 1. Identify provider secret, version and consuming workload.
 2. Inspect CSI/external-secret controller and events.
 3. Separate IAM denial from private network failure.
-4. Restore access or previous valid secret version.
+4. Restore scoped access or a verified uncompromised version and check downstream credential validity.
 5. Validate application reload and data safety.
 6. Check audit logs for leakage.
 7. Document rotation corrective actions.
@@ -591,10 +658,10 @@ Do not grant cluster-admin or broad cloud Owner roles as a default workaround.
 
 1. Declare security incident and identify impacted principals.
 2. Suspend affected GitLab jobs and Argo CD promotions.
-3. Revoke exact compromised trust and tokens.
+3. Block new issuance, disable exposed keys and revoke sessions where supported. Contain remaining access at the resource or network boundary until outstanding credentials expire.
 4. Rotate affected secrets/credentials using approved procedure.
 5. Audit AWS, Azure and Google access independently.
-6. Restore scoped access with positive/negative tests.
+6. Verify both old-session denial and failed renewal. Restore scoped access with fresh positive and negative tests.
 7. Document blast radius and containment timeline.
 
 ## 47. Evidence template
@@ -667,6 +734,16 @@ Never record secret values, identity tokens, private keys or privileged kubeconf
 
 ## 51. References
 
+- [IRSA trust conditions](https://docs.aws.amazon.com/eks/latest/userguide/associate-service-account-role.html)
+- [EKS Pod Identity role trust](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-role.html)
+- [AKS workload federation setup](https://learn.microsoft.com/en-us/azure/aks/workload-identity-deploy-cluster)
+- [GKE principal and impersonation setup](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/workload-identity)
+- [Restricted Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
+- [RBAC risks](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
+- [Secret Manager audit methods](https://docs.cloud.google.com/secret-manager/docs/audit-logging)
+- [CSI rotation and consumer refresh](https://secrets-store-csi-driver.sigs.k8s.io/topics/secret-auto-rotation.html)
+- [Key Vault logging](https://learn.microsoft.com/en-us/azure/key-vault/general/logging)
+
 - [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
 - [EKS IRSA](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html)
 - [AKS Workload ID](https://learn.microsoft.com/azure/aks/workload-identity-overview)
@@ -684,4 +761,4 @@ Never record secret values, identity tokens, private keys or privileged kubeconf
 
 ---
 
-**Chapter 083 complete.** Next: **Chapter 084 — Multi-Cluster Observability, SLOs, Incident Response and Cross-Cloud Disaster Recovery**.
+[← Previous · 082](082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md) · [GitOps index](../README.md) · [Next · 084 →](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md)

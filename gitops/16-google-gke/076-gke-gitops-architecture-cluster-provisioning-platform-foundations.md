@@ -24,38 +24,13 @@ After this chapter you will:
 
 ## 2. Reference architecture
 
-~~~text
-Google Cloud Organization / IAM / Org Policy
-                    |
-          Folder / staging project
-                    |
-      GitLab protected Terraform MR
-                    |
-      VPC / subnets / secondary ranges
-                    |
-     Cloud NAT / Cloud DNS / firewall
-                    |
-          GKE regional cluster
-         private nodes / control plane
-                /         \
-         system pool     user pools
-             |              |
-           Argo CD      applications
-             |              |
-        GitOps sync      GKE WIF
-             |              |
-         Kubernetes RBAC  Google APIs
-                \         /
-             Artifact Registry
-                    |
-          Ingress / Gateway / TLS
-                    |
-       Persistent Disk CSI / Filestore
-                    |
-     Cloud Logging / Monitoring / Managed Prometheus
-                    |
-          SRE alerts and DR plans
-~~~
+| Path | Responsibility |
+| --- | --- |
+| Protected GitLab job → Terraform → Google Cloud | Provision the regional cluster, network, IAM and pools |
+| Argo CD → Git → Kubernetes API | Read approved revisions and reconcile delegated objects |
+| Node → Artifact Registry | Pull a verified image using the node identity |
+| Pod → GKE metadata server → Google APIs | Access a scoped resource using workload identity |
+| Client → internal load balancer → backend Pods | Serve application traffic independently of image distribution |
 
 **Ownership:** Terraform manages GCP resources, cluster settings and node pools. Argo CD owns delegated Kubernetes resources. GKE owns the managed control plane and supported managed controllers. Never assign overlapping Terraform and Argo CD ownership of the same Kubernetes object.
 
@@ -89,11 +64,20 @@ Validate regional VM quota, zones, network ranges and disaster recovery dependen
 - Private control-plane connectivity and Cloud DNS design.
 - Cloud Logging, Monitoring and cost budget plan.
 
+Run Sections 5, 6, 19 and 20 in order in one dedicated Bash script with jq and an authenticated staging observer. Supply the APPROVED_* values from the change record. Use a clean gcloud configuration without credential overrides or impersonation. Independently verify the Terraform application default credentials, backend and input values.
+
 ~~~bash
-gcloud auth login
-gcloud config get-value project
-gcloud projects describe PROJECT_ID
-gcloud services list --enabled --project PROJECT_ID
+set -euo pipefail
+project=${APPROVED_PROJECT_ID:?}
+account=${APPROVED_ACCOUNT:?}
+region=${APPROVED_REGION:?}
+cluster=gke-staging
+[[ $(gcloud auth list --filter=status:ACTIVE --format='value(account)') == "$account" ]]
+gc=(gcloud --account="$account" --project="$project")
+"${gc[@]}" projects describe "$project" --format=json |
+  jq -e --arg id "$project" --arg number "${APPROVED_PROJECT_NUMBER:?}" '
+    .projectId == $id and (.projectNumber|tostring) == $number and
+    .lifecycleState == "ACTIVE"' >/dev/null
 gcloud version
 terraform version
 kubectl version --client
@@ -106,21 +90,14 @@ Stop if the project, organization, region or cluster differs from the approved c
 Required services vary with architecture, but commonly include Kubernetes Engine, Compute Engine, IAM, Artifact Registry, Cloud Logging, Cloud Monitoring and Service Usage.
 
 ~~~bash
-gcloud services enable \
-  container.googleapis.com \
-  compute.googleapis.com \
-  iam.googleapis.com \
-  artifactregistry.googleapis.com \
-  logging.googleapis.com \
-  monitoring.googleapis.com \
-  --project PROJECT_ID
+"${gc[@]}" services list --enabled --format='value(config.name)'
 ~~~
 
-Enabling APIs is a project-level change and requires appropriate authorization. Review quota and billing before provisioning.
+Check for container, compute, iam, iamcredentials, artifactregistry, logging, monitoring and serviceusage under googleapis.com. Stop on missing dependencies. Enabling APIs is a project-level change and requires appropriate authorization. Review quota and billing before provisioning.
 
 ## 7. VPC-native networking
 
-GKE VPC-native clusters use alias IP ranges. Plan a primary subnet range for nodes and secondary ranges for Pods and Services.
+GKE VPC-native clusters use alias IP ranges. This example explicitly allocates both secondary ranges. Newer clusters can use a GKE-managed Service range. With the Standard default of 110 Pods per node and default allocation, each node reserves a /24. The /16 provides 256 such blocks before other consumers. Allow space for upgrades and replacement pools.
 
 ~~~text
 VPC:                  vpc-gke-staging
@@ -188,11 +165,12 @@ Use a secure remote Terraform backend such as a dedicated GCS bucket with versio
 
 ~~~hcl
 terraform {
+  backend "gcs" {}
   required_version = ">= 1.7.0"
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 6.0"
+      version = "= 6.49.2"
     }
   }
 }
@@ -204,10 +182,23 @@ provider "google" {
 
 variable "project_id" { type = string }
 variable "region" { type = string }
-variable "cluster_name" { type = string }
+variable "zones" {
+  type = list(string)
+  validation {
+    condition     = length(distinct(var.zones)) == 3 && length(var.zones) == 3
+    error_message = "Supply three distinct zones."
+  }
+}
+variable "management_cidr" {
+  type = string
+  validation {
+    condition     = can(cidrnetmask(var.management_cidr)) && try(tonumber(split("/", var.management_cidr)[1]) >= 24, false)
+    error_message = "Use an approved IPv4 management range of /24 or narrower for this lab."
+  }
+}
 ~~~
 
-Pin exact provider versions and validate current resource schemas before production. The provider constraint is illustrative, not a guarantee of compatibility with every GKE feature.
+Combine Sections 12–16 in one root. Supply an existing restricted bucket and unique prefix at init, commit the reviewed lock file and check provider support before changing versions. Supply project_id, region, zones and management_cidr via reviewed staging inputs. Confirm the actual management source after routing or NAT. The prefix length check alone cannot establish trust.
 
 ## 13. Terraform VPC and subnet
 
@@ -243,7 +234,15 @@ Add reviewed firewall, routes, NAT and DNS resources to the complete module. Thi
 
 ~~~hcl
 resource "google_container_cluster" "gke" {
-  name     = var.cluster_name
+  name           = "gke-staging"
+  depends_on     = [google_project_iam_member.node_runtime]
+  node_locations = var.zones
+  lifecycle {
+    precondition {
+      condition     = alltrue([for z in var.zones : startswith(z, "${var.region}-")])
+      error_message = "All zones must belong to the selected region."
+    }
+  }
   location = var.region
 
   network    = google_compute_network.gke.id
@@ -257,11 +256,25 @@ resource "google_container_cluster" "gke" {
   }
 
   private_cluster_config {
-    enable_private_nodes = true
+    enable_private_nodes    = true
+    enable_private_endpoint = true
+    master_ipv4_cidr_block  = "172.16.0.0/28"
+  }
+  master_authorized_networks_config {
+    private_endpoint_enforcement_enabled = true
+    cidr_blocks {
+      cidr_block   = var.management_cidr
+      display_name = "staging-management"
+    }
+  }
+  node_config {
+    service_account = google_service_account.nodes.email
+    oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"]
+    workload_metadata_config { mode = "GKE_METADATA" }
   }
 
   workload_identity_config {
-    workload_pool = "PROJECT_ID.svc.id.goog"
+    workload_pool = "${var.project_id}.svc.id.goog"
   }
 
   release_channel {
@@ -275,16 +288,36 @@ resource "google_container_cluster" "gke" {
 }
 ~~~
 
-Replace PROJECT_ID with the real project identifier before deployment. This is an instructional fragment: choose a supported control-plane access mode, network policy/dataplane, logging, monitoring, maintenance, authorized networks and security settings before apply. Some configurations require additional arguments depending on provider/GKE release. Validate regional initial node behavior and quota.
+Reserve a nonoverlapping control-plane /28. Verify private IP routing from an authorized same-region management host and independently audit DNS endpoint access. The private endpoint setting disables external IP access. Review dataplane, network policy enforcement, telemetry, maintenance and egress separately. Provisioning temporarily creates one default node per zone before removing that pool. Expect a scheduling gap until the separate pools are ready.
 
 ## 15. Terraform node pool
 
 ~~~hcl
+resource "google_container_node_pool" "platform" {
+  name           = "platform"
+  location       = var.region
+  cluster        = google_container_cluster.gke.name
+  node_locations = var.zones
+  node_count     = 1
+  node_config {
+    machine_type    = "e2-standard-4"
+    service_account = google_service_account.nodes.email
+    oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"]
+    workload_metadata_config { mode = "GKE_METADATA" }
+    labels = { workload_tier = "platform" }
+  }
+  management {
+    auto_repair  = true
+    auto_upgrade = true
+  }
+}
+
 resource "google_container_node_pool" "apps" {
-  name       = "apps"
-  location   = var.region
-  cluster    = google_container_cluster.gke.name
-  node_count = 1
+  name               = "apps"
+  location           = var.region
+  cluster            = google_container_cluster.gke.name
+  node_locations     = var.zones
+  initial_node_count = 1
 
   autoscaling {
     min_node_count = 1
@@ -292,7 +325,7 @@ resource "google_container_node_pool" "apps" {
   }
 
   node_config {
-    machine_type = "e2-standard-4"
+    machine_type    = "e2-standard-4"
     service_account = google_service_account.nodes.email
     oauth_scopes = [
       "https://www.googleapis.com/auth/cloud-platform"
@@ -300,6 +333,7 @@ resource "google_container_node_pool" "apps" {
     labels = {
       workload_tier = "applications"
     }
+    workload_metadata_config { mode = "GKE_METADATA" }
     metadata = {
       disable-legacy-endpoints = "true"
     }
@@ -312,7 +346,7 @@ resource "google_container_node_pool" "apps" {
 }
 ~~~
 
-This assumes a separately declared least-privilege node service account. OAuth scopes do not grant IAM permissions by themselves. In regional clusters, node_count semantics may apply per zone; review total VM count and cost carefully. Do not allow Terraform to fight autoscaler-managed desired size.
+The fixed platform pool has three nodes. The application pool starts with three and targets 1–4 per zone, or 3–12 across three zones. Budget for 6–15 steady-state nodes plus surge and replacement capacity. Avoid setting node_count on the autoscaled pool. The platform label has no special scheduling privileges. Select it for controllers and enforce tenant placement through admission policy. OAuth scopes alone grant no IAM permissions.
 
 ## 16. GKE node service account
 
@@ -321,15 +355,26 @@ resource "google_service_account" "nodes" {
   account_id   = "gke-staging-nodes"
   display_name = "GKE staging node identity"
 }
+resource "google_project_iam_member" "node_runtime" {
+  project = var.project_id
+  role    = "roles/container.defaultNodeServiceAccount"
+  member  = "serviceAccount:${google_service_account.nodes.email}"
+}
 ~~~
 
-Grant only required roles for node operation, telemetry and Artifact Registry pulls. Google Cloud IAM roles, GKE workload identities and Kubernetes RBAC are separate trust boundaries.
+The provisioning identity needs iam.serviceAccounts.actAs on this account. Coordinate project IAM ownership and allow for propagation. Grant only required roles for node operation, telemetry and Artifact Registry pulls. Google Cloud IAM roles, GKE workload identities and Kubernetes RBAC are separate trust boundaries.
 
 ## 17. Workload Identity Federation for GKE
 
 Workload Identity Federation for GKE allows Kubernetes ServiceAccounts to access Google Cloud APIs without exporting long-lived service account keys. Supported identity principal forms and optional Kubernetes-to-IAM service account linking patterns vary by use case.
 
 Prefer direct resource IAM grants to the Kubernetes workload principal where supported. When using IAM service account impersonation, configure the approved annotation and principal binding precisely.
+
+For the next example, bind a resource-specific read role to the following principal on a disposable target. Use the numeric project number first and the textual project ID in the pool. Identical namespace and ServiceAccount names in clusters sharing a project pool can share this identity. Isolate trust domains and restrict who can create Pods using the account.
+
+~~~text
+principal://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/PROJECT_ID.svc.id.goog/subject/ns/demo-staging/sa/demo-reader
+~~~
 
 ## 18. Workload ServiceAccount example
 
@@ -356,9 +401,20 @@ spec:
         app: demo-reader
     spec:
       serviceAccountName: demo-reader
+      nodeSelector:
+        workload_tier: applications
+        iam.gke.io/gke-metadata-server-enabled: "true"
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: app
           image: REGION-docker.pkg.dev/PROJECT_ID/demo/app@sha256:REPLACE_WITH_REAL_DIGEST
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               cpu: 100m
@@ -367,33 +423,52 @@ spec:
               memory: 256Mi
 ~~~
 
-Replace registry, project and digest placeholders. Grant the exact workload principal minimum IAM permissions to its target resource; no static service account key is required.
+Precreate demo-staging and use an image with a numeric nonroot user. Replace registry, project and digest placeholders. Grant the exact workload principal minimum IAM permissions to its target resource; no static service account key is required.
 
 ## 19. Kubernetes authentication and authorization
 
 ~~~bash
-gcloud container clusters get-credentials gke-staging \
-  --region REGION --project PROJECT_ID
-kubectl config current-context
-kubectl auth can-i list pods -n demo-staging
-kubectl auth can-i get secrets -n demo-staging
+umask 077
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+export KUBECONFIG="$work/config"
+"${gc[@]}" container clusters describe "$cluster" --region="$region" --format=json > "$work/info"
+jq -e --arg p "$project" --arg r "$region" --arg c "$cluster" '
+  .name == $c and .location == $r and .status == "RUNNING" and
+  .workloadIdentityConfig.workloadPool == ($p + ".svc.id.goog") and
+  .privateClusterConfig.enablePrivateNodes == true and
+  .privateClusterConfig.enablePrivateEndpoint == true and
+  (.privateClusterConfig.privateEndpoint | strings | length > 0) and
+  (.masterAuth.clusterCaCertificate | strings | length > 0)' "$work/info" >/dev/null
+"${gc[@]}" container clusters get-credentials "$cluster" --region="$region" --internal-ip
+ctx="gke_${project}_${region}_${cluster}"
+[[ $(kubectl config current-context) == "$ctx" ]]
+k=(kubectl --kubeconfig="$KUBECONFIG" --context="$ctx" --namespace=demo-staging)
+"${k[@]}" config view --minify --raw -o json |
+  jq -e --slurpfile info "$work/info" '
+    .clusters[0].cluster as $c |
+    $c.server == ("https://" + $info[0].privateClusterConfig.privateEndpoint) and
+    $c["certificate-authority-data"] == $info[0].masterAuth.clusterCaCertificate and
+    ($c["insecure-skip-tls-verify"] != true) and
+    .users[0].user.exec.command == "gke-gcloud-auth-plugin"' >/dev/null
+"${k[@]}" auth can-i list pods
+rc=0
+answer=$("${k[@]}" auth can-i get secrets) || rc=$?
+[[ $rc == 1 && $answer == no ]]
 ~~~
 
-The gke-gcloud-auth-plugin must be available. Authentication success does not imply authorization. Apply least-privilege Kubernetes RoleBindings and review GKE IAM permissions.
+Run without shell tracing. Keep raw config out of logs. This observer should list Pods and receive an explicit denial for getting Secrets. A connection error fails the test. Check list and watch permissions separately. Verify the actual Kubernetes subject against the approved observer before relying on results. Authentication success does not imply authorization. Apply least-privilege Kubernetes RoleBindings and review GKE IAM permissions.
 
 ## 20. Artifact Registry integration
 
 Use Artifact Registry repositories with restricted writer identities and approved pull permissions for nodes. Deploy immutable digests, scan images and enforce signed artifacts through a supported admission control mechanism.
 
 ~~~bash
-gcloud artifacts repositories list --location REGION --project PROJECT_ID
-gcloud container clusters describe gke-staging \
-  --region REGION --project PROJECT_ID \
-  --format="value(workloadIdentityConfig.workloadPool)"
-kubectl -n demo-staging get pods
+"${gc[@]}" artifacts repositories list --location="$region"
+"${k[@]}" get pods -o wide
 ~~~
 
-Never embed Artifact Registry credentials in Git. Distinguish node image-pull identity from the application workload identity used for Google APIs.
+Grant roles/artifactregistry.reader to the node account on the specific repository, including across projects. Never embed Artifact Registry credentials in Git. Distinguish node image-pull identity from the application workload identity used for Google APIs.
 
 ## 21. Argo CD bootstrap
 
@@ -422,27 +497,29 @@ stages: [validate, policy, plan]
 
 terraform_validate:
   stage: validate
-  image: registry.example.internal/ci/terraform-gcp:PINNED_DIGEST
+  image: registry.example.internal/ci/terraform-gcp@sha256:REPLACE_WITH_VERIFIED_DIGEST
   script:
     - terraform -chdir=terraform fmt -check
-    - terraform -chdir=terraform init -backend=false
+    - terraform -chdir=terraform init -backend=false -lockfile=readonly
     - terraform -chdir=terraform validate
 
 policy:
   stage: policy
-  image: registry.example.internal/ci/policy-tools:PINNED_DIGEST
+  image: registry.example.internal/ci/policy-tools@sha256:REPLACE_WITH_VERIFIED_DIGEST
   script:
     - ./ci/check-gke-security.sh
     - ./ci/check-gke-networking.sh
 
 plan:
   stage: plan
-  image: registry.example.internal/ci/terraform-gcp:PINNED_DIGEST
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+  image: registry.example.internal/ci/terraform-gcp@sha256:REPLACE_WITH_VERIFIED_DIGEST
   script:
     - ./ci/create-reviewed-plan.sh
 ~~~
 
-Internal images/scripts are placeholders. Use GitLab-to-Google Cloud Workload Identity Federation for short-lived CI access where supported; protect plan artifacts and require independent apply approval.
+Internal images/scripts are placeholders. Run validation and policy checks without cloud credentials on isolated runners. Require protected runners for plans and restrict federation by project, audience and protected ref. The plan script must initialize the approved backend with the locked provider, verify inputs and bind the reviewed plan to the commit. Use GitLab-to-Google Cloud Workload Identity Federation for short-lived CI access where supported; protect plan artifacts and require independent apply approval.
 
 ## 23. GKE security baseline
 
@@ -514,7 +591,7 @@ Select a GKE release channel and maintenance windows. Review supported Kubernete
 1. Install gke-gcloud-auth-plugin.
 2. Obtain cluster credentials.
 3. Verify read-only namespace access.
-4. Attempt unauthorized Secret read.
+4. Check denial with auth can-i get secrets without retrieving sensitive data.
 5. Confirm denial and audit.
 6. Revoke temporary test access.
 
@@ -526,7 +603,7 @@ Select a GKE release channel and maintenance windows. Review supported Kubernete
 2. Grant scoped Google API permission to exact workload principal.
 3. Deploy synthetic workload.
 4. Test authorized read.
-5. Test denied write and unrelated ServiceAccount.
+5. Check denied write permission via testIamPermissions on a supported target and verify a different account cannot read it.
 6. Remove test permission.
 
 **Pass:** no service account key file is required.
@@ -537,8 +614,8 @@ Select a GKE release channel and maintenance windows. Review supported Kubernete
 2. Grant node identity required pull permission.
 3. Push synthetic digest-pinned image.
 4. Deploy it to GKE.
-5. Revoke disposable test pull permission.
-6. Restore scoped permission and verify recovery.
+5. Use a separate disposable repository without pull permission and a fresh uncached digest.
+6. Grant scoped reader access there, verify successful pull and remove the disposable grant after cleanup.
 
 **Pass:** image pull is identity-controlled.
 
@@ -567,7 +644,7 @@ Select a GKE release channel and maintenance windows. Review supported Kubernete
 ## 34. Lab J — DNS and Service connectivity
 
 1. Deploy synthetic API and Service.
-2. Verify EndpointSlices and CoreDNS.
+2. Verify ready EndpointSlice addresses and identify the configured DNS provider, such as kube-dns or Cloud DNS.
 3. Resolve internal DNS from test Pod.
 4. Test inter-namespace access.
 5. Simulate wrong Service name.
@@ -577,7 +654,7 @@ Select a GKE release channel and maintenance windows. Review supported Kubernete
 
 ## 35. Lab K — Ingress and TLS
 
-1. Install approved GKE ingress/Gateway controller.
+1. Verify the supported managed Ingress or Gateway controller is enabled and select an internal class.
 2. Deploy internal synthetic endpoint.
 3. Configure test DNS and TLS.
 4. Verify backend health.
@@ -638,14 +715,14 @@ Select a GKE release channel and maintenance windows. Review supported Kubernete
 | 2 | VPC secondary range conflict | CIDR overlap | Correct approved ranges |
 | 3 | Private endpoint unreachable | DNS/network | Restore authorized path |
 | 4 | gcloud auth plugin fails | Missing plugin/identity | Repair client auth |
-| 5 | kubectl Forbidden | Kubernetes RBAC | Restore scoped access |
+| 5 | kubectl Forbidden | IAM or RBAC | Verify subject and both authorization paths |
 | 6 | Nodes cannot pull images | Artifact Registry IAM/egress | Repair pull path |
 | 7 | Private nodes lack egress | NAT/Private Google Access | Fix approved egress |
 | 8 | Workload API denied | WIF principal IAM | Correct resource role |
 | 9 | Workload uses wrong identity | KSA/annotation/config | Repair trust |
 | 10 | Pods Pending | Affinity/taints/resources | Inspect scheduler |
 | 11 | Autoscaler not scaling | Quota/limits/constraints | Restore capacity |
-| 12 | CoreDNS failures | Upstream/network | Restore DNS |
+| 12 | Service DNS failures | Upstream/network | Restore DNS |
 | 13 | Ingress backend unhealthy | Selector/health checks | Restore endpoints |
 | 14 | PVC Pending | CSI/topology | Inspect provisioning |
 | 15 | Admission denies workload | Pod policy | Fix compliant manifest |
@@ -660,7 +737,7 @@ Select a GKE release channel and maintenance windows. Review supported Kubernete
 3. Check IAM, quotas and VPC secondary ranges.
 4. Validate private endpoint and node service account.
 5. Repair approved dependencies.
-6. Reapply reviewed plan.
+6. Reconcile partial resources with state, generate a fresh plan and obtain approval before retrying.
 7. Document RCA and cost.
 
 ## 42. Runbook — private control-plane connectivity outage
@@ -708,7 +785,7 @@ Select a GKE release channel and maintenance windows. Review supported Kubernete
 ~~~text
 Change / lab ID:
 GCP organization, project, region and cluster:
-Terraform state, plan and version:
+Terraform state and plan references only, version:
 GKE mode, release channel and Kubernetes version:
 VPC, node subnet, Pod/Service secondary ranges:
 Private endpoint, DNS and egress:
@@ -758,10 +835,12 @@ Owner and reviewer:
 - [ ] Five production runbooks validated.
 - [ ] Evidence and operational owners accepted.
 
+After assessment, suspend reconciliation for disposable targets before removing them. Confirm backups and reclaim policies, remove test load balancers and volumes through their owners and check for residual charges. For approved cluster retirement, separately review and apply a change setting deletion_protection to false before reviewing a scoped teardown plan. Preserve shared resources and audit evidence.
+
 ## 49. Knowledge check
 
 1. What are the operational differences between GKE Standard and Autopilot?
-2. Why are Pod and Service secondary IP ranges necessary in VPC-native GKE?
+2. How does this design allocate Pod and Service addresses?
 3. Why do private nodes require explicit egress planning?
 4. How do Google IAM and Kubernetes RBAC differ?
 5. What does Workload Identity Federation for GKE replace?
@@ -771,24 +850,49 @@ Owner and reviewer:
 9. What can block GKE node autoscaling?
 10. Which evidence demonstrates production readiness?
 
+**Answer guide**
+
+1. Standard exposes pool configuration. Autopilot manages underlying capacity and enforces workload constraints.
+2. Pods receive addresses from per-node alias blocks. This design reserves a separate Service range for virtual IPs.
+3. Nodes need permitted DNS and outbound paths for pulls and APIs.
+4. IAM controls Google resources and can authorize Kubernetes operations. RBAC grants permissions on Kubernetes objects. Audit both.
+5. Federation replaces exported keys with short-lived credentials.
+6. The kubelet pulls before the application runs.
+7. The control plane still depends on one region. Test restoring data and traffic in a second region.
+8. Assign cloud infrastructure to Terraform and delegated manifests to Argo CD.
+9. Check scheduler constraints, requests, pool limits, quota, address space and zonal availability.
+10. Use redacted plans, identity denials, placement, rollout, alert and timed restore evidence. A restart alone cannot demonstrate backup recovery.
+
 ## 50. References
 
 - [Google Kubernetes Engine documentation](https://cloud.google.com/kubernetes-engine/docs)
 - [GKE cluster architecture](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-architecture)
 - [GKE Autopilot overview](https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview)
 - [GKE VPC-native networking](https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
-- [GKE private nodes](https://cloud.google.com/kubernetes-engine/docs/how-to/private-clusters)
+- [GKE private nodes](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation)
 - [Workload Identity Federation for GKE](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 - [GKE IAM](https://cloud.google.com/kubernetes-engine/docs/concepts/access-control)
 - [GKE Cluster Autoscaler](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler)
 - [Artifact Registry](https://cloud.google.com/artifact-registry/docs)
 - [GKE Observability](https://cloud.google.com/kubernetes-engine/docs/concepts/observability)
-- [Terraform Google Provider](https://registry.terraform.io/providers/hashicorp/google/latest/docs)
+- [Terraform Google Provider](https://registry.terraform.io/providers/hashicorp/google/6.49.2/docs)
 - [Argo CD](https://argo-cd.readthedocs.io/en/stable/)
 - [GitLab CI/CD](https://docs.gitlab.com/ci/)
+- [Configure workload identity](https://cloud.google.com/kubernetes-engine/docs/how-to/workload-identity)
+- [Node service accounts](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/service-accounts)
+- [Service discovery](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-service-discovery)
+- [Regional clusters](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters)
+- [Pod address allocation](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/flexible-pod-cidr)
+- [Cluster credentials](https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials)
+- [GKE image pulls](https://docs.cloud.google.com/artifact-registry/docs/integrate-gke)
+- [GCS backend](https://developer.hashicorp.com/terraform/language/backend/gcs)
 
 ---
 
+[Chapter 075](../15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) · [Chapter 077](077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md)
+
 **Chapter 076 complete — Part 16: Google Kubernetes Engine started.**
 
-**Next:** Chapter 077 — GKE Node Pools, Autoscaling, Scheduling and Production Capacity Management.
+---
+
+[← Previous · 075](../15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) · [GitOps index](../README.md) · [Next · 077 →](077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md)

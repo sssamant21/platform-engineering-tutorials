@@ -21,29 +21,7 @@ After completing this chapter, you will be able to:
 
 ## 2. Enterprise reference architecture
 
-```text
-                         Enterprise identity provider
-                              (MFA, groups, SSO)
-                                      |
-                                      v
-Developer --> GitLab MR --> protected branch --> GitOps repo
-               |                |                   |
-         CODEOWNERS, scans   signed/reviewed        v
-                                                Argo CD
-                                      ingress/TLS -> API/RBAC
-                                                     |
-                         +---------------------------+------------------+
-                         |                           |                  |
-                      AppProjects                repo-server        controllers
-                         |                           |                  |
-                source/destination limits      trusted Git/Helm    scoped K8s API
-                         |                           |                  |
-                         +---------------------------+------------------+
-                                                     |
-                                               EKS / AKS / GKE
-                                                     |
-                                          audit logs + metrics + SIEM
-```
+GitLab controls changes to desired state. The identity provider authenticates operators to Argo CD. Argo CD authorizes requests, evaluates Project constraints and renders the approved sources through repo-server. Controllers access the Kubernetes API using destination credentials. Send audit evidence from each system to a separately protected store.
 
 **Trust boundary:** Git approval, Argo CD authorization and Kubernetes authorization are separate controls. A permitted Git change can still be dangerous if a Project accepts untrusted sources, an Application can target sensitive namespaces, or the Argo CD controller has overly broad Kubernetes privileges.
 
@@ -61,28 +39,27 @@ Developer --> GitLab MR --> protected branch --> GitOps repo
 
 ## 3. Baseline inventory and version validation
 
-Capture non-secret baseline information before making changes.
+Use the verified Bash helpers from [Chapter 038](../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) with jq and confirm both contexts point to the authorized disposable instance. The CLI examples use Argo CD v3.6.7. Review [Chapter 047](047-argocd-high-availability-scaling-production-resilience.md) for the chart version and replica layout. For a Helm-managed instance inspect the rendered `configs.cm` and `configs.rbac` settings in the authoritative release process. Do not apply parallel copies of Helm-owned ConfigMaps.
+
+Sections 5–6 and 10–13 use a separate tenant exercise. The two test Applications are `tenant-dev/tenant-dev-demo` and `tenant-prod/tenant-prod-demo` in the Argo CD namespace. Both are disposable. Keep the existing `demo-platform` Applications and their ownership unchanged. Section 8 is a separate read-only review of that earlier release.
 
 ```bash
-kubectl config current-context
-kubectl -n argocd get deploy,sts,svc,ingress,pdb -o wide
-kubectl -n argocd get cm argocd-cm argocd-rbac-cm -o yaml
-kubectl -n argocd get sa,role,rolebinding,clusterrole,clusterrolebinding
-kubectl get appprojects.argoproj.io -n argocd
-kubectl get applications.argoproj.io -n argocd
-helm -n argocd list
-argocd version --client
+lab_kube -n argocd get deploy,sts,svc,ingress,pdb
+lab_kube -n argocd get sa,role,rolebinding
+lab_kube -n argocd get appprojects.argoproj.io,applications.argoproj.io,applicationsets.argoproj.io
+lab_kube -n argocd get cm argocd-cm argocd-rbac-cm \
+  -o go-template='{{range .items}}{{.metadata.name}}{{"\n"}}{{range $k,$v := .data}}  {{$k}}{{"\n"}}{{end}}{{end}}'
+helm --kube-context "$ctx" -n argocd list
+lab_argo version
 ```
 
-**Evidence hygiene:** ConfigMaps can still include sensitive infrastructure details; redact before sharing. Never run `kubectl get secret -o yaml` as a general audit collection command.
-
-Create a security inventory with component/version, ingress exposure, authentication mode, authorized teams, AppProjects, repository credential owners, cluster access scope, audit log destinations and retention requirements.
+Record version, ingress exposure, authentication mode, Project owners, repository credential owners, cluster access scope and audit retention. The command lists configuration keys only. Review actual values in a restricted session. Keep raw logs, manifests, Secret data, tokens and private endpoints out of evidence bundles.
 
 ## 4. Authentication and session hardening
 
 Use enterprise OIDC or a supported SSO integration, enforced MFA at the identity provider, controlled group mapping, documented emergency access and regular access reviews.
 
-Illustrative Argo CD configuration (adapt issuer, redirect URL and group claims to your identity provider):
+Target state after testing SSO, a second administrator and independent break-glass access. Keep local recovery available until those tests pass. Review this example offline.
 
 ```yaml
 apiVersion: v1
@@ -90,7 +67,11 @@ kind: ConfigMap
 metadata:
   name: argocd-cm
   namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: argocd
 data:
+  users.anonymous.enabled: "false"
+  exec.enabled: "false"
   url: https://argocd.example.internal
   admin.enabled: "false"
   oidc.config: |
@@ -101,23 +82,23 @@ data:
     requestedScopes: ["openid", "profile", "email", "groups"]
 ```
 
-The client secret reference must be backed by an appropriately protected Secret key using the supported Argo CD configuration mechanism. **Do not disable the local admin account until SSO, a second administrator and a tested break-glass procedure are verified.**
-
-Validation:
+For direct OIDC register the browser callback `https://argocd.example.internal/auth/callback` and verify the CLI flow separately. The reference resolves to key `oidc.enterprise.clientSecret` in `argocd-secret`. Provision it through approved secret delivery. Verify issuer, audience, MFA and actual group claims, including missing or truncated groups. Test a fresh session and revocation of an existing session. Keep user info private.
 
 ```bash
-kubectl -n argocd get cm argocd-cm -o jsonpath='{.data.url}{"\n"}'
-argocd account get-user-info
-argocd account list
+lab_kube -n argocd get cm argocd-cm -o json |
+  jq -e '.data["admin.enabled"] == "false" and
+         .data["users.anonymous.enabled"] == "false" and
+         .data["exec.enabled"] == "false"'
+lab_argo account get-user-info
 ```
+
+The jq test checks explicit post-transition settings only. A missing key requires review of the installed defaults. Confirm effective behavior separately. A local account inventory cannot enumerate all SSO users.
 
 Do not place long-lived API tokens in pipeline variables when a supported short-lived identity or workload federation flow is available. Protect any unavoidable token using a secret manager, minimal permissions, rotation and expiration.
 
 ## 5. RBAC least privilege and deny-by-default design
 
-Argo CD RBAC controls Argo CD API actions. It does **not** replace Kubernetes RBAC or AppProject boundaries.
-
-Example tenant role:
+Save `argocd-rbac-cm.yaml` locally. This is an isolated policy fixture for Applications in `argocd`. Do not replace the deployed policy or merge this blindly with earlier grants.
 
 ```yaml
 apiVersion: v1
@@ -125,32 +106,59 @@ kind: ConfigMap
 metadata:
   name: argocd-rbac-cm
   namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: argocd
 data:
   policy.default: role:authenticated
+  policy.matchMode: glob
   policy.csv: |
-    p, role:authenticated, applications, get, tenant-dev/*, allow
-    p, role:team-dev, applications, get, tenant-dev/*, allow
-    p, role:team-dev, applications, sync, tenant-dev/*, allow
-    p, role:team-dev, applications, update, tenant-dev/*, allow
+    p, role:team-dev, applications, get, tenant-dev/tenant-dev-demo, allow
+    p, role:team-dev, applications, sync, tenant-dev/tenant-dev-demo, allow
     g, platform-team-dev, role:team-dev
   scopes: '[groups]'
 ```
 
-**Important:** `role:authenticated` is a custom role in this example, not a built-in policy; it receives only the explicit `applications,get` rule. Avoid a broad `role:readonly` default in multi-tenant deployments because it may expose other teams' applications. Review the exact object matching syntax, including applications-in-any-namespace behavior, for the deployed Argo CD version. Deny policies cannot be overridden by allows in Argo CD's RBAC model; test the effective policy rather than assuming order-based behavior.
+The custom default role has no grants. Default grants cannot be removed by a later subject deny. Within subject evaluation a matching deny wins. The mapped group receives only read and sync on one object. Update, override and ApplicationSet creation remain ungranted. Control revision overrides, Git approvals and the sync workflow separately. A sync grant is powerful even without Application editing rights.
 
-Test with supported CLI capabilities for your installed version:
+Run these local checks with the trusted v3.6.7 CLI. It initializes a Kubernetes client even for local files. Use the literal dummy credential and loopback server in an isolated shell. Never supply a real token. Require both the expected output and exit status.
 
 ```bash
-argocd admin settings rbac can team-dev get applications 'tenant-dev/demo-app'
-argocd admin settings rbac can team-dev sync applications 'tenant-dev/demo-app'
-argocd admin settings rbac can team-dev delete applications 'tenant-prod/payments'
+set -eu
+flags=(--policy-file argocd-rbac-cm.yaml --kubeconfig /dev/null
+       --server https://127.0.0.1:1 --token offline-placeholder)
+argocd admin settings rbac validate "${flags[@]}"
+check_access() {
+  local expected=$1 subject=$2 action=$3 resource=$4 object=$5 result rc=0
+  result=$(argocd admin settings rbac can "$subject" "$action" "$resource" \
+           "$object" "${flags[@]}") || rc=$?
+  case "$expected:$result:$rc" in
+    Yes:Yes:0|No:No:1) printf '%s %s %s %s\n' "$subject" "$action" "$object" "$result" ;;
+    *) echo "Unexpected RBAC result for $subject $action $object" >&2; return 1 ;;
+  esac
+}
+dev=tenant-dev/tenant-dev-demo
+prod=tenant-prod/tenant-prod-demo
+for subject in platform-team-dev unmapped-user; do
+  expected=No
+  if [[ "$subject" == platform-team-dev ]]; then expected=Yes; fi
+  for action in get sync; do
+    check_access "$expected" "$subject" "$action" applications "$dev"
+    check_access No "$subject" "$action" applications "$prod"
+    check_access No "$subject" "$action" applications tenant-dev/other
+  done
+  for action in update delete override; do
+    check_access No "$subject" "$action" applications "$dev"
+  done
+  check_access No "$subject" create applicationsets tenant-dev/test
+  check_access No "$subject" update projects tenant-dev
+done
 ```
 
-CLI argument order and support vary by release: consult `argocd admin settings rbac can --help` before use. Record both expected allowed and denied outcomes. A failed authorization test must block promotion.
+Expect two allows and 20 denials. Test the mapped group string, not a shortened role name. Check deployed policy fragments, Project roles, overlapping groups and local account collisions independently using [Chapter 046](046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md).
 
 ## 6. AppProject source, destination and resource controls
 
-AppProjects limit allowed sources, destinations and Kubernetes resource kinds. Example staging tenant Project:
+AppProjects limit allowed sources, destinations and Kubernetes resource kinds. Save this dedicated canary Project as `tenant-dev.yaml`. The exercise needs only a non-sensitive ConfigMap in a pre-existing namespace.
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
@@ -166,22 +174,14 @@ spec:
     - server: https://kubernetes.default.svc
       namespace: demo-dev
   clusterResourceWhitelist: []
-  namespaceResourceBlacklist:
+  namespaceResourceWhitelist:
     - group: ""
-      kind: ResourceQuota
-    - group: ""
-      kind: LimitRange
-  roles:
-    - name: developer
-      description: Development app access
-      policies:
-        - p, proj:tenant-dev:developer, applications, get, tenant-dev/*, allow
-        - p, proj:tenant-dev:developer, applications, sync, tenant-dev/*, allow
+      kind: ConfigMap
 ```
 
-An empty `clusterResourceWhitelist` restricts cluster-scoped resources under the Project's allowlist semantics. Namespaced resources not explicitly blacklisted can still be deployed; use Kubernetes admission policy and namespace RBAC for stronger enforcement. A Project's namespace restriction alone is insufficient if the Argo CD controller has cluster-admin and other application or credential paths remain unrestricted.
+No cluster-scoped kinds are allowed. A namespaced allowlist avoids implicitly allowing unrelated objects such as Roles or Jobs. The global group mapping already supplies the operator permissions. Adding a parallel Project role could expand access. Restrict the allowed repository's writers and inspect rendered names and namespaces. A ConfigMap can affect workloads that consume it. Keep the canary unreferenced and its namespace isolated.
 
-Production guardrails:
+Production guardrails include the following measures.
 
 - No wildcard source repositories or destination namespaces for untrusted tenants.
 - Separate production Projects, approval workflows and credentials from development.
@@ -192,36 +192,35 @@ Production guardrails:
 
 ## 7. Kubernetes authorization, network and pod security
 
-Inspect service-account bindings without changing them:
+Review actual binding subjects. Names of bindings need not contain the release name. Inspect cluster-wide bindings only with an authorized reviewer. The following filter covers direct ServiceAccounts and common implicit groups. It cannot identify every external or delegated identity.
 
 ```bash
-kubectl -n argocd get sa
-kubectl get clusterrolebinding -o wide | grep -i argocd || true
-kubectl auth can-i create deployments \
-  --as=system:serviceaccount:argocd:argocd-application-controller \
-  -n demo-dev
-kubectl auth can-i create clusterroles \
-  --as=system:serviceaccount:argocd:argocd-application-controller
+set -eu -o pipefail
+lab_kube -n argocd get sa
+lab_kube get clusterrolebindings -o json |
+  jq -r '.items[] | select(any(.subjects[]?;
+    (.kind == "ServiceAccount" and .namespace == "argocd") or
+    (.kind == "Group" and (.name == "system:serviceaccounts:argocd" or
+      .name == "system:serviceaccounts" or .name == "system:authenticated")))) |
+    [.metadata.name,.roleRef.name] | @tsv'
 ```
 
-The `kubectl auth can-i --as` examples require impersonation permission. A successful check reflects Kubernetes authorization for the impersonated identity, not proof that every other guardrail is enforced.
+Inspect namespace RoleBindings and follow role references to the actual verbs and resources. Use [Chapter 046](046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md) section 13 to verify destination identity and group impersonation. Test the ability to manage ConfigMaps in the dedicated namespace and absence of unauthorized rights elsewhere. A failed impersonation request is inconclusive. An allowed authorization decision does not guarantee admission.
 
-Network hardening should limit Argo CD component ingress and egress to required Git, DNS, Kubernetes API, Redis, identity provider and metrics endpoints. Do not apply a blanket deny policy without first mapping these dependencies. Pod security settings should use non-root execution, restricted capabilities, seccomp and read-only filesystems where supported by the actual component image and workload.
+Map ingress and egress for Git, charts, DNS, Kubernetes API, Redis, identity, telemetry and inter-component traffic before enforcing NetworkPolicy. Verify CNI enforcement and test both permitted and blocked paths. Review non-root execution, capability drops, seccomp, volume permissions and read-only root filesystems against each image and its required writable paths.
 
 ## 8. Repository, Helm and plugin supply-chain security
 
-Use reviewed, protected Git branches and immutable revisions for promotion. Prefer immutable image digests and trusted OCI/chart repositories. Prevent untrusted users from changing repository credentials, custom config-management plugins, Helm values paths or Application sources.
+For the existing [Chapter 045](../09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md) release, use an authorized platform review session, separate from the tenant user. Privately verify both ordered sources, the immutable package digest, values commit, signed image and rendered target resources. Inspect repository credential template prefixes and overlapping matches. Verify trust roots and host keys. Protect plugin definitions and isolate plugin processes, filesystem access, egress and credentials.
 
 ```bash
-argocd repo list
-argocd app get demo-staging
-argocd app history demo-staging
-argocd app manifests demo-staging > /tmp/demo-staging-rendered.yaml
+lab_argo app get demo-app-staging --app-namespace argocd -o json |
+  jq '{name:.metadata.name,project:.spec.project,
+       compared:.status.sync.revisions,applied:.status.operationState.syncResult.revisions,
+       operation:.status.operationState.phase,health:.status.health.status}'
 ```
 
-Rendered manifests can contain sensitive values; restrict permissions on local output and delete it after review. For compliance evidence, store redacted diffs or hashes rather than unredacted manifests.
-
-**Plugin warning:** Config-management plugins may execute arbitrary tooling during rendering. Review and isolate plugin containers, disable unnecessary capabilities, limit resources and restrict access to credentials.
+A comparison can advance without a deployment. Confirm the last successful operation, actual running image and endpoints. Review manifests in an access-controlled environment. Avoid predictable temporary files and raw output in CI logs. Retain only approved redacted evidence.
 
 ## 9. Audit architecture and evidence correlation
 
@@ -247,28 +246,32 @@ Minimum audit record:
 | Correlation | Request ID, revision, incident/change ticket |
 | Evidence | Redacted log location and retention policy |
 
+Follow a release from the approved GitLab MR to the exact source revisions, Argo CD operation initiator and completion time, then the Kubernetes write, object UID and workload outcome. The Kubernetes actor may be the controller. Do not attribute that identity directly to a human. For a direct API write, inspect the API caller and any impersonated identity. Keep system-specific request IDs separate. Correlate UTC timestamps, resource identity, revisions and change references across systems. Flag missing links instead of inferring an actor.
+
+Verify the audit policy or provider configuration actually records the relevant verbs and stages. Kubernetes Metadata level omits request and response bodies. Avoid collecting sensitive bodies to prove a change. Check redaction, forwarding delay, restricted deletion rights and retrieval of a known event. Events and local Application history alone cannot prove complete retention.
+
 **Retention:** define periods with security/compliance stakeholders; do not assume one universal retention period. Ensure logs are shipped off-cluster and access controlled.
 
 ## 10. Hands-on lab A — Audit a tenant boundary
 
-**Goal:** confirm an unprivileged tenant cannot administer another team's production Application.
-
-Prerequisites: two staging Projects (`tenant-dev` and `tenant-prod`), a test user mapped only to the development group and a harmless test Application in each Project.
-
-1. Record the test identity's effective groups.
-2. Confirm the development Application can be viewed.
-3. Attempt a read and sync authorization check for the production Application.
-4. Confirm access is denied and an appropriate audit event is generated.
-5. Check Kubernetes API audit events for any unexpected write attempts.
+Use an isolated instance with the section 6 Project, a separate restricted `tenant-prod` Project and two harmless test Applications. Have a platform reviewer confirm both objects exist and belong to the intended Projects. Use a real test session mapped only to `platform-team-dev`. Check effective groups privately.
 
 ```bash
-argocd account get-user-info
-argocd app get tenant-dev-demo
-# Use a separate low-privilege test session for the negative test:
-argocd app get tenant-prod-demo
+lab_argo account can-i get applications tenant-dev/tenant-dev-demo
+lab_argo account can-i sync applications tenant-dev/tenant-dev-demo
+lab_argo account can-i get applications tenant-prod/tenant-prod-demo
+lab_argo account can-i sync applications tenant-prod/tenant-prod-demo
 ```
 
-**Pass:** the development user can perform approved actions only; production access is denied; evidence identifies the actor, time, attempted action and outcome. Do not use an administrator token to simulate tenant permissions.
+Run each probe independently. Expect yes, yes, no, no. Authentication failures, timeouts and missing objects are inconclusive. A permission query does not attempt a sync or guarantee a denied-sync audit event. Never submit a Production sync for this test.
+
+For a separately authorized read-denial exercise, request the harmless test object through the same low-privilege session. Suppress normal output and review any error privately.
+
+```bash
+lab_argo app get tenant-prod-demo --app-namespace argocd >/dev/null
+```
+
+Confirm the denial with server-side evidence. A concealed object or a client error alone cannot prove RBAC enforcement. Record the actor, target, outcome, UTC time and audit location. A request refused by Argo CD may never produce a Kubernetes write. If enforcement or telemetry is unverified, mark the corresponding check incomplete.
 
 ## 11. Hands-on lab B — Detect unsafe AppProject configuration
 
@@ -291,52 +294,149 @@ spec:
       kind: "*"
 ```
 
-Review the file for wildcard sources, destinations and cluster-resource access. Use a CI policy check (for example, Conftest/OPA or a Kubernetes admission policy) to fail a merge request that introduces this configuration.
+Save the following as `check-project.py`. This Python 3 and PyYAML check accepts only the exact canary fixture. Protect the validator through independent review. It is intentionally narrower than a general Project policy engine.
 
-```bash
-grep -nE 'sourceRepos|destinations|clusterResourceWhitelist|\*' insecure-project.yaml
-# Add a version-controlled policy test and verify the CI job rejects the file.
+```python
+from pathlib import Path
+import sys
+import yaml
+
+class Unique(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep=deep)
+        if len(result) != len(node.value):
+            raise ValueError("duplicate key")
+        return result
+
+expected = {
+    "apiVersion": "argoproj.io/v1alpha1",
+    "kind": "AppProject",
+    "metadata": {"name": "tenant-dev", "namespace": "argocd"},
+    "spec": {
+        "description": "Restricted development team project",
+        "sourceRepos": ["https://gitlab.example.internal/platform/team-dev-gitops.git"],
+        "destinations": [{"server": "https://kubernetes.default.svc", "namespace": "demo-dev"}],
+        "clusterResourceWhitelist": [],
+        "namespaceResourceWhitelist": [{"group": "", "kind": "ConfigMap"}],
+    },
+}
+if len(sys.argv) != 2:
+    raise SystemExit("Supply one Project file")
+actual = yaml.load(Path(sys.argv[1]).read_text(encoding="utf-8"), Loader=Unique)
+if actual != expected:
+    print("Project differs from approved canary", file=sys.stderr)
+    raise SystemExit(42)
+print("Approved canary fixture")
 ```
 
-**Pass:** the insecure Project is rejected before merge/deployment. Remove the local file after the lab.
+```bash
+set -eu
+python check-project.py tenant-dev.yaml
+rc=0
+python check-project.py insecure-project.yaml || rc=$?
+[[ "$rc" == 42 ]] || exit 1
+```
+
+The positive control must pass. Exit 42 indicates a parsed policy mismatch. A missing file or parser error is a failed test setup. In CI run the validator directly on the proposed Project and block on any nonzero exit. Keep the deliberately unsafe file outside all reconciled paths. Local execution cannot establish CI enforcement.
 
 ## 12. Hands-on lab C — Credential rotation tabletop
 
-Perform a tabletop or staging-only rotation; never revoke shared production credentials during a lab.
+Use only a dedicated canary credential. Inventory its owner, scope, expiry, consumers and recovery path. Confirm whether the provider supports overlapping credentials. If overlap is unsupported, plan an approved cutover with a tested recovery route. For suspected compromise follow incident containment procedures immediately.
 
-1. Inventory repository or cluster credential owners, scopes, expiration and dependencies.
-2. Provision a replacement credential in the approved secret manager.
-3. Update the supported External Secrets/secret reference path.
-4. Verify Argo CD repository connectivity and a canary manifest generation.
-5. Revoke the old credential only after validation and an approved overlap window.
-6. Verify the revoked credential cannot authenticate.
-7. Capture redacted audit evidence and record next rotation date.
+1. Have the owner issue a scoped replacement and deliver it through the approved secret mechanism. Verify the intended Secret reference, propagation and reload without printing values.
+2. For a repository credential, trigger one fresh manifest comparison against the dedicated source. Confirm a real fetch using provider audit evidence linked to the replacement identity or key ID. A cache hit or successful repository listing alone is insufficient.
+3. For a cluster credential, verify the registered destination and a fresh target API request under the intended identity. Use a separately approved canary reconciliation if write access must be demonstrated. A Git fetch cannot test cluster credentials.
+4. After the approved overlap and successful verification, retire the old credential. Verify revocation through provider records and confirm continued canary operation. If the new credential fails, involve the recovery owner. Never restore a compromised credential.
+5. Record timestamps, credential identifiers permitted by policy, scope, evidence locations and the next review. Keep secrets out of transcripts.
 
 ```bash
-argocd repo list
-argocd app get demo-staging --refresh
-argocd app diff demo-staging
-kubectl -n argocd get externalsecret 2>/dev/null || true
+lab_argo app get tenant-dev-demo --app-namespace argocd --hard-refresh --timeout 60 -o json |
+  jq '{compared:.status.sync.revision,status:.status.sync.status,
+       observed:.status.reconciledAt,conditions:[.status.conditions[]?.type]}'
 ```
 
-An ExternalSecret object is optional and depends on the installed secrets solution. Do not print token values or copy Kubernetes Secret contents into evidence.
-
-**Pass:** canary reconciliation succeeds with the new credential; old credential is revoked; logs contain no secrets; a rollback/recovery owner is assigned.
+This probe assumes the single Git source in section 13. Review the new comparison time and explicit errors. Distinguish a tabletop walkthrough from a live rotation.
 
 ## 13. Hands-on lab D — Unauthorized drift and evidence collection
 
-In a disposable staging namespace, modify a non-sensitive annotation on a test Deployment through `kubectl`, then observe drift. Ensure the Application's reconciliation settings are known before the test.
+Simulate an out-of-band change in the disposable tenant using an approved Kubernetes test identity. Keep Kubernetes patch permission separate from the Dev Argo CD role. The platform owner must first provision the manual-sync `tenant-dev-demo` Application with one pinned Git source, path `canary`, Project `tenant-dev`, in-cluster destination `demo-dev` and exactly this unconsumed object in Git.
 
-```bash
-kubectl -n demo-dev annotate deploy demo-web \
-  training.example/drift-test=chapter048 --overwrite
-argocd app get demo-staging --refresh
-argocd app diff demo-staging
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: audit-canary
+  namespace: demo-dev
+data:
+  marker: baseline
 ```
 
-If automated self-heal is enabled, Argo CD may revert the annotation quickly. If not, restore desired state using the approved sync workflow. Confirm Kubernetes audit logs capture the direct API write and Argo CD records the reconciliation. Do not create drift in production workloads.
+Confirm the object is not consumed by any workload, the marker is tracked in Git and no comparison customization ignores it. Freeze concurrent changes. Require an independent recovery operator, a time limit and working audit collection. Use the same verified Bash session throughout.
 
-**Pass:** unauthorized drift is detected or remediated, with actor and change evidence traceable through audit sources.
+```bash
+set -eu -o pipefail
+app=tenant-dev-demo
+read -r -p "Approved canary commit: " rev
+[[ "$rev" =~ ^[0-9a-f]{40}$ && ! "$rev" =~ ^0{40}$ ]] || exit 1
+check_app() {
+  lab_argo app get "$app" --app-namespace argocd --refresh --timeout 60 -o json |
+    jq -e --arg rev "$rev" --arg state "$1" '
+      .metadata.name == "tenant-dev-demo" and .metadata.namespace == "argocd" and
+      .metadata.deletionTimestamp == null and .operation == null and
+      .spec.project == "tenant-dev" and (.spec.syncPolicy // {}) == {} and
+      (.spec.ignoreDifferences // []) == [] and (.spec.sources // []) == [] and
+      .spec.source == {repoURL:"https://gitlab.example.internal/platform/team-dev-gitops.git",
+                       path:"canary",targetRevision:$rev} and
+      .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-dev"} and
+      .status.sync.revision == $rev and .status.sync.status == $state and
+      ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0 and
+      (.status.resources | length) == 1 and
+      (.status.resources[0] | .kind == "ConfigMap" and .name == "audit-canary" and
+       .namespace == "demo-dev" and .status == $state)' >/dev/null
+}
+snapshot() {
+  lab_kube -n demo-dev get configmap audit-canary -o json |
+    jq -er --arg val "$1" 'select(.data == {marker:$val} and .metadata.deletionTimestamp == null) |
+      [.metadata.uid,.metadata.resourceVersion] | @tsv'
+}
+check_app Synced
+before=$(snapshot baseline)
+IFS=$'\t' read -r uid rv <<< "$before"
+[[ -n "$uid" && -n "$rv" ]] || exit 1
+```
+
+Only after approval, patch the tracked value. UID and resource version tests stop the write if the object was replaced or changed. A newly added unmanaged annotation might never produce a useful diff.
+
+```bash
+read -r -p "Retype audit-canary to run the approved drill: " confirm
+[[ "$confirm" == audit-canary ]] || exit 1
+check_app Synced
+patch=$(jq -cn --arg uid "$uid" --arg rv "$rv" '[
+  {op:"test",path:"/metadata/uid",value:$uid},
+  {op:"test",path:"/metadata/resourceVersion",value:$rv},
+  {op:"test",path:"/data/marker",value:"baseline"},
+  {op:"replace",path:"/data/marker",value:"drill"}]')
+lab_kube -n demo-dev patch configmap audit-canary --type=json -p "$patch" -o name
+```
+
+On a timeout or failed observation, inspect the object and contact the recovery owner immediately. Do not repeat the write. After a fresh comparison, verify the single expected change privately.
+
+```bash
+check_app OutOfSync
+rc=0
+lab_argo app diff "$app" --app-namespace argocd --diff-exit-code 42 || rc=$?
+[[ "$rc" == 42 ]] || exit 1
+```
+
+The diff must show only the marker change. Exit 42 indicates a difference, not its cause. If the drill misses its deadline or the diff is unexpected, stop the drill and proceed to recovery review even if the shell exited. Have the designated operator verify the exact UID, approved commit and diff, then restore the tracked marker through an approved canary-only manual sync. Never sync unrelated differences. If the session ended, re-establish context and use the recorded original UID.
+
+```bash
+check_app Synced
+after=$(snapshot baseline)
+[[ -n "$uid" && "${after%%$'\t'*}" == "$uid" ]] || exit 1
+```
+
+Require the direct patch audit record, the Argo CD recovery operation and the resulting controller write. Verify the restored marker and clean comparison. A missing audit event is a separate finding even when recovery succeeds.
 
 ## 14. Security monitoring and alerting
 
@@ -374,10 +474,14 @@ Tune alert thresholds using baseline activity; distinguish failed access attempt
 **First 15 minutes**
 
 ```bash
-kubectl -n argocd get applications,appprojects
-argocd app get AFFECTED_APP
-argocd app history AFFECTED_APP
-kubectl -n argocd get events --sort-by=.lastTimestamp | tail -40
+lab_kube -n argocd get applications.argoproj.io,appprojects.argoproj.io,applicationsets.argoproj.io
+read -r -p "Affected Application in argocd: " affected
+[[ "$affected" =~ ^[a-z0-9][a-z0-9.-]*$ ]] || exit 1
+lab_argo app get "$affected" --app-namespace argocd -o json |
+  jq '{name:.metadata.name,project:.spec.project,compared:.status.sync,
+       phase:.status.operationState.phase}' |
+  jq '{name,project,phase,revisions:(.compared.revisions // [.compared.revision])}'
+lab_argo app history "$affected" --app-namespace argocd
 ```
 
 1. Declare the incident and notify the security/platform incident commander.
@@ -395,17 +499,7 @@ kubectl -n argocd get events --sort-by=.lastTimestamp | tail -40
 
 For a failed RBAC or SSO change, prefer reverting the reviewed Git commit or Helm values change. Maintain a tested, narrowly scoped break-glass method outside the normal SSO dependency and audit every use. If an AppProject policy change breaks legitimate reconciliation, restore the previous approved policy rather than temporarily enabling `*` sources or destinations.
 
-Lab cleanup:
-
-```bash
-# Confirm staging context and exact resources first.
-kubectl config current-context
-kubectl -n demo-dev get deploy demo-web
-# Reconcile demo-staging through the approved Argo CD workflow.
-argocd app get demo-staging --refresh
-```
-
-Do not automatically delete the shared namespace, Argo CD installation or production Application resources as part of lab cleanup.
+For lab cleanup verify section 13 recovery first, remove temporary grants through the owning process and confirm that monitoring and credential references are back at their approved settings. Retain redacted evidence under the incident policy. Do not automatically delete the shared namespace, Argo CD installation or production Application resources as part of lab cleanup.
 
 ## 18. Production acceptance criteria
 
@@ -422,6 +516,8 @@ Do not automatically delete the shared namespace, Argo CD installation or produc
 - [ ] Unauthorized drift and policy changes trigger actionable alerts.
 - [ ] Incident response, rollback and credential recovery are rehearsed.
 - [ ] Security sign-off and change ticket evidence are recorded.
+
+Record each control as PASS, FAIL or NOT TESTED with an owner, UTC time and redacted evidence reference. A simulated check cannot certify a deployed control.
 
 ## 19. Knowledge check
 
@@ -442,7 +538,10 @@ Do not automatically delete the shared namespace, Argo CD installation or produc
 - [Argo CD User Management](https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/)
 - [Kubernetes Auditing](https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/)
 - [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
+- [Argo CD diff command](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/)
+- [Diff customization](https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/)
+- [Private repository credentials](https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/)
 
 ---
 
-**Chapter 048 complete.** Next: **Chapter 049 — Argo CD Multi-Cluster Access, Credential Management and Secure Fleet Operations** (proposed).
+[← Previous · 047](047-argocd-high-availability-scaling-production-resilience.md) · [GitOps index](../README.md) · [Next · 049 →](049-argocd-multicluster-access-credential-management-secure-fleet-operations.md)

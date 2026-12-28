@@ -22,6 +22,8 @@ By the end of this chapter, you can:
 
 ## 2. Architecture
 
+Build on [Chapter 056](056-progressive-delivery-fundamentals-canary-blue-green-release-risk.md). This exercise automates intermediate exposure changes and reserves final promotion for an authorized operator.
+
 ~~~text
 GitLab source pipeline
    -> build, test, scan, sign immutable digest
@@ -44,7 +46,7 @@ GitLab source pipeline
 
 | Concept | Meaning | Operational caution |
 | --- | --- | --- |
-| setWeight | Desired canary exposure | Exact HTTP split requires supported router |
+| setWeight | Desired canary exposure | Routed weights are targets. Measure the actual split. |
 | setCanaryScale | Explicit canary replica scaling with supported traffic routing | Insufficient replicas can overload candidate |
 | pause | Human or timed progression boundary | Indefinite pause requires an owner |
 | AnalysisTemplate | Reusable metric definition | Validate query semantics and freshness |
@@ -63,34 +65,38 @@ An AnalysisRun may become Successful, Failed, Inconclusive, Error or Running. Tr
 - Prometheus accessible from the Rollouts controller.
 - An instrumented test HTTP service exposing request count and latency metrics.
 - Two signed/verified immutable image digests: known-good and candidate.
-- Optional Istio control plane for the traffic-weighted lab.
+- Istio control plane and approved isolated ingress Gateway for the traffic-weighted lab.
 - Sufficient capacity for stable and canary ReplicaSets concurrently.
 
+Use a new, empty namespace `pd57` in an independently verified disposable cluster. Compare the API endpoint and cluster identity with the lab inventory before starting. Run Bash examples in one session. The offline schema examples use Rollouts v1.8.3 and Istio 1.26.2. Check support, installed CRDs, controller permissions and actual provider endpoints before choosing live versions.
+
 ~~~bash
-kubectl config current-context
-kubectl -n argo-rollouts get deploy,pods
-kubectl get crd rollouts.argoproj.io analysistemplates.argoproj.io
-kubectl -n demo-staging get rollouts,svc
-kubectl -n monitoring get svc | grep prometheus
-kubectl argo rollouts version
+set -eu -o pipefail
+read -r -p "Verified disposable context: " ctx
+[[ -n "$ctx" && "$ctx" == "$(kubectl config current-context)" ]] || exit 1
+k57() { kubectl --context "$ctx" -n pd57 "$@"; }
+r57() { kubectl argo rollouts --context "$ctx" -n pd57 "$@"; }
+r57 version --short
+kubectl --context "$ctx" -n argo-rollouts get deploy,pods
+kubectl --context "$ctx" get crd rollouts.argoproj.io analysistemplates.argoproj.io analysisruns.argoproj.io virtualservices.networking.istio.io
+k57 get rollout,deploy,svc,analysisruns,virtualservices.networking.istio.io
+k57 get gateways.networking.istio.io demo-gateway
 ~~~
 
-The Prometheus Service name and namespace vary by installation. Confirm actual endpoints rather than assuming the example address exists.
+Stop on missing prerequisites, conflicting workloads or unknown ownership. Have an administrator verify restricted reads if needed. Use a dedicated Argo CD Application with a scoped AppProject for the namespaced resources below. Keep CRDs, Gateway and monitoring installation under platform control.
 
 ## 5. Safe repository structure
 
 ~~~text
 gitops/
-  apps/demo-web/
+  apps/pd57/
     base/
       rollout.yaml
       services.yaml
       analysis-template.yaml
       virtualservice.yaml
-      destinationrule.yaml
     overlays/
       staging/kustomization.yaml
-      prod/kustomization.yaml
   policies/
     progressive-delivery.rego
   runbooks/
@@ -104,24 +110,15 @@ Protect traffic-routing manifests, AnalysisTemplates, Argo CD Applications and r
 
 ## 6. Instrumentation contract
 
-Use candidate-specific labels such as:
+Use one cluster, one scrape per Pod every 15 seconds, and a stateless test image serving /readyz and /version on port 8080. Map the Pod label `rollouts-pod-template-hash` to `revision` during discovery. Keep namespace, app and revision on both metrics. Confirm the values on the live target and compare the revision with the generated AnalysisRun argument.
 
 ~~~text
-http_requests_total{
-  app="demo-web",
-  revision="candidate",
-  status="200"
-}
-http_request_duration_seconds_bucket{
-  app="demo-web",
-  revision="candidate",
-  le="0.5"
-}
+http_requests_total{namespace="pd57",app="demo-web",revision="abc123",status="200"}
+http_request_duration_seconds_bucket{namespace="pd57",app="demo-web",revision="abc123",le="0.5"}
+http_request_duration_seconds_bucket{namespace="pd57",app="demo-web",revision="abc123",le="+Inf"}
 ~~~
 
-The above are **illustrative metric names/labels**. Production instrumentation might use service-mesh destination workload labels, application version labels or other counters. Validate actual label values in Prometheus.
-
-Avoid aggregating stable and candidate traffic together: a healthy stable population can mask a failing canary.
+The example hash is illustrative. Count each completed synthetic request once in the counter and classic histogram. Include multiple finite buckets around the latency objective. Exclude probes, scrapes and unrelated traffic. Verify ingress failures separately because requests lost before reaching the app may never increment its counters. Check expected Pod coverage against discovery, ready endpoints and independent ingress totals. Missing targets can leave only healthy series behind.
 
 ## 7. Canary traffic routing with Istio
 
@@ -134,7 +131,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: demo-stable
-  namespace: demo-staging
+  namespace: pd57
 spec:
   selector:
     app: demo-web
@@ -147,7 +144,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: demo-canary
-  namespace: demo-staging
+  namespace: pd57
 spec:
   selector:
     app: demo-web
@@ -162,11 +159,11 @@ The Rollouts controller adjusts Service selectors to stable and canary ReplicaSe
 ### Istio VirtualService
 
 ~~~yaml
-apiVersion: networking.istio.io/v1beta1
+apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:
   name: demo-web
-  namespace: demo-staging
+  namespace: pd57
 spec:
   hosts:
     - demo-web.example.test
@@ -176,14 +173,14 @@ spec:
     - name: primary
       route:
         - destination:
-            host: demo-stable.demo-staging.svc.cluster.local
+            host: demo-stable
           weight: 100
         - destination:
-            host: demo-canary.demo-staging.svc.cluster.local
+            host: demo-canary
           weight: 0
 ~~~
 
-The referenced Gateway must exist and the host must resolve through the test ingress. The controller manages weights for the named route. Verify the precise VirtualService schema against the installed Istio version.
+This host-level routing example uses same-namespace Service names and no subset DestinationRule. The referenced Istio Gateway must exist in pd57, allow the test host and accept only isolated synthetic traffic. The host must resolve through the test ingress. The controller manages weights for the named route. Verify the precise VirtualService schema against the installed Istio version.
 
 ## 8. Canary Rollout manifest
 
@@ -192,7 +189,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
   name: demo-web
-  namespace: demo-staging
+  namespace: pd57
 spec:
   replicas: 4
   revisionHistoryLimit: 3
@@ -204,9 +201,19 @@ spec:
       labels:
         app: demo-web
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: web
-          image: registry.example.internal/demo/web@sha256:REPLACE_WITH_VALID_64_HEX_DIGEST
+          image: registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 8080
           readinessProbe:
@@ -235,85 +242,114 @@ spec:
       maxUnavailable: 0
       steps:
         - setWeight: 5
-        - pause:
-            duration: 2m
+        - analysis:
+            templates:
+              - templateName: demo-canary-success
+            args:
+              - name: hash
+                valueFrom:
+                  podTemplateHashValue: Latest
         - setWeight: 20
         - analysis:
             templates:
               - templateName: demo-canary-success
+            args:
+              - name: hash
+                valueFrom:
+                  podTemplateHashValue: Latest
         - setWeight: 50
+        - analysis:
+            templates:
+              - templateName: demo-canary-success
+            args:
+              - name: hash
+                valueFrom:
+                  podTemplateHashValue: Latest
         - pause: {}
         - setWeight: 100
 ~~~
 
-**Important:** This is a version-sensitive example, not a ready-to-apply production bundle. Replace the digest, configure Istio Gateway/routing, create the AnalysisTemplate below, and validate the manifest against your installed CRDs. A Rollout's initial deployment establishes a stable revision; a subsequent image change triggers canary steps.
-
-The routing percentage is a target split, not a guarantee of exact request distribution over small samples.
+The synthetic digest is for linting only. Supply a verified non-root image compatible with read-only storage. Install the dependencies first. Initial creation establishes the full stable baseline and skips upgrade steps. Change only the approved image for each subsequent trial. The controller pauses at 50% after the third successful inline analysis. Verify traffic and SLOs again after full promotion. There is no post-promotion analysis in this manifest.
 
 ## 9. Prometheus AnalysisTemplate
+
+Each inline analysis step creates a separate run. The Latest argument binds queries to the candidate hash. Adopt team-approved thresholds after baseline testing. This isolated example uses at least 100 estimated requests per two-minute window, at least 99% HTTP 2xx responses and at least 95% of observations at or below 500 ms. Replace the sample address with the approved internal endpoint.
 
 ~~~yaml
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
   name: demo-canary-success
-  namespace: demo-staging
+  namespace: pd57
 spec:
+  args:
+    - name: hash
   metrics:
     - name: candidate-success-rate
+      initialDelay: 3m
       interval: 30s
       count: 5
-      failureLimit: 1
-      successCondition: len(result) > 0 && result[0] >= 0.99
-      failureCondition: len(result) > 0 && result[0] < 0.99
+      failureLimit: 0
+      successCondition: "len(result) == 1 && result[0] >= 0.99 && result[0] <= 1.0"
       provider:
         prometheus:
           address: http://prometheus.monitoring.svc.cluster.local:9090
           query: |
-            sum(rate(http_requests_total{
-              app="demo-web",revision="candidate",status!~"5.."
-            }[2m]))
-            /
-            clamp_min(
-              sum(rate(http_requests_total{
-                app="demo-web",revision="candidate"
-              }[2m])),
-              0.001
-            )
+            (
+              sum(increase(http_requests_total{namespace="pd57",app="demo-web",revision="{{args.hash}}",status=~"2.."}[2m]))
+              /
+              (sum(increase(http_requests_total{namespace="pd57",app="demo-web",revision="{{args.hash}}"}[2m])) >= 100)
+              and (time() - min(timestamp(http_requests_total{namespace="pd57",app="demo-web",revision="{{args.hash}}"})) <= 45)
+              and (time() - min(timestamp(http_requests_total{namespace="pd57",app="demo-web",revision="{{args.hash}}",status=~"2.."})) <= 45)
+            ) or vector(-1)
+    - name: candidate-latency-slo
+      initialDelay: 3m
+      interval: 30s
+      count: 5
+      failureLimit: 0
+      successCondition: "len(result) == 1 && result[0] >= 0.95 && result[0] <= 1.0"
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            (
+              sum(increase(http_request_duration_seconds_bucket{namespace="pd57",app="demo-web",revision="{{args.hash}}",le="0.5"}[2m]))
+              /
+              (sum(increase(http_request_duration_seconds_bucket{namespace="pd57",app="demo-web",revision="{{args.hash}}",le="+Inf"}[2m])) >= 100)
+              and (time() - min(timestamp(http_request_duration_seconds_bucket{namespace="pd57",app="demo-web",revision="{{args.hash}}",le="+Inf"})) <= 45)
+              and (time() - min(timestamp(http_request_duration_seconds_bucket{namespace="pd57",app="demo-web",revision="{{args.hash}}",le="0.5"})) <= 45)
+            ) or vector(-1)
 ~~~
 
-**Caveat:** This example assumes a genuine \`revision="candidate"\` label is present on the observed requests. Argo Rollouts does not automatically add that label to your application metrics. If the query returns no series, the analysis may become Inconclusive or Error depending on provider behavior and expression evaluation. Explicitly define missing-data handling and test it before enabling automated promotion.
+All aggregations produce an unlabelled result. Filtering comparisons remove low volume or stale observations and the fallback yields −1 for an empty result. A measured zero also fails. The age check tests the oldest visible sample timestamp across matching series. It cannot detect every vanished series or a freshly scraped exporter serving cached data. Monitor target completeness, clocks and upstream freshness independently, and stop exposure if coverage is uncertain.
 
-This success-rate expression counts all non-5xx statuses as success. If 4xx responses indicate failures for your API, change the query accordingly. A real production gate should also require sufficient request volume, representative cohorts, fresh telemetry and baseline comparison.
+A false success condition alone counts as a failed measurement. With zero failures allowed, the first such result fails that metric. Provider errors follow separate error handling. Both metrics must succeed. The first evaluation follows a three-minute delay, then four more at 30-second intervals for a healthy run. The windows overlap. Budget about five minutes per gate plus readiness, routing and controller delays. Maintain an independent stop procedure throughout.
 
 ## 10. Metric design: volume, errors and latency
 
-### Minimum candidate traffic
+At 5% weight and 20 requests per second, the expected candidate volume in two minutes is 120 requests. Actual volume varies. At 5 requests per second it is only 30. Increase isolated test load within the approved capacity budget or redesign the window before starting. Prometheus increase extrapolates counter changes, so this is an estimate.
 
-A 99% success rate from 10 requests is not statistically persuasive. Gate on a minimum sample size, for example a team-approved number of candidate requests during the analysis interval. Select thresholds using expected traffic and SLO/error-budget requirements rather than arbitrary universal defaults.
+### Diagnostic queries
 
-### Candidate error ratio
+Replace `abc123` with the verified hash in Prometheus. The first query computes the fraction outside 2xx with sufficient traffic. The second estimates P95 in seconds from classic histogram buckets. A P95 estimate depends on bucket layout. The automated latency gate directly checks the cumulative fraction at 0.5 seconds.
 
 ~~~promql
-sum(rate(http_requests_total{app="demo-web",revision="candidate",status=~"5.."}[5m]))
-/
-clamp_min(sum(rate(http_requests_total{app="demo-web",revision="candidate"}[5m])), 0.001)
+1 - (
+  sum(increase(http_requests_total{namespace="pd57",app="demo-web",revision="abc123",status=~"2.."}[2m]))
+  /
+  (sum(increase(http_requests_total{namespace="pd57",app="demo-web",revision="abc123"}[2m])) >= 100)
+)
 ~~~
 
-### Candidate P95 latency
-
 ~~~promql
-histogram_quantile(
-  0.95,
+histogram_quantile(0.95,
   sum by (le) (
-    rate(http_request_duration_seconds_bucket{
-      app="demo-web",revision="candidate"
-    }[5m])
+    rate(http_request_duration_seconds_bucket{namespace="pd57",app="demo-web",revision="abc123"}[2m])
   )
 )
 ~~~
 
-Validate the histogram bucket units and labels. The query assumes a classic histogram; native histograms use different PromQL. Compare candidate to stable where appropriate, and account for changes in request mix.
+Treat absent, nonfinite or stale results as insufficient evidence. Check raw status counts if the entire 2xx series is missing. Repeat for stable using its own hash and compare similar cohorts.
 
 ## 11. AnalysisRun outcomes and safety policy
 
@@ -322,44 +358,46 @@ Validate the histogram bucket units and labels. The query assumes a classic hist
 | Successful | Required metric conditions satisfied | Proceed to next step |
 | Failed | Metric failure threshold reached | Abort candidate rollout |
 | Inconclusive | No definitive outcome | Pause for operator decision |
-| Error | Provider/query/controller error | Hold or abort according to policy |
+| Error | Provider/query/controller error | Block promotion and verify inline abort and stable recovery |
 | Running | Analysis not finished | Wait; do not promote early |
 
 Set timeouts and escalation owners. Never treat Prometheus unavailability as a reason to silently skip an SLO gate.
 
 ## 12. Lab A — Verify controller, CRDs and metrics
 
-1. Confirm Rollouts controller and CRDs are healthy.
+1. Confirm controller and CRDs are healthy. Use an isolated instrumented fixture for preflight or the stable baseline in Lab B before attempting an upgrade.
 2. Confirm test service produces request/latency metrics.
 3. Execute the candidate-specific PromQL in Prometheus.
 4. Verify expected time series and sample volume.
-5. Confirm metrics disappear or become insufficient when no candidate receives traffic.
+5. Stop synthetic traffic and wait beyond the rate window. Verify insufficient volume even if counters remain exposed.
 6. Record the chosen missing-data behavior.
 
 ~~~bash
-kubectl -n argo-rollouts get deploy,pods
-kubectl -n demo-staging get analysistemplates
-kubectl -n demo-staging get rollouts
-kubectl -n demo-staging get analysisruns
+k57 get analysistemplates,rollouts,analysisruns
 ~~~
 
 **Pass:** metric queries are grounded in real series and failure/missing-data behavior is documented.
 
 ## 13. Lab B — Traffic-weighted canary
 
-1. Install/validate Istio in the disposable staging environment.
-2. Create stable/canary Services and the VirtualService.
-3. Deploy a healthy stable Rollout revision.
-4. Update the GitOps image digest to a new reviewed candidate.
-5. Confirm Argo Rollouts changes the VirtualService weights.
-6. Generate enough synthetic test traffic to compare observed routing.
-7. Observe pauses, AnalysisRuns and promotion decisions.
+1. Save the two Services together as `services.yaml`, then the VirtualService, Rollout and template as `virtualservice.yaml`, `rollout.yaml` and `analysis-template.yaml`. Replace the fixture image. Validate from a clean rendered snapshot in the verified session.
 
 ~~~bash
-kubectl --context STAGING_CONTEXT -n demo-staging get virtualservice demo-web -o yaml
-kubectl --context STAGING_CONTEXT -n demo-staging get svc demo-stable demo-canary -o yaml
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts get rollout demo-web --watch
-kubectl --context STAGING_CONTEXT -n demo-staging get analysisruns
+r57 lint -f rollout.yaml
+k57 apply --dry-run=server -f services.yaml -f virtualservice.yaml -f analysis-template.yaml -f rollout.yaml
+~~~
+
+2. Through approved GitOps changes, reconcile the Services, VirtualService and template before the Rollout. Keep ingress traffic off until the controller sets selectors. Verify four healthy stable Pods and ready stable endpoints. Complete Lab A before increasing exposure.
+3. Start bounded synthetic requests through the actual Gateway using the approved TLS hostname and test client. Record returned versions, timeouts and errors. Direct Service requests bypass the weighted route.
+4. Approve the new digest and authorization window for the entire automatic sequence. Reconcile the reviewed revision. Observe each weight, the generated run hash, results and endpoint membership. Stop on drift, missing targets or a breached SLO.
+5. At 50% use Lab E for the final decision. Record service behavior after promotion and confirm the controller settles on the new stable revision. Steady-state routing may return to 100% stable with the new Pods behind that Service.
+
+~~~bash
+k57 get virtualservices.networking.istio.io demo-web -o yaml
+k57 get svc demo-stable demo-canary -o yaml
+k57 get endpointslices,rs,pods
+r57 get rollout demo-web
+k57 get analysisruns
 ~~~
 
 **Pass:** requested routing weights change as expected and test traffic is distributed approximately according to policy. Measure actual exposure instead of assuming a perfect split.
@@ -367,18 +405,20 @@ kubectl --context STAGING_CONTEXT -n demo-staging get analysisruns
 ## 14. Lab C — Automated failure and abort
 
 1. Establish a healthy stable image.
-2. Promote a deliberately faulty staging candidate.
-3. Generate enough candidate traffic for the error metric to evaluate.
+2. Start an approved stateless fault trial. Return HTTP 500 for synthetic candidate requests while keeping readiness healthy.
+3. Generate sufficient requests during the first analysis window. Compare ingress and application counts to distinguish failure from insufficient volume.
 4. Observe AnalysisRun failure.
 5. Verify the Rollout aborts and stable routing is restored.
 6. Revert the GitOps image digest to the known-good revision.
 7. Validate the running image and smoke tests.
 
 ~~~bash
-kubectl --context STAGING_CONTEXT -n demo-staging get analysisruns
-kubectl --context STAGING_CONTEXT -n demo-staging describe analysisrun ANALYSIS_RUN_NAME
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts get rollout demo-web
-kubectl --context STAGING_CONTEXT -n demo-staging get virtualservice demo-web -o yaml
+k57 get analysisruns
+read -r -p "Verified run name from this trial: " run
+[[ "$run" =~ ^[a-z0-9][a-z0-9.-]*$ ]] || exit 1
+k57 describe analysisrun "$run"
+r57 get rollout demo-web
+k57 get virtualservices.networking.istio.io demo-web -o yaml
 ~~~
 
 **Pass:** failure is detected, candidate exposure stops, and GitOps desired state is corrected. Record detection time and recovery time.
@@ -387,7 +427,7 @@ kubectl --context STAGING_CONTEXT -n demo-staging get virtualservice demo-web -o
 
 1. Use a disposable metrics query with a deliberately nonexistent candidate label.
 2. Start a test analysis against the missing series.
-3. Observe whether the AnalysisRun becomes Inconclusive, Error or another status.
+3. Expect −1 and Failed for a successful query with no matching series. Separately test provider failure. To exercise Inconclusive in an isolated template copy, define both success and failure conditions with a gap and feed a result in that gap until the configured inconclusive limit is exceeded.
 4. Confirm the release does not automatically promote on missing evidence.
 5. Restore the real metric query and re-run analysis.
 
@@ -395,16 +435,18 @@ kubectl --context STAGING_CONTEXT -n demo-staging get virtualservice demo-web -o
 
 ## 16. Lab E — Manual promotion and approval boundary
 
-1. Create a GitOps promotion MR with a new immutable digest.
-2. Obtain staging review and merge.
+1. Continue the healthy Lab B trial or start another approved digest update.
+2. Confirm staging approval and the merged revision.
 3. Pause the canary at the configured manual step.
 4. Confirm approval and release evidence are complete.
 5. Promote the Rollout only with the authorized staging operator identity.
 6. Confirm final stable revision, observed image digest and SLOs.
 
+Verify an unauthorized identity lacks promotion rights in the disposable environment. Use a controlled negative test with an inert fixture. Freeze concurrent writers and recheck the exact Rollout UID, generation, candidate digest, successful runs and authorized window just before advancing. If review was delayed, require current telemetry again. Never use full promotion to bypass steps.
+
 ~~~bash
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts promote demo-web
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts get rollout demo-web
+r57 promote demo-web
+r57 get rollout demo-web
 ~~~
 
 **Pass:** manual promotion is denied for unauthorized actors and succeeds only after approved evidence is available.
@@ -414,11 +456,11 @@ kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts get rollout demo
 In a disposable environment:
 
 1. Record baseline stable Pod CPU/memory and response time.
-2. Start a 5% canary with one candidate replica.
+2. Start at 5% and record actual ready candidate replicas.
 3. Generate representative synthetic traffic.
 4. Observe whether candidate saturation differs from stable.
 5. Adjust replica count or setCanaryScale under reviewed configuration.
-6. Repeat the test and record candidate-specific latency and errors.
+6. If using explicit scaling, restore weight-based scaling with `setCanaryScale: {matchTrafficWeight: true}` before raising weight. Repeat and record candidate-specific latency and errors.
 
 **Pass:** the team understands that low traffic weight does not guarantee low per-Pod load if the candidate has too few replicas.
 
@@ -437,7 +479,7 @@ A release pipeline should:
 9. Archive actual routing weights, observed digest and SLO results.
 10. Revert GitOps desired state after abort when necessary.
 
-A GitLab manual job is **not automatically** a gate for Argo CD auto-sync. Enforce authorization at the protected Git merge or another true deployment boundary.
+A GitLab manual job cannot stop an already running Rollout. Check policy at sync and promotion and provide a stop control for a freeze during automatic steps. Scope any Argo CD diff exceptions to controller-owned route weights and Service hash selectors on these exact objects. Test both comparison and sync behavior, including whether the installation requires `RespectIgnoreDifferences=true`. Never suppress the destination hosts or whole strategy.
 
 ## 19. Production release evidence
 
@@ -484,7 +526,7 @@ Retain redacted evidence in an approved, access-controlled archive. Do not store
 1. Stop additional promotions.
 2. Record current traffic weights, candidate digest and AnalysisRun status.
 3. Distinguish actual application failure from missing/bad telemetry.
-4. Abort the Rollout if candidate impact is unacceptable.
+4. For stateful systems assess compatibility before starting any automatic rollback workflow. For the stateless lab confirm whether abort already occurred. If impact continues, invoke the authorized incident procedure.
 5. Revert the GitOps desired digest to a reviewed known-good version.
 6. Confirm stable traffic routing, application health and observed digest.
 7. Preserve metrics, controller logs, GitLab and Argo CD evidence.
@@ -498,7 +540,7 @@ Retain redacted evidence in an approved, access-controlled archive. Do not store
 | 2 | Canary receives no requests | Gateway/host/routing mismatch | Trace ingress and Service endpoints |
 | 3 | Observed traffic differs from weight | Low sample size/sticky sessions | Measure sufficient requests and cohorts |
 | 4 | AnalysisRun Error | Prometheus unreachable/query invalid | Repair provider and hold release |
-| 5 | AnalysisRun Inconclusive | Missing series/insufficient samples | Fix instrumentation and retry |
+| 5 | AnalysisRun Inconclusive | Neither condition met | Review conditions and measurements |
 | 6 | Canary failures hidden | Stable+canary metrics combined | Add candidate-specific selectors |
 | 7 | Candidate P95 spikes | Too few replicas/CPU throttling | Inspect capacity and scale |
 | 8 | Rollout stuck at pause | Manual approval or analysis pending | Review policy and ownership |
@@ -540,17 +582,31 @@ Delete only disposable staging resources. Inspect Services, VirtualServices, fin
 7. How can a small canary percentage still overload the candidate?
 8. What evidence is needed before promoting a canary to 100%?
 
+### Answer key
+
+1. Connection reuse, readiness and request imbalance affect per-Pod traffic.
+2. Rollouts updates route weights and Istio distributes requests.
+3. The sample gate returns −1 on an empty query and fails.
+4. A few successful requests can hide a high underlying failure rate.
+5. Failed exceeds the failure budget. Inconclusive needs investigation when evidence does not decide the outcome.
+6. Git still contains the candidate digest.
+7. Compare total traffic times actual candidate share divided by ready candidate replicas with tested per-Pod capacity.
+8. Verify identity, routing, fresh and complete telemetry, SLOs, recovery readiness and current approval.
+
 ## 26. References
 
 - [Argo Rollouts Canary Strategy](https://argo-rollouts.readthedocs.io/en/stable/features/canary/)
 - [Argo Rollouts Traffic Management](https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/)
 - [Argo Rollouts Istio Integration](https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/istio/)
 - [Argo Rollouts Analysis](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)
-- [Argo Rollouts AnalysisTemplate](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)
+- [Prometheus provider](https://argo-rollouts.readthedocs.io/en/stable/analysis/prometheus/)
+- [Prometheus functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
+- [Istio VirtualService](https://istio.io/latest/docs/reference/config/networking/virtual-service/)
+- [Argo CD sync options](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/)
 - [Prometheus Querying](https://prometheus.io/docs/prometheus/latest/querying/basics/)
 - [Istio Traffic Management](https://istio.io/latest/docs/concepts/traffic-management/)
 - [Argo CD Automated Sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 
 ---
 
-**Chapter 057 complete.** Next: **Chapter 058 — Blue-Green Deployment, Preview Validation and Zero-Downtime Cutover Operations**.
+[← Previous · 056](056-progressive-delivery-fundamentals-canary-blue-green-release-risk.md) · [GitOps index](../README.md) · [Next · 058 →](058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md)

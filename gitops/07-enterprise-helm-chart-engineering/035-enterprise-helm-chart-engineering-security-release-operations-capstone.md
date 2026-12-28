@@ -4,7 +4,7 @@
 **Chapter:** 035 of 100  
 **Audience:** SRE, infrastructure, Kubernetes and platform operations teams  
 **Prerequisites:** Chapters 031–034 and the software supply-chain foundations in Chapters 021–025  
-**Deployment model:** One shared training Kubernetes cluster with four namespaces: \`demo-dev\`, \`demo-test\`, \`demo-staging\`, \`demo-prod\`.
+**Deployment model:** One shared training Kubernetes cluster with four namespaces: `demo-dev`, `demo-test`, `demo-staging`, `demo-prod`.
 
 > **Safety and scope:** This capstone uses generic names and a disposable application. The four namespaces are not four separate clusters and do not provide hard security or control-plane isolation. Never test faults against production workloads. The default path is offline chart validation. Optional live exercises require an approved isolated namespace, verified image digest, authorized registry and clear resource ownership. In the reference production workflow **Argo CD owns deployments**, and GitLab CI builds, tests, packages and publishes; do not use independent Helm upgrades against Argo CD-managed objects.
 
@@ -27,7 +27,7 @@ Deliver a complete evidence-backed package that:
 
 ## 2. Reference architecture
 
-\`\`\`text
+```text
                       GitLab source repository
                                 |
                     tests / chart lint / policy
@@ -58,13 +58,13 @@ Deliver a complete evidence-backed package that:
                  optional HPA / PDB / NetworkPolicy
                                 |
                   readiness / EndpointSlices / SLIs
-\`\`\`
+```
 
 Each environment has a separate Argo CD Application, namespace and values overlay. Promotion changes approved GitOps desired state; it does not rebuild the image. Production-critical systems may warrant separate clusters, accounts and stronger boundaries.
 
 ## 3. Required repository deliverables
 
-\`\`\`text
+```text
 enterprise-helm-capstone/
 ├── .gitlab-ci.yml
 ├── charts/
@@ -92,30 +92,30 @@ enterprise-helm-capstone/
 │   └── prod/values.yaml
 ├── tests/
 │   ├── negative-values/
+│   ├── negative.sh
+│   ├── render.sh
 │   └── verify-render.py
 └── docs/
     ├── CHANGE-RECORD.md
     ├── RUNBOOK.md
     ├── ACCEPTANCE.md
     └── EVIDENCE.md
-\`\`\`
+```
 
-Reuse the **complete, tested chart from Chapters 031–033** rather than creating a new, incompatible chart. Chapter 032 adds conditional HPA/PDB/NetworkPolicy and validation guards; Chapter 033 adds the local library dependency. Chapter 034 provides the standalone Helm release exercises.
+Reuse the **complete, tested chart from Chapters 031–033** rather than creating a new, incompatible chart. [Chapter 032](032-advanced-helm-templates-functions-helpers-values-schema-design.md) adds conditional HPA/PDB/NetworkPolicy and validation guards; [Chapter 033](033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) adds the local library dependency. [Chapter 034](034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) provides the standalone Helm release exercises.
 
 ## 4. Preflight and operational safety
 
-Verify the environment before any work:
+Use a clean disposable checkout with Chapters 031–033 assembled, including `tests/negative.sh` and its fixtures. Run from the repository root with Helm 3.22 or Helm 4, a POSIX shell, Python 3 and a reviewed PyYAML installation. Keep generated files private and outside version control.
 
-\`\`\`bash
+```bash
 helm version
-kubectl version --client
-kubectl config current-context
 git status --short
-\`\`\`
+```
 
 Record:
 
-\`\`\`text
+```text
 Training cluster/context:
 Namespace(s):
 Chart source commit:
@@ -127,24 +127,24 @@ Release owner:
 Rollback owner:
 Authorized change window:
 Application SLO baseline:
-\`\`\`
+```
 
 For offline validation, no Kubernetes write permissions are required.
 
-For optional live tests, use an **independent disposable namespace** such as \`demo-helm-capstone-lab\`, created by an authorized administrator. Check that no Argo CD Application or other controller already owns the chosen objects. Do not create or delete namespaces without approval.
+For optional live tests, use an **independent disposable namespace** such as `demo-helm-capstone-lab`, created by an authorized administrator. Check that no Argo CD Application or other controller already owns the chosen objects. Do not create or delete namespaces without approval.
 
 ## 5. Phase 1 — Chart architecture audit
 
-Audit \`Chart.yaml\`, \`values.yaml\`, \`values.schema.json\`, helpers and templates.
+Audit `Chart.yaml`, `values.yaml`, `values.schema.json`, helpers and templates.
 
 | Control | Required outcome |
 | --- | --- |
-| Chart metadata | Correct \`apiVersion: v2\`, chart name and SemVer version |
-| Dependencies | Explicit approved versions and reviewed \`Chart.lock\` |
+| Chart metadata | Correct `apiVersion: v2`, chart name and SemVer version |
+| Dependencies | Explicit approved versions and reviewed `Chart.lock` |
 | Labels | Stable Deployment selectors and matching Service selectors |
 | Values | Typed defaults and environment-specific overlays |
 | Configuration | ConfigMap nonsecret; checksum triggers new Pod template |
-| Image | \`repository@sha256:<verified-digest>\` |
+| Image | `repository@sha256:<verified-digest>` |
 | Workload | Non-root, seccomp, no privilege escalation, capabilities dropped |
 | Availability | Startup/readiness/liveness probes, rolling-update constraints |
 | Resources | CPU/memory requests and limits |
@@ -161,7 +161,7 @@ Example environment matrix:
 
 | Setting | Dev | Test | Staging | Production |
 | --- | --- | --- | --- | --- |
-| Namespace | \`demo-dev\` | \`demo-test\` | \`demo-staging\` | \`demo-prod\` |
+| Namespace | `demo-dev` | `demo-test` | `demo-staging` | `demo-prod` |
 | Replica baseline | 2 | 2 | 3 | 3 |
 | HPA | Off | Off | On | On |
 | PDB | Off | Off | On | On |
@@ -172,174 +172,197 @@ Example environment matrix:
 
 The image digest is **identical across a single promotion wave**. Each environment may be at a different approved version while promotion is in progress, but a promotion must never silently rebuild an environment-specific artifact.
 
-Ensure the chart's \`values.schema.json\` accepts each overlay and that the values do not include real credentials.
+Ensure the chart's `values.schema.json` accepts each overlay and that the values do not include real credentials.
 
 ## 7. Phase 3 — Dependency and packaging checks
 
 From the repository root:
 
-\`\`\`bash
-helm dependency build charts/demo-app
+```bash
+set -eu
+test -s charts/demo-app/Chart.lock
+helm dependency build charts/demo-app --skip-refresh
 helm dependency list charts/demo-app
-helm lint charts/demo-app
-mkdir -p dist
+helm lint charts/demo-app --strict
+mkdir dist
 helm package charts/demo-app --destination dist
 helm show chart dist/demo-app-0.1.0.tgz
-\`\`\`
+```
 
-Replace \`0.1.0\` in the final command with the actual reviewed chart version if it differs. In CI, use the produced archive name rather than assuming the version.
+Replace `0.1.0` in the final command with the actual reviewed chart version if it differs. This exercise pins 0.1.0. Change every matching CI path and pull version together for a new release. Use a fresh checkout to avoid stale archives. Without the precheck, Helm can regenerate a missing lock. Review the sibling source at the pinned commit because the lock does not authenticate its contents.
 
-Verify \`Chart.lock\` matches the reviewed dependency declaration and that the local \`platform-common\` library chart is present. A local \`file://\` dependency requires the sibling directory in the CI checkout.
+Verify `Chart.lock` matches the reviewed dependency declaration and that the local `platform-common` library chart is present. A local `file://` dependency requires the sibling directory in the CI checkout.
 
 **PowerShell:**
 
-\`\`\`powershell
+```powershell
 New-Item -ItemType Directory -Force dist | Out-Null
 Get-FileHash .\dist\demo-app-0.1.0.tgz -Algorithm SHA256
-\`\`\`
+```
 
-**Linux/macOS:**
+**Linux with GNU coreutils** (use `shasum -a 256` on macOS)
 
-\`\`\`bash
+```bash
 sha256sum dist/demo-app-0.1.0.tgz
-\`\`\`
+```
 
 The archive SHA-256 and registry OCI manifest digest are different identifiers. Capture both when available.
 
 ## 8. Phase 4 — Render all environments
 
-\`\`\`bash
-helm template demo-app charts/demo-app \
-  --namespace demo-dev \
-  -f environments/dev/values.yaml > rendered-dev.yaml
+Save as `tests/render.sh`. Validate the packaged candidate with the Chapter 032 release names. Align Argo CD Application and release names when the instance label tracks Applications.
 
-helm template demo-app charts/demo-app \
-  --namespace demo-test \
-  -f environments/test/values.yaml > rendered-test.yaml
+```bash
+set -eu
+pkg=${1:?supply a packaged chart}
+for env in dev test staging prod; do
+  values="environments/$env/values.yaml"
+  helm lint "$pkg" --strict --namespace "demo-$env" -f "$values"
+  helm template "demo-$env" "$pkg" --namespace "demo-$env" \
+    --include-crds -f "$values" > "rendered-$env.yaml"
+  test -s "rendered-$env.yaml"
+done
+```
 
-helm template demo-app charts/demo-app \
-  --namespace demo-staging \
-  -f environments/staging/values.yaml > rendered-staging.yaml
+Run in the same checkout.
 
-helm template demo-app charts/demo-app \
-  --namespace demo-prod \
-  -f environments/prod/values.yaml > rendered-prod.yaml
-\`\`\`
+```bash
+sh tests/render.sh dist/demo-app-0.1.0.tgz
+```
 
-Expected:
+Expected results
+
 - Dev/Test: Deployment, Service, ConfigMap and ServiceAccount.
 - Staging/Production: those resources plus HPA and PDB.
 - NetworkPolicy: only where explicitly enabled and reviewed.
 - Every Deployment image uses an immutable digest.
 - Deployment selectors and Service selectors agree.
-- HPA-enabled Deployment omits independent \`spec.replicas\`.
+- HPA-enabled Deployment omits independent `spec.replicas`.
 
-Helm's \`--namespace\` sets release namespace context, but rendered manifests need not include \`metadata.namespace\`. Actual destination is determined by the deployment controller or apply operation.
+This chart emits explicit namespaces. Check each against the Argo CD destination. The baseline keeps NetworkPolicy disabled. A reviewed change to the resource inventory or budgets requires updating these expected values and testing that change.
 
 ## 9. Phase 5 — Automated rendered-manifest verification
 
-Create \`tests/verify-render.py\`:
+Create `tests/verify-render.py`:
 
-\`\`\`python
+```python
 #!/usr/bin/env python3
-"""Validate rendered Helm manifests. Requires PyYAML."""
-import pathlib
+"""Check the specific Chapter 035 candidate matrix. Requires PyYAML."""
+import argparse
+import os
 import re
-import sys
+from pathlib import Path
 import yaml
 
-EXPECTED = {
-    "dev": {"env": "dev", "hpa": False, "pdb": False},
-    "test": {"env": "test", "hpa": False, "pdb": False},
-    "staging": {"env": "staging", "hpa": True, "pdb": True},
-    "prod": {"env": "prod", "hpa": True, "pdb": True},
-}
-DIGEST = re.compile(r"^.+@sha256:[a-f0-9]{64}$")
-failures = []
-images = {}
+parser = argparse.ArgumentParser()
+parser.add_argument("mode", choices=["offline", "release"])
+mode = parser.parse_args().mode
+approved = os.getenv("APPROVED_IMAGE", "")
 
-for name, expected in EXPECTED.items():
-    file = pathlib.Path(f"rendered-{name}.yaml")
-    if not file.exists():
-        failures.append(f"{name}: missing rendered manifest")
-        continue
-    resources = [r for r in yaml.safe_load_all(file.read_text())
-                 if isinstance(r, dict) and r.get("kind")]
-    by_kind = {}
-    for obj in resources:
-        by_kind.setdefault(obj["kind"], []).append(obj)
-    for kind in ("Deployment", "Service", "ConfigMap", "ServiceAccount"):
-        if len(by_kind.get(kind, [])) != 1:
-            failures.append(f"{name}: expected exactly one {kind}")
-    for kind, enabled in (("HorizontalPodAutoscaler", expected["hpa"]),
-                          ("PodDisruptionBudget", expected["pdb"])):
-        if bool(by_kind.get(kind)) != enabled:
-            failures.append(f"{name}: unexpected {kind} presence")
-    if not all(by_kind.get(k) for k in ("Deployment", "Service", "ConfigMap")):
-        continue
-    dep = by_kind["Deployment"][0]
-    svc = by_kind["Service"][0]
-    cfg = by_kind["ConfigMap"][0]
-    spec = dep["spec"]
-    pod = spec["template"]
-    if spec["selector"]["matchLabels"] != svc["spec"]["selector"]:
-        failures.append(f"{name}: Deployment/Service selectors differ")
-    if not all(pod["metadata"]["labels"].get(k) == v
-               for k, v in spec["selector"]["matchLabels"].items()):
-        failures.append(f"{name}: Pod labels do not match selector")
-    if expected["hpa"] and "replicas" in spec:
-        failures.append(f"{name}: HPA enabled but replicas is managed")
-    if cfg["data"].get("APP_ENV") != expected["env"]:
-        failures.append(f"{name}: APP_ENV mismatch")
-    if "checksum/config" not in pod["metadata"].get("annotations", {}):
-        failures.append(f"{name}: missing config checksum")
-    containers = pod["spec"].get("containers", [])
-    if len(containers) != 1:
-        failures.append(f"{name}: expected one container")
-        continue
-    c = containers[0]
-    image = c.get("image", "")
-    if not DIGEST.fullmatch(image):
-        failures.append(f"{name}: image not digest-pinned")
-    images[name] = image
-    if not c.get("resources", {}).get("requests"):
-        failures.append(f"{name}: missing resource requests")
-    if not c.get("resources", {}).get("limits"):
-        failures.append(f"{name}: missing resource limits")
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+class UniqueLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep=deep)
+        require(len(result) == len(node.value), "duplicate YAML key")
+        return result
+
+def check(env):
+    ns = "demo-" + env
+    name = ns + "-demo-app"
+    scaled = env in ("staging", "prod")
+    versions = dict(Deployment="apps/v1", Service="v1", ConfigMap="v1", ServiceAccount="v1")
+    if scaled:
+        versions.update(HorizontalPodAutoscaler="autoscaling/v2", PodDisruptionBudget="policy/v1")
+    objects = {}
+    with Path(f"rendered-{env}.yaml").open(encoding="utf-8") as stream:
+        for obj in yaml.load_all(stream, Loader=UniqueLoader):
+            if obj is None:
+                continue
+            kind = obj["kind"]
+            require(kind in versions and kind not in objects, "unexpected or duplicate resource")
+            require(obj["apiVersion"] == versions[kind], "API version")
+            meta = obj["metadata"]
+            require(meta["namespace"] == ns, "namespace")
+            require(meta["name"] == (name + "-config" if kind == "ConfigMap" else name), "name")
+            objects[kind] = obj
+    require(objects.keys() == versions.keys(), "missing resource")
+    dep = objects["Deployment"]["spec"]
+    svc = objects["Service"]["spec"]
+    pod = dep["template"]
+    labels = {"app.kubernetes.io/name": "demo-app", "app.kubernetes.io/instance": ns}
+    require(dep["selector"] == {"matchLabels": labels} and svc["selector"] == labels, "selectors")
+    require(pod["metadata"]["labels"] == labels, "Pod labels")
+    require(svc["type"] == "ClusterIP" and svc["ports"] == [
+        dict(name="http", port=80, targetPort="http", protocol="TCP")], "Service port")
+    require(dep["strategy"] == dict(type="RollingUpdate", rollingUpdate=dict(
+        maxSurge=1, maxUnavailable=0)), "rolling update")
+    if scaled:
+        hpa = objects["HorizontalPodAutoscaler"]["spec"]
+        pdb = objects["PodDisruptionBudget"]["spec"]
+        require("replicas" not in dep, "competing replica ownership")
+        require(hpa["scaleTargetRef"] == dict(apiVersion="apps/v1", kind="Deployment", name=name),
+                "HPA target")
+        require(hpa["minReplicas"] == 3 and hpa["maxReplicas"] == (6 if env == "staging" else 8),
+                "HPA bounds")
+        require(pdb == dict(minAvailable=2, selector=dep["selector"]), "PDB")
+    else:
+        require(dep["replicas"] == 2, "fixed replicas")
+    expected = dict(APP_ENV=env, FEATURE_ENABLED=str(env == "dev").lower(),
+                    LOG_LEVEL={"dev": "debug", "prod": "warn"}.get(env, "info"))
+    require(objects["ConfigMap"]["data"] == expected, "configuration")
+    checksum = pod["metadata"]["annotations"]["checksum/config"]
+    require(re.fullmatch("[a-f0-9]{64}", checksum), "checksum format")
+    spec = pod["spec"]
+    require(spec["serviceAccountName"] == name and spec["automountServiceAccountToken"] is False
+            and objects["ServiceAccount"]["automountServiceAccountToken"] is False, "identity")
+    require(not any(spec.get(k) for k in ("hostNetwork", "hostIPC", "hostPID", "volumes",
+                                         "initContainers", "ephemeralContainers")), "Pod isolation")
+    security = spec["securityContext"]
+    require(security["runAsNonRoot"] is True and security["runAsUser"] == 65532
+            and security["runAsGroup"] == 65532 and security["seccompProfile"] == {"type": "RuntimeDefault"},
+            "Pod security")
+    container, = spec["containers"]
+    require(container["securityContext"] == dict(allowPrivilegeEscalation=False,
+            readOnlyRootFilesystem=True, capabilities={"drop": ["ALL"]}), "container security")
+    require(container["envFrom"] == [{"configMapRef": {"name": name + "-config"}}]
+            and not container.get("env"), "configuration source")
+    require(container["ports"] == [dict(name="http", containerPort=8080)], "container port")
+    require(container["resources"] == dict(requests=dict(cpu="100m", memory="64Mi"),
+            limits=dict(cpu="500m", memory="256Mi")), "resource budget")
     for probe in ("startupProbe", "readinessProbe", "livenessProbe"):
-        if probe not in c:
-            failures.append(f"{name}: missing {probe}")
-    sec = c.get("securityContext", {})
-    if sec.get("allowPrivilegeEscalation") is not False:
-        failures.append(f"{name}: privilege escalation not disabled")
-    if sec.get("readOnlyRootFilesystem") is not True:
-        failures.append(f"{name}: filesystem not read-only")
-    if "ALL" not in sec.get("capabilities", {}).get("drop", []):
-        failures.append(f"{name}: capabilities not dropped")
-    if pod["spec"].get("securityContext", {}).get("runAsNonRoot") is not True:
-        failures.append(f"{name}: non-root policy missing")
-    if pod["spec"].get("automountServiceAccountToken") is not False:
-        failures.append(f"{name}: service account token auto-mount enabled")
+        require(container[probe]["httpGet"] == dict(path="/healthz", port="http"), probe)
+    image = container["image"]
+    require(re.fullmatch(r"[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}", image),
+            "image format")
+    if mode == "release":
+        require(image == approved and not image.startswith("registry.example.com/")
+                and not image.endswith("@sha256:" + "a"*64), "unapproved or placeholder image")
+    return image
 
-if len(images) == len(EXPECTED) and len(set(images.values())) != 1:
-    failures.append("image digest differs across promotion environments")
+images = set()
+for env in ("dev", "test", "staging", "prod"):
+    try:
+        images.add(check(env))
+    except (OSError, yaml.YAMLError, KeyError, TypeError, AttributeError, ValueError) as exc:
+        reason = str(exc) if type(exc) is ValueError else type(exc).__name__
+        raise SystemExit(f"FAIL {env}: {reason}") from None
+if len(images) != 1:
+    raise SystemExit("FAIL: candidate images differ")
+print(f"PASS: {mode} manifest checks only")
+```
 
-if failures:
-    print("FAIL:")
-    for problem in failures:
-        print(" -", problem)
-    sys.exit(1)
-print("PASS: all four rendered environments satisfy baseline checks")
-\`\`\`
+Run in the prepared Python environment.
 
-Install the local testing dependency in an isolated Python environment:
+```bash
+python tests/verify-render.py offline
+```
 
-\`\`\`bash
-python -m pip install PyYAML
-python tests/verify-render.py
-\`\`\`
+Offline mode accepts the Chapter 031 synthetic digest. For the release candidate, supply the approved real image through the reviewed values files, render again and run `python tests/verify-render.py release` with `APPROVED_IMAGE` set independently from verified release evidence. This matrix represents a single candidate across all environments, even when live promotion is staggered.
 
-This script checks structural controls but does **not** verify OCI signature trust, registry existence, admission, DNS, traffic flows, runtime behavior or user-facing SLOs. Add policy-as-code and runtime testing for those.
+The script checks this chart's baseline. It checks checksum format only. Repeat the [Chapter 034](034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) comparison to verify checksum changes. Run Kubernetes API schema validation, secret scanning and admission policy checks separately. Neither mode authenticates a signer or tests traffic.
 
 ## 10. Phase 6 — Negative tests and guardrails
 
@@ -347,26 +370,22 @@ Create malformed values files or use approved overrides to prove rejection:
 
 | Negative test | Injection | Required result |
 | --- | --- | --- |
-| Invalid digest | \`image.digest: latest\` | Schema failure |
-| Replica count zero | \`replicaCount: 0\` | Schema failure |
-| Wrong boolean type | \`networkPolicy.enabled: "yes"\` | Schema failure |
-| HPA min > max | \`minReplicas: 8\`, \`maxReplicas: 2\` | Template guard failure |
-| PDB too strict | \`minAvailable: 5\`, \`replicaCount: 2\`, HPA off | Guard failure |
-| Selector override | Reserved label in \`extraLabels\` | Guard failure |
-| Invalid Service type | \`service.type: LoadBalancer\` | Schema failure |
+| Invalid digest | `image.digest: latest` | Schema failure |
+| Replica count zero | `replicaCount: 0` | Schema failure |
+| Wrong boolean type | `networkPolicy.enabled: "yes"` | Schema failure |
+| HPA min > max | Enable HPA with `minReplicas: 8`, `maxReplicas: 2` | Template guard failure |
+| PDB too strict | Enable PDB with `minAvailable: 5`, `replicaCount: 2`, HPA off | Guard failure |
+| Selector override | Reserved label in `extraLabels` | Schema or guard failure |
+| Invalid Service type | `service.type: LoadBalancer` | Schema failure |
 | Unavailable dependency | Remove local library chart in disposable copy | Dependency build failure |
-| Missing config | Remove required config key | Schema or template failure |
+| Missing config | Set `config.appEnv` to null to remove the inherited value | Schema or template failure |
 | Secret in values | Synthetic sentinel string matching secret-scan rule | Policy failure |
 
-Example:
+Run the six [Chapter 032](032-advanced-helm-templates-functions-helpers-values-schema-design.md) tests. Exercise the additional matrix cases separately. Also test the verifier by changing one namespace and adding an unexpected resource in separate disposable renders. Regenerate clean output after each failure.
 
-\`\`\`bash
-helm template demo-app charts/demo-app --set replicaCount=0
-helm template demo-app charts/demo-app \
-  --set autoscaling.enabled=true \
-  --set autoscaling.minReplicas=8 \
-  --set autoscaling.maxReplicas=2
-\`\`\`
+```bash
+sh tests/negative.sh
+```
 
 A negative test passes only if the command **exits nonzero** and the expected guard is responsible. Do not inject real credentials.
 
@@ -374,84 +393,100 @@ A negative test passes only if the command **exits nonzero** and the expected gu
 
 The following example assumes an approved internal Helm tool image that includes Helm, Python and PyYAML. Replace the tool digest and runner tags with your organization's approved values.
 
-\`\`\`yaml
-stages:
-  - validate
-  - package
-  - publish
-
-variables:
-  CHART_DIR: "charts/demo-app"
+```yaml
+stages: [validate, package, publish]
+default:
+  image:
+    name: "registry.example.com/platform/helm-python@sha256:<APPROVED_TOOL_HEX>"
+    entrypoint: [""]
 
 helm_validate:
   stage: validate
-  image: registry.example.com/platform/helm-python@sha256:<APPROVED_TOOL_DIGEST>
   tags: [mr-validation]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
-    - helm dependency build "$CHART_DIR"
-    - helm lint "$CHART_DIR"
-    - helm template demo-app "$CHART_DIR" --namespace demo-dev -f environments/dev/values.yaml > rendered-dev.yaml
-    - helm template demo-app "$CHART_DIR" --namespace demo-test -f environments/test/values.yaml > rendered-test.yaml
-    - helm template demo-app "$CHART_DIR" --namespace demo-staging -f environments/staging/values.yaml > rendered-staging.yaml
-    - helm template demo-app "$CHART_DIR" --namespace demo-prod -f environments/prod/values.yaml > rendered-prod.yaml
-    - python tests/verify-render.py
-  artifacts:
-    paths:
-      - rendered-dev.yaml
-      - rendered-test.yaml
-      - rendered-staging.yaml
-      - rendered-prod.yaml
-    expire_in: 1 day
+    - |
+      set -eu
+      test -s charts/demo-app/Chart.lock
+      helm dependency build charts/demo-app --skip-refresh
+      helm lint charts/demo-app --strict
+      sh tests/negative.sh
+      mkdir dist
+      helm package charts/demo-app --destination dist
+      sh tests/render.sh dist/demo-app-0.1.0.tgz
+      python tests/verify-render.py offline
 
 helm_package:
   stage: package
-  image: registry.example.com/platform/helm-python@sha256:<APPROVED_TOOL_DIGEST>
   tags: [trusted-build]
   needs: [helm_validate]
+  environment: chart-signing
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: false
   script:
-    - helm dependency build "$CHART_DIR"
-    - mkdir -p dist
-    - helm package "$CHART_DIR" --destination dist
+    - |
+      set -eu
+      test -s charts/demo-app/Chart.lock
+      helm dependency build charts/demo-app --skip-refresh
+      mkdir dist
+      helm package charts/demo-app --destination dist --sign \
+        --key "$SIGNER" --keyring "$SECRET_RING" --passphrase-file "$PASSPHRASE_FILE"
+      helm verify dist/demo-app-0.1.0.tgz --keyring "$PUBLIC_RING"
+      sh tests/render.sh dist/demo-app-0.1.0.tgz
+      python tests/verify-render.py release
+      sha256sum dist/demo-app-0.1.0.tgz > dist/SHA256SUMS
   artifacts:
-    paths:
-      - dist/*.tgz
+    paths: [dist/demo-app-0.1.0.tgz, dist/demo-app-0.1.0.tgz.prov, dist/SHA256SUMS]
     expire_in: 7 days
 
 helm_publish:
   stage: publish
-  image: registry.example.com/platform/helm-python@sha256:<APPROVED_TOOL_DIGEST>
   tags: [trusted-publish]
+  environment: chart-publication
   needs:
     - job: helm_package
       artifacts: true
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: false
   script:
-    - test -n "$REGISTRY_USER"
-    - test -n "$REGISTRY_PASSWORD"
-    - printf '%s' "$REGISTRY_PASSWORD" | helm registry login registry.example.com --username "$REGISTRY_USER" --password-stdin
-    - helm push dist/demo-app-*.tgz oci://registry.example.com/platform/charts
-\`\`\`
+    - |
+      set -eu
+      sha256sum -c dist/SHA256SUMS
+      helm verify dist/demo-app-0.1.0.tgz --keyring "$PUBLIC_RING"
+      test -n "$REGISTRY_USER"
+      test -n "$REGISTRY_PASSWORD"
+      trap 'helm registry logout registry.example.com' EXIT
+      printf '%s' "$REGISTRY_PASSWORD" | helm registry login registry.example.com --username "$REGISTRY_USER" --password-stdin
+      helm push dist/demo-app-0.1.0.tgz oci://registry.example.com/platform/charts
+```
 
-**Security gates beyond this skeleton:** trusted runners, protected credentials, protected branches/tags, MR approvals, secret scanning, policy validation, artifact immutability, signature/provenance checks and verified OCI digests. A successful pipeline alone does not certify production readiness.
+Configure separate protected signing and publication environments as in Chapter 033. Provide signing keys only to the reviewed signing job and registry credentials only to publication. Provide the public keyring independently to both. Set `APPROVED_IMAGE` from trusted evidence in the signing job. Review all job and test code before signing. Use fresh runners with sh, grep, sha256sum, Helm, Python and PyYAML. Retain only the signed package, provenance and checksum as build artifacts.
+
+**Additional controls** include trusted runners, protected credentials, protected branches/tags, MR approvals, secret scanning, policy validation, artifact immutability, signature/provenance checks and verified OCI digests. A successful pipeline alone does not certify production readiness.
 
 ## 12. Phase 8 — OCI publication and artifact evidence
 
-If an authorized registry is available:
+Use the protected [Chapter 033](033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) publication procedure once. Do not push the unsigned offline archive. After authorized publication, retrieve the exact signed package in a fresh job with read-only registry access. Supply the original signed package, independently trusted public keyring and verified image reference. Use an isolated authenticated profile and log out on exit.
 
-\`\`\`bash
-helm push dist/demo-app-0.1.0.tgz \
-  oci://registry.example.com/platform/charts
-
+```bash
+set -eu
+trap 'helm registry logout registry.example.com' EXIT
+mkdir pulled
 helm pull oci://registry.example.com/platform/charts/demo-app \
-  --version 0.1.0 --destination pulled
+  --version 0.1.0 --destination pulled --verify --keyring "$PUBLIC_RING"
+cmp dist/demo-app-0.1.0.tgz pulled/demo-app-0.1.0.tgz
+sh tests/render.sh pulled/demo-app-0.1.0.tgz
+python tests/verify-render.py release
+```
 
-helm show chart pulled/demo-app-0.1.0.tgz
-\`\`\`
+Compare the registry manifest digest printed during pull with the approved push record. Stop promotion on a mismatch. Record the following evidence.
 
-Use the actual chart version in place of \`0.1.0\` when necessary.
-
-Record:
 - Chart source commit and package version.
 - Local package checksum.
 - Registry artifact manifest digest.
@@ -460,7 +495,7 @@ Record:
 - GitLab pipeline/job identity.
 - GitOps commit that references the release.
 
-Do not treat \`helm pull\` or a syntactically valid digest as proof of trusted provenance. Signature verification must be explicitly implemented with supported tooling.
+Do not treat `helm pull` or a syntactically valid digest as proof of trusted provenance. Signature verification must be explicitly implemented with supported tooling.
 
 ## 13. Phase 9 — GitOps promotion plan
 
@@ -468,69 +503,26 @@ A production-oriented workflow is:
 
 1. GitLab CI validates chart and application artifacts.
 2. The chart package and image are published to approved immutable registries.
-3. A reviewed GitOps change pins chart version and verified image digest for \`demo-dev\`.
+3. A reviewed GitOps change pins chart version and verified image digest for `demo-dev`.
 4. Argo CD reconciles the Dev Application; SRE validates readiness, connectivity and SLIs.
-5. The **same image digest** is promoted through \`demo-test\` and \`demo-staging\`.
+5. The **same image digest** is promoted through `demo-test` and `demo-staging`.
 6. Production promotion requires explicit approval, change record and rollback readiness.
-7. The \`demo-prod\` Application reconciles only after policy gates pass.
+7. The `demo-prod` Application reconciles only after policy gates pass.
 8. Any failed gate halts further promotion and initiates the recovery plan.
 
 A separate Argo CD Application targets each namespace in the same cluster. Argo CD integration is implemented in Parts 08–10; this capstone verifies the interface contract and operating model rather than pretending a complete Argo CD deployment exists.
 
 ## 14. Phase 10 — Optional standalone Helm failure lab
 
-**Do not perform this on Argo CD-managed resources.** Use a disposable independent Helm release, e.g. \`demo-app-helm-capstone\`, and a real verified application image.
+**Do not perform this on Argo CD-managed resources.** Use a disposable independent Helm release, e.g. `demo-app-helm-capstone`, and a real verified application image.
 
-Preflight:
+Follow [Chapter 034, sections 4–13](034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) in a fresh shell. Make these substitutions before the first live command.
 
-\`\`\`bash
-kubectl config current-context
-kubectl get namespace demo-helm-capstone-lab
-kubectl auth can-i create deployments -n demo-helm-capstone-lab
-helm list -n demo-helm-capstone-lab -a
-\`\`\`
+- Set `ns=demo-helm-capstone-lab` and `rel=demo-app-helm-capstone` in the setup block. Set `fullnameOverride: demo-app-helm-capstone` in the dedicated lab values. Keep the approved repository and digest in those values.
+- Verify the endpoint, permissions and absence of existing owners. Install the signed package with a fresh release name. Confirm baseline health and a successful configuration upgrade before injecting the fault.
+- Render the isolated fault copy and confirm only the readiness path changes. Use the [Chapter 034](034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) fault command against that copy. Record the failed revision and readiness events. Restore the reviewed healthy revision, verify ready replicas, EndpointSlices, HTTP health and SLO recovery, then exercise the appropriate automatic rollback flag.
 
-Install:
-
-\`\`\`bash
-helm upgrade --install demo-app-helm-capstone charts/demo-app \
-  --namespace demo-helm-capstone-lab \
-  -f environments/dev/values.yaml \
-  --wait --timeout 5m
-
-helm status demo-app-helm-capstone -n demo-helm-capstone-lab
-helm history demo-app-helm-capstone -n demo-helm-capstone-lab
-\`\`\`
-
-**Caution:** Use a disposable chart copy and set a unique \`fullnameOverride\` if necessary to avoid naming collisions. Ensure a valid real image digest is configured before installation.
-
-Inject a broken readiness path in the **disposable copy** of \`deployment.yaml\`, then:
-
-\`\`\`bash
-helm upgrade demo-app-helm-capstone charts/demo-app \
-  --namespace demo-helm-capstone-lab \
-  -f environments/dev/values.yaml \
-  --wait --timeout 90s
-\`\`\`
-
-Investigate:
-
-\`\`\`bash
-helm history demo-app-helm-capstone -n demo-helm-capstone-lab
-kubectl describe deployment -n demo-helm-capstone-lab
-kubectl get pods -n demo-helm-capstone-lab
-kubectl get events -n demo-helm-capstone-lab --sort-by=.lastTimestamp
-\`\`\`
-
-Rollback using the actual verified previous revision:
-
-\`\`\`bash
-helm rollback demo-app-helm-capstone <KNOWN_GOOD_REVISION> \
-  --namespace demo-helm-capstone-lab \
-  --wait --timeout 5m
-\`\`\`
-
-Verify ready replicas, EndpointSlices and HTTP health. Do not assume rollback reverses database changes, CRD changes, PersistentVolume contents, hooks or external side effects.
+If live testing is unavailable, record **Not Tested** and keep acceptance incomplete. Do not assume rollback reverses database changes, CRD changes, PersistentVolume contents, hooks or external side effects.
 
 ## 15. Failure-injection and recovery matrix
 
@@ -572,9 +564,9 @@ Use service-specific measured baselines, error budgets and approved release gate
 
 ## 17. Incident response runbook
 
-Create \`docs/RUNBOOK.md\`:
+Create `docs/RUNBOOK.md`:
 
-\`\`\`markdown
+```markdown
 # Helm and GitOps Release Incident Runbook
 
 ## Triage
@@ -598,13 +590,13 @@ Create \`docs/RUNBOOK.md\`:
 ## Follow-up
 Record root cause, impact, timeline, rollback duration, owners,
 preventive checks, and next release acceptance conditions.
-\`\`\`
+```
 
 ## 18. Change record
 
-Create \`docs/CHANGE-RECORD.md\`:
+Create `docs/CHANGE-RECORD.md`:
 
-\`\`\`markdown
+```markdown
 # Helm Chart Release Change Record
 
 Change ID:
@@ -623,7 +615,7 @@ Stop conditions:
 Backout artifact availability:
 Communications and escalation:
 Final result:
-\`\`\`
+```
 
 ## 19. Acceptance scoring rubric
 
@@ -652,7 +644,7 @@ Final result:
 - Documented, tested rollback path.
 - No bypass of registry/admission/security policy.
 
-Score 85+ with any critical failure = **NOT READY**.
+Create `docs/ACCEPTANCE.md` with category scores, evidence links, critical control results, reviewer and decision. A failed critical control or a completed score below 85 means **NOT READY**. Missing required evidence or an untested critical control, including live rollback, means **INCOMPLETE** unless a failure already requires rejection. Award **PASS** only with 85 or more, all critical controls passed and all required evidence present.
 
 ## 20. Acceptance checklist
 
@@ -674,9 +666,9 @@ Score 85+ with any critical failure = **NOT READY**.
 
 ## 21. Evidence worksheet
 
-Create \`docs/EVIDENCE.md\`:
+Create `docs/EVIDENCE.md`:
 
-\`\`\`markdown
+```markdown
 # Chapter 035 — Enterprise Helm Capstone Evidence
 
 Date:
@@ -705,27 +697,23 @@ Rollback exercise result:
 SLO baseline / after:
 Open risks / owners:
 Score / 100:
-Critical controls: PASS / FAIL
+Critical controls: PASS / FAIL / NOT TESTED
 Final decision: PASS / NOT READY / INCOMPLETE
-\`\`\`
+```
 
 ## 22. Cleanup
 
-For a **standalone disposable Helm release only**:
+For a standalone disposable Helm release, preserve evidence and follow [Chapter 034](034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) section 23 using the same pinned context, namespace and release from section 14. Stop if ownership changed.
 
-\`\`\`bash
-helm uninstall demo-app-helm-capstone -n demo-helm-capstone-lab
-\`\`\`
-
-Delete only lab-owned local render artifacts after evidence capture. Keep reviewed chart source, \`Chart.lock\`, change records and accepted evidence. Do not delete shared namespaces, CRDs, registries, cluster metrics or Argo CD-managed resources.
+Delete only lab-owned local render artifacts after evidence capture. Keep reviewed chart source, `Chart.lock`, change records and accepted evidence. Do not delete shared namespaces, CRDs, registries, cluster metrics or Argo CD-managed resources.
 
 ## 23. Knowledge assessment
 
 1. What is the operational distinction between a Helm chart and a Helm release?
 2. Why must the chart OCI digest and application image digest be recorded separately?
-3. What does \`Chart.lock\` provide, and what does it not establish?
+3. What does `Chart.lock` provide, and what does it not establish?
 4. Why must a ConfigMap update change the Pod template for environment variables?
-5. Why is \`spec.replicas\` omitted when HPA manages scaling?
+5. Why is `spec.replicas` omitted when HPA manages scaling?
 6. Which kinds of failures are outside the protection of a PDB?
 7. Why can a valid chart render still fail admission or runtime readiness?
 8. Why should Argo CD rollback use Git desired state rather than an independent Helm rollback?
@@ -742,4 +730,15 @@ Part 07 now covers:
 - **034:** Release lifecycle, upgrades, rollback and production troubleshooting.
 - **035:** Integrated enterprise Helm engineering and operations capstone.
 
-**Next: Chapter 036 — Argo CD Architecture, GitOps Reconciliation and Core Components**, beginning Part 08 — Argo CD Fundamentals and Installation.
+## Official references
+
+- [Helm dependency build](https://helm.sh/docs/helm/helm_dependency_build/)
+- [Helm provenance](https://helm.sh/docs/topics/provenance/)
+- [Helm OCI registries](https://helm.sh/docs/topics/registries/)
+- [Argo CD Helm integration](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
+- [Kubernetes Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
+- [GitLab protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+
+---
+
+[← Previous · 034](034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) · [GitOps index](../README.md) · [Next · 036 →](../08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.md)

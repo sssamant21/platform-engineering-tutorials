@@ -23,29 +23,7 @@ After this chapter, you can:
 
 ## 2. Production architecture
 
-~~~text
-GitLab protected GitOps MR -> Argo CD
-                                 |
-               EKS cluster across three AZs
-                                 |
-  VPC private subnets / VPC CNI / Pod IP allocation
-          |                   |
-      CoreDNS            kube-proxy
-          |                   |
-      Service discovery / ClusterIP
-          |
-   AWS Load Balancer Controller
-        /                 \
-      ALB                 NLB
-   HTTP / HTTPS          TCP / TLS
-        \                 /
-          Kubernetes Pods
-             |       |
-         EBS CSI   EFS CSI
-         zonal     regional multi-AZ access
-             |       |
-        snapshots / backups / recovery
-~~~
+Argo CD reconciles approved controller and workload manifests. The AWS Load Balancer Controller translates Ingress and Service intent into AWS resources. It does not proxy application traffic. The scheduler and CSI controllers coordinate storage placement independently. Section 5 distinguishes DNS, forwarding and target registration.
 
 **Ownership:** AWS manages the EKS control plane. Platform teams own VPC/subnets, CNI configuration, controller IAM, ingress rules, storage classes, PVC lifecycle, application availability and disaster recovery.
 
@@ -66,8 +44,8 @@ GitLab protected GitOps MR -> Argo CD
 
 ## 4. Prerequisites
 
-- EKS cluster and managed node group from Chapter 066.
-- Karpenter/managed capacity model from Chapter 067.
+- EKS cluster and managed node group from [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md).
+- Karpenter/managed capacity model from [Chapter 067](067-eks-managed-node-groups-karpenter-production-capacity-automation.md).
 - Approved AWS region, profile and network access.
 - EKS VPC CNI, CoreDNS and kube-proxy in healthy state.
 - EBS CSI add-on and approved AWS Load Balancer Controller release.
@@ -75,47 +53,51 @@ GitLab protected GitOps MR -> Argo CD
 - Argo CD platform AppProject and protected GitLab repository.
 - Approved KMS, ACM, DNS and IAM resources.
 
+Use standard EKS Linux EC2 workers and the open-source AWS Load Balancer Controller for these examples. Auto Mode uses different classes and provisioners. Repeat the read-only identity and temporary kubeconfig setup in [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) and load the check67 function from [Chapter 067](067-eks-managed-node-groups-karpenter-production-capacity-automation.md) in the same Bash session. Use a scoped operator and a private shell with tracing disabled. Stop on a failed check. Redact sensitive logs.
+
 ~~~bash
-aws sts get-caller-identity
-kubectl config current-context
-kubectl -n kube-system get daemonsets,deployments,pods
-kubectl get storageclasses
-kubectl get ingressclasses
-kubectl get csidrivers
+set -eu -o pipefail
+check67 || exit 1
+k66 -n kube-system get daemonsets,deployments,pods
+k66 get storageclasses,ingressclasses,csidrivers
 ~~~
 
-Verify exact cluster and AWS account before changes.
+Replace all example addresses, identities, digests and certificate values before syncing. Verify rendered resources against the installed releases.
 
 ## 5. Network packet path
 
-~~~text
-External client -> Route 53 DNS -> ALB/NLB
-  -> target group -> node or Pod IP
-  -> Kubernetes Service -> Pod
-  -> application container
+| Flow | Path |
+| --- | --- |
+| Name lookup | A client resolves a private record to load balancer addresses. Cluster Pods typically query CoreDNS for Service names. Upstream forwarding depends on the DNS configuration. |
+| IP target | Client → listener → target group → Pod IP and target port. The Service and EndpointSlices identify backends. Traffic bypasses the ClusterIP. |
+| Instance target | Client → listener → target group → node IP and NodePort → Service dataplane → eligible Pod. Use a NodePort or LoadBalancer Service with node ports allocated. |
+| In-cluster Service | Pod → ClusterIP and Service port → dataplane → selected endpoint. Headless Services return endpoint addresses instead. |
+| Egress | Pod → ENI and VPC routing → destination, endpoint or NAT according to routes and address family. |
 
-Pod -> CoreDNS -> upstream resolver -> AWS/VPC destination
-Pod -> VPC CNI ENI/IP -> route table / NAT or VPC endpoint
-~~~
-
-ALB target type **ip** registers Pod IP targets; **instance** targets nodes and NodePorts. NLB behavior depends on Service annotations, target mode and controller implementation. Trace the actual target group before troubleshooting.
+DNS resolution precedes the connection. Inspect actual target registrations, security groups and health-check ports before troubleshooting.
 
 ## 6. Subnet and Pod IP capacity
 
 Plan IPs for nodes, Pods, ENIs, load balancers, control-plane networking and scale bursts. AWS VPC CNI normally assigns VPC IPs to Pods; custom networking and prefix delegation alter allocation behavior.
 
 ~~~bash
-aws ec2 describe-subnets   --subnet-ids subnet-REPLACE   --query 'Subnets[*].{Id:SubnetId,Available:AvailableIpAddressCount,AZ:AvailabilityZone}'
-
-kubectl -n kube-system get daemonset aws-node
-kubectl -n kube-system logs daemonset/aws-node --tail=100
+check67 || exit 1
+vpc=$(aws66 eks describe-cluster --name "$cluster" --output json |
+  jq -er '.cluster.resourcesVpcConfig.vpcId | select(test("^vpc-[0-9a-f]+$"))')
+aws66 ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" \
+  --query 'Subnets[*].{Id:SubnetId,Available:AvailableIpAddressCount,AZ:AvailabilityZone}'
+k66 -n kube-system get daemonset aws-node
+k66 -n kube-system get pods -l k8s-app=aws-node -o wide
+k66 -n kube-system logs "${CNI_POD:?select aws-node on the affected node}" -c aws-node --tail=100
 ~~~
 
-Do not infer healthy IP capacity solely from node CPU utilization. A cluster can have spare CPU but fail to schedule networked Pods because ENI/IP limits or subnet addresses are exhausted.
+Match each returned subnet to its actual purpose. A Pod may already be scheduled when IP allocation fails during sandbox creation. Check FailedCreatePodSandBox events and node-side IPAM logs if container output is incomplete. Do not infer healthy IP capacity solely from node CPU utilization. A cluster can have spare CPU but fail to schedule networked Pods because ENI/IP limits or subnet addresses are exhausted.
 
 ## 7. Prefix delegation and custom networking
 
 VPC CNI prefix delegation can improve Pod IP density and allocation efficiency, but requires suitable subnet free contiguous address blocks, supported instance types and version compatibility. Custom networking can assign Pod addresses from alternate subnets and security-group designs.
+
+On supported Linux IPv4 workers each delegated /28 needs 16 contiguous addresses. Three new nodes each needing 19 Pod addresses require at least six prefixes (96 addresses) before warm capacity, primary ENI IPs and surge. Count per node and subnet. A fragmented subnet with 100 free addresses might supply no usable /28.
 
 **Change safety:** review node maxPods settings, CNI environment variables, subnet fragmentation, existing Pods and rollback. Apply to staging first; do not toggle CNI allocation mode blindly during a production incident.
 
@@ -128,10 +110,11 @@ Do not assume a NetworkPolicy is enforced simply because Kubernetes accepted its
 ## 9. CoreDNS and service discovery
 
 ~~~bash
-kubectl -n kube-system get deploy coredns
-kubectl -n kube-system get pods -l k8s-app=kube-dns
-kubectl -n kube-system get configmap coredns -o yaml
-kubectl get svc kubernetes -n default
+check67 || exit 1
+k66 -n kube-system get deploy coredns
+k66 -n kube-system get pods -l k8s-app=kube-dns
+k66 -n kube-system get configmap coredns -o yaml
+k66 get svc kubernetes -n default
 ~~~
 
 CoreDNS failures can be caused by insufficient capacity, node pressure, upstream DNS failure, network policies or CNI problems. Avoid indiscriminate restarts without capturing diagnostic evidence.
@@ -142,12 +125,12 @@ CoreDNS failures can be caused by insufficient capacity, node pressure, upstream
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: demo-web-ingress
+  name: isolated-web-ingress
   namespace: demo-staging
 spec:
   podSelector:
     matchLabels:
-      app: demo-web
+      app: isolated-web
   policyTypes: ["Ingress"]
   ingress:
     - from:
@@ -159,7 +142,7 @@ spec:
           port: 8080
 ~~~
 
-This policy only constrains selected Pods' ingress, **if** enforcement is enabled. Test DNS, monitoring, ingress-controller and health-check traffic separately before introducing default-deny policies.
+For Lab C copy only the section 12 Deployment. Rename it isolated-web and change both the selector and Pod template labels to app=isolated-web. The allowed client must carry access=frontend in the same namespace. Test new TCP connections from allowed and unlabelled Pods against a known healthy endpoint. Restrict who can set the client label. Policies are additive, so review all selectors and source egress rules. This example leaves egress unchanged. Do not select the ALB backend with this rule. The load balancer is not a frontend Pod. Validate effective source IPs, existing default-deny rules, probes and monitoring separately.
 
 ## 11. Load balancer controller architecture
 
@@ -168,14 +151,59 @@ AWS Load Balancer Controller watches Kubernetes Ingress and Service resources an
 Use a dedicated ServiceAccount with IRSA or EKS Pod Identity and the documented least-privilege IAM policy. Verify subnet tags, cluster identity, AWS API access, controller webhook certificates and release compatibility.
 
 ~~~bash
-kubectl -n kube-system get deployment aws-load-balancer-controller
-kubectl -n kube-system logs deployment/aws-load-balancer-controller --tail=100
-kubectl get ingressclasses
+check67 || exit 1
+k66 -n kube-system get deployment aws-load-balancer-controller
+k66 -n kube-system logs deployment/aws-load-balancer-controller --tail=100
+k66 get ingressclasses
 ~~~
 
 ## 12. ALB ingress example
 
+Use a synthetic non-root HTTP server listening on 8080 that returns 200 on /readyz without a particular Host header. Confirm the alb IngressClass has controller ingress.k8s.aws/alb and discover at least two eligible subnets in distinct AZs. Check free addresses, private subnet tags and target security group rules. The client CIDR below is documentation space. Replace it with a narrowly approved range. This example assumes controller-managed security groups.
+
 ~~~yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-web
+  namespace: demo-staging
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: demo-web}
+  template:
+    metadata:
+      labels: {app: demo-web}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: registry.example.internal/demo/web@sha256:REPLACE_WITH_APPROVED_DIGEST
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-web
+  namespace: demo-staging
+spec:
+  type: ClusterIP
+  selector: {app: demo-web}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -185,6 +213,10 @@ metadata:
     alb.ingress.kubernetes.io/scheme: internal
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/healthcheck-path: /readyz
+    alb.ingress.kubernetes.io/inbound-cidrs: "192.0.2.0/24"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: REPLACE_WITH_REGIONAL_ACM_CERTIFICATE_ARN
 spec:
   ingressClassName: alb
   rules:
@@ -200,7 +232,14 @@ spec:
                   number: 80
 ~~~
 
-The DNS name is illustrative and the resource is not externally reachable without appropriate private DNS, routing and a backing Service. For HTTPS, configure approved ACM certificate, listeners and TLS/security policy. Do not rely on HTTP-only examples for production exposure.
+Verify the regional ACM certificate covers the host, configure an approved listener security policy and publish the approved private DNS alias after verifying the ALB. TLS terminates at the ALB. Backend HTTP is cleartext in this lab. For required backend encryption configure and test HTTPS targets and health checks. Custom frontend security groups require separate inbound controls. Test both approved and denied sources. Internal addressing alone does not authorize clients.
+
+~~~bash
+check67 || exit 1
+k66 -n demo-staging get endpointslices -l kubernetes.io/service-name=demo-web -o wide
+k66 -n demo-staging describe ingress demo-web-internal
+aws66 elbv2 describe-target-health --target-group-arn "${TG_ARN:?verify staging target group ARN first}"
+~~~
 
 ## 13. NLB Service example
 
@@ -216,16 +255,17 @@ metadata:
 spec:
   type: LoadBalancer
   loadBalancerClass: service.k8s.aws/nlb
+  loadBalancerSourceRanges: ["192.0.2.0/24"]
   selector:
     app: demo-tcp
   ports:
     - name: tcp
-      port: 5432
-      targetPort: 5432
+      port: 9000
+      targetPort: 9000
       protocol: TCP
 ~~~
 
-This illustrates a TCP Service and must **not** be used to expose a real database without security review. Annotation and loadBalancerClass behavior depend on the installed controller and EKS mode. Check for conflicts with EKS Auto Mode or legacy in-tree controllers.
+Use only a synthetic app=demo-tcp listener on TCP/9000. Replace the client range and verify effective NLB security groups, client IP preservation and blocked-source tests before sending synthetic data. Plain TCP has no TLS here. This illustrates a TCP Service and must **not** be used to expose a real database without security review. Annotation and loadBalancerClass behavior depend on the installed controller and EKS mode. Check for conflicts with EKS Auto Mode or legacy in-tree controllers.
 
 ## 14. ALB versus NLB
 
@@ -243,7 +283,7 @@ Choose based on actual protocol and security needs, not solely perceived perform
 
 ## 15. Ingress and certificate governance
 
-- Restrict public ingress creation through policy and AppProjects.
+- Restrict kinds and destinations through AppProjects. Enforce annotation values, source ranges, IngressGroup membership and exposure with admission policy and CI.
 - Prefer internal ALBs for private applications.
 - Require HTTPS with approved ACM certificates for user-facing applications.
 - Manage DNS through approved Route 53/external-dns workflow.
@@ -257,9 +297,10 @@ Choose based on actual protocol and security needs, not solely perceived perform
 EBS CSI provisions Amazon EBS volumes for Kubernetes PersistentVolumes. EBS is AZ-scoped and generally ReadWriteOnce-style block storage; shared multi-node filesystem access requires a different design.
 
 ~~~bash
-aws eks list-addons --cluster-name demo-eks-staging --region us-east-1
-kubectl get csidriver ebs.csi.aws.com
-kubectl -n kube-system get pods | grep ebs
+check67 || exit 1
+aws66 eks list-addons --cluster-name "$cluster"
+k66 get csidriver ebs.csi.aws.com
+k66 -n kube-system get pods | grep ebs
 ~~~
 
 Controller IAM must permit only necessary EBS operations, with KMS permissions where encryption uses a customer-managed key.
@@ -282,13 +323,15 @@ allowVolumeExpansion: true
 
 **Operational note:** Retain reduces accidental data loss but can leave chargeable orphaned volumes. Use inventory and approved cleanup. WaitForFirstConsumer aligns volume provisioning with the selected Pod's AZ.
 
-## 18. EBS PVC and StatefulSet example
+## 18. EBS PVC and single-writer test Deployment
 
 ~~~yaml
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: demo-data
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   namespace: demo-staging
 spec:
   accessModes: ["ReadWriteOnce"]
@@ -296,9 +339,48 @@ spec:
   resources:
     requests:
       storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: volume-check
+  namespace: demo-staging
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: volume-check}
+  template:
+    metadata:
+      labels: {app: volume-check}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: reader
+          image: registry.example.internal/demo/tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+          command: ["sleep", "3600"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: demo-data
 ~~~
 
-Mount this PVC only to a disposable test workload with compatible scheduling. A PVC alone does not demonstrate application-consistent backup, durability or cross-AZ failover.
+Use an image with sleep, a shell and checksum tools. Stop and remove the consumer through Git after testing. A Deployment restarts an exited container. ReadWriteOnce permits multiple Pods on one node. Recreate limits overlap during upgrades but does not fence writers. Keep one test replica and use application fencing for real data. A StatefulSet with volumeClaimTemplates can give each ordinal an independent claim.
+
+A Pending claim before its consumer is expected with WaitForFirstConsumer. Avoid spec.nodeName because it bypasses scheduling. Verify the bound PV node affinity against the node zone and confirm encryption and key ID on the EC2 volume. Mount this PVC only to a disposable test workload with compatible scheduling. A PVC alone does not demonstrate application-consistent backup, durability or cross-AZ failover.
 
 ## 19. EBS topology and multi-AZ reliability
 
@@ -308,19 +390,61 @@ For PostgreSQL, Elasticsearch, MongoDB and other stateful systems, storage-level
 
 ## 20. EBS snapshots and recovery
 
-Use the AWS EBS CSI snapshot controller and VolumeSnapshot CRDs where supported. Snapshot operations require correct IAM, driver, snapshot class and volume topology.
+Install the common CSI snapshot controller, an EBS CSI driver with snapshot support and matching snapshot CRDs. Snapshot operations require correct IAM, driver, snapshot class and volume topology.
 
 ~~~bash
-kubectl get volumesnapshotclasses
-kubectl get crd volumesnapshots.snapshot.storage.k8s.io
-kubectl -n demo-staging get pvc,pv
+check67 || exit 1
+k66 get volumesnapshotclasses
+k66 get crd volumesnapshots.snapshot.storage.k8s.io
+k66 -n demo-staging get pvc,volumesnapshots
+k66 get pv
 ~~~
 
-Test restoration into a **new** PVC and disposable workload; never overwrite production data during a recovery drill. Define RPO/RTO and retention.
+Use three separate sync steps. First deploy the platform class. Then write a unique synthetic marker, save its checksum outside the volume, stop writes, flush and unmount the source before syncing the snapshot. Verify status.readyToUse is true, bound content, restore size and no error. Only then sync the new claim with a separate consumer.
+
+~~~yaml
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: ebs-staging-retain
+driver: ebs.csi.aws.com
+deletionPolicy: Retain
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  name: demo-checkpoint
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  volumeSnapshotClassName: ebs-staging-retain
+  source:
+    persistentVolumeClaimName: demo-data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-restored
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: gp3-encrypted-staging
+  dataSource:
+    name: demo-checkpoint
+    kind: VolumeSnapshot
+    apiGroup: snapshot.storage.k8s.io
+  resources:
+    requests: {storage: 20Gi}
+~~~
+
+Keep the snapshot and restored claim in the same namespace. Request at least the reported restore size. Copy the section 18 Deployment with a distinct name, selector and template label (volume-restore), set claimName to demo-restored and mount it read-only for comparison. Verify distinct volume IDs and the saved checksum. Measure recovered data age and elapsed time to usable service against RPO and RTO. Inventory retained snapshots and volumes for approved cleanup. Never overwrite the source.
 
 ## 21. EFS CSI and shared filesystem
 
-EFS supports regional multi-AZ shared filesystem access, subject to mount targets, network rules, access points and performance configuration. It can be appropriate for workloads needing ReadWriteMany, but it is not a drop-in replacement for low-latency database block storage.
+Choose Regional EFS for this lab. One Zone has a different failure boundary. Regional EFS supports regional multi-AZ shared filesystem access, subject to mount targets, network rules, access points and performance configuration. It can be appropriate for workloads needing ReadWriteMany, but it is not a drop-in replacement for low-latency database block storage.
 
 ~~~yaml
 apiVersion: storage.k8s.io/v1
@@ -334,9 +458,23 @@ parameters:
   directoryPerms: "750"
 reclaimPolicy: Retain
 volumeBindingMode: Immediate
+mountOptions: ["tls"]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-shared
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  storageClassName: efs-staging
+  accessModes: ["ReadWriteMany"]
+  resources:
+    requests: {storage: 5Gi}
 ~~~
 
-The EFS filesystem ID is a placeholder. Verify EFS mount targets in required AZs, security groups allowing NFS TCP/2049, encryption, access point policy and driver IAM.
+The request is Kubernetes metadata and does not enforce a 5 GiB EFS quota. Dynamic provisioning creates an access point on an existing filesystem. Verify encryption at rest separately from transport TLS. The EFS filesystem ID is a placeholder. Verify EFS mount targets in required AZs, security groups allowing NFS TCP/2049, encryption, access point policy and driver IAM.
 
 ## 22. EBS versus EFS selection
 
@@ -370,7 +508,11 @@ gitops/
         deployment.yaml
         service.yaml
         ingress.yaml
+        kustomization.yaml
+      storage-lab/
+        kustomization.yaml
         pvc.yaml
+        consumer.yaml
   policies/
     ingress-security/
     storage-retention/
@@ -382,43 +524,55 @@ gitops/
 
 Platform controllers and CRDs should be managed by a privileged platform AppProject. Application AppProjects should have narrow destination namespaces and permitted resource kinds. Avoid overlapping Terraform and Argo CD ownership of the same add-on.
 
+Use separate stages for platform dependencies, workload consumers and restores. Require explicit approval for pruning and Application deletion of retained resources. These Argo CD options do not protect against direct API deletion or namespace removal. Restrict those paths separately.
+
 ## 24. GitLab validation pipeline
 
+Build a reviewed staging overlay at gitops/clusters/eks-staging with its own kustomization.yaml referencing platform, demo-web and active storage-lab resources. Keep credentials and Secret objects out of this example artifact. Validate each staged restore overlay before promotion. Provide a trusted schema mirror for pinned CRDs using the CI variable below and set KUBE_VERSION to the approved target version.
+
 ~~~yaml
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 stages: [render, validate, policy]
 
 render:
   stage: render
-  image: registry.example.internal/ci/kustomize:PINNED_DIGEST
+  image: registry.example.internal/ci/kustomize@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
-    - kustomize build gitops/clusters/eks-staging/apps/demo-web > rendered.yaml
+    - kustomize build gitops/clusters/eks-staging > rendered.yaml
   artifacts:
+    access: maintainer
     paths: [rendered.yaml]
     expire_in: 1 day
 
 validate:
   stage: validate
-  image: registry.example.internal/ci/kubeconform:PINNED_DIGEST
+  image: registry.example.internal/ci/kubeconform@sha256:REPLACE_WITH_APPROVED_DIGEST
   needs: [render]
   script:
-    - kubeconform -strict -summary rendered.yaml
+    - test -s rendered.yaml
+    - kubeconform -strict -summary -kubernetes-version "${KUBE_VERSION:?}" -schema-location default -schema-location "${CRD_SCHEMA_TEMPLATE:?}" rendered.yaml
 
 policy:
   stage: policy
-  image: registry.example.internal/ci/policy-tools:PINNED_DIGEST
+  image: registry.example.internal/ci/policy-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   needs: [render]
   script:
     - ./ci/check-ingress-exposure.sh rendered.yaml
     - ./ci/check-storage-retention.sh rendered.yaml
 ~~~
 
-The internal scripts and pinned images are illustrative; implement them in the repository. CRDs require matching schemas, and a schema-valid manifest can still be insecure.
+Use shell-capable runner images with the required tools and a compatible entrypoint. The internal scripts and image references are illustrative. Implement them in the repository. CRDs require matching schemas, and a schema-valid manifest can still be insecure.
 
 ## 25. Observability baseline
 
 Monitor VPC CNI IP allocation, subnet free addresses, CoreDNS error rate/latency, service endpoint readiness, ALB/NLB target health, controller reconcile errors, 4xx/5xx rates, connection resets, EBS attach/detach time, PVC Pending duration, EFS mount failures, volume capacity, storage IOPS/latency and cross-AZ transfer cost.
 
 Metric names differ by version and provider. Validate actual telemetry before writing alerts.
+
+Before each lab, record the target, time and cost limits, rollback owner and baseline. Stop on unexpected exposure, shared impact or data risk. Restore reviewed Git state, verify controller reconciliation and inventory retained AWS resources. Missing evidence stays pending.
 
 ## 26. Lab A — VPC subnet and Pod IP inventory
 
@@ -446,9 +600,9 @@ Metric names differ by version and provider. Validate actual telemetry before wr
 
 1. Confirm policy enforcement is enabled.
 2. Deploy client, server and unauthorized test Pods.
-3. Apply a scoped ingress policy.
+3. Confirm both clients reach the server before applying the scoped ingress policy.
 4. Verify authorized client connects.
-5. Verify unauthorized client is denied.
+5. Verify the unauthorized client loses access while the allowed client still succeeds. Check policy logs and rule out DNS and egress failures.
 6. Test DNS and monitoring exceptions.
 
 **Pass:** intended allow/deny behavior is enforced, not merely accepted by API.
@@ -511,7 +665,7 @@ Metric names differ by version and provider. Validate actual telemetry before wr
 ## 34. Lab I — EBS AZ mismatch
 
 1. Create a disposable EBS-backed PVC.
-2. Identify PV node affinity.
+2. Bind it using the section 18 consumer, record PV affinity, then stop the consumer and verify detachment before trying another zone.
 3. Attempt incompatible Pod AZ scheduling in staging.
 4. Observe scheduler events.
 5. Restore compatible node placement.
@@ -543,8 +697,8 @@ Metric names differ by version and provider. Validate actual telemetry before wr
 
 ## 37. Lab L — CSI IAM denial
 
-1. Remove a narrowly scoped staging EBS CSI permission.
-2. Create a disposable PVC.
+1. Use an isolated cluster with a dedicated CSI role, independent recovery credentials and a timed rollback. Deny only the test provisioning action. If unavailable, simulate the policy and leave live recovery pending.
+2. Create a disposable PVC and a schedulable consumer to trigger delayed provisioning.
 3. Observe provisioning failure and AWS AccessDenied.
 4. Inspect driver logs and CloudTrail.
 5. Restore only required permission.
@@ -651,7 +805,7 @@ Metric names differ by version and provider. Validate actual telemetry before wr
 
 1. Freeze destructive GitOps or storage changes.
 2. Confirm latest valid application-consistent backup and snapshot.
-3. Restore into isolated PVC/namespace.
+3. Restore into a new isolated PVC in the snapshot namespace. For another namespace use an approved backup import or snapshot transfer procedure.
 4. Validate data and application semantics before cutover.
 5. Execute controlled workload recovery.
 6. Measure RPO/RTO and reconcile GitOps state.
@@ -721,7 +875,27 @@ Evidence archive and owner:
 9. Why are EBS snapshots insufficient for some database recovery objectives?
 10. What GitOps controls prevent accidental storage deletion?
 
+### Answer guide
+
+1. CPU and ENI slots, available prefixes and address space are independent limits.
+2. IP mode sends traffic to Pod addresses. Instance mode sends it to node ports.
+3. Admission can succeed without a policy engine enforcing the resource.
+4. Check resource pressure, routes, CNI, DNS egress and upstream resolvers.
+5. Choose ALB for HTTP routing and NLB for transport-level listeners.
+6. An EBS volume attaches within its AZ. Replicate or restore for another zone.
+7. Delayed binding lets the scheduler consider the consumer before provisioning.
+8. Choose EFS when multiple nodes need shared files and performance is adequate.
+9. A block snapshot alone may lack transaction consistency or point-in-time recovery.
+10. Combine protected reviews, admission, scoped RBAC, prune and deletion confirmations, retained resources and tested backups.
+
 ## 51. References
+
+- [ALB Ingress annotations](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/)
+- [NLB Service annotations](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/service/annotations/)
+- [EKS CSI snapshot prerequisites](https://docs.aws.amazon.com/eks/latest/userguide/csi-snapshot-controller.html)
+- [VPC CNI Linux prefix mode](https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html)
+- [PersistentVolume access modes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
+- [Argo CD sync options](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/)
 
 - [Amazon VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
 - [EKS Networking](https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html)
@@ -736,4 +910,4 @@ Evidence archive and owner:
 
 ---
 
-**Chapter 068 complete.** Next: **Chapter 069 — EKS Security, Workload Identity, Observability and Upgrade Operations**.
+[← Previous · 067](067-eks-managed-node-groups-karpenter-production-capacity-automation.md) · [GitOps index](../README.md) · [Next · 069 →](069-eks-security-workload-identity-observability-upgrade-operations.md)

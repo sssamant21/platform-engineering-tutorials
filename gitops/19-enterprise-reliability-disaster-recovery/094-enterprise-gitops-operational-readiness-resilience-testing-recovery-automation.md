@@ -9,7 +9,7 @@
 
 ## 1. Objectives
 
-Build repeatable operational-readiness checks and resilience test gates; implement a fail-closed GitOps recovery pipeline; validate backup freshness and integrity, immutable artifacts, identity, control-plane bootstrap and database consistency; separate plan from execute; prove RTO/RPO; and produce an auditable production readiness decision.
+Build repeatable operational-readiness checks and resilience test gates; build a restricted planning pipeline and model recovery decisions; validate backup freshness and integrity, immutable artifacts, identity, control-plane bootstrap and database consistency; separate plan from execute; prove RTO/RPO; and produce an auditable production readiness decision.
 
 ## 2. Reliability automation principles
 
@@ -58,261 +58,251 @@ A passing Argo CD health check does not prove a business transaction, data consi
 
 ## 5. Example read-only preflight script
 
-Save the following as `scripts/dr-preflight.sh`. It deliberately does not modify the cluster.
+Save as `scripts/dr-preflight.sh`. This example assumes Argo CD and the workload share a disposable cluster. For separate clusters use independent inventories and clients as in Chapter 093. Mount a trusted, immutable kubeconfig at /run/dr/config and a file at /run/dr/inventory with exactly one line containing the approved API URL and the UIDs of kube-system, gitops-dr-lab and argocd, in that order, separated by spaces. Obtain these independently from the platform owner. Verify cloud account, CA trust, credential source and expiry before mounting. Disable insecure TLS and prevent job users from replacing the mounts or overriding trusted tools.
+
+Grant get on those named namespaces and list on only the resources below in their respective namespaces. The script checks list authorization and performs the actual lists. Even a successful empty list proves access only. The change ID is a correlation field. Verify ticket authority independently.
 
 ```bash
 #!/usr/bin/env bash
 set -Eeuo pipefail
-: "${APPROVED_CONTEXT:?Set approved disposable context}"
-: "${LAB_NS:?Set disposable namespace}"
-: "${CHANGE_ID:?Set approved change ID}"
-actual="$(kubectl config current-context)"
-if [[ "$actual" != "$APPROVED_CONTEXT" ]]; then
-  echo "BLOCKED: context $actual is not $APPROVED_CONTEXT" >&2
-  exit 20
-fi
-kubectl get namespace "$LAB_NS" >/dev/null
-kubectl auth can-i get deployments -n "$LAB_NS" | grep -qx yes
-kubectl -n "$LAB_NS" get deploy,pods,svc
-kubectl -n argocd get applications.argoproj.io -o wide
-printf 'PASS change=%s context=%s namespace=%s time=%s\n' \
-  "$CHANGE_ID" "$actual" "$LAB_NS" "$(date -u +%FT%TZ)"
+umask 077
+[[ ${CHANGE_ID:-} =~ ^CHG-[0-9]{1,12}$ ]] || exit 20
+[[ ${RECOVERY_MODE:-} == plan ]] || exit 21
+read -r server system_uid lab_uid argo_uid extra < /run/dr/inventory
+[[ $server == https://?* && -n $system_uid && -n $lab_uid && -n $argo_uid && -z $extra ]] || exit 22
+k=(kubectl --kubeconfig=/run/dr/config --context=dr-staging --request-timeout=15s)
+actual=$("${k[@]}" config view --minify -o jsonpath='{.clusters[0].cluster.server}')
+[[ $actual == "$server" ]] || exit 23
+verify_ns() {
+  local uid
+  uid=$("${k[@]}" get namespace "$1" -o jsonpath='{.metadata.uid}') || return 1
+  [[ $uid == "$2" ]]
+}
+verify_ns kube-system "$system_uid"
+verify_ns gitops-dr-lab "$lab_uid"
+verify_ns argocd "$argo_uid"
+inspect() {
+  "${k[@]}" auth can-i list "$2" -n "$1" --quiet
+  "${k[@]}" -n "$1" get "$2" -o name >/dev/null
+}
+for kind in deployments.apps pods services; do
+  inspect gitops-dr-lab "$kind"
+done
+inspect argocd applications.argoproj.io
+stamp=$(date -u +%FT%TZ)
+mkdir recovery-evidence
+printf 'access=verified change=%s context=dr-staging namespace=gitops-dr-lab utc=%s execution=blocked\n' \
+  "$CHANGE_ID" "$stamp" > recovery-evidence/access.txt
 ```
 
-**Negative tests:** unset `CHANGE_ID`, set a mismatched context, use a missing namespace, or remove read permission. Every case must return nonzero and make no mutation.
+Run from a clean trusted working directory. Existing evidence directories cause a failure. Keep stderr and job logs restricted. Test wrong endpoint, recreated namespaces, denied access and a failed list after a positive authorization check. None may produce a success record.
 
 ## 6. Example GitLab CI recovery gate
 
-The example runs inspection and a manually approved **plan-only** stage. It is a template; pin a vetted image by digest, use a restricted runner, protected variables and an approved Kubernetes identity before enabling.
+Use this as a dedicated pipeline. Replace the image placeholder with an approved digest for an image containing Bash, kubectl and core utilities. Use an isolated protected runner with a fresh workspace. Restrict pipeline and manual job variable overrides, protect the default branch and configure the recovery-plan environment with authorized operators before use. Where environment protection is unavailable, enforce authorization separately before providing access. The validation job runs automatically on eligible pushes and needs its own restricted read-only identity.
 
 ```yaml
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+    - when: never
 stages: [validate, plan]
+default:
+  image: registry.example.invalid/platform/kubectl@sha256:REPLACE_WITH_VERIFIED_DIGEST
+  tags: [protected-dr]
 variables:
-  GIT_STRATEGY: fetch
+  GIT_STRATEGY: clone
   RECOVERY_MODE: "plan"
 dr_validate:
+  timeout: 5m
   stage: validate
-  image: registry.example.invalid/platform/kubectl@sha256:REPLACE_WITH_VERIFIED_DIGEST
   script:
-    - test "$RECOVERY_MODE" = "plan"
     - bash scripts/dr-preflight.sh
   artifacts:
-    when: always
-    expire_in: 7 days
-    paths: [recovery-evidence/]
+    expire_in: 1 day
+    paths: [recovery-evidence/access.txt]
 dr_plan:
+  timeout: 5m
   stage: plan
-  image: registry.example.invalid/platform/kubectl@sha256:REPLACE_WITH_VERIFIED_DIGEST
+  environment:
+    name: recovery-plan
   when: manual
   allow_failure: false
-  needs: [dr_validate]
+  needs:
+    - job: dr_validate
+      artifacts: true
   script:
-    - test "$RECOVERY_MODE" = "plan"
-    - echo "PLAN ONLY — review recovery dependencies, backups, owners and rollback"
-  rules:
-    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
+    - test "$RECOVERY_MODE" = plan
+    - test -s recovery-evidence/access.txt
+    - |
+      set -eu
+      mkdir plan-output
+      {
+        cat recovery-evidence/access.txt
+        printf 'commit=%s pipeline=%s\n' "${CI_COMMIT_SHA:?}" "${CI_PIPELINE_ID:?}"
+        echo 'Pending review: backup and key access, isolated restore, integrity, fencing, synthetic tests, rollback owner'
+        echo 'No execution authorized'
+      } > plan-output/plan.txt
+  artifacts:
+    expire_in: 1 day
+    paths: [plan-output/plan.txt]
 ```
 
-Do not treat `when: manual` alone as sufficient authorization: enforce protected environments, restricted runners, protected branches and appropriate approval policy. Keep actual recovery execution in a separately reviewed workflow with explicit, bounded parameters.
+The manual job packages the upstream result. It cannot establish current readiness. Retain the GitLab audit record for the operator and approvals. Restrict artifact access and check actual retention settings. Re-run validation if evidence expires or scope changes. Keep execution in a separate reviewed workflow. Bind approvals to the exact target, release, backup, plan digest and expiry. Immediately recheck gates under an exclusive recovery lock and record durable operation IDs. After a timeout reconcile actual state before any retry.
 
 ## 7. Hands-on labs — 18 operational exercises
 
 All exercises require a recorded hypothesis, expected result, exact context, UTC timestamp, rollback owner, evidence artifact and stop condition. Substitute only disposable resources.
 
+Stop on any unexpected scope, credential exposure, loss of telemetry, uncertain writer authority or failed transaction. Preserve redacted evidence. Run any change under separate staging approval.
+
 ### Lab 01 — Operational inventory
 
-**Procedure:** Discover cluster, GitOps apps, critical namespaces and recovery owners.
+Map account, API endpoint, namespace UIDs, Argo CD destinations and owners against independent inventory.
 
-```bash
-kubectl config current-context
-kubectl -n argocd get applications,applicationsets,appprojects
-kubectl get nodes -o wide
-```
-
-**Acceptance:** Inventory has owners, dependencies and classification. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Reject any unmapped dependency or shared production target.
 
 ### Lab 02 — Readiness baseline
 
-**Procedure:** Measure healthy workload, sync state, available replicas and SLO evidence.
+Collect ten minutes of independent transaction results, p95 latency, error rate, ready replicas and revision age. Agree thresholds before testing.
 
-```bash
-kubectl -n "$LAB_NS" get deploy,pods,svc
-kubectl -n argocd get applications -o wide
-```
-
-**Acceptance:** Baseline timestamp and expected steady state. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Record sample counts and UTC range. Missing traffic or telemetry leaves the baseline unknown.
 
 ### Lab 03 — Read-only preflight script
 
-**Procedure:** Implement context allowlist, namespace check and fail-closed dependency probes.
+In a fresh workspace set CHANGE_ID to a synthetic value such as CHG-42 and RECOVERY_MODE to plan. Export both and run Section 5 with Bash. Repeat with a mismatched inventory fixture.
 
-```bash
-test "$(kubectl config current-context)" = "$APPROVED_CONTEXT"
-kubectl get namespace "$LAB_NS"
-```
-
-**Acceptance:** Script refuses unapproved context. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Only the matching authorized fixture produces access.txt.
 
 ### Lab 04 — Artifact verification
 
-**Procedure:** Confirm pinned Git revision, image digests and signature policy before restore.
+Compare the checked-out commit with an independently approved release manifest. Verify the signer identity and trust root for each digest, including init containers, and check chart content against its lock or digest.
 
-```bash
-git rev-parse HEAD
-kubectl -n "$LAB_NS" get deploy -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.template.spec.containers[*].image}{"\n"}{end}'
-```
-
-**Acceptance:** Immutable release manifest saved. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Reject a substituted digest or untrusted signer even when the tag matches.
 
 ### Lab 05 — Backup freshness gate
 
-**Procedure:** Check Velero backup completion, errors and age against RPO target.
+Inspect the selected Velero backup UID, phase, errors, warnings, item coverage, volume results and retention. Validate the database checkpoint and available log chain separately.
 
-```bash
-velero backup get
-velero backup describe "$LAB_BACKUP" --details
-```
-
-**Acceptance:** Stale or partial backup blocks recovery. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Reject incomplete coverage, missing keys or an excessive recovery gap. Backup completion time alone cannot establish the checkpoint.
 
 ### Lab 06 — Secrets readiness gate
 
-**Procedure:** Verify external secret reconciliation and DR key grants without printing secret values.
+Use synthetic ciphertext and the intended recovery identity. Verify decryption and process adoption via a nonsecret version marker. Repeat with an unauthorized identity.
 
-```bash
-kubectl -n "$LAB_NS" get externalsecrets -o wide
-kubectl -n "$LAB_NS" get serviceaccounts
-```
-
-**Acceptance:** Secret availability verified securely. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Only the intended identity succeeds. Keep plaintext and credentials out of logs.
 
 ### Lab 07 — Argo CD dependency ordering
 
-**Procedure:** Review AppProject, CRD, controller, repo-server and Application dependencies.
+Draw the dependency graph from network and storage to CRDs, ready controllers, projects, repositories and Applications. Simulate a missing CRD.
 
-```bash
-kubectl -n argocd get deploy,sts,pods
-kubectl get crd | grep argoproj
-```
-
-**Acceptance:** Bootstrap graph and version lock documented. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Block dependent sync until APIs are served and controllers are ready. Keep auto-sync and pruning contained during bootstrap.
 
 ### Lab 08 — CI recovery pipeline lint
 
-**Procedure:** Run a local or protected pipeline syntax validation on a staging recovery workflow.
+Use GitLab CI Lint with the complete configuration and simulate the default branch push. Test an unprotected ref, tag, unauthorized operator and expired artifact in an isolated project.
 
-```bash
-git diff --check
-git status --short
-```
-
-**Acceptance:** Pipeline cannot bypass approval. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Only the eligible push creates the workflow. Verify manual job restrictions separately from syntax checks.
 
 ### Lab 09 — Dry-run Kubernetes apply
 
-**Procedure:** Use server-side dry run only on disposable namespace manifests; detect RBAC and schema failures.
+Use a separate approved sandbox identity with get and patch permissions for one disposable ConfigMap. Check the explicit target as in Section 5. Submit the fixture below with server dry run.
+
+**Acceptance.** Verify no persisted change. Repeat with the read-only identity and expect denial. Stop if admission cannot support dry run.
+
+In a dedicated Bash session with the verified sandbox kubeconfig at /run/dr/dry-config, confirm the existing dr-marker object is disposable. Dry run requires the same authorization as a real request. Never grant this permission to the CI inspection identity.
 
 ```bash
-kubectl apply --dry-run=server -n "$LAB_NS" -f ./lab-manifests/
+set -euo pipefail
+kubectl --kubeconfig=/run/dr/dry-config --context=dr-staging --request-timeout=15s \
+  -n gitops-dr-lab apply --server-side --dry-run=server --validate=strict -f - <<'YAML'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dr-marker
+  namespace: gitops-dr-lab
+data:
+  marker: rehearsal
+YAML
 ```
-
-**Acceptance:** Zero unexpected mutations. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
 
 ### Lab 10 — Recovery plan mode
 
-**Procedure:** Generate planned operations, dependencies, approvals and estimated impact without executing.
+Run the manual job with a valid upstream artifact. Match its commit and change ID to the ticket. Have a second operator supply named owners, scope, impact estimate, rollback and expiry in the review record.
 
-```bash
-printf '%s\n' 'PLAN ONLY: validate context, backup, owners, restore target, and rollback'
-```
-
-**Acceptance:** Plan artifact reviewed by second operator. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Missing evidence blocks review. Neither job can authorize restoration.
 
 ### Lab 11 — Clean-room restore
 
-**Procedure:** Restore disposable namespace resources to isolated destination using approved backup.
+Use the isolated ConfigMap exercise from [Chapter 092](092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md). Select the exact backup and explicitly limit source namespace and resource types. Exclude cluster resources. Verify the empty destination, distinct storage and blocked production connectivity before a separately approved restore.
 
-```bash
-velero restore create "$LAB_RESTORE" --from-backup "$LAB_BACKUP" --namespace-mappings "$LAB_NS:$RESTORE_NS" --wait
-velero restore describe "$LAB_RESTORE" --details
-```
-
-**Acceptance:** No collisions and restore reports success. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Namespace mapping renames targets but does not filter the backup. Check skipped items, errors, warnings and marker contents. Record database recovery separately.
 
 ### Lab 12 — Data consistency verification
 
-**Procedure:** Compare synthetic application record counts and checksums to recorded recovery point.
+At a common checkpoint compare ordered committed IDs against the independent ledger from [Chapter 093](093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md). Compare canonical row hashes, totals and referential invariants. Inject a changed amount while keeping counts equal.
 
-```bash
-kubectl -n "$RESTORE_NS" get pods,svc -o wide
-kubectl -n "$RESTORE_NS" get events --sort-by=.lastTimestamp | tail -15
-```
-
-**Acceptance:** Data owner signs consistency proof. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Detect the alteration and quarantine the result. Obtain data-owner signoff only after reconciliation.
 
 ### Lab 13 — Writer fencing gate
 
-**Procedure:** Use a simulated DB role or lease to prove old writer is isolated before any promotion.
+Model an unreachable former primary and an expired lease with an active stale client. Require storage or database enforcement and verify former-writer denial on reconnect in a separate isolated drill.
 
-```bash
-kubectl -n "$LAB_NS" get endpointslices,svc
-kubectl -n "$RESTORE_NS" get endpointslices,svc
-```
-
-**Acceptance:** Single-writer invariant enforced. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Unknown authority blocks writes. A simulated decision or endpoint list cannot certify fencing.
 
 ### Lab 14 — Synthetic transaction gate
 
-**Procedure:** Execute end-to-end read/write against disposable recovery service.
+After verified isolation and writer authorization, use the private staging client to create a unique synthetic order, read it back and repeat with the same idempotency key.
 
-```bash
-curl --fail --silent --show-error --max-time 5 "$LAB_HEALTH_URL"
-```
-
-**Acceptance:** Health and business transaction pass. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Verify one durable record with the expected amount and one downstream effect. Resolve ambiguous timeouts before retry.
 
 ### Lab 15 — Recovery observability
 
-**Procedure:** Measure detection, reconcile delay, error rate and no-data alerts using independent telemetry.
+Record independent alert delivery, reconciliation latency and client success through recovery. Simulate a missing heartbeat.
 
-```bash
-kubectl -n argocd get applications -o wide
-kubectl -n "$RESTORE_NS" get pods -o wide
-```
-
-**Acceptance:** Measured RTO and observed RPO recorded. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Missing telemetry stops the exercise. Compare the verified timeline with Section 11.
 
 ### Lab 16 — Rollback automation rehearsal
 
-**Procedure:** Test explicit rollback approval and reverse-order restoration without touching production.
+Test abort before writes and after a synthetic write. In the second case stop intake, preserve new transactions and reconcile the return site before switching authority.
 
-```bash
-git status --short
-kubectl config current-context
-```
-
-**Acceptance:** Rollback gate fails closed on uncertainty. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Require a new fence and parity proof before reverse promotion. A Git revert cannot undo committed data.
 
 ### Lab 17 — Audit and evidence packaging
 
-**Procedure:** Create signed evidence checklist with change ID, UTC timestamps, revisions, backup ID and reviewers.
+Package the redacted report, job IDs, timestamps, backup identifiers and reviewer decisions. Sign the manifest using the approved evidence service.
 
-```bash
-date -u +%FT%TZ
-git rev-parse HEAD
-```
-
-**Acceptance:** Evidence complete and secrets redacted. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
+**Acceptance.** Verify the signature independently and ensure a modified copy fails verification.
 
 ### Lab 18 — Unattended negative tests
 
-**Procedure:** Test failure modes: wrong context, missing backup, stale snapshot, denied identity, duplicate writer, missing approval.
+Run the offline model below, then test each Section 10 failure independently in staging. Include a timeout following a submitted operation.
 
-```bash
-test "$(kubectl config current-context)" = "$APPROVED_CONTEXT" && echo 'context OK'
+**Acceptance.** Require a blocked decision for every unsafe input and no duplicate submission after an ambiguous result.
+
+This Python model checks final evidence for a staging traffic decision. It trusts its inputs and performs no actions. In a real workflow independently authenticate each result, bind it to this operation and reject expired evidence.
+
+```python
+required = set("scope approvals source keys bootstrap restored integrity fenced transaction telemetry rollback".split())
+
+def eligible(evidence, gap_seconds, rpo_seconds):
+    return (
+        type(evidence) is dict
+        and evidence.keys() == required
+        and all(value is True for value in evidence.values())
+        and type(gap_seconds) is int
+        and type(rpo_seconds) is int
+        and 0 <= gap_seconds <= rpo_seconds
+    )
+
+good = dict.fromkeys(required, True)
+assert eligible(good, 300, 300)
+assert not eligible(good, 301, 300)
+for gate in required:
+    for bad in (False, None, 1, "true"):
+        assert not eligible({**good, gate: bad}, 0, 300)
+    assert not eligible({k: True for k in required - {gate}}, 0, 300)
 ```
-
-**Acceptance:** All unsafe conditions halt before mutation. **Abort:** unexpected environment, resource scope, credential exposure, data-authority ambiguity or failed synthetic check. Record evidence and corrective action.
 
 ## 8. Troubleshooting — 20 recovery automation failures
 
@@ -321,17 +311,17 @@ test "$(kubectl config current-context)" = "$APPROVED_CONTEXT" && echo 'context 
 | 1 | Wrong kube context | Preflight context mismatch | Stop immediately; require allowlisted context and human approval |
 | 2 | Missing namespace | kubectl NotFound | Create only approved disposable destination after review |
 | 3 | RBAC denied | Forbidden | Verify least-privilege DR role; never use cluster-admin shortcut |
-| 4 | Backup stale | Age exceeds RPO | Block restore; select validated recovery point |
-| 5 | Backup partial | Velero PartiallyFailed | Review item errors and re-run isolated restore |
+| 4 | Backup stale | Verified recovery gap exceeds RPO | Block restore; select validated recovery point |
+| 5 | Backup partial | Velero PartiallyFailed | Reject partial backup and validate a complete replacement |
 | 6 | Object storage denied | AccessDenied | Verify bucket policy, role and KMS grants |
 | 7 | Restore collision | AlreadyExists | Use isolated target or approved resource mapping |
 | 8 | CRD absent | No matches for kind | Bootstrap matching CRD/controller first |
 | 9 | Argo CD unhealthy | Unknown or Degraded | Inspect controller, repo-server, repository credentials and events |
 | 10 | Git mirror behind | Missing revision | Block promotion; verify refs and provenance |
-| 11 | OCI digest unavailable | ImagePullBackOff | Recover signed artifact in secondary registry |
+| 11 | OCI digest unavailable | Pull failure and confirmed missing digest | Distinguish auth and network failures before restoring the signed artifact |
 | 12 | Image policy rejected | Admission denied | Validate signature and trust root |
 | 13 | ExternalSecret not ready | SecretSyncError | Check workload identity and provider connectivity |
-| 14 | CSI class unavailable | Snapshot unsupported | Use compatible driver or native DB backup |
+| 14 | StorageClass missing | PVC references absent class | Use compatible driver or native DB backup |
 | 15 | Restore checksum mismatch | Synthetic data differs | Quarantine restore and retry from consistent point |
 | 16 | Dual writer possible | Old primary not fenced | Abort promotion; enforce authoritative lease/fence |
 | 17 | Synthetic check fails | 5xx or incorrect response | Hold traffic; diagnose service/data dependencies |
@@ -341,59 +331,47 @@ test "$(kubectl config current-context)" = "$APPROVED_CONTEXT" && echo 'context 
 
 ## 9. Eight production recovery runbooks
 
+Rehearse these decisions in staging. For every runbook record owner, time, evidence, decision and rollback status. Escalate changes of scope immediately.
+
 ### RB-01 Preflight and authorization
 
-**Trigger, procedure and decision gate:** Confirm change ticket, incident authority, approved context, owners, blast radius, safe window and stop conditions. No approval means plan-only.
-
-**Validation:** collect time-stamped logs, health and synthetic checks, responsible owner, rollback status and signoff. Escalate immediately if the intended scope changes.
+**Trigger, procedure and decision gate:** Confirm change ticket, incident authority, approved context, owners, blast radius, safe window and stop conditions. Without execution approval stay in authorized planning scope.
 
 ### RB-02 Backup and recovery point selection
 
 **Trigger, procedure and decision gate:** Inspect backup success, timestamp, object-store access, encryption key and database-consistent recovery boundary. Reject stale or incomplete backups.
 
-**Validation:** collect time-stamped logs, health and synthetic checks, responsible owner, rollback status and signoff. Escalate immediately if the intended scope changes.
-
 ### RB-03 Control-plane bootstrap
 
 **Trigger, procedure and decision gate:** Rebuild cluster prerequisites, identity, CNI/CSI, policy, secret controller and Argo CD in pinned order. Verify CRDs and AppProjects before Applications.
-
-**Validation:** collect time-stamped logs, health and synthetic checks, responsible owner, rollback status and signoff. Escalate immediately if the intended scope changes.
 
 ### RB-04 Safe GitOps reconciliation
 
 **Trigger, procedure and decision gate:** Check immutable source revision, target cluster and pruning settings. Enable synchronization only for approved isolated targets.
 
-**Validation:** collect time-stamped logs, health and synthetic checks, responsible owner, rollback status and signoff. Escalate immediately if the intended scope changes.
-
 ### RB-05 Data restore and fencing
 
 **Trigger, procedure and decision gate:** Restore data into isolated target, validate checksums and transactions, prove old-writer isolation and require dual authorization before promotion.
-
-**Validation:** collect time-stamped logs, health and synthetic checks, responsible owner, rollback status and signoff. Escalate immediately if the intended scope changes.
 
 ### RB-06 Synthetic traffic recovery
 
 **Trigger, procedure and decision gate:** Validate TLS, DNS, routing and user transactions. Shift traffic only after signed service and data checks.
 
-**Validation:** collect time-stamped logs, health and synthetic checks, responsible owner, rollback status and signoff. Escalate immediately if the intended scope changes.
-
 ### RB-07 Rollback and abort
 
-**Trigger, procedure and decision gate:** On unknown context, unexpected resource deletion, split-brain risk, missing telemetry or breached thresholds: stop, isolate, preserve evidence and escalate.
-
-**Validation:** collect time-stamped logs, health and synthetic checks, responsible owner, rollback status and signoff. Escalate immediately if the intended scope changes.
+**Trigger, procedure and decision gate:** On unknown context, unexpected resource deletion, split-brain risk, missing telemetry or breached thresholds: stop, isolate, preserve evidence and escalate. After writes, follow Lab 16 before any return to the old site.
 
 ### RB-08 Evidence and closure
 
-**Trigger, procedure and decision gate:** Record actual RTO/RPO, commits, digests, backup IDs, operator actions, failed gates, RCA, follow-up owners and retest date.
-
-**Validation:** collect time-stamped logs, health and synthetic checks, responsible owner, rollback status and signoff. Escalate immediately if the intended scope changes.
+**Trigger, procedure and decision gate:** Record measured duration and data gap against RTO/RPO, commits, digests, backup IDs, operator actions, failed gates, RCA, follow-up owners and retest date.
 
 ## 10. Automated test matrix
 
+These are integration requirements. Sections 5–6 cover access and planning only. Lab 18 tests decision logic with synthetic inputs.
+
 | Test | Expected outcome |
 |---|---|
-| Approved context + healthy dependencies | Readiness plan passes |
+| Approved context + healthy dependencies | Access evidence available for plan review |
 | Wrong context or missing change ID | Hard fail before API mutation |
 | Missing/partial/stale backup | Restore execution blocked |
 | Unverified Git or image digest | Deployment blocked |
@@ -407,7 +385,9 @@ test "$(kubectl config current-context)" = "$APPROVED_CONTEXT" && echo 'context 
 
 ## 11. RTO/RPO measurement
 
-Capture four distinct timestamps: incident start, recovery declaration, restored data point, and first successful business transaction. RTO is measured against the business-approved start/end definition; RPO uses the latest recoverable committed state versus the failure boundary. Do not substitute Argo CD sync time for end-to-end recovery.
+Measure from first business impact until the agreed transaction and SLO remain healthy through the required stability period. Record declaration and first success separately. Compare elapsed duration with the RTO. Compare the time from the latest verified consistent checkpoint after replay to the failure boundary with the RPO. Use synchronized UTC clocks and an independent ledger. If evidence is missing, report unknown.
+
+For example, impact at 12:00, declaration at 12:05, first success at 12:12 and stable recovery at 12:17 give 17 minutes of interruption. A verified 11:58 checkpoint against a 12:00 failure gives a two-minute gap. A 15-minute RTO fails and a five-minute RPO passes.
 
 ## 12. Acceptance scorecard (100 points)
 
@@ -423,7 +403,7 @@ Capture four distinct timestamps: incident start, recovery declaration, restored
 | Rollback, audit evidence and retest | 10 |
 | **Total** | **100** |
 
-**Pass:** 90/100 or higher **and** every mandatory gate: isolated approved scope, fail-closed authorization, restorable backup, single writer, consistent data, user-facing transaction, measured RPO/RTO, safe rollback.
+**Pass:** 90/100 or higher **and** every mandatory gate: isolated approved scope, fail-closed authorization, restorable backup, single writer, consistent data, user-facing transaction, both recovery objectives met, safe rollback and independent telemetry. Award points only for demonstrated rows. Missing mandatory proof leaves acceptance pending. Any failed mandatory gate blocks acceptance regardless of score.
 
 ## 13. Readiness report template
 
@@ -448,4 +428,15 @@ Approval and next drill date:
 
 Remove only explicitly labeled disposable resources after verifying original traffic and authoritative data writer. Preserve backups and redacted evidence under the approved retention policy. Chapter completion requires a reproducible plan-only workflow, negative tests that stop before mutation, a successful clean-room restore, verified service and data integrity, and an owner-approved recovery assessment.
 
-**Next:** Chapter 095 — Enterprise GitOps Reliability, Disaster Recovery and Operational Resilience Capstone.
+### Primary references
+
+- [GitLab manual jobs and protected environments](https://docs.gitlab.com/ci/jobs/job_control/)
+- [GitLab CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [Kubernetes dry-run semantics](https://kubernetes.io/docs/reference/using-api/api-concepts/)
+- [kubectl authorization checks](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
+- [Velero restore behavior (check installed version)](https://velero.io/docs/main/restore-reference/)
+- [Google Cloud recovery planning](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
+
+---
+
+[← Previous · 093](093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md) · [GitOps index](../README.md) · [Next · 095 →](095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md)

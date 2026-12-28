@@ -64,17 +64,16 @@ Define retention, access, encryption, data residency, incident ownership and cos
 ## 4. Canonical telemetry labels
 
 ~~~yaml
-service: demo-api
+service_name: demo-api
 environment: staging
-cluster_id: eks-staging-us-east-1
+cluster_id: eks-staging
 provider: aws
 region: us-east-1
 namespace: demo-staging
 team: platform-sre
-release: git-sha-placeholder
 ~~~
 
-Avoid placing user identifiers, tokens or secrets in labels. Control cardinality: Pod UID, request ID and customer ID should generally not be unbounded metric labels.
+Use [Chapter 082](082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md) inventory IDs. This is a bounded metric label example. Map OpenTelemetry service.name to service_name at the metrics boundary when needed. Keep commit SHAs in release events, traces or controlled logs. Exclude secrets and personal data from all signals. Estimate series growth across label combinations and histogram buckets.
 
 ## 5. OpenTelemetry collection strategy
 
@@ -85,44 +84,76 @@ receivers:
   otlp:
     protocols:
       grpc:
-        endpoint: 0.0.0.0:4317
+        endpoint: 127.0.0.1:4317
 processors:
   memory_limiter:
     check_interval: 1s
     limit_mib: 256
   batch: {}
 exporters:
-  otlp:
+  otlp_grpc:
     endpoint: telemetry-gateway.example.internal:4317
     tls:
       insecure: false
+      ca_file: /etc/otel/tls/ca.crt
+      cert_file: /etc/otel/tls/client.crt
+      key_file: /etc/otel/tls/client.key
+    sending_queue:
+      enabled: true
+      queue_size: 100
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 60s
 service:
   pipelines:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlp]
+      exporters: [otlp_grpc]
 ~~~
 
-This is an illustrative collector configuration. The actual collector distribution and exporter support must be verified; configure certificates and credentials using approved secret delivery.
+This traces-only sidecar assumes a trusted Pod. Its local client uses plaintext OTLP/gRPC over loopback. The remote gateway must verify the client certificate and present a trusted certificate for its hostname. Mount keys read-only outside Git. Use a distribution that includes the named components and validate the configuration with that exact binary. Older distributions may name the gRPC exporter otlp. A shared gateway needs a reachable listener with authentication, encryption and ingress controls.
+
+Size the Pod memory limit above the limiter threshold with tested headroom. An in-memory queue can lose data on restart, overflow or retry exhaustion. Monitor refused spans, export failures and queue utilization. Test a bounded gateway outage and measure loss and recovery.
 
 ## 6. Metrics federation and availability
 
 Keep critical monitoring operational within each cloud failure domain. Central dashboards may federate selected metrics, but avoid a single global metrics backend becoming the only incident detection path.
 
-Use local alerting for cluster isolation, storage failures and regional outages, with independent notification routes.
+Use local alerting for cluster isolation and storage failures. Place independent probes and a dead-man alert receiver outside each monitored failure domain. A regional outage can take local alert delivery down with the workload. Deduplicate redundant collector and Prometheus replicas before aggregation. Never add local and federated copies of the same requests.
 
 ## 7. Prometheus service discovery
 
 Use supported Prometheus Operator ServiceMonitor/PodMonitor CRDs or native managed collectors as installed. Verify actual CRD versions before applying manifests.
 
 ~~~yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-api-metrics
+  namespace: demo-staging
+  labels:
+    observability: demo-api
+    service_name: demo-api
+    environment: staging
+    cluster_id: eks-staging
+    provider: aws
+    region: us-east-1
+spec:
+  selector:
+    app: demo-api
+  ports:
+    - name: metrics
+      port: 9090
+      targetPort: 9090
+---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: demo-api
   namespace: monitoring
 spec:
+  targetLabels: [service_name, environment, cluster_id, provider, region]
   namespaceSelector:
     matchNames: [demo-staging]
   selector:
@@ -133,7 +164,7 @@ spec:
       interval: 30s
 ~~~
 
-The target Service must expose a named metrics port and match the selector. NetworkPolicy must allow scrape traffic.
+Use one approved overlay per cluster. Replace the EKS labels with the actual AKS or GKE inventory values. Only select a demo-api Pod exposing /metrics on TCP 9090. Verify ready endpoints, read access for discovery and NetworkPolicy allowances from the scraper. Confirm Prometheus selects the ServiceMonitor and PrometheusRule in monitoring through its object and namespace selectors. Check the ingested series for exactly one copy of each target and the expected labels. External labels alone may be absent in local rule evaluation.
 
 ## 8. Logs and audit
 
@@ -156,20 +187,24 @@ Availability SLI =
   successful eligible requests / all eligible requests
 
 Latency SLI =
-  requests below threshold / all eligible requests
+  eligible requests at or below threshold / all eligible requests
 
-Error budget =
+Error budget fraction =
   1 - SLO target
 ~~~
 
-Exclude only documented non-user-impacting events. For example, 99.9% monthly availability corresponds to about 43.2 minutes of error budget in a 30-day month.
+Count one outcome per eligible request at a single agreed boundary. Document exclusions, retry handling, timeouts and partial responses. A process that never sees a failed request cannot count it. Use independent probes or edge telemetry to detect upstream failures.
+
+For a 99.9% request SLO, 100,000 eligible requests allow 100 failures. The 43.2 minutes in a 30-day period apply to 99.9% time-based availability. Request loss depends on traffic during the outage. Aggregate fleet availability by dividing summed good counts by summed eligible counts. For example, 99,900/99,900 and 0/100 together meet 99.9% while the smaller cluster is completely down.
+
+Use counter increases over the full window and account for resets before aggregation. Require complete coverage and sufficient retention. For a classic latency histogram use the cumulative le="0.5" bucket in seconds over the matching count. Confirm that every eligible outcome is represented. Zero traffic or missing evidence leaves the SLI unknown.
 
 ## 11. Example SLO contract
 
 | Service | SLI | Illustrative objective |
 | --- | --- | --- |
 | Public API | Successful requests | 99.9% over rolling 30 days |
-| API latency | Requests under 500 ms | 99% over rolling 30 days |
+| API latency | Requests within 500 ms | 99% over rolling 30 days |
 | Fleet promotion | Healthy deployments by deadline | 99% over rolling 30 days |
 | GitOps convergence | Approved changes reconciled | 99% within 10 minutes |
 | Backup recoverability | Verified restore drills | 100% of scheduled tests |
@@ -180,19 +215,102 @@ Targets require owner approval and measured baselines. A global SLO should not m
 
 For a 99.9% SLO, the permitted error fraction is 0.001. Burn rate is observed error fraction divided by 0.001.
 
-~~~promql
-sum(rate(http_requests_total{status=~"5.."}[5m]))
-/
-clamp_min(sum(rate(http_requests_total[5m])), 1)
+Instrument demo_requests_total with exactly two outcomes, good and bad. Initialize both counters to zero per target and classify each eligible request once. Export no other outcomes in this metric. For the 30-day example, 14.4 times the allowed fraction sustained for an hour corresponds to 2% of the budget at uniform traffic (14.4 × 1/720). Require both the hour and the most recent five minutes to exceed 1.44%. The short window avoids paging for a burst that already ended.
+
+~~~yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: demo-api-slo
+  namespace: monitoring
+spec:
+  groups:
+    - name: demo-api.availability
+      interval: 30s
+      rules:
+        - record: demo:bad_fraction:rate5m
+          expr: |
+            sum by (cluster_id, service_name, environment) (
+              rate(demo_requests_total{service_name="demo-api",environment="staging",outcome="bad"}[5m])
+            )
+            /
+            sum by (cluster_id, service_name, environment) (
+              rate(demo_requests_total{service_name="demo-api",environment="staging",outcome=~"good|bad"}[5m])
+            )
+        - record: demo:bad_fraction:rate1h
+          expr: |
+            sum by (cluster_id, service_name, environment) (
+              rate(demo_requests_total{service_name="demo-api",environment="staging",outcome="bad"}[1h])
+            )
+            /
+            sum by (cluster_id, service_name, environment) (
+              rate(demo_requests_total{service_name="demo-api",environment="staging",outcome=~"good|bad"}[1h])
+            )
+        - alert: DemoApiFastBurn
+          expr: |
+            (demo:bad_fraction:rate1h{service_name="demo-api",environment="staging"} > 0.0144)
+            and on (cluster_id, service_name, environment)
+            (demo:bad_fraction:rate5m{service_name="demo-api",environment="staging"} > 0.0144)
+          labels:
+            severity: page
+          annotations:
+            summary: 'Fast availability budget burn on {{ $labels.cluster_id }}'
+        - alert: DemoApiMissingOutcomes
+          expr: |
+            (demo_slo_expected{service_name="demo-api",environment="staging"} == 1)
+            unless on (cluster_id, service_name, environment)
+            (
+              count by (cluster_id, service_name, environment) (
+                count by (cluster_id, service_name, environment, outcome) (
+                  rate(demo_requests_total{service_name="demo-api",environment="staging",outcome=~"good|bad"}[5m])
+                )
+              ) == 2
+            )
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: 'Missing availability counters on {{ $labels.cluster_id }}'
 ~~~
 
-This query is a starting-point error fraction, not a complete burn-rate alert. Scope it by service/environment and exclude ineligible traffic; combine short and long windows with approved thresholds.
+Supply demo_slo_expected independently from approved inventory, with one value of 1 per expected cluster, service and environment. Monitor the inventory source itself. The warning detects missing outcome series at cluster scope once the range has too few samples and the condition persists for five minutes. It cannot detect a single missing replica when others report both outcomes. Check scrape up, expected target counts, freshness and rule evaluation failures separately.
+
+Apply rate before summing to handle per-target resets. Do not floor the denominator at one request per second. At 0.1 requests/s and 0.002 failures/s the true error fraction is 2%, a 20× burn. A floor would report only 0.2%. Zero traffic yields an undefined ratio and neither alert necessarily fires. Use independent probes for silent or sparse services. Add slower burn policies appropriate to the service. A short sample history can produce a rate before a full hour has elapsed. Verify coverage before interpreting it as a complete hour.
+
+For offline validation extract the PrometheusRule spec as a native rules file with groups at the root. Run `promtool check rules rules.yml` and exercise both alerts using `promtool test rules tests.yml` with the following starting fixture. Save it as tests.yml beside rules.yml. The canary has 2 bad and 98 good requests every 30 seconds. AKS has an expected inventory series and no outcomes. These inputs exercise the sustained burn and missing-data paths. Extend them with the boundary and recovery cases in Lab G. Test alert delivery separately.
+
+~~~yaml
+rule_files: [rules.yml]
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'demo_requests_total{cluster_id="eks-staging",service_name="demo-api",environment="staging",outcome="bad"}'
+        values: '0+2x130'
+      - series: 'demo_requests_total{cluster_id="eks-staging",service_name="demo-api",environment="staging",outcome="good"}'
+        values: '0+98x130'
+      - series: 'demo_slo_expected{cluster_id="aks-staging",service_name="demo-api",environment="staging"}'
+        values: '1+0x130'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: DemoApiFastBurn
+        exp_alerts:
+          - exp_labels: {cluster_id: eks-staging, service_name: demo-api, environment: staging, severity: page}
+            exp_annotations:
+              summary: Fast availability budget burn on eks-staging
+      - eval_time: 65m
+        alertname: DemoApiMissingOutcomes
+        exp_alerts:
+          - exp_labels: {cluster_id: aks-staging, service_name: demo-api, environment: staging, severity: warning}
+            exp_annotations:
+              summary: Missing availability counters on aks-staging
+~~~
 
 ## 13. Fleet and GitOps SLIs
 
 Measure Argo CD reconciliation errors, Application OutOfSync age, sync duration, cluster API connectivity, generated Application count, promotion wave duration and rollback time.
 
-Use application health checks and synthetic probes to prevent false confidence from a successful Argo CD sync.
+Count every approved target, including stale or unreachable clusters. A successful promotion requires the intended revision and artifact, completed sync, fresh health and passing client probes by the deadline. Keep missing observations visible. Use application health checks and synthetic probes to prevent false confidence from a successful Argo CD sync.
 
 ## 14. Dashboard design
 
@@ -237,7 +355,13 @@ Do not equate multi-cloud application replicas with multi-cloud database replica
 
 ## 18. RPO, RTO and recovery validation
 
-RPO measures acceptable data loss; RTO measures acceptable service restoration time. Record incident start, last recoverable data timestamp, restore completion, application integrity validation and traffic cutover.
+RPO is the maximum acceptable data loss expressed in time. RTO is the maximum acceptable service interruption. Compare observations with agreed objectives. Record UTC disruption, detection, declaration, restore completion, promotion, traffic shift and verified client recovery separately. Never reset the clock at declaration.
+
+For a single-writer drill use an independent ledger of sequenced synthetic commits at a known cadence. Verify the last contiguous durable transaction present in the recovered data, including duplicates and gaps. Compare logical checksums at the same point and verify business invariants. If writes continued after the initial disruption, reconcile the full acknowledged history before scoring.
+
+- Observed recovery gap equals disruption time minus the verified recovery point for this stopped-write drill. Backup completion time can overstate freshness.
+- Observed downtime equals validated client recovery time minus disruption time. Include approval, provisioning, restore and cutover delays.
+- With a 09:48 point, 10:00 interruption and 10:52 validated recovery on the same UTC day, the gap is 12 minutes and downtime is 52 minutes. These meet [Chapter 080](../16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md)'s illustrative 15- and 60-minute limits. Missing timestamps, clock ambiguity or failed integrity checks prevent acceptance.
 
 A snapshot may be crash-consistent rather than application-consistent. Use database-native backups, WAL/binlog/oplog or approved replication as appropriate.
 
@@ -257,7 +381,7 @@ Verify certificates, firewall, routes, identity, session state, regional allowli
 
 Document how to provision replacement clusters from Terraform, restore Argo CD controllers/AppProjects, recover repository credentials and re-register clusters with least-privilege access.
 
-Disable unreviewed automated pruning during DR bootstrap. Review desired state against actual restored data and resource ownership.
+Fence competing controllers, pause application sync, scheduled jobs and migrations, and protect restored resources from pruning. Bootstrap platform prerequisites first. Check generated destinations, ownership, finalizers and pending deletes against approved inventory. Start application validation read-only. Resume one reconciler and one writer under separate explicit controls.
 
 ## 22. Backup strategy
 
@@ -289,6 +413,8 @@ Use a shared timeline across cloud providers. Separate infrastructure recovery f
 Track duplicated standby capacity, cross-cloud egress, logging ingestion, tracing sampling, backup storage, registry replication, DNS traffic management and DR drill cost.
 
 A lower RTO usually requires more pre-provisioned resources and operational complexity. Quantify the business benefit rather than assuming active-active is always superior.
+
+For each lab record a healthy baseline, affected resources, a time limit, the person responsible for rollback and a stop condition. Inject one fault at a time on disposable targets. Stop on unexpected scope, loss of safety evidence or uncertain writer ownership. Verify the baseline after each exercise.
 
 ## 26. Lab A — Telemetry baseline
 
@@ -325,7 +451,7 @@ A lower RTO usually requires more pre-provisioned resources and operational comp
 
 ## 29. Lab D — Cloud audit correlation
 
-1. Generate approved IAM change in each provider.
+1. Use a disposable, approved IAM change with a recorded baseline and restore the original binding immediately after capture.
 2. Generate denied Kubernetes API action.
 3. Locate cloud and cluster audit events.
 4. Normalize principal and cluster labels.
@@ -348,8 +474,8 @@ A lower RTO usually requires more pre-provisioned resources and operational comp
 ## 31. Lab F — Availability SLO
 
 1. Define eligible requests and exclusions.
-2. Record successful/total counters.
-3. Calculate rolling availability.
+2. Verify good and bad counters. Compute total as their sum and compare with an independent request ledger.
+3. Calculate rolling availability. Label short staging windows as simulations until the full period is available.
 4. Compare to 99.9% illustrative target.
 5. Verify dashboard query.
 6. Document owner approval.
@@ -360,8 +486,8 @@ A lower RTO usually requires more pre-provisioned resources and operational comp
 
 1. Create staging SLO alert.
 2. Configure short and long windows.
-3. Generate synthetic 5xx responses.
-4. Verify alert firing and routing.
+3. Generate classified bad requests. Test both windows above threshold, exactly at threshold, only one elevated, sparse traffic, counter resets and one cluster missing.
+4. Verify the correct cluster pages only when both windows exceed the threshold. Confirm missing-counter warning timing and routing separately.
 5. Recover workload.
 6. Verify resolution and deduplication.
 
@@ -370,7 +496,7 @@ A lower RTO usually requires more pre-provisioned resources and operational comp
 ## 33. Lab H — GitOps observability
 
 1. Record Argo CD Application state.
-2. Introduce harmless drift.
+2. Change a tracked top-level annotation on a disposable Deployment with self-heal paused under review.
 3. Measure OutOfSync age.
 4. Trigger reviewed reconciliation.
 5. Verify service synthetic check.
@@ -394,11 +520,11 @@ A lower RTO usually requires more pre-provisioned resources and operational comp
 1. Create synthetic stateful dataset.
 2. Take application-consistent backup.
 3. Record checksum and recovery point.
-4. Restore into isolated namespace.
+4. Restore into independent storage in an isolated environment with no production endpoints or active consumers.
 5. Validate application semantics.
-6. Measure RPO/RTO.
+6. Record the verified point and restore duration. Use Lab L for end-to-end downtime.
 
-**Pass:** restore works, not merely backup creation.
+**Pass:** the restored dataset matches the ledger and application invariants at the chosen point.
 
 ## 36. Lab K — Recovery cluster bootstrap
 
@@ -406,7 +532,7 @@ A lower RTO usually requires more pre-provisioned resources and operational comp
 2. Restore approved cloud IAM and private networking.
 3. Bootstrap Argo CD and restricted AppProjects.
 4. Restore signed image and secret dependencies.
-5. Deploy synthetic application.
+5. Deploy a read-only synthetic application with background writers disabled.
 6. Verify audit and telemetry.
 
 **Pass:** replacement cluster is reproducible.
@@ -414,20 +540,20 @@ A lower RTO usually requires more pre-provisioned resources and operational comp
 ## 37. Lab L — Controlled failover
 
 1. Identify primary and recovery endpoints.
-2. Verify recovery data freshness.
-3. Fence synthetic primary writer.
-4. Promote recovery writer using approved procedure.
-5. Shift synthetic traffic.
-6. Validate integrity, TLS and user journey.
+2. Record disruption and verify the candidate point against the ledger.
+3. Fence the synthetic primary and prove writes fail even after reconnection. Recheck final data freshness.
+4. Follow Section 46 and obtain explicit approval before promotion.
+5. Shift synthetic traffic in stages. Stop on stale reads, failed probes or unsafe write ownership.
+6. Verify TLS, client writes and reads, integrity and the agreed SLO window. Record the final recovery time.
 
-**Pass:** no split-brain and measured RTO.
+**Pass:** one writer, correct data and observed gap and downtime within agreed limits.
 
 ## 38. Lab M — Failback rehearsal
 
 1. Confirm original environment recovered.
 2. Validate data reconciliation and ownership.
-3. Establish safe replication direction.
-4. Fence old recovery writer before role change.
+3. Replicate from the current authoritative recovery writer to the isolated original site.
+4. Quiesce and fence the recovery writer. Verify final catch-up and integrity before promoting the original site.
 5. Return synthetic traffic in approved window.
 6. Verify data and SLO.
 
@@ -435,7 +561,7 @@ A lower RTO usually requires more pre-provisioned resources and operational comp
 
 ## 39. Lab N — Telemetry outage
 
-1. Simulate one central dashboard unavailable.
+1. Simulate loss of a disposable central dashboard. Separately interrupt the test export path to exercise queueing and missing-data detection.
 2. Verify provider-local alerts remain operational.
 3. Inspect collector queues and failures.
 4. Restore aggregation path.
@@ -485,7 +611,7 @@ A lower RTO usually requires more pre-provisioned resources and operational comp
 3. Correlate last GitLab/Argo CD change.
 4. Inspect ingress, Pods, nodes and dependencies.
 5. Halt risky promotions and mitigate safely.
-6. Verify synthetic checks and error-budget recovery.
+6. Verify synthetic checks and reduced burn. Historical failures remain in the rolling budget until they age out.
 7. Record RCA and action items.
 
 ## 43. Runbook — observability pipeline outage
@@ -515,26 +641,26 @@ A lower RTO usually requires more pre-provisioned resources and operational comp
 3. Verify backup catalog, IAM, KMS and storage accessibility.
 4. Restore to isolated environment.
 5. Validate checksum and application consistency.
-6. Calculate actual RPO/RTO.
+6. Record point and restore duration. Compare gap and downtime with objectives only after end-to-end validation.
 7. Update backup controls.
 
 ## 46. Runbook — cross-cloud regional failover
 
 1. Declare DR and obtain authorized incident command approval.
 2. Confirm failure domain and recovery dependency readiness.
-3. Fence primary writer where stateful workloads require it.
-4. Restore/promote data using verified recovery point.
-5. Bootstrap or validate recovery cluster and GitOps.
-6. Shift traffic with health checks and TLS verification.
-7. Validate user journey, data integrity, RPO/RTO and audit.
-8. Publish incident update and preserve evidence.
+3. For this single-writer model freeze competing automation and fence writes at the storage or database layer. Prove the former writer and delayed workers cannot commit. DNS changes alone cannot fence a writer. Stay read-only if proof is unavailable.
+4. Validate recovery infrastructure, keys, registry, identity, independent monitoring and platform bootstrap with application writes held.
+5. Restore or catch up data. Verify the last contiguous commit, application integrity, signed release, read-only probes and TLS. Obtain explicit approval for the data gap before promoting exactly one writer. Record any objective breach.
+6. Shift traffic gradually and check cached DNS, existing sessions, queues and regional probes. Halt on adverse signals. Once recovery accepts writes, use Section 47 before reversing direction.
+7. Verify client write/read behavior, data integrity and audit coverage. Measure the gap and full downtime against the objectives.
+8. Issue an approved incident update with impact, evidence, outstanding risks and next update time.
 
 ## 47. Runbook — controlled failback
 
 1. Confirm original region health and approved window.
 2. Reconcile stateful data and select authoritative writer.
-3. Establish replication in correct direction.
-4. Fence old writer before changing roles.
+3. Keep the former primary isolated from clients and replicate recovery writes back to it. Stop on conflicting histories.
+4. Quiesce and fence the recovery writer. Verify final replay, invariant checks and no in-flight writes before promoting the original site.
 5. Shift traffic gradually with SLO checks.
 6. Verify no split-brain, backlog or data divergence.
 7. Close incident with documented recovery measurements.
@@ -553,7 +679,8 @@ Affected dependencies and failure domain:
 Backup recovery point and integrity checksum:
 Writer fencing and failover decision:
 Traffic shift and certificate validation:
-Measured RPO, RTO and user SLO:
+UTC disruption, detection, declaration, cutover and client recovery:
+Observed gap and downtime versus objectives, client SLO and exceptions:
 Cost, communication timeline and approvals:
 RCA and preventive action owner:
 ~~~
@@ -610,6 +737,17 @@ Never include secret values, bearer tokens, privileged kubeconfigs or private ke
 
 ## 52. References
 
+- [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/)
+- [PromQL rate and increase](https://prometheus.io/docs/prometheus/latest/querying/functions/)
+- [PromQL set operators](https://prometheus.io/docs/prometheus/latest/querying/operators/)
+- [Prometheus Operator API](https://prometheus-operator.dev/docs/api-reference/api/)
+- [Collector configuration](https://opentelemetry.io/docs/collector/configuration/)
+- [Collector resiliency](https://opentelemetry.io/docs/collector/resiliency/)
+- [Disaster recovery objectives](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
+- [Prometheus rule tests](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)
+- [Histogram thresholds](https://prometheus.io/docs/practices/histograms/)
+- [Avoiding missing metrics](https://prometheus.io/docs/practices/instrumentation/)
+
 - [OpenTelemetry documentation](https://opentelemetry.io/docs/)
 - [Prometheus alerting](https://prometheus.io/docs/alerting/latest/overview/)
 - [Google SRE workbook](https://sre.google/workbook/table-of-contents/)
@@ -625,4 +763,4 @@ Never include secret values, bearer tokens, privileged kubeconfigs or private ke
 
 ---
 
-**Chapter 084 complete.** Next: **Chapter 085 — Multi-Cloud GitOps Enterprise Operations, Reliability and Disaster Recovery Capstone**, completing Part 17.
+[← Previous · 083](083-multicloud-workload-identity-secrets-network-security-policy-enforcement.md) · [GitOps index](../README.md) · [Next · 085 →](085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md)

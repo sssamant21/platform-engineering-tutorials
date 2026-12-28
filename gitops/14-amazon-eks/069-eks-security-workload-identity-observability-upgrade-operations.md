@@ -5,7 +5,7 @@
 **Chapter:** 069 / 100  
 **Audience:** Platform Engineers, SREs, DevSecOps, Cloud Security, Kubernetes Administrators and Incident Commanders
 
-> **Safety:** All labs use a disposable staging cluster and synthetic credentials. Do not modify production access entries, delete system DaemonSets, rotate live credentials, disable admission enforcement or upgrade production clusters without approved change control. EKS control-plane minor-version downgrades are generally unsupported; design forward recovery before upgrades.
+> **Safety:** All labs use a disposable staging cluster and synthetic data and short-lived, scoped staging credentials. Do not modify production access entries, delete system DaemonSets, rotate live credentials, disable admission enforcement or upgrade production clusters without approved change control. Plan forward recovery before upgrades. Section 19 explains when EKS can roll back the control plane.
 
 ## 1. Learning objectives
 
@@ -23,27 +23,11 @@ By completing this chapter you will:
 
 ## 2. Reference architecture
 
-~~~text
-AWS IAM Identity Center / federated roles
-               |
-         EKS access entries
-               |
-       Kubernetes RBAC + admission
-               |
-      Amazon EKS managed API
-         /       |         \
-   system Pods  app Pods   GitOps controllers
-      |           |              |
- EKS add-ons  workload IAM     Argo CD
-      |           |              |
- VPC CNI     IRSA/Pod Identity  approved Git MR
-      |           |              |
- CloudWatch / Prometheus / CloudTrail
-               |
-     alerts, dashboards and SRE runbooks
-               |
- staged EKS control-plane + add-on + node upgrades
-~~~
+| Request | Enforcement and evidence |
+| --- | --- |
+| Operator → Kubernetes API | IAM authentication → EKS access entry → RBAC or EKS access policy → admission for applicable writes → Kubernetes audit |
+| Pod → AWS service | ServiceAccount → IRSA or Pod Identity → temporary credentials → AWS authorization → configured CloudTrail events |
+| GitLab → Git → Argo CD | Protected review → approved revision → project restrictions → controller RBAC and admission → sync and health evidence |
 
 AWS CloudTrail records relevant AWS API operations; Kubernetes audit logs provide Kubernetes API activity when EKS control-plane audit logging is enabled. They are complementary, not interchangeable.
 
@@ -81,11 +65,20 @@ Controls should be preventive, detective and recoverable.
 
 EKS access entries associate IAM principals with EKS cluster access. EKS access policies and Kubernetes RBAC are distinct authorization mechanisms.
 
+Use the private, API-mode staging cluster from [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md). Repeat its read-only identity, endpoint and temporary kubeconfig setup and define check67 from [Chapter 067](067-eks-managed-node-groups-karpenter-production-capacity-automation.md) in the same Bash session. Use a dedicated operator role, turn off tracing and stop on any mismatch. These helpers intentionally stop outside ACTIVE status or when the endpoint, CA or authentication mode differs.
+
 ~~~bash
-aws sts get-caller-identity
-aws eks describe-cluster --name demo-eks-staging --region us-east-1   --query 'cluster.accessConfig'
-aws eks list-access-entries   --cluster-name demo-eks-staging --region us-east-1
+set -eu -o pipefail
+check67 || exit 1
+aws66 eks describe-cluster --name "$cluster" --query 'cluster.accessConfig'
+aws66 eks list-access-entries --cluster-name "$cluster"
+observer_arn="arn:aws:iam::${account}:role/EKSStagingObserver"
+aws66 eks describe-access-entry --cluster-name "$cluster" --principal-arn "$observer_arn" \
+  --query 'accessEntry.{Type:type,Groups:kubernetesGroups}'
+aws66 eks list-associated-access-policies --cluster-name "$cluster" --principal-arn "$observer_arn"
 ~~~
+
+Run the final two reads after creating the lab entry. Use a STANDARD entry for the permanent IAM role ARN with group platform-staging-observers. For the RBAC-only test expect no associated policies. EKS access policies and RBAC grants add together. A narrower Role cannot cancel another grant. For legacy clusters first inventory aws-auth and use API_AND_CONFIG_MAP during migration where supported. Enabling the access entry API cannot be reversed to ConfigMap-only. Verify every identity before retiring mappings.
 
 Choose supported authentication mode deliberately. Migrating from legacy aws-auth ConfigMap must preserve node access and tested emergency administrator recovery. Access entries do not automatically grant all permissions; inspect associated access policies or Kubernetes groups.
 
@@ -122,11 +115,30 @@ roleRef:
 
 The IAM-to-Kubernetes group mapping must be configured explicitly using the chosen EKS authentication mechanism. Avoid granting secrets read access to general observers.
 
+In a separate shell repeat the verified setup with role=EKSStagingObserver and its own profile, allowing the observer only the necessary AWS identity and DescribeCluster reads. Omit the operator-only list-access-entries, node inventory and other privileged probes. Return to the operator shell for section 8 onward. Do not impersonate the observer. The --list summary omits EKS access-policy grants.
+
 ~~~bash
-kubectl auth can-i list pods -n demo-staging
-kubectl auth can-i get secrets -n demo-staging
-kubectl auth can-i --list -n demo-staging
+set -eu -o pipefail
+[[ "$role" == EKSStagingObserver ]] || exit 1
+check67 || exit 1
+expect69() {
+  local expected=$1 reply rc=0
+  shift
+  reply=$(k66 auth can-i "$@") || rc=$?
+  case "$expected:$rc:$reply" in
+    yes:0:yes|no:1:no) return 0 ;;
+    *) echo "Unexpected authorization result or API error" >&2; return 1 ;;
+  esac
+}
+expect69 yes list pods -n demo-staging
+expect69 yes get deployments.apps -n demo-staging
+expect69 no get secrets -n demo-staging
+expect69 no create pods --subresource=exec -n demo-staging
+expect69 no patch deployments.apps -n demo-staging
+expect69 no list pods -n kube-system
 ~~~
+
+This check expects plain yes/no output from an English kubectl client. Investigate any additional reason text manually. A timeout, missing credentials or authentication error is inconclusive. The checks submit authorization reviews without retrieving Secret data. A review event alone does not prove an actual forbidden resource request reached the API.
 
 ## 7. IRSA architecture
 
@@ -142,15 +154,40 @@ metadata:
     eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/demo-eks-staging-s3-reader
 ~~~
 
-The ARN is illustrative. Restrict IAM to the required S3 bucket/prefix or API actions, and confirm the trust policy cannot be used by unrelated namespaces.
+For the commercial AWS partition use the cluster issuer without the https:// prefix as the IAM provider path. Match the exact issuer in the federated principal and both condition keys. Replace the example issuer ID and account everywhere.
+
+~~~json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {"Federated": "arn:aws:iam::111122223333:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE"},
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": {"StringEquals": {
+      "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE:aud": "sts.amazonaws.com",
+      "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE:sub": "system:serviceaccount:demo-staging:demo-s3-reader"
+    }}
+  }]
+}
+~~~
+
+The trust relationship determines who can assume the role. A separate permissions policy determines what that role can read. The ARN is illustrative. Restrict IAM to the required S3 bucket/prefix or API actions, and confirm the trust policy cannot be used by unrelated namespaces.
 
 ## 8. EKS Pod Identity architecture
 
 EKS Pod Identity uses a cluster association among ServiceAccount, IAM role and the EKS Pod Identity agent. It is distinct from IRSA and uses a different IAM role trust relationship.
 
 ~~~bash
-aws eks list-pod-identity-associations   --cluster-name demo-eks-staging   --region us-east-1
+set -eu -o pipefail
+check67 || exit 1
+k66 -n kube-system get daemonset eks-pod-identity-agent
+aws66 eks list-pod-identity-associations --cluster-name "$cluster" \
+  --namespace demo-staging --service-account demo-pi-reader
 ~~~
+
+For standard Linux EC2 workers, create a separate unannotated demo-pi-reader ServiceAccount in demo-staging. Associate it with a dedicated role in the cluster account. Trust the pods.eks.amazonaws.com service principal for sts:AssumeRole and sts:TagSession. Scope trust to expected cluster, namespace and ServiceAccount using supported request tags with session tags enabled. Restrict who can pass the role, edit associations or launch Pods using this account.
+
+Verify the association details and agent coverage on the actual worker. Verify connectivity to EKS Auth and use a supported SDK default credential chain. Earlier credential sources can override Pod Identity. Restart the disposable test Pod after changing configuration and confirm the actual caller before testing an allowed and a denied synthetic object. Never log tokens or credentials.
 
 Review the Pod Identity agent health, association status, IAM trust and service availability. Not every controller supports every identity mode or EKS deployment configuration; verify the supported mechanism for the installed add-on.
 
@@ -158,10 +195,10 @@ Review the Pod Identity agent health, association status, IAM trust and service 
 
 | Question | IRSA | EKS Pod Identity |
 | --- | --- | --- |
-| Requires cluster IAM OIDC provider | Yes | Not in the same IRSA model |
+| Requires cluster IAM OIDC provider | Yes | No |
 | Role binding | ServiceAccount annotation | EKS association |
 | Trust policy | Federated OIDC subject | Pod Identity service principal |
-| Agent dependency | No Pod Identity agent | Requires agent |
+| Agent dependency | No Pod Identity agent | Requires agent on standard EC2 workers |
 | Migration | Explicit identity redesign | Explicit association redesign |
 | Recommended action | Verify installed controller support | Verify installed controller support |
 
@@ -175,15 +212,27 @@ Reduce risk of Pods reaching EC2 instance-profile credentials. Review IMDSv2, ho
 
 Use Pod Security Admission restricted/baseline policies where compatible, and apply native ValidatingAdmissionPolicy, Gatekeeper or Kyverno for organization-specific rules.
 
-~~~bash
-kubectl label namespace demo-staging   pod-security.kubernetes.io/warn=restricted   pod-security.kubernetes.io/audit=restricted   --overwrite
+Use a dedicated disposable namespace and select the policy minor that matches the approved test version. This example evaluates v1.33 rules for reproducibility. Preserve existing labels and enforcement on any managed namespace.
+
+~~~yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: admission-lab
+  labels:
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.33
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.33
 ~~~
+
+Warnings and audit annotations alone allow admission. Compare server-side dry runs of actual Pod objects before and after adding restricted enforce and enforce-version labels through review. Verify the rejection reason. A workload controller may be admitted while its Pods are rejected. Signature verification needs a separate image admission mechanism.
 
 Start in warn/audit; validate system add-ons and workloads before enforcement. Require non-root, least capabilities, privilege-escalation restrictions, signed digest-pinned images and safe host access as appropriate.
 
 ## 12. Secrets and encryption
 
-Use AWS Secrets Manager or SSM Parameter Store with scoped ESO workload identity, or approved encrypted Git workflows (SOPS/Sealed Secrets). Enable EKS Kubernetes Secret envelope encryption where supported/configured and EBS/EFS encryption at rest.
+Use AWS Secrets Manager or SSM Parameter Store with scoped ESO workload identity, or approved encrypted Git workflows (SOPS/Sealed Secrets). EKS 1.28 and later provides default envelope encryption for Kubernetes API data. Verify the actual key configuration and any customer-managed key requirements. Configure EBS and EFS encryption separately. Restrict workload creation, exec, service account use and Secret access. Anyone able to mount the Secret may read it indirectly.
 
 Encryption at rest does not replace Kubernetes RBAC, secret rotation or avoidance of plaintext in logs.
 
@@ -198,9 +247,10 @@ Protect GitLab branches, enforce CODEOWNERS review and require signed/digest-pin
 EKS can export control-plane log types such as api, audit, authenticator, controllerManager and scheduler to CloudWatch Logs.
 
 ~~~bash
-aws eks describe-cluster --name demo-eks-staging --region us-east-1   --query 'cluster.logging.clusterLogging'
-
-aws logs describe-log-groups   --log-group-name-prefix /aws/eks/demo-eks-staging
+set -eu -o pipefail
+check67 || exit 1
+aws66 eks describe-cluster --name "$cluster" --query 'cluster.logging.clusterLogging'
+aws66 logs describe-log-groups --log-group-name-prefix "/aws/eks/$cluster/cluster"
 ~~~
 
 Enable appropriate log categories using approved Terraform or AWS configuration. Configure retention, access control, encryption and cost budgets. Audit logs may contain sensitive metadata and must not be made public.
@@ -208,6 +258,8 @@ Enable appropriate log categories using approved Terraform or AWS configuration.
 ## 15. CloudTrail and AWS API audit
 
 CloudTrail provides evidence for EKS, IAM, EC2, KMS and other AWS API activity. Correlate AWS API calls with Kubernetes audit logs, Argo CD revisions and GitLab change records.
+
+S3 object reads such as GetObject need matching CloudTrail data event selection. Verify that coverage before Labs C and D. Event history alone does not demonstrate object access. Preserve UTC timestamps, principal, region and request IDs without storing sensitive payloads.
 
 Investigate suspicious events such as new EKS access entries, changes to IAM role trust, security group exposure, KMS key policy modifications and unapproved node provisioning.
 
@@ -257,6 +309,27 @@ At minimum alert on:
 
 Route alerts by ownership, severity and runbook. Avoid paging on every transient Pod restart.
 
+### Example Prometheus rules
+
+Assume one cluster per Prometheus, a one-minute evaluation interval and kube-state-metrics exporting the Ready condition. Preserve cluster identity in selectors and aggregations when combining clusters. The first rule covers a reported false or unknown Ready state. The second detects sustained absence of the entire series set. Track individual missing nodes against inventory and scrape failures separately.
+
+~~~yaml
+groups:
+  - name: eks-staging
+    interval: 1m
+    rules:
+      - alert: EKSNodeNotReady
+        expr: max by (node) (kube_node_status_condition{condition="Ready",status="true"}) == 0
+        for: 5m
+        labels: {severity: warning}
+      - alert: EKSReadyMetricsMissing
+        expr: absent(kube_node_status_condition{condition="Ready",status="true"})
+        for: 5m
+        labels: {severity: warning}
+~~~
+
+Check the file with promtool check rules. Test healthy, brief and sustained failure, recovery and absent series with promtool test rules. Route both alerts to the platform team. Check node conditions for the first and exporter health for the second.
+
 ## 19. Upgrade strategy
 
 EKS upgrade planning includes:
@@ -266,31 +339,51 @@ EKS upgrade planning includes:
 3. Check compatibility of VPC CNI, CoreDNS, kube-proxy, EBS CSI, ALB Controller, Karpenter and Argo CD.
 4. Validate workload manifests, CRDs and Helm charts.
 5. Confirm backups and tested restore.
-6. Upgrade staging control plane one supported minor version at a time.
+6. Bring managed nodes and Fargate nodes to the current control-plane minor first. Check self-managed workers and version skew. Apply any prerequisite controller updates compatible with both releases. Advance staging by one supported control-plane minor.
 7. Update managed add-ons in a compatible order.
 8. Rotate managed node groups or Karpenter AMIs.
 9. Run application and platform smoke tests.
 10. Approve production rollout after staging evidence.
 
-**Critical:** Kubernetes control-plane minor-version downgrade is not generally supported in EKS. A failed upgrade needs forward remediation or a separately planned replacement-cluster migration.
+### Rollback decision
+
+- Record the UTC completion time and update ID. Within seven days of a completed in-place upgrade, an eligible ACTIVE cluster can initiate rollback by one minor to its previous supported version. Check for concurrent operations and incompatible features. Clusters created at the current version and automatic upgrades at the end of extended support are ineligible. A target in extended support requires the EXTENDED policy.
+- Review ROLLBACK_READINESS insights, resolve blockers and check workload APIs, webhooks and add-ons against the previous version. Prepare compatible workers first. Managed node groups require their own rollback, and Karpenter capacity needs a compatible AMI and controlled replacement. Review Auto Mode separately.
+- Rollback preserves etcd data and persistent volumes. It does not undo application writes. Reconcile Terraform, GitOps and actual state before resuming automation. If blocked or outside the window, use forward repair or a rehearsed replacement cluster. Never treat a Git revert as an EKS version change.
 
 ## 20. Version and add-on inventory
 
 ~~~bash
-aws eks describe-cluster --name demo-eks-staging --region us-east-1   --query 'cluster.version'
-aws eks list-addons --cluster-name demo-eks-staging --region us-east-1
-aws eks list-nodegroups --cluster-name demo-eks-staging --region us-east-1
-kubectl version
-kubectl get nodes -o custom-columns=NAME:.metadata.name,KUBELET:.status.nodeInfo.kubeletVersion
-kubectl get apiservices
-kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations
+set -eu -o pipefail
+check67 || exit 1
+current=$(aws66 eks describe-cluster --name "$cluster" --query cluster.version --output text)
+[[ "$current" =~ ^1\.([1-9][0-9]*)$ ]] || exit 1
+next_minor="1.$((BASH_REMATCH[1]+1))"
+[[ "${APPROVED_TARGET:?supply reviewed next minor}" == "$next_minor" ]] || exit 1
+aws66 eks list-insights --cluster-name "$cluster"
+aws66 eks list-nodegroups --cluster-name "$cluster"
+addons=$(aws66 eks list-addons --cluster-name "$cluster" --output json |
+  jq -er '.addons | select(type == "array" and length > 0 and all(.[]; type == "string" and length > 0)) | .[]') || exit 1
+[[ -n "$addons" ]] || exit 1
+while IFS= read -r addon; do
+  aws66 eks describe-addon --cluster-name "$cluster" --addon-name "$addon" \
+    --query 'addon.{Name:addonName,Installed:addonVersion,Status:status,Issues:health.issues}'
+  aws66 eks describe-addon-versions --addon-name "$addon" --kubernetes-version "$next_minor" \
+    --output json | jq -er '[.addons[].addonVersions[].addonVersion] | unique | select(length > 0)' || exit 1
+done <<< "$addons"
+k66 version
+k66 get nodes -o custom-columns=NAME:.metadata.name,KUBELET:.status.nodeInfo.kubeletVersion
+k66 get apiservices
+k66 get validatingwebhookconfigurations,mutatingwebhookconfigurations
 ~~~
+
+This inventory assumes the [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) managed add-ons. Empty results require investigation. A nonempty catalog does not establish installed compatibility. Compare each pinned build, architecture, compute type, configuration and platform version. Inventory Helm and GitOps components separately. Review insight timestamps and status, including unknown results, and check actual deprecated clients as well as manifests.
 
 Use AWS EKS upgrade insights where supported to identify deprecated API use and upgrade blockers. Review current AWS compatibility documentation rather than hard-coding a version matrix in a long-lived tutorial.
 
 ## 21. Managed node group upgrade
 
-Use a controlled node rotation strategy with PodDisruptionBudgets, topology spread, capacity headroom, readiness probes and validated workload rollback. Managed node group upgrades may drain nodes and can fail when Pods cannot be evicted.
+Use a controlled node rotation strategy with PodDisruptionBudgets, topology spread, capacity headroom, readiness probes and validated workload rollback. Managed node group upgrades may drain nodes and can fail when Pods cannot be evicted. Check disruptionsAllowed, replacement capacity and workload readiness before starting another batch. Avoid forced eviction as an automatic retry.
 
 Karpenter node replacement uses NodePool/EC2NodeClass drift and disruption controls. Do not assume the same update process applies to both managed groups and Karpenter-managed nodes.
 
@@ -309,30 +402,48 @@ Use protected MRs for both infrastructure and GitOps changes; require a plan dif
 ## 24. GitLab upgrade validation pipeline
 
 ~~~yaml
-stages: [validate, compatibility, approval]
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+stages: [validate, compatibility, report]
 
 validate:
   stage: validate
-  image: registry.example.internal/ci/kubernetes-tools:PINNED_DIGEST
+  image: registry.example.internal/ci/kubernetes-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
     - ./ci/validate-kubernetes-manifests.sh
     - ./ci/check-deprecated-apis.sh
+  artifacts:
+    paths: [validation.json]
+    expire_in: 1 day
 
 compatibility:
   stage: compatibility
-  image: registry.example.internal/ci/aws-tools:PINNED_DIGEST
+  image: registry.example.internal/ci/aws-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
     - ./ci/check-eks-addon-compatibility.sh
     - ./ci/check-karpenter-argocd-compatibility.sh
+  artifacts:
+    paths: [compatibility.json]
+    expire_in: 1 day
 
-approval_report:
-  stage: approval
-  image: registry.example.internal/ci/report-tools:PINNED_DIGEST
+readiness_report:
+  stage: report
+  needs: [validate, compatibility]
+  image: registry.example.internal/ci/report-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
-    - ./ci/generate-upgrade-readiness-report.sh
+    - test -s validation.json && test -s compatibility.json
+    - ./ci/generate-upgrade-readiness-report.sh > readiness.md
+    - test -s readiness.md
+  artifacts:
+    paths: [readiness.md]
+    expire_in: 1 day
 ~~~
 
-All images/scripts are placeholders requiring approved implementation. This pipeline validates readiness; it does not authorize a production control-plane upgrade without independent change approval.
+Use a trusted, redacted inventory snapshot for untrusted merge requests. Keep AWS credentials out of those jobs. Each check stage must produce its named JSON file and fail on missing, stale or incompatible evidence. Bind the report to commit, target version, inventory timestamp and cluster. Verify the evidence independently before promotion. All images/scripts are placeholders requiring approved implementation. This pipeline validates readiness; it does not authorize a production control-plane upgrade without independent change approval.
+
+For each lab record expected outcomes, change owner, stop conditions and a recovery revision. Stop on unexpected access, loss of audit evidence or SLO breach. Remove test mappings and associations, confirm fresh sessions no longer receive access and account for already-issued temporary credentials. Keep missing evidence pending.
 
 ## 25. Lab A — EKS security inventory
 
@@ -348,9 +459,9 @@ All images/scripts are placeholders requiring approved implementation. This pipe
 ## 26. Lab B — Access entry and RBAC denial
 
 1. Create a staging read-only IAM principal through approved IaC.
-2. Map it using an EKS access entry or supported Kubernetes group.
+2. Map the role to the exact group through a STANDARD access entry and apply the section 6 Role and RoleBinding.
 3. Confirm permitted Pod read access.
-4. Attempt unauthorized Secret read or namespace modification.
+4. Run the section 6 checks. For a real 403 audit fixture request a harmless pre-created ConfigMap containing only synthetic data that the observer cannot get. Discard the response body.
 5. Verify denial and audit event.
 6. Revoke test access.
 
@@ -394,7 +505,7 @@ All images/scripts are placeholders requiring approved implementation. This pipe
 1. Configure synthetic ExternalSecret or encrypted Git secret.
 2. Verify only intended workload can consume it.
 3. Confirm GitLab logs and Argo CD manifests do not print plaintext.
-4. Test unauthorized Kubernetes Secret read.
+4. Verify get, list and watch denials through authorization reviews without fetching any Secret.
 5. Rotate synthetic credential.
 6. Verify application reload behavior.
 
@@ -435,7 +546,7 @@ All images/scripts are placeholders requiring approved implementation. This pipe
 
 ## 34. Lab J — Workload identity failure injection
 
-1. Temporarily remove one staging-only IAM permission.
+1. Use an isolated test role and synthetic object. Prepare independent timed recovery before temporarily removing one permission. Never alter a shared controller role.
 2. Run an authorized-operation test that now fails.
 3. Inspect workload logs, IAM trust and CloudTrail.
 4. Restore only the required permission.
@@ -468,7 +579,7 @@ All images/scripts are placeholders requiring approved implementation. This pipe
 
 ## 37. Lab M — Managed node group rolling upgrade
 
-1. Verify application replicas, PDBs and capacity headroom.
+1. Verify application replicas, PDBs and capacity headroom. Match the existing control-plane minor here. Perform the target-minor rotation only after the control plane advances in Lab N.
 2. Create approved node group update.
 3. Observe cordon/drain and replacement nodes.
 4. Validate new kubelet/AMI versions.
@@ -482,10 +593,10 @@ All images/scripts are placeholders requiring approved implementation. This pipe
 1. Confirm supported target version and upgrade insights.
 2. Verify backups, admission webhooks and add-on compatibility.
 3. Approve staging control-plane upgrade.
-4. Monitor AWS EKS update status.
+4. Monitor the exact update ID in the verified AWS console while the cluster is UPDATING. Wait for Successful and ACTIVE, then repeat target checks.
 5. Upgrade compatible add-ons/nodes as planned.
 6. Validate GitOps, DNS, CNI, storage, ingress and application health.
-7. Record forward-recovery procedures.
+7. Record completion time, rollback eligibility, readiness insights and forward recovery procedures.
 
 **Pass:** staging upgrade completes without unresolved blockers.
 
@@ -506,7 +617,7 @@ All images/scripts are placeholders requiring approved implementation. This pipe
 | # | Symptom | Likely cause | Response |
 | --- | --- | --- | --- |
 | 1 | kubectl Unauthorized | Wrong IAM identity/access entry | Verify caller and mapping |
-| 2 | kubectl Forbidden | Kubernetes RBAC | Correct scoped RoleBinding |
+| 2 | kubectl Forbidden | RBAC or EKS policy scope | Check both grants and intended identity before changing access |
 | 3 | EKS access entry missing | IaC drift/auth mode | Restore approved entry |
 | 4 | IRSA AccessDenied | OIDC trust/audience/subject | Correct exact trust |
 | 5 | Pod Identity credentials unavailable | Agent/association/trust | Inspect agent and association |
@@ -539,7 +650,7 @@ All images/scripts are placeholders requiring approved implementation. This pipe
 1. Identify affected ServiceAccount, namespace and AWS API.
 2. Determine whether IRSA or Pod Identity is in use.
 3. Validate OIDC trust or Pod Identity association and agent.
-4. Check IAM policy, KMS permissions and STS connectivity.
+4. Check permissions and KMS grants where relevant. Verify STS connectivity for IRSA or agent and EKS Auth connectivity for Pod Identity.
 5. Restore only required permission or trust.
 6. Validate workload functionality and CloudTrail.
 7. Record blast radius and preventive tests.
@@ -562,15 +673,15 @@ All images/scripts are placeholders requiring approved implementation. This pipe
 4. Restore add-on/controller compatibility and node capacity.
 5. Address deprecated API and admission webhook blockers.
 6. Validate critical workloads and Argo CD reconciliation.
-7. Plan forward remediation or blue/green replacement cluster if needed.
-8. Record impact, evidence and follow-up; do not assume control-plane downgrade.
+7. Distinguish a failed update from a completed upgrade followed by regression. Confirm actual version and use section 19 only for an eligible completed upgrade. Otherwise repair forward or migrate.
+8. Record impact, evidence, recovery owner and follow-up.
 
 ## 45. Production runbook — node rollout disruption
 
 1. Identify impacted node group, AZs, Pods and PDBs.
 2. Check available capacity and pending replacement nodes.
 3. Inspect drain events and application readiness.
-4. Pause further approved node rollout if SLO is threatened.
+4. Hold subsequent rollout batches if SLO is threatened.
 5. Restore capacity or correct PDB/topology constraints.
 6. Validate stateful volume attachments and application consistency.
 7. Resume rollout only after stability checks.
@@ -640,7 +751,32 @@ Audit archive:
 9. How can PDBs block a managed node group upgrade?
 10. What evidence demonstrates successful security and upgrade readiness?
 
+### Answer guide
+
+1. Access entries map IAM identities into EKS. RBAC grants permissions through bindings. Associated access policies can independently allow requests.
+2. Exact issuer, audience and subject constraints prevent unintended service accounts assuming the role.
+3. Standard EC2 workers use the Pod Identity agent with EKS Auth.
+4. Node metadata can supply credentials separately from the workload identity chain.
+5. CloudTrail records configured AWS events. Audit logs record Kubernetes requests and decisions.
+6. Accepted objects do not prove network enforcement or rejection of unsafe requests.
+7. Include API clients, CRDs, webhooks, kubelets, managed add-ons, CSI, CNI, controllers and GitOps tooling.
+8. Rollback depends on the previous version, eligibility window and compatibility. Data changes persist.
+9. Insufficient healthy replicas can leave no permitted evictions during drain.
+10. Retain scoped grant and denial results, correlated audit events, tested alerts, compatibility evidence and timed recovery results.
+
 ## 50. References
+
+- [Access policies and authorization review limits](https://docs.aws.amazon.com/eks/latest/userguide/access-policies.html)
+- [Pod Identity trust](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-role.html)
+- [Default envelope encryption](https://docs.aws.amazon.com/eks/latest/userguide/envelope-encryption.html)
+- [EKS rollback eligibility and sequence](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html)
+- [IAM OIDC provider](https://docs.aws.amazon.com/eks/latest/userguide/enable-iam-roles-for-service-accounts.html)
+- [Authentication mode migration](https://docs.aws.amazon.com/eks/latest/userguide/setting-up-access-entries.html)
+- [Association inventory CLI](https://docs.aws.amazon.com/cli/latest/reference/eks/list-pod-identity-associations.html)
+- [CloudTrail data events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html)
+- [Pod Identity session tags](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-abac.html)
+- [IRSA trust conditions](https://docs.aws.amazon.com/eks/latest/userguide/associate-service-account-role.html)
+- [Prometheus rule tests](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)
 
 - [Amazon EKS Security](https://docs.aws.amazon.com/eks/latest/userguide/security.html)
 - [EKS Access Entries](https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html)
@@ -656,4 +792,4 @@ Audit archive:
 
 ---
 
-**Chapter 069 complete.** Next: **Chapter 070 — EKS Enterprise GitOps Production Operations and Disaster Recovery Capstone**, completing Part 14.
+[← Previous · 068](068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md) · [GitOps index](../README.md) · [Next · 070 →](070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md)

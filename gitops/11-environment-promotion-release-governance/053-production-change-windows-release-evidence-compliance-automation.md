@@ -22,25 +22,9 @@ By completing this chapter, you will be able to:
 
 ## 2. Architecture and trust boundaries
 
-~~~text
-Change request / approved window / risk assessment
-                       |
-                       v
-GitLab MR -> tests -> scan -> protected branch approvals
-                       |
-                       v
-           GitOps promotion commit
-                       |
-                Argo CD controller
-                       |
-          Kubernetes target environment
-                       |
-          health + revision + image digest
-                       |
-             evidence collector
-                       |
-         immutable/controlled audit store
-~~~
+Follow [Chapter 051](051-environment-promotion-architecture-release-governance.md) for the four environments and [Chapter 052](052-gitlab-promotion-pipelines-approval-gates-release-automation.md) for build provenance and promotion order. This lab uses a protected GitLab environment called `prod-sim`. Its Argo CD Application, Project and Kubernetes namespace are all `demo-prod`. The Deployment is `demo-web`. Use only the verified disposable cluster.
+
+The change owner approves the proposed scope. GitLab enforces merge review. After merge, an authorized release controller binds the final GitOps commit to the approval, checks live policy and requests a manual Argo CD sync. Independent collectors then verify deployment, workload health and evidence storage.
 
 **Critical distinction:** GitLab protected environments and deployment approvals gate GitLab deployment jobs when configured and supported. They do **not automatically prevent Argo CD auto-sync** from deploying a merged GitOps commit. For a genuine change-window gate, the system must control the effective action: permission to merge the production GitOps change, a manual Argo CD sync, or another explicitly enforced promotion controller.
 
@@ -58,130 +42,138 @@ Do not use emergency classification to bypass basic identity, logging, artifact 
 
 ## 4. Change record contract
 
-Store a non-sensitive, machine-readable release manifest alongside the promotion MR.
+Keep the proposed change ID and reviewed MR head with the MR. The final merge SHA may differ from the source branch SHA. Store its binding in the external release system after merge. Do not try to embed a commit's own SHA in the file that creates that commit. Require fresh approval if the resulting content or scope changes.
 
-~~~yaml
-apiVersion: platform.example/v1
-kind: ChangeRecord
-metadata:
-  name: demo-web-release-053
-spec:
-  changeId: CHG-053
-  classification: normal
-  application: demo-web
-  environment: prod-sim
-  sourceCommit: REPLACE_WITH_FULL_GIT_SHA
-  gitopsCommit: REPLACE_WITH_FULL_GIT_SHA
-  imageDigest: sha256:REPLACE_WITH_64_LOWERCASE_HEX
-  plannedWindow:
-    startsAt: "2026-10-20T22:00:00Z"
-    endsAt: "2026-10-20T23:00:00Z"
-  requiredChecks:
-    - tests
-    - artifact-verification
-    - manifest-policy
-    - staging-health
-    - independent-approval
-  rollback:
-    previousDigest: sha256:REPLACE_WITH_PREVIOUS_64_HEX
-    runbook: runbooks/demo-web-rollback.md
-~~~
+This historical JSON fixture represents a trusted policy service response for one normal change. Save as `approval.json` for local tests only. The nested release is the expected candidate. The large repeated values are synthetic. A real service must verify the requester, independent reviewers, immutable artifact provenance, source pipeline, target cluster, MR and rollback evidence. Resolve the operator and environment from authenticated context. Never accept caller-supplied assertions of approval.
 
-This is a **repository data document**, not a Kubernetes resource. Validate it using a schema and a CI policy; do not run kubectl apply on it. Times are illustrative UTC examples, not an actual scheduled production window.
+```json
+{
+  "release": {
+    "changeId": "CHG-053",
+    "classification": "normal",
+    "environment": "prod-sim",
+    "application": "demo-prod",
+    "namespace": "demo-prod",
+    "workload": "demo-web",
+    "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "gitopsCommit": "cccccccccccccccccccccccccccccccccccccccc",
+    "image": "registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "previousDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "runbook": "runbooks/demo-web-rollback.md"
+  },
+  "startsAt": "2026-10-20T22:00:00Z",
+  "endsAt": "2026-10-20T23:00:00Z",
+  "approvedAt": "2026-10-20T21:00:00Z",
+  "expiresAt": "2026-10-20T22:50:00Z",
+  "approved": true,
+  "independentReview": true,
+  "operatorAuthorized": true,
+  "artifactVerified": true,
+  "stagingPassed": true,
+  "recoveryReady": true,
+  "freeze": false,
+  "incident": false
+}
+```
 
-Avoid storing secret tokens, full unredacted cluster configuration, or sensitive incident details in the record.
+In production, collect the actual candidate independently from the trusted build record, GitOps merge evidence and rendered target manifest. Resolve the recovery runbook and verify the previous digest is still available. Keep secrets and raw logs outside these records.
 
 ## 5. Production change window rules
 
-A reliable window gate must answer:
+Use UTC instants and a synchronized service clock. Convert local schedules using their named time zone and resolve ambiguous or nonexistent daylight-saving times before approval. The lab accepts only whole-second UTC timestamps ending in `Z`. The start is inclusive. The end and approval expiry are exclusive. The earlier deadline wins. A revoked approval, active incident, freeze, stale response, untrusted clock or unavailable authority must block a new release.
 
-- Is the current time inside an approved window?
-- Is the change record approved, unexpired and for the correct environment?
-- Are the source commit, image digest and GitOps revision the approved values?
-- Is the release blocked by an active freeze, incident or dependency failure?
-- Is the operator authorized to perform this class of change?
-- Is the rollback or forward-recovery plan still valid?
+Save as `check_window.py`. This Python 3.10+ example checks a single lab contract. The caller must supply a fresh authenticated policy response and independently observed candidate. Only the unit tests inject a clock. The production entry point must take its own time and repeat the checks immediately before dispatch.
 
-Use UTC internally. Treat daylight-saving transitions explicitly when humans specify local times. Compare timestamps with a trusted service clock, not a user-editable pipeline variable.
-
-### Example window validator
-
-The following Python standard-library script is runnable as a standalone guard for **fixed UTC values supplied by a trusted workflow**. A real release system must retrieve the approved window from a protected change-management source and verify its authorization.
-
-~~~python
-#!/usr/bin/env python3
-import argparse
+```python
+import json
+import re
 from datetime import datetime, timezone
+from pathlib import Path
 
-def parse_utc(value):
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if dt.tzinfo is None:
-        raise ValueError("Timestamp must include timezone")
-    return dt.astimezone(timezone.utc)
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
 
-parser = argparse.ArgumentParser()
-parser.add_argument("--start", required=True)
-parser.add_argument("--end", required=True)
-args = parser.parse_args()
+def unique(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "duplicate field")
+    return result
 
-start = parse_utc(args.start)
-end = parse_utc(args.end)
-now = datetime.now(timezone.utc)
+def load(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique)
 
-if end <= start:
-    raise SystemExit("DENIED: invalid change window")
-if not start <= now < end:
-    raise SystemExit("DENIED: outside approved change window")
-print("WINDOW_VALID: time check passed; approvals must be checked separately")
-~~~
+def utc(value):
+    require(isinstance(value, str) and
+            re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value),
+            "expected UTC seconds")
+    return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
-~~~bash
-python3 ci/check_window.py \
-  --start "2026-10-20T22:00:00Z" \
-  --end "2026-10-20T23:00:00Z"
-~~~
+def evaluate(policy, candidate, now):
+    positive = {"approved", "independentReview", "operatorAuthorized",
+                "artifactVerified", "stagingPassed", "recoveryReady"}
+    times = {"startsAt", "endsAt", "approvedAt", "expiresAt"}
+    require(type(policy) is dict and set(policy) ==
+            positive | times | {"release", "freeze", "incident"}, "policy shape")
+    require(all(policy[k] is True for k in positive), "missing approval or evidence")
+    require(policy["freeze"] is False and policy["incident"] is False, "blocked")
+    fixed = dict(classification="normal", environment="prod-sim",
+                 application="demo-prod", namespace="demo-prod", workload="demo-web",
+                 runbook="runbooks/demo-web-rollback.md")
+    fields = set(fixed) | {"changeId", "sourceCommit", "gitopsCommit", "image", "previousDigest"}
+    require(type(candidate) is dict and set(candidate) == fields and
+            all(type(v) is str for v in candidate.values()), "candidate shape")
+    require(candidate == policy["release"], "release mismatch")
+    require(all(candidate[k] == v for k, v in fixed.items()), "wrong scope")
+    require(re.fullmatch(r"CHG-[0-9]+", candidate["changeId"]), "change ID")
+    for key in ("sourceCommit", "gitopsCommit"):
+        require(re.fullmatch(r"[0-9a-f]{40}", candidate[key]) and
+                candidate[key] != "0" * 40, "invalid commit")
+    require(re.fullmatch(r"registry[.]example[.]internal/demo/web@sha256:[0-9a-f]{64}",
+                         candidate["image"]), "invalid image")
+    require(re.fullmatch(r"sha256:[0-9a-f]{64}", candidate["previousDigest"]) and
+            not candidate["image"].endswith(candidate["previousDigest"]), "rollback digest")
+    start, end = utc(policy["startsAt"]), utc(policy["endsAt"])
+    approved, expiry = utc(policy["approvedAt"]), utc(policy["expiresAt"])
+    require(now.tzinfo is not None and now.utcoffset() is not None, "naive clock")
+    require(start <= now < end and approved <= now < expiry, "outside authorization")
+    return min(end, expiry)
 
-The sample returns nonzero outside that historical/example window. This validates time only; it does **not** prove an approved change exists. Do not let arbitrary pipeline callers supply their own approval timestamps.
+def check_now(policy, candidate):
+    return evaluate(policy, candidate, datetime.now(timezone.utc))
+```
+
+Only a successful return permits the controller to continue its remaining checks. Reject errors and missing inputs. The returned deadline is not a reusable permit. If policy requires completion within the window, reserve time for rollout, observation and recovery. Document how an in-flight operation is handled at expiry. A time check cannot stop an operation already underway.
 
 ## 6. Enforceable GitLab release design
 
-Use the following layers together:
+Use a protected GitOps default branch with required approvals and the [Chapter 051](051-environment-promotion-architecture-release-governance.md) ownership rules. Restrict who can change the Application, release controller, CI definition and sync permissions. In this exercise only the release controller can perform the simulation sync. Remove other deployment paths or explicitly govern and audit emergency access.
 
-1. Protected GitOps production branch and production overlay ownership.
-2. Required merge-request approvals, pipeline success and CODEOWNERS enforcement.
-3. A policy job that validates the approved change record, freeze status and artifact digest.
-4. A release process that prevents production desired-state merge outside the authorized window.
-5. Argo CD production AppProject restrictions and appropriately scoped sync permissions.
-6. Kubernetes admission rules as independent safeguards.
-7. Central audit logging for merge, sync and API mutations.
+The following GitOps pipeline is an **integration skeleton**. Supply reviewed scripts and digest-pinned runner images. The MR pipeline checks proposed content without deployment credentials. The protected push pipeline validates the merged candidate. A manual deployment job requests a controlled release using the merged revision.
 
-**Important:** If a production Application auto-syncs on merge, the protected **merge** must be held until the approved window. If production uses manual sync, the sync operator must check the approved window and approvals at execution time; a CI job that passes earlier cannot be treated as a permanent authorization.
-
-### GitLab pipeline skeleton
-
-~~~yaml
+```yaml
 stages: [validate, evidence, release]
 
-validate_change:
-  stage: validate
-  image: python:3.12-slim
-  script:
-    - python3 ci/validate_change_record.py changes/change.yaml
-    - python3 ci/check_release_policy.py changes/change.yaml
+.reviewed_pipeline:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+
+validate_change:
+  extends: .reviewed_pipeline
+  stage: validate
+  image: registry.example.internal/ci/policy-tools:PINNED_VERSION
+  script:
+    - ./ci/validate_candidate.sh "$CI_COMMIT_SHA"
 
 collect_preflight_evidence:
+  extends: .reviewed_pipeline
   stage: evidence
   image: registry.example.internal/ci/audit-tools:PINNED_VERSION
   script:
-    - ./ci/collect_preflight.sh
+    - ./ci/collect_preflight.sh "$CI_COMMIT_SHA"
   artifacts:
-    paths:
-      - evidence/preflight.json
+    paths: [evidence/preflight.json]
     expire_in: 7 days
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 
 release_prod_sim:
   stage: release
@@ -189,22 +181,33 @@ release_prod_sim:
   resource_group: prod-sim-release
   environment:
     name: prod-sim
-  when: manual
+  interruptible: false
   allow_failure: false
-  script:
-    - ./ci/verify_approved_window_and_change.sh
-    - ./ci/verify_deployed_revision.sh
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-~~~
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+      changes:
+        - apps/demo-web/overlays/prod/kustomization.yaml
+      when: manual
+  script:
+    - ./ci/request_controlled_sync.sh prod-sim "$CI_COMMIT_SHA"
+    - ./ci/verify_deployed_revision.sh "$CI_COMMIT_SHA"
+    - ./ci/archive_redacted_evidence.sh "$CI_COMMIT_SHA"
+```
 
-The scripts and internal images are **interfaces to implement**, not GitLab built-ins. In particular, the manual release job shown does not gate Argo CD auto-sync. Choose and enforce the actual production control boundary separately. Protected environment deployment approvals depend on GitLab tier/version and configuration.
+Require the production proposal to change only that overlay's digest. Route shared base, policy, Application and mixed changes through separate protected review. A path filter alone cannot enforce scope. Check the exact diff in both the required pipeline and the trusted controller.
+
+Protect `prod-sim` and configure eligible deployers and independent deployment approval where supported. After approval the job still requires manual execution. A resource group serializes jobs within this project. It cannot prevent another system from syncing or stop a stale job. The controller must independently verify the current protected HEAD, approved MR and release order, reject stale jobs, acquire the target lock and recheck live policy at dispatch. Record operation identity before any retry. GitLab job success must require verified deployment and archived evidence.
+
+If auto-sync is enabled elsewhere, an in-window merge can still be reconciled after the window closes. Govern actual sync initiation too. Evaluate AppProject sync windows, including manual exceptions, as an additional control and test the effective policy. They do not validate a particular change ticket.
 
 ## 7. Freeze calendar and exceptions
 
 Maintain a controlled calendar for blackout periods such as major business events, financial close, migration freezes and high-traffic windows.
 
+GitLab exposes `CI_DEPLOY_FREEZE` before pipeline creation. A queued job can cross a freeze boundary. Never infer the current freeze state from an earlier pipeline snapshot.
+
 Suggested policy:
+
 - Normal changes are denied during a freeze.
 - Standard changes follow explicitly documented freeze exemptions, if any.
 - Emergency changes require a separate authorized incident workflow.
@@ -229,72 +232,144 @@ A freeze rule must be evaluated **again immediately before the effective product
 
 ## 9. Evidence manifest and hashing
 
-Example non-secret JSON record:
+Save this synthetic record as `evidence/release.json` for the local integrity drill. Use actual protected evidence references for a live assessment. Keep the source record separate from the approved snapshot and compare identities before archiving.
 
-~~~json
+```json
 {
-  "schema_version": "1",
-  "change_id": "CHG-053",
+  "schemaVersion": 1,
+  "changeId": "CHG-053",
   "environment": "prod-sim",
-  "application": "demo-web",
-  "source_commit": "REPLACE_WITH_GIT_SHA",
-  "gitops_revision": "REPLACE_WITH_GIT_SHA",
-  "image_digest": "sha256:REPLACE_WITH_REAL_DIGEST",
-  "approval_reference": "REPLACE_WITH_MR_URL",
-  "sync_status": "Synced",
-  "health_status": "Healthy",
-  "evidence_collected_at": "2026-10-20T22:30:00Z"
+  "application": "demo-prod",
+  "namespace": "demo-prod",
+  "workload": "demo-web",
+  "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "gitopsCommit": "cccccccccccccccccccccccccccccccccccccccc",
+  "image": "registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "approvalReference": "lab-approval-053",
+  "actor": "lab-release-controller",
+  "operation": "lab-operation-053",
+  "startedAt": "2026-10-20T22:10:00Z",
+  "collectedAt": "2026-10-20T22:30:00Z",
+  "sync": "Synced",
+  "health": "Healthy",
+  "runtimeEvidence": "lab-runtime-053",
+  "smokeEvidence": "lab-smoke-053"
 }
-~~~
+```
 
-~~~bash
-jq -S . evidence/release.json > evidence/release.canonical.json
-sha256sum evidence/release.canonical.json > evidence/release.sha256
-~~~
+```bash
+set -eu -o pipefail
+umask 077
+python3 - <<'PY'
+from check_window import load, evaluate, utc, require
 
-A SHA-256 checksum detects changes **only if the reference checksum is stored in a separately trusted location**. It does not prove who created the evidence. Use authenticated upload, signed attestations and retention controls as required.
+policy = load("approval.json")
+record = load("evidence/release.json")
+candidate = policy["release"].copy()
+for key in ("changeId", "environment", "application", "namespace", "workload",
+            "sourceCommit", "gitopsCommit", "image"):
+    require(record[key] == candidate[key], "evidence mismatch")
+start = utc(record["startedAt"])
+evaluate(policy, candidate, start)
+require(utc(record["collectedAt"]) >= start, "collection predates dispatch")
+require(record["sync"] == "Synced" and record["health"] == "Healthy", "unhealthy release")
+for key in ("approvalReference", "actor", "operation", "runtimeEvidence", "smokeEvidence"):
+    require(type(record[key]) is str and record[key].strip(), "missing evidence reference")
+print("Local consistency checks passed")
+PY
+sha256sum evidence/release.json > evidence/release.sha256
+```
+
+This retrospective check assumes a preserved policy snapshot for the actual dispatch time. It cannot authenticate the actor, prove the clock was accurate or establish that a reference points to genuine evidence. Verify those separately. Hash the exact archived bytes and preserve the expected checksum independently. A checksum cannot authenticate its own author. Keep failed outcomes as incident evidence even when the success check rejects them.
 
 ## 10. Preflight validation
 
-Before a production-simulation release:
+Use the verified [Chapter 038](../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) helpers with an authorized read-only reviewer. Match the environment and credential scope to the approved disposable target. Read the GitOps revision from the independently authenticated release record.
 
-~~~bash
-kubectl config current-context
-argocd app get demo-prod-sim --refresh
-argocd app diff demo-prod-sim
-argocd app history demo-prod-sim
-kubectl --context PROD_SIM_CONTEXT -n demo-prod get deploy,pods
-~~~
+```bash
+set -eu -o pipefail
+read -r -p "Approved merged GitOps commit: " rev
+[[ "$rev" =~ ^[0-9a-f]{40}$ && ! "$rev" =~ ^0{40}$ ]] || exit 1
+verify_target() {
+  lab_argo app get demo-prod --app-namespace argocd --refresh --timeout 60 -o json |
+    jq -e --arg rev "$rev" '
+      .metadata.name == "demo-prod" and .metadata.namespace == "argocd" and
+      .metadata.deletionTimestamp == null and (.metadata.ownerReferences // []) == [] and
+      .spec.project == "demo-prod" and .operation == null and
+      .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-prod"} and
+      .spec.source == {repoURL:"https://gitlab.example.internal/platform/gitops-config.git",
+        targetRevision:"main",path:"apps/demo-web/overlays/prod"} and
+      (.spec.sources // []) == [] and (.spec.syncPolicy // {}) == {} and
+      (.spec.ignoreDifferences // []) == [] and .status.sync.revision == $rev and
+      (.status.sync.status == "Synced" or .status.sync.status == "OutOfSync") and
+      ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0'
+}
+verify_target || exit 1
+rc=0
+lab_argo app diff demo-prod --app-namespace argocd --revision "$rev" --diff-exit-code 42 || rc=$?
+case "$rc" in
+  0) echo "No change. Verify existing deployment history." ;;
+  42) echo "Review the exact diff. No sync has been authorized." ;;
+  *) exit "$rc" ;;
+esac
+```
 
-Confirm:
-1. Correct cluster, namespace and Application.
-2. Approved source/GitOps revision and immutable image digest.
-3. Staging tests and SLO checks passed.
-4. No unresolved critical vulnerability or policy rejection.
-5. Change window is currently open and no freeze is active.
-6. Rollback plan, owner and on-call contacts are available.
-7. No conflicting promotion is in progress.
-
-Avoid storing full rendered manifests when they may contain secret material; retain redacted summaries or approved hashes.
+Verify the desired image against the approved digest using [Chapter 051](051-environment-promotion-architecture-release-governance.md)'s render check. Confirm the preceding gates, artifact policy, active window, absence of freezes or competing operations, recovery owner and on-call coverage. A passing preflight never grants lasting permission. Keep the diff private. Only the section 6 workflow can request a release in this exercise.
 
 ## 11. Lab A — Change-window allow/deny tests
 
-**Goal:** verify a policy guard denies changes outside a window.
+Save the following as `test_window.py` next to `check_window.py`. Run `python3 -m unittest -v test_window`. These deterministic tests replay the historical fixture without altering the system clock.
 
-1. Save the Python validator from Section 5 to ci/check_window.py.
-2. Test a window that ended in the past.
-3. Test a window that starts in the future.
-4. Generate a temporary window containing the current UTC time for a **local test only**.
-5. Confirm invalid and timezone-less timestamps are rejected.
-6. Document that this time check is not equivalent to approval verification.
+```python
+import unittest
+from copy import deepcopy
+from check_window import evaluate, load, utc
 
-~~~bash
-python3 ci/check_window.py \
-  --start "2025-01-01T00:00:00Z" \
-  --end "2025-01-01T01:00:00Z"
-~~~
+class Window(unittest.TestCase):
+    def setUp(self):
+        self.policy = load("approval.json")
+        self.release = deepcopy(self.policy["release"])
 
-**Pass:** past/future windows deny, valid current test window allows, malformed input denies. A trusted change-record lookup remains required for real deployments.
+    def test_interval(self):
+        for clock, allowed in [("21:59:59", False), ("22:00:00", True),
+                               ("22:49:59", True), ("22:50:00", False),
+                               ("23:00:00", False)]:
+            now = utc("2026-10-20T" + clock + "Z")
+            with self.subTest(clock=clock):
+                if allowed:
+                    self.assertEqual(evaluate(self.policy, self.release, now),
+                                     utc(self.policy["expiresAt"]))
+                else:
+                    with self.assertRaises(ValueError):
+                        evaluate(self.policy, self.release, now)
+
+    def test_end_exclusive(self):
+        self.policy["expiresAt"] = "2026-10-21T00:00:00Z"
+        with self.assertRaises(ValueError):
+            evaluate(self.policy, self.release, utc(self.policy["endsAt"]))
+
+    def test_policy_change(self):
+        now = utc("2026-10-20T22:10:00Z")
+        for key, value in (("freeze", True), ("incident", True), ("approved", False),
+                           ("operatorAuthorized", False), ("stagingPassed", "true"),
+                           ("approvedAt", "2026-10-20T22:11:00Z"),
+                           ("endsAt", self.policy["startsAt"])):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                evaluate({**self.policy, key: value}, self.release, now)
+
+    def test_wrong_candidate(self):
+        for key in ("environment", "gitopsCommit", "image", "sourceCommit"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                evaluate(self.policy, {**self.release, key: "other"},
+                         utc("2026-10-20T22:10:00Z"))
+
+    def test_invalid_times(self):
+        for value in ("2026-10-20T22:00:00", "2026-02-30T22:00:00Z", "invalid"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                utc(value)
+```
+
+The clock must come from the protected service in live use. A failed lookup, missing field, parsing error or invalid policy must stop dispatch.
 
 ## 12. Lab B — Approval and freeze enforcement
 
@@ -302,47 +377,72 @@ In a disposable GitLab project:
 
 1. Protect the GitOps default branch.
 2. Require production-simulation CODEOWNERS and independent MR approvals.
-3. Attempt a direct push with a developer identity.
+3. Test direct push restrictions using a developer identity in the isolated project.
 4. Attempt a merge without the required approvals.
 5. Mark a test freeze active in the authoritative lab policy source.
-6. Confirm the release controller refuses the production-simulation action.
+6. Start with an already approved, queued job. Confirm the fresh freeze check prevents sync and records the reason. Repeat with expired approval, moved HEAD and an unavailable policy service.
 7. Remove the freeze using an approved administrative action and revalidate.
 
 **Pass:** direct pushes, unapproved merges and frozen releases are blocked and auditable. Do not use an administrator token to simulate a normal developer.
 
 ## 13. Lab C — Collect end-to-end release evidence
 
-Use a harmless test application already deployed through Argo CD.
+After an approved simulation deployment, use the section 10 session. Confirm the operation belongs to this change using the controller record, initiator and timestamps. The latest status alone can describe an earlier release. If a newer change has already superseded it, obtain the preserved operation record.
 
-~~~bash
-argocd app get demo-prod-sim --refresh
-argocd app history demo-prod-sim
-kubectl --context PROD_SIM_CONTEXT -n demo-prod \
-  get deployment demo-web \
-  -o jsonpath='{.spec.template.spec.containers[*].image}{"\n"}'
-kubectl --context PROD_SIM_CONTEXT -n demo-prod \
-  rollout status deployment/demo-web --timeout=180s
-~~~
+```bash
+read -r -p "Approved image digest: " digest
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+verify_target || exit 1
+lab_argo app get demo-prod --app-namespace argocd -o json |
+  jq -e --arg rev "$rev" '
+    .status.operationState.phase == "Succeeded" and
+    .status.operationState.syncResult.revision == $rev and
+    .status.sync.revision == $rev and .status.sync.status == "Synced" and
+    .status.health.status == "Healthy"'
+lab_kube -n demo-prod rollout status deployment/demo-web --timeout=180s
+lab_kube -n demo-prod get deployment demo-web -o json |
+  jq -e --arg image "registry.example.internal/demo/web@$digest" '
+    .metadata.generation == .status.observedGeneration and
+    .spec.replicas == 3 and .status.updatedReplicas == 3 and .status.readyReplicas == 3 and
+    [.spec.template.spec.containers[] | select(.name == "web") | .image] == [$image]'
+lab_kube -n demo-prod get pods -l app=demo-web -o json |
+  jq -e '[.items[] | select(.metadata.deletionTimestamp == null) |
+    {pod:.metadata.name,owners:.metadata.ownerReferences,
+     runtime:[.status.containerStatuses[]? | select(.name=="web") | {ready,imageID}]}] |
+    select(length == 3 and all(.[];
+      (.runtime | length) == 1 and .runtime[0].ready == true and
+      ((.runtime[0].imageID // "") | length) > 0))'
+lab_kube -n demo-prod get endpointslices -l kubernetes.io/service-name=demo-web
+```
 
-Compare the observed image reference against the approved digest. Collect the GitLab MR ID, reviewers, GitOps commit, Argo CD sync revision and rollout result into a **redacted** evidence record.
-
-**Pass:** evidence links the approved change to the actual workload image and post-deployment health, with no tokens or Secret values.
+Trace Pods through the current ReplicaSet to the Deployment. Verify each running container against registry evidence, allowing for the appropriate platform manifest of an approved image index. The Deployment template alone does not establish runtime identity. Check ready endpoints, smoke results and SLOs over the agreed window. Require redacted audit evidence for all links in section 8.
 
 ## 14. Lab D — Simulate evidence loss and recovery
 
-1. Generate a redacted release evidence manifest.
-2. Store a trusted checksum in a separate controlled test location.
-3. Modify the local evidence file.
-4. Confirm checksum verification fails.
-5. Recover the original record from the controlled test archive.
-6. Confirm the checksum passes and audit metadata remains intact.
+First complete section 9 with synthetic data. Use two temporary directories to model separate storage roles. This simulation changes only a disposable copy. Local directories under one identity do not establish independent trust.
 
-~~~bash
-sha256sum evidence/release.canonical.json
+```bash
+set -eu -o pipefail
+umask 077
+archive=$(mktemp -d)
+trial=$(mktemp -d)
 sha256sum -c evidence/release.sha256
-~~~
+cp evidence/release.json "$archive/original.json"
+mkdir "$trial/evidence"
+cp evidence/release.json "$trial/evidence/release.json"
+trusted="$PWD/evidence/release.sha256"
+(
+  cd "$trial"
+  sha256sum -c "$trusted"
+  printf '\n' >> evidence/release.json
+  if sha256sum -c "$trusted"; then exit 1; fi
+  cp "$archive/original.json" evidence/release.json
+  sha256sum -c "$trusted"
+)
+cmp evidence/release.json "$trial/evidence/release.json"
+```
 
-**Pass:** tampering is detected and an independently preserved copy can be recovered. A checksum without independent trust does not satisfy the control.
+Expect success, a checksum mismatch after the added newline and success after recovery. Investigate any I/O error separately. Remove only the temporary copies after verification. For a live test retrieve the original and authenticated checksum from independently protected systems. Verify actor, retrieval audit, retention and recovery time.
 
 ## 15. Lab E — Emergency change tabletop
 
@@ -352,7 +452,7 @@ sha256sum -c evidence/release.sha256
 2. Identify authorized emergency approver and incident commander.
 3. Confirm artifact integrity, blast radius and rollback owner.
 4. Record the freeze exception with expiry and scope.
-5. Promote the approved digest through the protected GitOps path.
+5. Walk through the separate emergency policy and protected release path. The normal section 5 validator must reject emergency classification.
 6. Validate application health and monitor for regressions.
 7. Perform retrospective review and remove temporary permissions.
 
@@ -362,7 +462,8 @@ sha256sum -c evidence/release.sha256
 
 A reliable compliance pipeline checks **policy as code** rather than relying solely on manual checklists.
 
-Suggested checks:
+Suggested checks include the following.
+
 - Change record schema and required fields.
 - Allowed environment and approved release classification.
 - Artifact digest format and provenance.
@@ -383,7 +484,7 @@ Use OPA/Conftest, a schema validator or another approved policy engine. CI check
 | GitOps branch protection changed | GitLab audit | Investigate and restore policy |
 | Missing deployment evidence | Evidence pipeline | Hold release closure |
 | Unapproved digest deployed | Kubernetes workload vs release record | Stop promotion, investigate |
-| Emergency override not expired | Change system | Revoke exception |
+| Emergency override active after expiry | Change system | Revoke exception |
 | Repeated approval failures | GitLab audit | Investigate permissions or abuse |
 | Argo CD OutOfSync after approved merge | Argo CD status | Diagnose reconciliation |
 | Post-release SLO regression | Metrics/APM | Roll back or mitigate |
@@ -399,7 +500,7 @@ Define alerts to distinguish planned emergency changes from suspicious activity;
 | 3 | Deployment occurred before approval | Argo CD auto-sync after merge | Move gate to protected merge or controlled sync |
 | 4 | GitLab approvals appear missing | Tier/settings/CODEOWNERS configuration | Validate enforcement with negative test |
 | 5 | CI evidence artifact missing | Expiry or failed upload | Restore from controlled audit archive |
-| 6 | Checksum mismatch | File changed or noncanonical serialization | Compare trusted hash and recover original |
+| 6 | Checksum mismatch | Archived bytes changed or wrong reference | Compare trusted hash and recover original |
 | 7 | Argo CD Synced but wrong image | Incorrect source/digest record | Compare desired and observed workload digests |
 | 8 | Change window expired mid-release | Long-running rollout | Apply documented continuation/abort policy |
 | 9 | Emergency override remains active | Missing expiry/revocation automation | Revoke and audit scope |
@@ -433,7 +534,7 @@ Do not delete audit logs, blindly disable Argo CD or assume reverting Git also r
 
 For application rollback, revert the approved GitOps promotion to a previously tested digest, reconcile and verify readiness. For policy rollback, restore the last reviewed approval/window configuration without enabling broad bypasses. Database migrations and external side effects require separate recovery plans.
 
-After labs, remove temporary test change records, freeze overrides and disposable GitLab branches. Preserve redacted evidence under the agreed retention policy. Do not remove shared production resources.
+After labs, close temporary change records without deleting their history. Revoke temporary overrides and retire disposable branches. Preserve redacted evidence under the agreed retention policy. Do not remove shared production resources.
 
 ## 22. Acceptance criteria
 
@@ -449,6 +550,8 @@ After labs, remove temporary test change records, freeze overrides and disposabl
 - [ ] Unauthorized and out-of-window negative tests are denied.
 - [ ] Incident, rollback and evidence-recovery runbooks are tested.
 - [ ] Security, release and platform owners sign off.
+
+Record PASS, FAIL or NOT TESTED for each control with the test mode, reviewer and redacted evidence. A local fixture cannot certify live compliance.
 
 ## 23. Knowledge check
 
@@ -471,7 +574,10 @@ After labs, remove temporary test change records, freeze overrides and disposabl
 - [Argo CD Automated Sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 - [Argo CD Sync Options](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/)
 - [Kubernetes Auditing](https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/)
+- [GitLab predefined variables](https://docs.gitlab.com/ci/variables/predefined_variables/)
+- [Argo CD sync windows](https://argo-cd.readthedocs.io/en/stable/user-guide/sync_windows/)
+- [Python datetime](https://docs.python.org/3/library/datetime.html)
 
 ---
 
-**Chapter 053 complete.** Next: **Chapter 054 — GitOps Release Rollback, Disaster Recovery and Deployment Safety Controls**.
+[← Previous · 052](052-gitlab-promotion-pipelines-approval-gates-release-automation.md) · [GitOps index](../README.md) · [Next · 054 →](054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.md)

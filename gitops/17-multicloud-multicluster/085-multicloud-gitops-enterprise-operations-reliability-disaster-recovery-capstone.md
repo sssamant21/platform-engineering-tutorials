@@ -31,11 +31,12 @@ Integrate the previous chapters:
                              |
                  authoritative fleet inventory
                              |
-                 Argo CD / ApplicationSets
+           Management cluster (Argo CD)
+           AppProject + two ApplicationSets
+                    Applications
+               application controller
                      /       |       \
                  EKS        AKS       GKE
-                  |          |         |
-              AppProject  AppProject AppProject
                   |          |         |
               identity    identity   identity
               + secrets   + secrets  + secrets
@@ -112,6 +113,8 @@ multi-cloud-capstone/
     acceptance-report.md
 ~~~
 
+This is a project layout to implement. Supply the overlays, scripts, policy and application in a separate approved capstone repository. The following examples use the central topology and [Chapter 082](082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md) IDs. Use fresh staging targets so earlier examples cannot own the same resources. The isolated recovery cluster uses its own approved registration and release path. Keep the single-writer database and recovery environment under separate platform control, outside both rollout selectors.
+
 Do not commit kubeconfigs, tokens, private keys, Terraform state, decoded Secrets or database dumps.
 
 ## 5. Prerequisites
@@ -131,61 +134,81 @@ Do not commit kubeconfigs, tokens, private keys, Terraform state, decoded Secret
 
 ## 6. Environment preflight
 
+Use a trusted, single-file kubeconfig. Verify the active cloud principal, account, region, cluster resource ID, CA trust and billing owner independently. For an existing cluster, supply its approved context, HTTPS endpoint and kube-system namespace UID from an independent inventory. Set PLANE to management for the Argo CD host or workload for a staging target. A read-only operator runs this Bash script separately for each cluster after provisioning.
+
 ~~~bash
-kubectl config get-contexts
-kubectl config current-context
-kubectl get nodes -o wide
-kubectl get namespaces
-kubectl -n argocd get applicationsets,applications,appprojects
-kubectl get storageclasses,csidrivers
+set -euo pipefail
+: "${KUBECONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_SERVER:?}" "${SYSTEM_UID:?}" "${PLANE:?}"
+[[ "$PLANE" == management || "$PLANE" == workload ]]
+[[ "$EXPECTED_SERVER" == https://* ]]
+k=(kubectl --kubeconfig "$KUBECONFIG" --context "$LAB_CONTEXT")
+server=$("${k[@]}" config view --minify -o jsonpath='{.clusters[0].cluster.server}')
+[[ "$server" == "$EXPECTED_SERVER" ]]
+uid=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
+[[ "$uid" == "$SYSTEM_UID" ]]
+if [[ "$PLANE" == management ]]; then
+  "${k[@]}" -n argocd get applicationsets.argoproj.io,applications.argoproj.io,appprojects.argoproj.io
+else
+  "${k[@]}" get nodes
+  "${k[@]}" get storageclasses,csidrivers
+fi
 ~~~
 
-Repeat for each staging cluster using explicitly selected contexts. Confirm actual cloud account/project, region, API endpoint, cluster name and billing before changes.
+Stop on any mismatch. For newly provisioned clusters verify identity and enroll the UID under independent review first. These read checks do not authorize deployment.
 
 ## 7. Fleet inventory and source of truth
 
 ~~~yaml
 clusters:
-  - id: eks-staging-us-east-1
+  - id: eks-staging
+    server: https://eks-staging.example.invalid
+    lifecycle: active
     provider: aws
-    region: us-east-1
     environment: staging
+    region: us-east-1
     tenant: shared
     cohort: canary
     owner: platform-sre
     approved: true
-  - id: aks-staging-eastus
+  - id: aks-staging
+    server: https://aks-staging.example.invalid
+    lifecycle: active
     provider: azure
-    region: eastus
     environment: staging
+    region: eastus
     tenant: shared
     cohort: wave-2
     owner: platform-sre
     approved: true
-  - id: gke-staging-us-central1
+  - id: gke-staging
+    server: https://gke-staging.example.invalid
+    lifecycle: active
     provider: gcp
-    region: us-central1
     environment: staging
+    region: us-central1
     tenant: shared
     cohort: wave-2
     owner: platform-sre
     approved: true
 ~~~
 
-This is a governance record, not an Argo CD cluster registration. Compare every record with the real registered API endpoint, credential owner and approval status.
+Replace reserved URLs consistently before use. The registration name equals its unique ID. Require a short DNS label that survives normalization unchanged. Reject duplicate IDs, servers and rendered resource ownership. Keep cluster resource IDs, management context and approval history in protected inventory. Resolve the YAML approval Boolean to the string "true" on registration labels. Compare every record with the real registered API endpoint, credential owner and approval status.
 
 ## 8. Terraform and cloud ownership
 
-Each provider module must define remote state, provider versions, networking, private API connectivity, IAM, node capacity, encryption, logging and budgets. Protect plan artifacts and state.
+Treat aws, azure and gcp as separate Terraform root modules. This example assumes shared contains reusable child modules. Pin module sources and commit reviewed provider lock files for each root. In a clean checkout on an isolated runner, perform static checks without initializing remote state.
 
 ~~~bash
-terraform -chdir=infrastructure/aws fmt -check
-terraform -chdir=infrastructure/aws validate
-terraform -chdir=infrastructure/azure validate
-terraform -chdir=infrastructure/gcp validate
+set -euo pipefail
+terraform -chdir=infrastructure fmt -check -recursive
+for provider in aws azure gcp; do
+  root="infrastructure/$provider"
+  terraform -chdir="$root" init -backend=false -lockfile=readonly -input=false
+  terraform -chdir="$root" validate
+done
 ~~~
 
-Initialize each module with approved backends first. Use provider-specific reviewed plans before apply; do not infer equivalence across AWS VPC, Azure VNet and Google VPC networking.
+Initialization can still download providers and modules. Validate shared modules through consuming roots. Run a separate plan job with an approved encrypted backend, locking and distinct state per provider and environment. Check the cloud identity, workspace, deletion impact, private networking, capacity and cost. Apply only the independently approved saved plan. Restrict access to plans and state. Validation alone cannot prove account access, quota or reproducibility.
 
 ## 9. Argo CD topology decision
 
@@ -195,6 +218,8 @@ Document controller owner, backup, registration credential recovery, repository 
 
 ## 10. ApplicationSet governance
 
+Bootstrap demo-staging and the Section 11 project first. The EKS canary uses the candidate commit. The explicit list keeps AKS and GKE at the previous release. Replace both example SHAs with reviewed GitOps commits and the repository URL with the approved source. Each overlay must render a named Deployment and ClusterIP Service in demo-staging, using the approved immutable image for that release.
+
 ~~~yaml
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
@@ -202,28 +227,77 @@ metadata:
   name: capstone-canary
   namespace: argocd
 spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
   generators:
     - clusters:
         selector:
           matchLabels:
+            argocd.argoproj.io/secret-type: cluster
+            platform.example.com/tenant: shared
+            platform.example.com/lifecycle: active
             platform.example.com/environment: staging
             platform.example.com/cohort: canary
             platform.example.com/approved: "true"
   template:
     metadata:
-      name: 'capstone-{{name}}'
+      name: 'capstone-{{ .nameNormalized }}'
+      namespace: argocd
+      labels:
+        cohort: canary
     spec:
       project: capstone-staging
       source:
         repoURL: https://gitlab.example.com/platform/gitops.git
-        targetRevision: main
-        path: applications/demo-api/base
+        targetRevision: "1111111111111111111111111111111111111111"
+        path: applications/demo-api/overlays/{{ .nameNormalized }}
       destination:
-        server: '{{server}}'
+        server: '{{ .server }}'
         namespace: demo-staging
 ~~~
 
-This intentionally omits automated sync and pruning. Create namespaces through a separately approved platform bootstrap. Validate cluster labels against authoritative inventory and review generated targets before reconciliation.
+~~~yaml
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: capstone-wave-2
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
+  generators:
+    - list:
+        elements:
+          - clusterName: aks-staging
+            server: https://aks-staging.example.invalid
+          - clusterName: gke-staging
+            server: https://gke-staging.example.invalid
+  template:
+    metadata:
+      name: 'capstone-{{ .clusterName }}'
+      namespace: argocd
+      labels:
+        cohort: wave-2
+    spec:
+      project: capstone-staging
+      source:
+        repoURL: https://gitlab.example.com/platform/gitops.git
+        targetRevision: "2222222222222222222222222222222222222222"
+        path: applications/demo-api/overlays/{{ .clusterName }}
+      destination:
+        server: '{{ .server }}'
+        namespace: demo-staging
+~~~
+
+Verify effective create-update behavior including the controller policy and override settings. It can leave Applications behind after target removal. The preservation option prevents adding the Argo CD resource deletion finalizer to new Applications. Inspect existing finalizers. Parent deletion can still garbage-collect Applications. Restrict manual sync, pruning, override and registration edits.
+
+Before applying and before each manual sync, compare the rendered and existing Applications with the protected inventory. Require EKS only for canary and AKS plus GKE only for wave-2. The list ignores registration labels. Check lifecycle and approval independently for both sets. Block overlap, stale targets and substitutions even when counts match. Verify each name, server, namespace, owner, overlay, commit, project and rendered resource identity.
 
 ## 11. AppProject restrictions
 
@@ -238,22 +312,27 @@ spec:
     - https://gitlab.example.com/platform/gitops.git
   destinations:
     - namespace: demo-staging
-      name: eks-staging
+      server: https://eks-staging.example.invalid
     - namespace: demo-staging
-      name: aks-staging
+      server: https://aks-staging.example.invalid
     - namespace: demo-staging
-      name: gke-staging
+      server: https://gke-staging.example.invalid
   clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service
 ~~~
 
-The destination names are examples and must match actual Argo CD cluster registrations. AppProjects complement, but do not replace, Kubernetes RBAC and admission.
+Use the exact server URLs in Section 7. Platform owners manage namespaces, identity, policy, storage and monitoring resources separately. Enforce allowed Pod identities, volume sources, Service exposure and explicit namespaces through remote permissions and admission. Prevent bypass through other projects or direct edits.
 
 ## 12. Protected delivery pipeline
 
 ~~~text
 Source MR -> unit/integration tests
-          -> SBOM and vulnerability checks
           -> build immutable image
+          -> generate SBOM and scan that digest
           -> sign approved digest
           -> GitOps staging MR
           -> inventory and policy checks
@@ -263,11 +342,13 @@ Source MR -> unit/integration tests
           -> verify actual imageID
 ~~~
 
-Use protected GitLab OIDC claims with scoped cloud roles. Avoid static AWS keys, Azure client secrets and Google service account JSON keys.
+Bind short-lived job tokens to the approved issuer, audience and project/ref subject using the provider's supported conditions. Require protected runners, restricted pushes and independent approval. Pass the verified digest through the pipeline and recheck provenance against the source commit before each GitOps MR. Avoid static AWS keys, Azure client secrets and Google service account JSON keys.
 
 ## 13. Artifact portability
 
 Use a single verified image digest across EKS, AKS and GKE. If replicating into ECR, ACR and Artifact Registry, verify digest equivalence and signature/provenance trust after replication.
+
+For multi-platform images, verify the signed index includes the intended child manifest for each node architecture. Trace the actual runtime identifier to that manifest. A Pod imageID string can differ from the index digest. Test pulls with the recovery node identity and a cold cache.
 
 Measure registry egress, image pull time and failure behavior. A digest in Git is not enough if the recovery region cannot access the image.
 
@@ -279,7 +360,7 @@ Measure registry egress, image pull time and failure behavior. A digest in Git i
 | AKS | Microsoft Entra Workload ID | Azure Key Vault |
 | GKE | Workload Identity Federation | Google Secret Manager |
 
-Grant only required synthetic resource reads. Test unauthorized writes and cross-namespace access denial. Identity failures must be distinguished from private network failures.
+Grant only required synthetic resource reads. Test unauthorized writes and cross-namespace access denial. Identify the actual caller from audit evidence. Separate failed credential exchange, denied resource access and private network errors. Check for node credential fallback, shared workload pools and same-name KSAs across clusters as in [Chapter 083](083-multicloud-workload-identity-secrets-network-security-policy-enforcement.md).
 
 ## 15. Kubernetes authorization
 
@@ -303,11 +384,11 @@ Verify an approved signed digest is admitted and an untrusted synthetic digest i
 
 Create synthetic provider secrets, grant scoped access, rotate versions and verify application reload. Check for secret leakage into logs, GitLab artifacts, Pod environment dumps and monitoring.
 
-Maintain an emergency rollback version until consumers are validated.
+Use nonsecret version markers to measure refresh and application adoption. Recreate Pods using environment variables. Keep a valid uncompromised fallback only through the approved grace period. Verify retirement at the consuming service.
 
 ## 19. Multi-cloud telemetry
 
-Standardize provider, cluster_id, region, environment, namespace, service, tenant and release labels. Use provider-local alerting plus aggregated dashboards.
+Use the bounded [Chapter 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) labels including provider, cluster_id, region, environment, namespace and service_name. Keep commit IDs in deployment events. Review tenant cardinality and residency. Use provider-local alerts, independent external probes and aggregate dashboards.
 
 Avoid a single central observability endpoint as the only outage detection path. Preserve audit records in approved jurisdictions.
 
@@ -321,17 +402,23 @@ Burn rate = observed error fraction / error budget fraction
 
 Define service-specific availability and latency objectives, exclusions, reporting windows, synthetic checks and owner approvals.
 
+Sum successful and eligible counts across the same interval before dividing. Inspect every cluster separately. For 100,000 eligible requests a 99.9% objective permits 100 failures. At 200 failures the observed burn is 2×. Missing series and zero traffic leave availability unknown. A short drill cannot establish a 30-day result.
+
 ## 21. Fleet promotion gates
 
 Promotion must halt on unexpected target count, unauthorized destination, untrusted digest, failed synthetic check, elevated error-budget burn, missing data backup, degraded dependency or unreconciled drift.
 
-Argo CD sync status alone is insufficient for release acceptance.
+Use [Chapter 082](082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md)'s wave_ready check with capstone Application names and independently approved URLs. Require fresh successful evidence for the candidate digest and Git revision over the agreed window. For this lab retain the illustrative ten-minute canary gate, at least 100 probes per target, less than 1% failed probes and evidence at most 60 seconds old. This release check complements the rolling SLO and [Chapter 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) burn alerts. Measure reconciliation time from approval to successful sync separately from the post-sync observation window.
+
+After approval, change only the wave-2 pin to the verified candidate, review both overlays and manually sync those two Applications. Check the same gates again. If a target fails, stop remaining work. Confirm data compatibility before reverting the affected pins and manually synchronizing. Do not assume Git reversion reverses a migration.
 
 ## 22. Data protection and recovery
 
 Select application-consistent backup methods appropriate for the database, filesystem and provider. A Kubernetes VolumeSnapshot alone may be only crash-consistent.
 
-Record backup creation timestamp, recovered data timestamp, checksum, application validation, RPO and RTO. Store recovery credentials and encryption keys outside the primary failure domain.
+Keep a UTC ledger of sequenced durable synthetic commits outside the source failure domain. Compare a canonical logical checksum and invariants at the last contiguous recovered point. Investigate gaps, duplicates and any acknowledgements during the interruption. Test access to copies, credentials and encryption keys without the primary provider. A provider-specific snapshot may require an application-native export to restore across clouds.
+
+For the stopped-write drill, measure the gap from the verified recovery point to service disruption. Measure downtime from disruption through validated client service after cutover. Include detection, approval and provisioning time. Report restore duration separately. Follow [Chapter 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) for clock checks and evidence.
 
 ## 23. Cross-cloud recovery dependencies
 
@@ -361,7 +448,7 @@ A second cluster is not disaster recovery without data, identity, networking and
 
 For stateful primary/standby systems, fence the old writer before promoting the recovery writer. Validate replication lag, committed transaction durability, recovery point and application consistency.
 
-Do not promote two writable primaries. For failback, establish the correct replication direction and reconcile state before traffic movement.
+Require a storage or database fence that persists through reconnection. Verify the original writer, workers and scheduled jobs cannot commit. DNS changes cannot provide that guarantee. If fencing or data integrity is uncertain, remain read-only and escalate. After any recovery writes, reconcile from the current authoritative writer before reversing traffic.
 
 ## 25. Operational acceptance targets
 
@@ -370,7 +457,7 @@ Illustrative staging goals, subject to business approval:
 | Measure | Example target |
 | --- | --- |
 | API availability | 99.9% rolling 30 days |
-| API latency | 99% under 500 ms |
+| API latency | 99% within 500 ms |
 | Fleet reconciliation | 99% of approved changes within 10 minutes |
 | RPO | 15 minutes or less |
 | RTO | 60 minutes or less |
@@ -379,6 +466,8 @@ Illustrative staging goals, subject to business approval:
 | Unapproved production placement | Denied |
 
 These are examples, not provider guarantees. Measure actual results and document any gap.
+
+Give each drill an owner, healthy baseline, scope, time limit and rollback. Use one disposable fault at a time. Stop on unexpected impact, missing safety evidence or uncertain write ownership. Restore baseline between exercises. For greenfield environments complete Lab B provisioning before live Lab A checks. Prepare the synthetic artifact and monitoring before any promotion.
 
 ## 26. Lab A — Fleet baseline and ownership
 
@@ -398,7 +487,7 @@ These are examples, not provider guarantees. Measure actual results and document
 3. Run format, validate and reviewed plan.
 4. Compare plan with cloud inventory.
 5. Apply only approved staging changes.
-6. Verify drift and recovery documentation.
+6. Rebuild an isolated target from the same reviewed inputs and verify a follow-up plan has no unexplained drift.
 
 **Pass:** infrastructure can be recreated from code.
 
@@ -419,19 +508,19 @@ These are examples, not provider guarantees. Measure actual results and document
 2. Register disposable staging cluster with scoped RBAC.
 3. Verify Argo CD connectivity.
 4. Test unauthorized API operation denial.
-5. Rotate or revoke credentials.
+5. Rotate test access. Verify denial of renewal under old trust and account for existing sessions through expiry.
 6. Restore approved access.
 
 **Pass:** cluster registration is reversible and least-privileged.
 
 ## 30. Lab E — ApplicationSet placement
 
-1. Label approved canary cluster registration.
-2. Apply bounded ApplicationSet without auto-prune.
-3. Inspect generated Applications.
-4. Compare target count to authoritative inventory.
-5. Add approved wave-2 target.
-6. Reject malicious/misleading metadata.
+1. Mirror the reviewed canary labels on EKS. Confirm the exact AKS and GKE registrations.
+2. Render both Section 10 sets in isolation and compare every target with Section 7.
+3. Substitute an unauthorized endpoint in an offline copy without changing the count. Require rejection.
+4. Add a canary label to the AKS fixture. Require rejection of conflicting ownership.
+5. Apply only the approved configuration with automatic sync disabled.
+6. Verify three exact live targets and no stale owners before authorizing sync.
 
 **Pass:** no unapproved placement.
 
@@ -448,11 +537,11 @@ These are examples, not provider guarantees. Measure actual results and document
 
 ## 32. Lab G — Progressive multi-cloud deployment
 
-1. Deploy to EKS canary.
+1. Manually sync the candidate only to EKS while AKS and GKE retain the verified baseline.
 2. Verify health, ingress and SLO.
-3. Approve AKS/GKE wave-2.
+3. Require independent approval of the AKS/GKE revision change after the Section 21 gate.
 4. Reconcile second cohort.
-5. Confirm actual Pod imageID.
+5. Verify runtime provenance and repeat the health gate for both wave-2 targets.
 6. Archive promotion evidence.
 
 **Pass:** rollout order is governed.
@@ -462,7 +551,7 @@ These are examples, not provider guarantees. Measure actual results and document
 1. Introduce synthetic canary regression.
 2. Trigger SLO alert.
 3. Halt wave-2.
-4. Revert GitOps MR.
+4. Revert the canary pin through review and manually sync only EKS.
 5. Validate service and data integrity.
 6. Document change failure and recovery time.
 
@@ -482,7 +571,7 @@ These are examples, not provider guarantees. Measure actual results and document
 ## 35. Lab J — AKS workload identity
 
 1. Verify AKS OIDC issuer and Entra federation.
-2. Configure synthetic KSA.
+2. Bind the exact issuer, subject and audience to the annotated KSA and label the Pod template for Workload ID.
 3. Grant scoped Key Vault access.
 4. Verify allowed read.
 5. Verify denied unrelated access.
@@ -507,7 +596,7 @@ These are examples, not provider guarantees. Measure actual results and document
 2. Verify approved CSI/external-secret delivery.
 3. Rotate secrets and verify reload.
 4. Test allowed/denied Pod traffic.
-5. Reject privileged or untrusted synthetic image.
+5. Use separate server-side Pod dry runs for privilege and signature violations. Verify each denial source and an allowed control. Record unsupported tests as pending.
 6. Verify audit events.
 
 **Pass:** layered security controls are enforced.
@@ -518,7 +607,7 @@ These are examples, not provider guarantees. Measure actual results and document
 2. Configure aggregated dashboards.
 3. Run synthetic API checks.
 4. Trigger controlled 5xx errors.
-5. Verify multi-window burn alert and routing.
+5. Exercise both [Chapter 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) alert windows and a missing-counter case. Confirm cluster attribution and routing.
 6. Restore and record recovery.
 
 **Pass:** user impact is detected.
@@ -530,7 +619,7 @@ These are examples, not provider guarantees. Measure actual results and document
 3. Record recovery point and checksum.
 4. Restore to independent namespace/PVC.
 5. Validate data and application behavior.
-6. Measure RPO/RTO.
+6. Record the verified point and restore duration. Measure end-to-end downtime in Lab P.
 
 **Pass:** backup is demonstrably recoverable.
 
@@ -539,21 +628,21 @@ These are examples, not provider guarantees. Measure actual results and document
 1. Provision isolated recovery project/account/region.
 2. Restore private networking and cluster capacity.
 3. Reestablish workload identities and secret access.
-4. Restore Argo CD with restricted AppProjects.
+4. Fence competing controllers. Bootstrap a separate restricted recovery project with sync and pruning held.
 5. Verify signed image availability.
-6. Reconcile synthetic application.
+6. Verify the recovered application read-only with migrations and scheduled jobs held. Confirm independence from the source cloud.
 
 **Pass:** recovery environment is independent.
 
 ## 41. Lab P — Cross-cloud failover
 
-1. Select approved recovery target.
+1. Select the approved target in a different cloud. Record the actual interruption time.
 2. Verify backup/replication freshness.
 3. Fence synthetic primary writer.
-4. Restore/promote recovery data.
+4. Follow Section 51. Prove fencing and validate restored data before promotion.
 5. Shift synthetic traffic through approved DNS/route.
 6. Validate user journey, data integrity and SLO.
-7. Record actual RPO/RTO.
+7. Compare the verified gap and downtime with approved objectives. Preserve any breach in the report.
 
 **Pass:** failover is data-safe and measured.
 
@@ -561,8 +650,8 @@ These are examples, not provider guarantees. Measure actual results and document
 
 1. Confirm original environment recovery.
 2. Validate authoritative data source.
-3. Reconcile replication and backlog.
-4. Fence former recovery writer.
+3. Replicate recovery writes back to the isolated original site.
+4. Quiesce and fence the recovery writer, verify final catch-up and promote the original site only after integrity checks.
 5. Shift traffic in controlled stages.
 6. Verify no split-brain and record evidence.
 
@@ -570,15 +659,17 @@ These are examples, not provider guarantees. Measure actual results and document
 
 ## 43. Lab R — Integrated SRE game day
 
-1. Inject synthetic ApplicationSet selector error.
-2. Simulate one cloud identity denial and ingress 5xx.
+1. Inject the selector error in an offline proposal and verify the placement gate stops it.
+2. Simulate a scoped cloud identity denial and an ingress 5xx fault in separate staging trials.
 3. Declare incident and assign command roles.
 4. Correlate GitLab, Argo CD, metrics, logs and audit.
 5. Contain rollout and restore service safely.
 6. Verify backups, recovery readiness and SLO.
 7. Produce RCA, FinOps report and acceptance sign-off.
 
-**Pass:** platform team demonstrates controlled fleet operations.
+**Pass:** the team demonstrates controlled fleet operations and accounts for all temporary resources.
+
+After the last drill, stop test traffic and scheduled work. Preserve redacted evidence and required recovery copies. Have the teardown owner verify each resource against the approved staging inventory. Inspect Application finalizers and retained workloads before retiring controllers. Revoke temporary trust and confirm expired sessions cannot renew. Review the IaC removal plan for shared dependencies and storage retention before approving cleanup. Check residual load balancers, disks, snapshots and ongoing charges in each cloud.
 
 ## 44. Troubleshooting — twenty scenarios
 
@@ -616,11 +707,11 @@ These are examples, not provider guarantees. Measure actual results and document
 
 ## 46. Runbook — ApplicationSet placement incident
 
-1. Freeze affected ApplicationSets and promotions.
+1. Block new syncs and promotions. Review in-flight operations and isolate unauthorized destinations without deleting the parent.
 2. Capture inventory, labels, generator and generated target list.
 3. Identify unauthorized or duplicate destinations.
-4. Correct reviewed inventory or selector.
-5. Protect stateful resources from pruning.
+4. Inspect owner references, finalizers, pending deletes and storage retention before selector changes.
+5. Correct placement through review. Explicitly retire stale Applications after protecting data.
 6. Verify expected target count and project restrictions.
 7. Document blast radius.
 
@@ -639,7 +730,7 @@ These are examples, not provider guarantees. Measure actual results and document
 1. Identify signed digest, GitLab MR and affected wave.
 2. Stop further promotions.
 3. Correlate Argo CD health and user-facing SLO.
-4. Revert through reviewed GitOps change.
+4. Verify migration compatibility, revert affected pins under review and manually sync the affected Applications.
 5. Verify actual imageID and data integrity.
 6. Record recovery time and error budget impact.
 7. Update release gates.
@@ -661,26 +752,26 @@ These are examples, not provider guarantees. Measure actual results and document
 3. Check IAM, encryption keys and backup format.
 4. Restore into isolated storage.
 5. Validate checksum and application consistency.
-6. Measure RPO/RTO and choose valid recovery point.
+6. Record the verified point and restore duration. Assess full downtime after client recovery.
 7. Update backup controls.
 
 ## 51. Runbook — cross-cloud failover
 
 1. Declare DR and authorize traffic/data changes.
 2. Validate recovery infrastructure, quotas, IAM and registry.
-3. Fence primary writer before promotion.
-4. Restore/promote application-consistent data.
-5. Reconcile approved GitOps state.
-6. Validate TLS, DNS, ingress and synthetic user journey.
-7. Shift traffic and measure RPO/RTO.
-8. Communicate status and preserve evidence.
+3. Stop competing automation and verify the source fence with a controlled reconnect test. Hold recovery writes.
+4. Restore or catch up data and check the independent ledger, invariants and final gap. Obtain approval for the gap and record any breach.
+5. Check recovery project, intended targets and signed revision. Reconcile only approved read-only resources.
+6. Validate TLS, DNS, authorization, ingress, telemetry and read probes. Reconfirm fencing and promote exactly one writer.
+7. Shift staging traffic gradually. Check stale DNS, persistent sessions and a client write/read. Halt on degradation. After any new writes use Section 52 before reversal.
+8. Verify sustained SLO and data integrity. Record downtime through client validation, communicate status and preserve evidence.
 
 ## 52. Runbook — failback and post-incident recovery
 
 1. Confirm original environment is stable.
 2. Identify authoritative writer and reconcile state.
-3. Establish correct replication direction.
-4. Fence previous writer before changing roles.
+3. Replay recovery commits into the isolated original environment. Stop on conflicting histories.
+4. Quiesce and fence the current writer. Verify final replay and checksum before promoting the original site.
 5. Shift traffic gradually with SLO gates.
 6. Verify no divergence, backlog or security regression.
 7. Close incident with RCA, costs and corrective actions.
@@ -693,15 +784,16 @@ Incident commander and change approver:
 GitLab protected MR and pipeline:
 Artifact digest, signature and SBOM:
 EKS / AKS / GKE cluster IDs and owners:
-Terraform plan/state and provider versions:
-ApplicationSet, AppProject and generated target count:
+Terraform plan and state identifiers, provider versions:
+ApplicationSet, AppProject, expected and observed targets, overlays and owners:
 IAM/KSA, secrets and negative access tests:
 NetworkPolicy, admission and image trust:
 SLO numerator/denominator and burn alerts:
 Cloud audit and GitOps revision correlation:
 Backup timestamp, recovered checksum and data point:
 Writer fencing, DNS/traffic cutover:
-Measured RPO/RTO and user validation:
+UTC disruption, declaration, cutover and verified client recovery:
+Observed gap and downtime versus approved RPO/RTO:
 Failback and data reconciliation:
 Cloud cost, RCA and approval:
 ~~~
@@ -722,7 +814,7 @@ Do not include secret values, tokens, private keys or privileged kubeconfigs.
 | FinOps, runbooks and approvals | 5 | Evidence and ownership |
 | **Total** | **100** | |
 
-**Pass:** at least 85/100, all 18 labs complete, and all mandatory controls passed: no unapproved fleet placement, no persistent production cloud keys, no bypass of required artifact trust, no destructive stateful prune, verified application-consistent restore, safe writer fencing, approved traffic cutover and measured recovery objectives.
+**Pass:** at least 85/100, all 18 labs complete, and all mandatory controls passed: no unapproved fleet placement, no persistent production cloud keys, no bypass of required artifact trust, no destructive stateful prune, verified application-consistent restore, safe writer fencing, approved traffic cutover and recovery within both agreed limits. Missing evidence leaves the result pending.
 
 ## 55. Final acceptance checklist
 
@@ -762,6 +854,15 @@ Do not include secret values, tokens, private keys or privileged kubeconfigs.
 
 ## 57. Official references
 
+- [Cluster generator parameters](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/)
+- [ApplicationSet controller policy](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)
+- [Application deletion behavior](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/)
+- [Terraform validation](https://developer.hashicorp.com/terraform/cli/commands/validate)
+- [Terraform initialization](https://developer.hashicorp.com/terraform/cli/commands/init)
+- [Kubernetes context inspection](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/)
+- [Recovery planning](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
+- [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/)
+
 - [Argo CD](https://argo-cd.readthedocs.io/en/stable/)
 - [Argo CD ApplicationSet](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/)
 - [Argo CD AppProjects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
@@ -780,4 +881,6 @@ Do not include secret values, tokens, private keys or privileged kubeconfigs.
 
 **Chapter 085 complete — Part 17: Multi-Cloud and Multi-Cluster GitOps complete (081–085).**
 
-**Next:** Chapter 086 — Enterprise GitOps Observability Architecture, Metrics, Logs and Distributed Tracing, beginning Part 18.
+---
+
+[← Previous · 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) · [GitOps index](../README.md) · [Next · 086 →](../18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md)

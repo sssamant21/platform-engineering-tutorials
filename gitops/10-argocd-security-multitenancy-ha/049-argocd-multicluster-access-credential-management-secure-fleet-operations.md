@@ -22,27 +22,9 @@ After this chapter, you should be able to:
 
 ## 2. Reference architecture
 
-```text
-                         GitLab: reviewed desired state
-                                    |
-                                    v
-                      Argo CD control plane (HA)
-                      API / repo-server / controller
-                                    |
-               +--------------------+--------------------+
-               |                    |                    |
-          Cluster secret       Cluster secret       Cluster secret
-          identity + TLS       identity + TLS       identity + TLS
-               |                    |                    |
-               v                    v                    v
-          EKS staging           AKS staging           GKE staging
-          team namespace        team namespace        team namespace
-               |                    |                    |
-         K8s API audit          K8s API audit          K8s API audit
-               +--------------------+--------------------+
-                                    |
-                        Logs / metrics / SIEM
-```
+This exercise extends the earlier single-cluster tutorial. One management installation controls two independent, disposable destinations named `eks-staging` and `aks-staging`. GKE is an alternative provider in section 7. The registrations, Project and ApplicationSet must agree on both targets. Each remote cluster has a pre-existing workload namespace `demo-dev` and a platform-only namespace `fleet-system`. Here “staging” describes the cluster tier. The workload namespace retains its lab name.
+
+GitLab supplies the reviewed workload manifests. The central ApplicationSet controller generates one Application per selected registration. The application controller reaches each remote API using the destination identity. Correlate central operations with remote Kubernetes audit records as described in [Chapter 048](048-argocd-security-hardening-auditability-operational-governance.md).
 
 Argo CD reconciles desired state to each registered Kubernetes API endpoint. Its central availability, network connectivity, credentials, AppProjects and ApplicationSet templates are security-critical. A central Argo CD outage typically pauses new reconciliation across the fleet; already-running workloads generally continue operating, subject to their own dependencies.
 
@@ -60,18 +42,18 @@ Argo CD reconciles desired state to each registered Kubernetes API endpoint. Its
 
 ## 3. Prerequisites and discovery
 
-You need an Argo CD installation, a test Git repository, two or more non-production clusters, `kubectl`, `argocd`, and appropriate authorization to inspect access.
+Use Bash, jq, kubectl and the Argo CD CLI. The examples assume Argo CD v3.6.7. Establish the verified central `lab_kube` and `lab_argo` helpers from [Chapter 038](../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md). Use separate, independently verified remote contexts. Keep endpoint and identity details private.
 
 ```bash
-kubectl config get-contexts
-kubectl config current-context
-argocd version --client
-argocd cluster list
-kubectl -n argocd get appprojects,applications,applicationsets
-kubectl -n argocd get pods -o wide
+set -eu -o pipefail
+kubectl config get-contexts -o name
+lab_argo version
+lab_argo cluster list
+lab_kube -n argocd get appprojects.argoproj.io,applications.argoproj.io,applicationsets.argoproj.io
+lab_kube -n argocd get pods -o wide
 ```
 
-Record cluster identifiers, Kubernetes versions, regions, environments, API endpoints, certificate authorities, ownership, credential method, network path, monitoring and recovery owner. Do not export raw Argo CD cluster Secrets as evidence.
+For each target record the approved context, exact API URL, immutable provider cluster identifier, region, Kubernetes version, CA trust source, network route, credential owner and recovery owner. Use an independently maintained inventory. Verify that neither destination is the management cluster. Do not export kubeconfigs or registration Secrets.
 
 ## 4. Cluster registration models
 
@@ -87,27 +69,41 @@ Prefer short-lived cloud-native authentication where the deployed Argo CD versio
 
 A platform bootstrap process creates approved cluster identities, AppProjects and labels declaratively. Bootstrap must have a recovery path that does not depend solely on the Argo CD instance it is restoring.
 
-**Avoid:** uncontrolled `argocd cluster add` from an administrator kubeconfig. Depending on the selected options and version, that workflow can create broad service-account privileges. Review generated permissions before accepting the registration.
+**Avoid:** uncontrolled `argocd cluster add` from an administrator kubeconfig. Depending on the selected options and version, that workflow can create broad service-account privileges. The default workflow can create an `argocd-manager` ServiceAccount and a broad binding. Do not run it to inspect the outcome. Pre-provision the reviewed identity and use the governed registration process in section 6. Bootstrap is a provisioning method that can use either identity model.
 
 ## 5. Lab A — Build namespace-scoped remote-cluster access
 
-**Goal:** create a service account that can reconcile a sample namespaced Deployment and Service without cluster-admin.
+This baseline is for an approved Deployment and Service only. It grants read access to dependent Pods and ReplicaSets. Keep the reconciliation identity outside the workload namespace to prevent direct use as a workload ServiceAccount. Deployment writes still permit powerful Pod changes. Enforce restricted Pod security, approved images, workload identities, volume and secret access, and Service exposure through admission. Keep untrusted workloads out of the platform namespace.
 
-Select a disposable cluster:
+Run separately for each remote cluster. Obtain the URL and namespace UID from an independent approved inventory. The UID is a supplementary check for context mistakes. Stop on any discrepancy or existing object ownership conflict.
 
 ```bash
-kubectl --context STAGING_CONTEXT create namespace demo-dev \
-  --dry-run=client -o yaml | kubectl --context STAGING_CONTEXT apply -f -
+set -eu -o pipefail
+read -r -p "Approved remote context: " remote
+read -r -p "Approved staging API URL: " endpoint
+read -r -p "Inventory UID of remote demo-dev namespace: " ns_uid
+[[ -n "$remote" && "$remote" != "$ctx" && "$endpoint" == https://* && -n "$ns_uid" ]] || exit 1
+remote_kube() { kubectl --context="$remote" "$@"; }
+verify_remote() {
+  local actual observed
+  actual=$(remote_kube config view --minify -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$actual" == "$endpoint" ]] || return 1
+  observed=$(remote_kube get namespace demo-dev -o jsonpath='{.metadata.uid}') || return 1
+  [[ "$observed" == "$ns_uid" ]]
+}
+verify_remote || exit 1
+remote_kube get namespace fleet-system demo-dev
 ```
 
-Example `remote-rbac.yaml`:
+Save as `remote-rbac.yaml` for the dedicated ServiceAccount model. A federated principal may require a different binding and different authorization checks.
 
 ```yaml
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: argocd-demo-reconciler
-  namespace: demo-dev
+  namespace: fleet-system
+automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -115,9 +111,18 @@ metadata:
   name: argocd-demo-reconciler
   namespace: demo-dev
 rules:
-  - apiGroups: ["", "apps"]
-    resources: ["services", "configmaps", "deployments", "replicasets"]
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -127,7 +132,7 @@ metadata:
 subjects:
   - kind: ServiceAccount
     name: argocd-demo-reconciler
-    namespace: demo-dev
+    namespace: fleet-system
 roleRef:
   kind: Role
   name: argocd-demo-reconciler
@@ -135,46 +140,74 @@ roleRef:
 ```
 
 ```bash
-kubectl --context STAGING_CONTEXT apply -f remote-rbac.yaml
-kubectl --context STAGING_CONTEXT auth can-i create deployments \
-  --as=system:serviceaccount:demo-dev:argocd-demo-reconciler -n demo-dev
-kubectl --context STAGING_CONTEXT auth can-i create deployments \
-  --as=system:serviceaccount:demo-dev:argocd-demo-reconciler -n kube-system
-kubectl --context STAGING_CONTEXT auth can-i create clusterroles \
-  --as=system:serviceaccount:demo-dev:argocd-demo-reconciler
+verify_remote || exit 1
+remote_kube create --dry-run=server --validate=strict -f remote-rbac.yaml
 ```
 
-Expected: the first test is allowed and the last two are denied. These tests require the operator to have impersonation permission.
+After explicit platform approval for a new installation only, create the three resources. A multi-object create can succeed partially. Inspect actual state on error.
 
-**Operational caveat:** Real Argo CD reconciliation may need permissions for other resource kinds, discovery and API operations, depending on the application and Kubernetes version. Expand narrowly after inspecting actual access errors; do not substitute cluster-admin merely to make the lab pass.
+```bash
+verify_remote || exit 1
+remote_kube create -f remote-rbac.yaml
+```
+
+Where authorized to impersonate the identity and its groups, run these probes. The helper accepts only explicit yes or no responses with matching exit codes. Errors are inconclusive and stop the lab.
+
+```bash
+verify_remote || exit 1
+identity=(--as=system:serviceaccount:fleet-system:argocd-demo-reconciler
+          --as-group=system:serviceaccounts --as-group=system:serviceaccounts:fleet-system
+          --as-group=system:authenticated)
+probe() {
+  local expected=$1 result rc=0
+  shift
+  result=$(remote_kube auth can-i "$@" "${identity[@]}") || rc=$?
+  case "$expected:$result:$rc" in
+    yes:yes:0|no:no:1) printf '%s %s\n' "$result" "$*" ;;
+    *) echo "Unexpected or inconclusive result for $*" >&2; return 1 ;;
+  esac
+}
+probe yes create deployments.apps -n demo-dev
+probe yes patch services -n demo-dev
+probe yes watch replicasets.apps -n demo-dev
+probe yes list pods -n demo-dev
+probe no create deployments.apps -n kube-system
+probe no create pods -n demo-dev
+probe no patch replicasets.apps -n demo-dev
+probe no delete deployments.apps -n demo-dev
+probe no get secrets -n demo-dev
+probe no create clusterroles.rbac.authorization.k8s.io
+```
+
+These checks sample effective authorization, including inherited grants. They cannot prove admission success or remote controller connectivity. This Role omits pruning and namespace creation. Discovery, cache and health checks may require additional access. Investigate actual denials and review each exception. The earlier Helm chart creates additional kinds and is outside this Role's scope.
 
 ## 6. Cluster credential lifecycle and TLS validation
 
-Argo CD typically represents external clusters through labeled Kubernetes Secrets in its control-plane namespace. Cluster configuration can include the API URL, CA trust, authentication details and optional cloud-provider-specific execution configuration.
+Use one approved registration per destination. Have the platform owner create the section 8 Project before registering. The following describes Argo CD cluster Secret fields for the approved provisioning system. It contains no credential material.
 
-**Never commit a literal bearer token to Git.** Prefer a supported external secret controller, cloud federation or other approved secret delivery method. Ensure cluster registration includes a validated TLS trust chain; do not set `insecure: true` to work around certificate failures.
+| Field | Lab requirement |
+| --- | --- |
+| Control namespace and Secret type label | `argocd` and `argocd.argoproj.io/secret-type: cluster` |
+| `name` and `server` | Unique reviewed name and exact HTTPS API endpoint from section 8 |
+| `project` | `team-a-staging` |
+| `namespaces` | String `demo-dev` |
+| `clusterResources` | String `"false"` with the namespace restriction in place |
+| `config` | JSON with approved authentication, trusted CA and verified server identity |
+| Generator labels | Keep opt-in absent until readiness and targeting review |
 
-Safe metadata inspection:
+The namespace list limits Argo CD's management scope. It does not revoke Kubernetes permissions. Validate the TLS chain, hostname and private routing from the control plane. Never disable TLS verification. For the ServiceAccount model, disabling automatic token mounts does not deliver credentials to Argo CD. Arrange supported issuance and renewal before expiry. A copied short-lived token in a static field will expire. For exec-based authentication ensure the trusted helper exists in every component image that needs it.
 
-```bash
-kubectl -n argocd get secrets -l argocd.argoproj.io/secret-type=cluster \
-  -o custom-columns=NAME:.metadata.name,CREATED:.metadata.creationTimestamp
-argocd cluster list
-```
-
-Do not use `kubectl describe secret` or dump secret data into CI logs. Treat Argo CD cluster Secrets as highly privileged credentials even when they are base64 encoded.
+Use `lab_argo cluster list` in a private session and ask the registration owner to verify fields against the approved inventory. Avoid listing Secrets just to format their metadata. Restrict Secret and label writes and review other generators that could already match the new registration.
 
 ### Rotation sequence
 
-1. Inventory credential identity, permissions, owner and expiry.
-2. Create a replacement identity or credential using the approved IAM/secret manager.
-3. Validate network access, API endpoint and CA trust.
-4. Update the Argo CD cluster credential via the supported registration mechanism.
-5. Confirm cluster connection and a canary Application refresh/sync.
-6. Revoke the previous credential after an approved overlap period.
-7. Verify old credential rejection and capture redacted audit evidence.
+1. Record the identity, expiry, consumers, audit IDs and recovery owner. Determine whether overlap is supported.
+2. Provision the replacement through the approved identity and secret-management system. Preserve the reviewed registration name, endpoint, scope and labels.
+3. Verify propagation and a fresh remote API operation attributed to the intended identity. A successful Git fetch or cached comparison cannot establish credential use. If the two credentials share a principal, obtain issuer evidence distinguishing the key or session.
+4. Confirm a separately approved canary operation where write access must be proven. Check other destinations for regressions.
+5. Retire the old credential after validation and authorized overlap. Verify revocation through provider evidence, account for outstanding sessions and confirm continued access. Record the next review date.
 
-**Rollback:** restore the previously approved credential only if still valid and explicitly permitted; otherwise use the break-glass bootstrap procedure. Never store old tokens in a rollback document.
+Where overlap is impossible, use an approved cutover and tested recovery plan. For compromise, prioritize containment and never restore the compromised credential. Keep key material out of Git, logs and rollback notes.
 
 ## 7. EKS, AKS and GKE considerations
 
@@ -186,36 +219,41 @@ Do not use `kubectl describe secret` or dump secret data into CI logs. Treat Arg
 
 These are **design options**, not interchangeable drop-in settings. Check the Argo CD version's supported cloud authentication mechanisms and the cloud provider's current documentation before creating cluster credentials. An interactive Azure CLI, AWS SSO or `gcloud` login on an engineer's laptop is not a reliable unattended controller authentication design.
 
+Use only the matching subsection. Set the quoted variables from the approved inventory and initialize section 5 for the corresponding remote context. Compare the cloud endpoint to the registered server, accounting for the approved private access path. A denied `/readyz` request can reflect the caller’s authorization. Do not broaden access for this probe.
+
 ### EKS checks
 
 ```bash
-aws eks describe-cluster --name STAGING_EKS --region REGION \
+aws eks describe-cluster --name "$EKS_CLUSTER" --region "$AWS_REGION" \
   --query 'cluster.{endpoint:endpoint,status:status,access:accessConfig.authenticationMode}'
 aws sts get-caller-identity
-kubectl --context EKS_STAGING get --raw=/readyz
+verify_remote || exit 1
+remote_kube get --raw=/readyz
 ```
 
 ### AKS checks
 
 ```bash
-az aks show --resource-group STAGING_RG --name STAGING_AKS \
+az aks show --subscription "$AZ_SUBSCRIPTION" --resource-group "$AKS_RG" --name "$AKS_CLUSTER" \
   --query '{powerState:powerState,privateFqdn:privateFqdn,oidcIssuerProfile:oidcIssuerProfile}'
-kubectl --context AKS_STAGING get --raw=/readyz
+verify_remote || exit 1
+remote_kube get --raw=/readyz
 ```
 
 ### GKE checks
 
 ```bash
-gcloud container clusters describe STAGING_GKE --location LOCATION \
+gcloud container clusters describe "$GKE_CLUSTER" --project "$GCP_PROJECT" --location "$GKE_LOCATION" \
   --format='value(status,endpoint)'
-kubectl --context GKE_STAGING get --raw=/readyz
+verify_remote || exit 1
+remote_kube get --raw=/readyz
 ```
 
 All examples require an authorized local cloud session and should be adapted to actual regional/private-endpoint settings. Successful local access does not prove Argo CD pod access.
 
 ## 8. AppProject restrictions for a multi-cluster fleet
 
-Use explicit destination cluster names or server URLs rather than `*`:
+Save as `team-a-staging.yaml`. Replace both reserved example URLs and the repository URL consistently in the manifests and checks. Preserve the provider's exact approved API URL, including port if present. Do not map two aliases to the same physical cluster.
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
@@ -226,21 +264,23 @@ metadata:
 spec:
   sourceRepos:
     - https://gitlab.example.internal/platform/team-a-gitops.git
+  permitOnlyProjectScopedClusters: true
   destinations:
-    - name: eks-staging
+    - server: https://eks-staging.example.invalid
       namespace: demo-dev
-    - name: aks-staging
-      namespace: demo-dev
-    - name: gke-staging
+    - server: https://aks-staging.example.invalid
       namespace: demo-dev
   clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: apps, kind: Deployment}
+    - {group: "", kind: Service}
 ```
 
-A Project destination is not a substitute for the actual cluster credential's Kubernetes RBAC. Use dedicated credentials or cluster boundaries for teams with strong isolation requirements. Validate whether your Argo CD version and setup resolve destination names as expected.
+The Project requires project-scoped registrations and limits sources, destinations and managed resource kinds. Kubernetes enforces the destination credential's effective privileges independently. For a fresh disposable instance the platform owner can validate this file with `lab_kube create --dry-run=server --validate=strict -n argocd -f team-a-staging.yaml` and provision it through the approved platform process. Never overwrite an existing Project for this exercise.
 
 ## 9. ApplicationSet cluster generator and fleet targeting
 
-The cluster generator uses Argo CD cluster registrations and their labels to select destinations. Labels become deployment controls: restrict who can edit them.
+Save as `applicationset-staging.yaml`. Replace the all-zero offline fixture with the independently approved full Git commit before preview. The reviewed overlay must render only the intended Deployment and Service in `demo-dev`, with no hooks, extra namespaces or shared objects.
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
@@ -255,72 +295,118 @@ spec:
     - clusters:
         selector:
           matchLabels:
+            argocd.argoproj.io/secret-type: cluster
             platform.example/environment: staging
             platform.example/team: team-a
+            platform.example/fleet-enabled: "true"
   template:
     metadata:
-      name: 'team-a-{{.nameNormalized}}'
+      name: 'team-a-{{ .nameNormalized }}'
+      namespace: argocd
     spec:
       project: team-a-staging
       source:
         repoURL: https://gitlab.example.internal/platform/team-a-gitops.git
-        targetRevision: main
+        targetRevision: '0000000000000000000000000000000000000000'
         path: apps/demo/overlays/staging
       destination:
-        server: '{{.server}}'
+        server: '{{ .server }}'
         namespace: demo-dev
-      syncPolicy:
-        syncOptions:
-          - CreateNamespace=false
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
 ```
 
-**Safety:** This example intentionally omits automated sync and prune. Before applying, inspect the exact selected cluster set, generated Application names, Project destinations and template output. A broad or mistaken label selector can create Applications across unintended clusters. Protect ApplicationSet definitions and cluster labels through review and RBAC.
+The selector requires all four labels. A default local cluster without a registration Secret lacks these labels. A registered local cluster could match, so check exact endpoints. Reject duplicate names after normalization. The template omits automated sync. Under effective `create-update`, a removed registration or label can leave a stale child. Check the controller policy and per-set overrides before creation. Parent deletion can still garbage-collect children. For new children the preservation setting suppresses the Argo CD workload deletion finalizer. Inspect actual owners and finalizers.
 
 ## 10. Lab B — Validate fleet selection without production deployment
 
-1. Register two disposable clusters using the approved scoped registration process.
-2. Apply only non-production cluster labels for `platform.example/environment=staging` and `platform.example/team=team-a`.
-3. Validate the ApplicationSet schema using server-side dry-run.
-4. Apply the reviewed ApplicationSet to the staging Argo CD instance.
-5. Inspect generated Applications and confirm no production destination is selected.
+Provision the Project, then complete both registrations and checks in sections 5–6. Verify which other ApplicationSets would match before adding the reviewed labels. Opt in only the two disposable registrations. Check for conflicting owners and pre-existing resources in both destinations. Stop if the central context, credential scope or inventory is uncertain.
 
 ```bash
-kubectl -n argocd apply --dry-run=server -f applicationset-staging.yaml
-kubectl -n argocd apply -f applicationset-staging.yaml
-kubectl -n argocd get applicationsets
-kubectl -n argocd get applications -o wide
-argocd cluster list
+set -eu -o pipefail
+parent=applicationset-staging.yaml
+lab_argo cluster list
+lab_kube -n argocd get applicationsets.argoproj.io,applications.argoproj.io
+lab_kube create --dry-run=server --validate=strict -n argocd -f "$parent"
+lab_argo appset generate "$parent" --appset-namespace argocd -o yaml
 ```
 
-**Pass:** only explicitly labeled staging clusters receive Applications; no unexpected production destination or namespace is generated. If any cluster is unexpected, stop before sync and correct the selector.
+Server dry run checks admission. The separate preview requires the verified Argo CD endpoint. Inspect the entire preview privately. Require exactly the following mapping and compare all fields with the template and release record.
+
+| Application | Registration | API endpoint fixture |
+| --- | --- | --- |
+| `team-a-eks-staging` | `eks-staging` | `https://eks-staging.example.invalid` |
+| `team-a-aks-staging` | `aks-staging` | `https://aks-staging.example.invalid` |
+
+Only after explicit approval and a fresh conflict check, create the parent once.
+
+```bash
+lab_kube create -n argocd -f "$parent" -o jsonpath='{.metadata.uid}{"\n"}'
+```
+
+Record the UID. After reconciliation, check parent conditions and compare children against the independent approved inventory. Supply the recorded UID and exact commit. Keep the literal URLs in this check synchronized with the approved inventory, independently of the generated output.
+
+```bash
+read -r -p "Recorded ApplicationSet UID: " uid
+read -r -p "Approved commit: " rev
+[[ -n "$uid" && "$rev" =~ ^[0-9a-f]{40}$ && ! "$rev" =~ ^0{40}$ ]] || exit 1
+check_fleet() {
+  local actual
+  actual=$(lab_kube -n argocd get applicationsets.argoproj.io team-a-staging-fleet \
+    -o jsonpath='{.metadata.uid}') || return 1
+  [[ "$actual" == "$uid" ]] || return 1
+  lab_kube -n argocd get applications.argoproj.io -o json |
+    jq -e --arg uid "$uid" --arg rev "$rev" '
+      {"team-a-eks-staging":"https://eks-staging.example.invalid",
+       "team-a-aks-staging":"https://aks-staging.example.invalid"} as $targets |
+      [.items[] | select(any(.metadata.ownerReferences[]?;
+        .kind == "ApplicationSet" and .controller == true and .uid == $uid))] as $apps |
+      ([$apps[].metadata.name] | sort) == ($targets | keys) and
+      all($apps[];
+        .metadata.name as $name |
+        .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and
+        .operation == null and .spec.project == "team-a-staging" and
+        .spec.destination == {server:$targets[$name],namespace:"demo-dev"} and
+        .spec.source == {repoURL:"https://gitlab.example.internal/platform/team-a-gitops.git",
+                         targetRevision:$rev,path:"apps/demo/overlays/staging"} and
+        (.spec.sources // []) == [] and (.spec.syncPolicy // {}) == {} and
+        (.spec.ignoreDifferences // []) == [] and .status.sync.revision == $rev and
+        (.status.sync.status == "Synced" or .status.sync.status == "OutOfSync") and
+        ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0)'
+}
+check_fleet || exit 1
+```
+
+This checks compared revisions and selected fields. A manual child may be OutOfSync before deployment. Investigate any mismatch, including injected defaults. Freeze sync access on unexpected children. Inspect other ownership paths and remote audit evidence. Do not assume removing a label removes a child. No sync is required for selection testing.
 
 ## 11. Lab C — Remote-cluster network failure
 
-In a **disposable lab**, simulate temporary loss of Argo CD connectivity to one staging Kubernetes API using a reversible network control. Do not alter production firewall rules.
-
-Baseline:
+Use only an isolated test endpoint, independent recovery access, a defined abort threshold and a prearranged automatic restoration deadline. Require separately approved, deployed, healthy canaries on both targets before measuring workload resilience. Verify the reviewed commit, successful applied revision and workload image independently. Keep releases frozen. Without an isolated fault mechanism use a tabletop exercise.
 
 ```bash
-argocd cluster list
-argocd app get team-a-eks-staging
-kubectl -n argocd get pods -o wide
+observe_fleet() {
+  for app in team-a-eks-staging team-a-aks-staging; do
+    lab_argo app get "$app" --app-namespace argocd --refresh --timeout 60 -o json |
+      jq '{name:.metadata.name,observed:.status.reconciledAt,
+           compared:.status.sync.revision,applied:.status.operationState.syncResult.revision,
+           phase:.status.operationState.phase,sync:.status.sync.status,
+           health:.status.health.status,conditions:[.status.conditions[]?.type]}'
+  done
+}
+check_fleet || exit 1
+observe_fleet
 ```
 
-During isolation, observe cluster connection status, application reconciliation errors, logs and metrics. Restore the network rule and validate that the affected Application refreshes and reaches the intended Git revision. Other staging clusters should remain unaffected.
-
-**Pass:** the fault is isolated to the intended destination, alerting detects it, and reconciliation recovers after connectivity is restored. Record detection time, time to recovery and any customer-serving impact.
+1. Start independent HTTP probes for both workloads. Record UTC times, request counts, errors and latency. Capture per-cluster API activity and comparison timestamps.
+2. Have the network owner interrupt only the lab controller path to one target. Do not modify shared DNS, provider credentials or production firewall rules.
+3. Confirm an actual target API failure, alert and comparison delay. Monitor the second destination independently even if the first query fails. Cached status alone cannot prove availability.
+4. Restore the path at the deadline or sooner on unexpected impact, regardless of shell or observation failures. Confirm a fresh successful API request to each destination, repeat the two checks above and verify new comparison timestamps, the approved applied revisions, Synced and Healthy status and sustained HTTP recovery.
+5. Record detection and recovery times separately. If the fault never reached the target or peer coverage was lost, mark isolation unverified.
 
 ## 12. Lab D — Negative authorization and credential rotation
 
-With a dedicated test identity:
-
-- Verify allowed create/patch operations in `demo-dev`.
-- Verify denied operations in `kube-system`.
-- Verify denied cluster-scoped RBAC writes.
-- Rotate the test credential following Section 6.
-- Confirm that the new credential works and the old credential is rejected.
-
-Record only identity metadata, command exit status, time and redacted audit references. Never capture a token value.
+Repeat all ten section 5 authorization decisions separately for each dedicated ServiceAccount. For federated identities use equivalent authorized tests with the actual principal. Compare results before and after the section 6 rotation. Verify that only the intended credential changed. Require evidence of new access, old credential retirement and unaffected peer access. Record identity metadata, UTC time, explicit decisions, exit status and redacted audit references. Never record a token.
 
 ## 13. Monitoring, capacity and reliability
 
@@ -348,7 +434,7 @@ Do not page on every transient OutOfSync condition; distinguish approved manual 
 | 3 | AKS token acquisition fails | Entra identity/config or network | Identity logs, private DNS | Repair supported credential flow |
 | 4 | GKE access fails after migration | IAM or workload federation binding | Audit logs, identity mapping | Correct audience/bindings |
 | 5 | One cluster reconciles slowly | API throttling or latency | API 429, reconcile metrics | Tune workload/concurrency |
-| 6 | ApplicationSet targets wrong cluster | Incorrect labels or selector | Cluster registration labels | Remove incorrect label, review generator |
+| 6 | ApplicationSet targets wrong cluster | Incorrect labels or selector | Cluster registration labels | Freeze sync, inspect owners and retention before relabeling |
 | 7 | Production namespace modified | Overbroad credentials/project | Kubernetes audit, Project destinations | Contain access and restore reviewed state |
 | 8 | Credential expires unexpectedly | Missing expiry tracking | Secret manager, auth failures | Rotate and add alert |
 | 9 | Fleet outage after controller change | Sharding/config regression | Controller logs and revision | Roll back approved change |
@@ -361,10 +447,11 @@ Do not page on every transient OutOfSync condition; distinguish approved manual 
 **Triage:**
 
 ```bash
-argocd cluster list
-argocd app list
-kubectl -n argocd get pods -o wide
-kubectl -n argocd logs sts/argocd-application-controller --since=20m --tail=250
+lab_argo cluster list
+lab_argo app list
+lab_kube -n argocd get pods -o wide
+lab_kube -n argocd logs -l app.kubernetes.io/name=argocd-application-controller \
+  --prefix --since=20m --tail=100
 ```
 
 1. Confirm whether failure affects one cluster, one cloud provider, or the entire Argo CD control plane.
@@ -386,8 +473,8 @@ Escalate to the cloud/network team for endpoint failures and to IAM/security for
 
 1. Create dedicated namespace and scoped identity.
 2. Validate allowed and denied Kubernetes actions.
-3. Register the cluster through the approved Argo CD mechanism.
-4. Apply governed cluster labels and a restrictive AppProject destination.
+3. Provision the restrictive Project and project-scoped registration with opt-in withheld.
+4. Review all affected selectors and credential scope before adding the governed opt-in label.
 5. Generate a staging-only canary Application.
 6. Verify deployment, metrics, audit logging and rollback.
 7. Record credential owner, expiration and recovery procedure.
@@ -400,11 +487,11 @@ Cluster removal is **not** the same as deleting workloads. Understand the intend
 
 1. Inventory Applications and ApplicationSets targeting the cluster.
 2. Obtain application owner and platform approval.
-3. Disable new targeting through reviewed generator/label changes.
-4. Decide whether workloads should remain, migrate, or be deleted.
-5. Complete required migration or deletion via controlled, audited changes.
+3. Freeze new syncs and record the intended fate of every workload. Inspect effective modification policy, owner references, finalizers and other matching generators before touching any label.
+4. Migrate or transfer ownership first where required. Plan separately authorized cleanup for retired resources. The section 5 Role cannot delete them.
+5. Remove targeting through reviewed changes and verify the new preview. Effective `create-update` may leave a stale Application that can still be synced. Retire or transfer it under explicit approval while the registration and recovery access are still available.
 6. Verify no critical Application is unexpectedly orphaned or pruned.
-7. Remove the registration using the supported workflow.
+7. Confirm no remaining consumers, remove the registration through its authoritative workflow and narrow the Project destination list.
 8. Revoke cloud/Kubernetes credentials and retire monitoring/alerts.
 9. Archive redacted evidence and update inventory.
 
@@ -433,6 +520,8 @@ For a mistaken ApplicationSet change, revert the reviewed Git commit, inspect ge
 - [ ] Audit logs correlate Git revisions, actors and remote API writes.
 - [ ] No plaintext tokens, kubeconfigs or secret values are stored in Git.
 
+Record PASS, FAIL or NOT TESTED per destination with the reviewer, UTC evidence window, credential model, authorization results and unresolved risks. Offline tests cannot certify a live fleet.
+
 ## 20. Knowledge check
 
 1. What permissions are implicitly risky when using a default `argocd cluster add` workflow?
@@ -454,7 +543,10 @@ For a mistaken ApplicationSet change, revert the reviewed Git commit, inspect ge
 - [Azure AKS Identity and Access](https://learn.microsoft.com/en-us/azure/aks/concepts-identity)
 - [Google Kubernetes Engine Workload Identity Federation](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 - [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
+- [ApplicationSet modification policies](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)
+- [ApplicationSet deletion](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/)
+- [Cluster add command](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_cluster_add/)
 
 ---
 
-**Chapter 049 complete.** Next: **Chapter 050 — Argo CD Security, Multi-Tenancy and High Availability Production Capstone**.
+[← Previous · 048](048-argocd-security-hardening-auditability-operational-governance.md) · [GitOps index](../README.md) · [Next · 050 →](050-argocd-security-multitenancy-high-availability-production-capstone.md)

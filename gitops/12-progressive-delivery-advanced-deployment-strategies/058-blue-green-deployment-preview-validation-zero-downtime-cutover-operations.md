@@ -6,7 +6,7 @@
 
 ## Objectives
 
-Implement Argo Rollouts blue-green delivery with active and preview Services, manual promotion, pre/post-promotion analysis, GitOps change control, connection draining, failure simulation, evidence collection, and recovery runbooks.
+Continue from [Chapter 057](057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md). Implement Argo Rollouts blue-green delivery with active and preview Services, manual promotion, pre/post-promotion analysis, GitOps change control, connection draining, failure simulation, evidence collection, and recovery runbooks.
 
 ## Architecture
 
@@ -43,28 +43,32 @@ Preview tests cannot fully reproduce real customer load, sessions or state mutat
 
 ## Prerequisites and validation
 
-Use a staging cluster with Argo Rollouts controller, matching CRDs/plugin, Argo CD Application, two real immutable image digests, functioning readiness endpoints, Prometheus for analysis, and enough CPU/memory for overlapping stacks.
+Use an empty `pd58` namespace in an independently verified disposable cluster, a dedicated restricted Argo CD Application and AppProject, matching Rollouts CRDs, controller and plugin, Prometheus, and two approved immutable images. The offline reference is Rollouts v1.8.3. Confirm the installed version’s behavior before deploying. Compare cluster identity and API endpoint with the lab inventory. Run operator Bash blocks in one session.
 
 ~~~bash
-kubectl config current-context
-kubectl -n argo-rollouts get deploy,pods
-kubectl get crd rollouts.argoproj.io analysistemplates.argoproj.io
-kubectl -n demo-staging get rollout,svc,pods
-kubectl argo rollouts version
+set -eu -o pipefail
+read -r -p "Verified disposable context: " ctx
+[[ -n "$ctx" && "$ctx" == "$(kubectl config current-context)" ]] || exit 1
+k58() { kubectl --context "$ctx" -n pd58 "$@"; }
+r58() { kubectl argo rollouts --context "$ctx" -n pd58 "$@"; }
+r58 version --short
+kubectl --context "$ctx" -n argo-rollouts get deploy,pods
+kubectl --context "$ctx" get crd rollouts.argoproj.io analysistemplates.argoproj.io analysisruns.argoproj.io
+k58 get rollout,deploy,svc,pods,analysisruns
 ~~~
 
-Replace all placeholders. Verify installed versions and controller ownership before applying resources.
+Stop on conflicts or missing prerequisites. Have the administrator confirm restricted reads as needed. Use a stateless app with a numeric non-root user, read-only filesystem support, HTTP on 8080, and the three endpoints below. Isolate preview access to approved test clients and disable real external writes, queue consumption and scheduled work. A Service selector alone cannot prevent side effects. Only use automatic traffic reversal where both versions can safely process all writes and sessions.
 
 ## Repository layout
 
 ~~~text
-gitops/apps/demo-web/base/
+gitops/apps/pd58/base/
   rollout.yaml
   services.yaml
-  analysis-preview.yaml
+  analysis.yaml
   kustomization.yaml
-gitops/apps/demo-web/overlays/staging/
-gitops/apps/demo-web/overlays/prod-sim/
+gitops/apps/pd58/overlays/staging/
+gitops/apps/pd58/overlays/prod-sim/
 gitops/runbooks/blue-green-release.md
 gitops/runbooks/blue-green-rollback.md
 gitops/evidence/release-template.md
@@ -79,7 +83,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: demo-active
-  namespace: demo-staging
+  namespace: pd58
 spec:
   selector:
     app: demo-web
@@ -92,7 +96,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: demo-preview
-  namespace: demo-staging
+  namespace: pd58
 spec:
   selector:
     app: demo-web
@@ -111,7 +115,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
   name: demo-web
-  namespace: demo-staging
+  namespace: pd58
 spec:
   replicas: 3
   revisionHistoryLimit: 3
@@ -123,10 +127,20 @@ spec:
       labels:
         app: demo-web
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       terminationGracePeriodSeconds: 60
       containers:
         - name: web
-          image: registry.example.internal/demo/web@sha256:REPLACE_WITH_REAL_DIGEST
+          image: registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 8080
@@ -153,72 +167,104 @@ spec:
       activeService: demo-active
       previewService: demo-preview
       autoPromotionEnabled: false
-      scaleDownDelaySeconds: 120
-      scaleDownDelayRevisionLimit: 2
+      prePromotionAnalysis:
+        templates:
+          - templateName: demo-phase-analysis
+        args:
+          - name: hash
+            valueFrom:
+              podTemplateHashValue: Latest
+          - name: traffic
+            value: preview
+      postPromotionAnalysis:
+        templates:
+          - templateName: demo-phase-analysis
+        args:
+          - name: hash
+            valueFrom:
+              podTemplateHashValue: Latest
+          - name: traffic
+            value: active
 ~~~
 
-A first deployment establishes the stable revision. To exercise blue-green promotion, update the image digest to a second reviewed version. The delay helps routing propagation but does not guarantee zero dropped connections.
+The digest is synthetic. Replace it in the rendered manifest with a verified image. Initial creation establishes the full stable baseline. Use a new digest for the upgrade trial. A normal update runs preview analysis before the manual pause. Promotion changes the active selector and starts post-promotion analysis. The new revision becomes stable after that analysis succeeds. A fast rollback to a retained revision can skip steps. Check the actual run history.
 
-~~~bash
-kubectl --context STAGING_CONTEXT -n demo-staging apply --dry-run=server -f services.yaml
-kubectl --context STAGING_CONTEXT -n demo-staging apply --dry-run=server -f rollout.yaml
-kubectl --context STAGING_CONTEXT -n demo-staging get svc,endpointslices
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts get rollout demo-web --watch
-~~~
+Leave `scaleDownDelaySeconds` unset in this example. With post-promotion analysis configured, Rollouts holds the old stack through analysis with a minimum delay of 30 seconds. An explicit delay can cancel a running analysis at scale-down. The five measurements below take about five minutes including warm-up. Do not assume the old stack will remain available indefinitely.
 
 ## Preview analysis and health gates
 
-Pre-promotion tests must call the preview Service, verify candidate version/digest, test dependencies, and collect enough synthetic requests for meaningful metrics.
+Use a trusted synthetic probe or gateway counter with one observation per completed request. Label the destination Service path as `preview` or `active` and map the responding Pod’s `rollouts-pod-template-hash` to `revision`. Verify both independently against EndpointSlices and Pod UIDs. Rollouts supplies the Latest hash argument but does not create these metric labels. Keep synthetic traffic flowing through both Services before the update and through final verification. Account separately for timeouts and failures with no responding Pod.
 
-~~~bash
-curl --fail --show-error --max-time 5 http://demo-preview.demo-staging.svc.cluster.local/healthz
-curl --fail --show-error --max-time 5 http://demo-preview.demo-staging.svc.cluster.local/readyz
-curl --fail --show-error --max-time 10 http://demo-preview.demo-staging.svc.cluster.local/api/version
-~~~
-
-Run from a test Pod with cluster DNS access. Endpoints are examples and must exist in the application.
+Save as `analysis.yaml`. The example assumes a dedicated cluster data source, 15-second scrapes and the approved Prometheus address. Substitute your actual endpoint. Confirm labels, counter coverage and sample freshness before relying on the gate.
 
 ~~~yaml
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
-  name: demo-preview-analysis
-  namespace: demo-staging
+  name: demo-phase-analysis
+  namespace: pd58
 spec:
+  args:
+    - name: hash
+    - name: traffic
   metrics:
-    - name: preview-success-rate
+    - name: phase-success
+      initialDelay: 3m
       interval: 30s
       count: 5
-      failureLimit: 1
-      successCondition: len(result) > 0 && result[0] >= 0.99
-      failureCondition: len(result) > 0 && result[0] < 0.99
+      failureLimit: 0
+      successCondition: "len(result) == 1 && result[0] >= 0.99 && result[0] <= 1.0"
       provider:
         prometheus:
           address: http://prometheus.monitoring.svc.cluster.local:9090
           query: |
-            sum(rate(http_requests_total{app="demo-web",traffic="preview",status!~"5.."}[2m]))
-            /
-            clamp_min(sum(rate(http_requests_total{app="demo-web",traffic="preview"}[2m])),0.001)
+            (
+              sum(increase(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."}[2m]))
+              /
+              (sum(increase(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) >= 100)
+              and (time() - min(timestamp(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"})) <= 45)
+            ) or vector(-1)
 ~~~
 
-This assumes the application or test instrumentation really exports a preview-specific traffic label. Argo Rollouts does not create that metric automatically. Production policies also need sample-size, freshness and missing-data safeguards.
+Each overlapping window requires at least 100 estimated requests and 99% 2xx. The first failed measurement fails the metric. Missing matches, insufficient volume or visible samples older than 45 seconds yield −1. Scrape timestamps alone cannot expose all missing targets, cached metrics or requests lost before the app. Monitor target completeness and client-side failures independently. Block promotion on incomplete evidence, provider errors or inconclusive results. Post-promotion Failed or Error can automatically switch traffic back. Verify the actual routing outcome immediately.
 
-Attach under the blueGreen strategy:
+### Version and readiness checks
 
-~~~yaml
-prePromotionAnalysis:
-  templates:
-    - templateName: demo-preview-analysis
-~~~
-
-Inspect analysis outcomes:
+Run this Bash block in a separate approved in-cluster test client with curl, jq and cluster DNS. Each image must expose a unique build identifier as JSON, for example `{"version":"build-42"}`. Use the signed release record to map versions to digests. Use separate connections for fresh routing observations.
 
 ~~~bash
-kubectl --context STAGING_CONTEXT -n demo-staging get analysisruns
-kubectl --context STAGING_CONTEXT -n demo-staging describe analysisrun ANALYSIS_RUN_NAME
+set -eu -o pipefail
+check58() {
+  local service=$1 expected=$2 path base file code
+  case "$service" in demo-active|demo-preview) ;; *) return 1 ;; esac
+  [[ -n "$expected" ]] || return 1
+  base="http://$service.pd58.svc"
+  file=$(mktemp) || return 1
+  for path in healthz readyz api/version; do
+    code=$(curl --silent --show-error --max-time 5 --output "$file" \
+      --write-out '%{http_code}' "$base/$path") || { rm -f "$file"; return 1; }
+    [[ "$code" == 200 ]] || { rm -f "$file"; return 1; }
+  done
+  jq -se --arg v "$expected" 'length == 1 and .[0].version == $v' "$file" >/dev/null ||
+    { rm -f "$file"; return 1; }
+  rm -f "$file"
+}
+read -r -p "Expected active build: " active
+read -r -p "Expected preview build: " preview
+check58 demo-active "$active"
+check58 demo-preview "$preview"
 ~~~
 
-**Pre-promotion:** candidate readiness, preview smoke tests, integration checks, metrics and approvals. **Post-promotion:** active traffic error rate, P95/P99 latency, sessions, business transactions and observed image digest.
+Before cutover expect stable on active and candidate on preview. After successful cutover expect candidate on both. Repeat across ready endpoints and correlate with serving Pod owner references and runtime image IDs. The version string alone cannot prove artifact identity. Inspect both runs with the operator session.
+
+~~~bash
+k58 get analysisruns
+read -r -p "Verified AnalysisRun name: " run
+[[ "$run" =~ ^[a-z0-9][a-z0-9.-]*$ ]] || exit 1
+k58 describe analysisrun "$run"
+~~~
+
+Match each run to the Rollout UID, phase, hash and traffic argument. Capture measurement timestamps, status and error details. Review latency, dependency health, sessions and business behavior in addition to the automated success rate.
 
 ## Cutover, draining and capacity
 
@@ -233,7 +279,9 @@ Recommended safeguards:
 - Explicit handling of sticky sessions, WebSockets and background consumers.
 - Sufficient node headroom for both revisions.
 
-Example capacity: 6 stable + 6 preview Pods at 500m CPU and 1Gi memory each require **6 vCPU and 12Gi memory** of application requests, before sidecars, system reservations and headroom.
+For this manifest, three old and three new Pods request 600m CPU and 768Mi memory in total. Their combined limits are 3 CPU and 3Gi. Add sidecars, terminating Pods, additional retained revisions and failure-domain reserve. The 60-second grace period begins during Pod termination and includes preStop execution if configured. It is separate from the old ReplicaSet retention interval.
+
+Larger example: 6 stable + 6 preview Pods at 500m CPU and 1Gi memory each require **6 vCPU and 12Gi memory** of application requests, before sidecars, system reservations and headroom.
 
 ## GitLab and Argo CD integration
 
@@ -247,60 +295,77 @@ Example capacity: 6 stable + 6 preview Pods at 500m CPU and 1Gi memory each requ
 8. Verify the active Service and post-cutover SLOs.
 9. Archive release evidence and retain rollback digest.
 
-A GitLab manual deployment job **does not automatically gate Argo CD auto-sync** after the GitOps MR is merged.
+A GitLab manual job cannot stop Argo CD auto-sync after merge. Enforce authorization at sync and again at promotion. Scope drift exceptions to the controller-managed hash key on these two Services. Validate both diff and sync behavior without masking the application selector. Keep unrelated writers frozen throughout.
 
 ## Seven hands-on labs
 
 ### Lab A — Establish a stable active revision
 
-Deploy a verified healthy digest and both Services in a disposable staging namespace. Verify active Service endpoints, Pod readiness and version endpoint. Record the stable digest and Git revision.
+From the reviewed rendered directory validate the exact three files. The first contains both Services. Use server dry-run with a lab identity authorized for that operation. No direct apply is needed in this GitOps lab.
 
 ~~~bash
-kubectl --context STAGING_CONTEXT -n demo-staging apply -f services.yaml
-kubectl --context STAGING_CONTEXT -n demo-staging apply -f rollout.yaml
-kubectl --context STAGING_CONTEXT -n demo-staging get svc,endpointslices,pods
+r58 lint -f rollout.yaml
+k58 apply --dry-run=server -f services.yaml -f analysis.yaml -f rollout.yaml
+~~~
+
+Reconcile the Services and template through approved GitOps changes before the Rollout. Confirm the applied commit and wait for three ready stable Pods with matching endpoints. Record stable digest, hash and version.
+
+~~~bash
+r58 get rollout demo-web
+k58 get svc,endpointslices,rs,pods
 ~~~
 
 **Pass:** the active Service routes to the known-good revision.
 
 ### Lab B — Preview candidate without customer cutover
 
-Promote a second immutable digest through a staging GitOps MR. Verify preview endpoints, candidate readiness, smoke tests and active Service unchanged.
+Start bounded synthetic traffic and reconcile a reviewed change to the image digest alone. Follow the preview checks above. Verify that active remains stable while preview changes. Wait for successful pre-promotion analysis and the blue-green pause.
 
 ~~~bash
-argocd app get demo-staging --refresh
-kubectl --context STAGING_CONTEXT -n demo-staging get svc demo-active demo-preview -o yaml
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts get rollout demo-web
+k58 get svc demo-active demo-preview -o yaml
+k58 get endpointslices,rs,pods,analysisruns
+r58 get rollout demo-web
 ~~~
 
 **Pass:** candidate validated in preview; stable still active.
 
 ### Lab C — Authorized manual promotion
 
-Verify analysis and independent staging approval, then:
+Recheck the exact Rollout UID, generation, candidate digest, successful preview run, fresh service metrics, approval, current window and freeze state. Stop on drift. Use the authorized operator once at the verified pause. Avoid full promotion because it skips gates.
 
 ~~~bash
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts promote demo-web
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts get rollout demo-web --watch
-kubectl --context STAGING_CONTEXT -n demo-staging get svc demo-active -o yaml
+r58 promote demo-web
+r58 get rollout demo-web
+k58 get svc demo-active -o yaml
+k58 get endpointslices,analysisruns
 ~~~
+
+Repeat the reads until post-promotion analysis succeeds and the new hash is stable. On timeout investigate before retrying. If analysis fails follow Lab E.
 
 **Pass:** active Service selects approved candidate; observed digest and application smoke tests pass.
 
 ### Lab D — Failed preview
 
-Promote an intentionally unhealthy disposable candidate. Confirm readiness or analysis fails, active remains stable, abort candidate, and revert the GitOps desired digest.
+Use a new stateless fault trial. Simulate readiness failure or preview-only 500 responses. Readiness failure may prevent analysis from starting. Failed preview analysis can already have aborted the update.
 
 ~~~bash
-kubectl --context STAGING_CONTEXT -n demo-staging argo rollouts abort demo-web
-kubectl --context STAGING_CONTEXT -n demo-staging get rollout,analysisruns,pods
+k58 get rollout,analysisruns,pods
+r58 get rollout demo-web
 ~~~
+
+Only if still progressing and the authorized operator confirms the same fault trial needs intervention, abort once.
+
+~~~bash
+r58 abort demo-web
+~~~
+
+Confirm stable selector, endpoints and application responses. Revert the desired digest through a reviewed GitOps change, reconcile and verify Healthy.
 
 **Pass:** unhealthy candidate never becomes active.
 
 ### Lab E — Post-cutover regression
 
-Use a staging candidate that passes preview but fails synthetic load. Measure error/latency regression, assess stateful compatibility, and recover via reviewed GitOps revert or roll-forward.
+Use a stateless candidate that passes preview and returns controlled HTTP 500 responses only on the active synthetic path. Keep both versions compatible. Confirm post-promotion failure and automatic traffic reversal by inspecting the run, active selector, ready endpoints and fresh responses. Stop the fault and reconcile a reviewed GitOps recovery. A regression after the new revision becomes stable needs a separate recovery release. Measure from observed impact to sustained service restoration against the agreed recovery time objective (RTO).
 
 **Pass:** actual running digest and business tests prove recovery; RTO measured.
 
@@ -328,7 +393,7 @@ Measure allocatable resources, deploy overlapping stacks, verify topology spread
 | 6 | Old Pods exit too soon | Delay or grace period too short | Extend tested drain interval |
 | 7 | Preview Pods Pending | Capacity, quota, scheduling | Reserve headroom |
 | 8 | Argo CD selector drift | Competing writers | Correct field ownership |
-| 9 | Inconclusive analysis | Missing series/low traffic | Repair telemetry and sample size |
+| 9 | Inconclusive analysis | Ambiguous outcome or unresolved gate | Inspect conditions and provider results |
 | 10 | Revert breaks database | Incompatible migration | DBRE-led recovery or roll-forward |
 | 11 | Unauthorized promotion | Broad RBAC | Restrict and audit actor |
 | 12 | Missing release evidence | Incomplete collector | Repair archive and correlation |
@@ -370,6 +435,7 @@ Pre-promotion AnalysisRun:
 Promotion actor and timestamp:
 Active Service selector after promotion:
 Observed running digest:
+Post-promotion AnalysisRun and final stable hash:
 Post-promotion 5xx and P95/P99:
 Connection-drain test:
 Database compatibility:
@@ -405,10 +471,23 @@ Audit archive reference:
 7. Why must an abort be followed by a GitOps source-of-truth review?
 8. How can database writes make a traffic rollback unsafe?
 
+### Answer key
+
+1. Active serves ordinary traffic while preview exposes the latest revision for testing.
+2. Initial installation has no prior stable revision to protect.
+3. Sessions, load, dependencies and write patterns can differ.
+4. A delay cannot guarantee propagation or completed connection draining.
+5. Readiness controls eligibility for new traffic. Shutdown must also handle existing work.
+6. Reserve resources for both stacks, extra revisions and failure headroom.
+7. Abort can restore traffic while Git still requests the failed revision.
+8. Old code can misinterpret new writes. Resolve compatibility before enabling automatic reversal.
+
 ## References
 
+- [Blue-green analysis and rollback](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)
+- [Prometheus functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
+
 - [Argo Rollouts Blue-Green](https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/)
-- [Argo Rollouts Analysis](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)
 - [Argo Rollouts kubectl Plugin](https://argo-rollouts.readthedocs.io/en/stable/features/kubectl-plugin/)
 - [Argo CD Automated Sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 - [Kubernetes Services](https://kubernetes.io/docs/concepts/services-networking/service/)
@@ -417,4 +496,4 @@ Audit archive reference:
 
 ---
 
-**Chapter 058 complete.** Next: **Chapter 059 — Feature Flags, Experimentation and Progressive Release Observability**.
+[← Previous · 057](057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md) · [GitOps index](../README.md) · [Next · 059 →](059-feature-flags-experimentation-progressive-release-observability.md)

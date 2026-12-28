@@ -3,9 +3,9 @@
 **Part 08 — Argo CD Fundamentals and Installation** | **Chapter 038 of 100**  
 **Audience:** SREs, Kubernetes administrators and platform/infrastructure engineers  
 **Prerequisites:** Chapters 036–037; authorized read access to an existing Argo CD installation  
-**Reference design:** One Kubernetes cluster, Argo CD in \`argocd\`, four application namespaces: \`demo-dev\`, \`demo-test\`, \`demo-staging\`, \`demo-prod\`.
+**Reference design:** One Kubernetes cluster, Argo CD in `argocd`, four application namespaces: `demo-dev`, `demo-test`, `demo-staging`, `demo-prod`.
 
-> **Safety:** Default exercises are read-only. Use a disposable environment for repository registration, token rotation, SSO changes or sync tests. Do not paste tokens, passwords, kubeconfigs, secret contents or sensitive logs into Git, CI artifacts or tickets. Commands referencing \`argocd.example.com\`, \`gitlab.example.com\` and \`demo-app-dev\` are illustrative; replace them only with authorized resources.
+> **Safety:** Default exercises leave workloads unchanged. Login writes local session state. Repository registration is an optional administrative change. Use a disposable environment for repository registration, token rotation, SSO changes or sync tests. Do not paste tokens, passwords, kubeconfigs, secret contents or sensitive logs into Git, CI artifacts or tickets. Commands referencing `argocd.example.com`, `gitlab.example.com` and `demo-app-dev` are illustrative; replace them only with authorized resources.
 
 ## 1. Objectives
 
@@ -24,30 +24,17 @@ After this chapter, you can:
 
 ## 2. Where the CLI and UI fit
 
-\`\`\`text
-SRE browser / argocd CLI
-          |
-   HTTPS / gRPC(-web)
-          |
-      argocd-server
-          |
-   Authentication / RBAC
-          |
-     Argo CD API
-          |
-    Applications / Projects
-          |
-      repo-server ---------> GitLab GitOps repository
-          |                    (HTTPS or SSH)
-    manifest generation
-          |
-   application-controller
-          |
-     Kubernetes API
-          |
-   demo-dev / demo-test /
-   demo-staging / demo-prod
-\`\`\`
+```mermaid
+flowchart TD
+  UI[Browser or CLI] -->|TLS| API[Argo CD API server]
+  API -->|Authenticate| ID[Identity provider]
+  API -->|Authorized queries| K[Kubernetes API]
+  K -->|Application and live state| C[Application controller]
+  C -->|Request desired manifests| R[Repository server]
+  R -->|HTTPS or SSH| G[GitLab]
+  R -->|Rendered objects| C
+  C -->|Approved sync| K
+```
 
 The CLI and UI are operational interfaces to Argo CD. They do **not** replace GitLab merge-request approval or the Kubernetes API's own RBAC/admission controls.
 
@@ -59,29 +46,38 @@ The CLI and UI are operational interfaces to Argo CD. They do **not** replace Gi
 | Local Argo CD account | Break-glass or restricted service use | Password/token lifecycle |
 | Project-scoped role token | Narrow automation where supported | Token expiration and revocation |
 | Kubernetes access to Application CRDs | Read-only cluster investigation | Kubeconfig and Kubernetes RBAC |
-| Argo CD CLI with \`--core\` | Kubernetes API-based mode | Different auth and authorization path |
+| Argo CD CLI with `--core` | Kubernetes API-based mode | Different auth and authorization path |
 
 Prefer SSO for humans, least-privilege short-lived credentials for automation and an audited break-glass process. Do not use shared admin tokens for routine tasks.
 
 ## 4. Lab A — Verify prerequisites (read-only)
 
-\`\`\`bash
-kubectl config current-context
-kubectl get pods,svc -n argocd
-kubectl get applications.argoproj.io -n argocd
-kubectl get appprojects.argoproj.io -n argocd
-argocd version --client
-\`\`\`
+These examples use Argo CD v3.6.7. Check your installed CLI help. Use a dedicated Bash session. Kubernetes access is optional for the Argo CD API exercises. For cluster reads, verify the context and endpoint against the approved inventory first. Run only the commands permitted by your role.
+
+```bash
+argocd version --client --short
+read -r -p "Approved Kubernetes context: " ctx
+kubectl --context="${ctx:?}" config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+read -r -p "Retype verified context: " confirm
+[[ "$ctx" == "$confirm" ]] || exit 1
+readonly ctx
+lab_kube() { kubectl --context="$ctx" "$@"; }
+lab_kube get pods,svc -n argocd
+lab_kube get applications.argoproj.io demo-app-dev -n argocd
+```
 
 If the Argo CD CLI is not installed, use the official versioned release for your workstation architecture, verify its publisher/integrity using your organization's approved process and confirm compatibility with the server. Avoid unverified package scripts.
 
 **Windows PowerShell:**
 
-\`\`\`powershell
-kubectl config current-context
-kubectl get pods,svc -n argocd
+```powershell
+$ContextName = Read-Host 'Approved context'
+if ([string]::IsNullOrWhiteSpace($ContextName)) { throw 'Missing context' }
+kubectl --context $ContextName config view --minify -o jsonpath='{.clusters[0].cluster.server}'
+if ($LASTEXITCODE -ne 0 -or (Read-Host 'Retype verified context') -cne $ContextName) { throw 'Stop' }
+kubectl --context $ContextName get pods,svc -n argocd
 argocd version --client
-\`\`\`
+```
 
 Record the CLI version and the server version once authenticated; mismatches may affect supported commands.
 
@@ -89,11 +85,11 @@ Record the CLI version and the server version once authenticated; mismatches may
 
 If the Argo CD server is not exposed through an approved private gateway, use local port forwarding:
 
-\`\`\`bash
-kubectl port-forward -n argocd svc/argocd-server 8080:443
-\`\`\`
+```bash
+lab_kube port-forward --address 127.0.0.1 -n argocd svc/argocd-server 8080:443
+```
 
-Visit \`https://localhost:8080\` from the same workstation. Authenticate using approved SSO or a lab credential. A local certificate warning is not a reason to disable TLS verification for production access.
+Use a separate terminal with the verified helper from section 4. Visit `https://localhost:8080` only if the certificate covers localhost and its issuer is trusted. Stop on any certificate warning. SSO also needs a registered callback and reachable issuer. Use the approved private hostname when forwarding cannot meet these conditions. Stop forwarding with Ctrl+C after the lab.
 
 In the UI, inspect:
 
@@ -108,38 +104,54 @@ Avoid clicking **Sync**, **Prune**, **Delete**, **Terminate**, or changing repos
 
 ## 6. Lab C — CLI login and read-only inspection
 
-For a private, trusted Argo CD endpoint:
+Use an approved private API hostname and a fresh local configuration. Confirm the server and identity provider before login. Never accept a TLS bypass prompt. The browser must be able to return to the CLI callback. If the approved gateway requires gRPC-Web, replace `transport=()` with `transport=(--grpc-web)` before login. Keep this shell open for the remaining API checks.
 
-\`\`\`bash
-argocd login argocd.example.com --sso
-argocd account get-user-info
-argocd version
-argocd app list
-argocd proj list
-argocd repo list
-\`\`\`
+```bash
+umask 077
+unset ARGOCD_SERVER ARGOCD_AUTH_TOKEN ARGOCD_OPTS
+read -r -p "Verified Argo CD host[:port]: " server
+[[ "$server" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ ]] || exit 1
+readonly server
+session_dir=$(mktemp -d) || exit 1
+cfg="$session_dir/config"
+readonly cfg
+transport=()
+argocd login "$server" --sso --config "$cfg" "${transport[@]}" || exit 1
+lab_argo() {
+  argocd "$@" --config "$cfg" --argocd-context "$server" "${transport[@]}"
+}
+lab_argo account get-user-info
+lab_argo version
+lab_argo account can-i get applications demo-platform/demo-app-dev
+```
 
-The CLI's SSO browser flow requires an appropriate local callback/browser environment. If your organization uses a gateway that does not support native gRPC, \`--grpc-web\` may be necessary:
-
-\`\`\`bash
-argocd login argocd.example.com --sso --grpc-web
-\`\`\`
-
-When connecting through localhost port-forward, the endpoint, TLS certificate and login method depend on the deployment. Use your platform team's documented procedure; do not make \`--insecure\` a default. If your lab explicitly permits a temporary TLS bypass, record the exception and remove it afterward.
-
-**Do not place passwords directly on the command line.** They may be exposed through process inspection or shell history.
+Expect the [Chapter 037](037-argocd-installation-namespaces-rbac-initial-configuration.md) Dev operator to receive permission for this Application. Stop if the account, groups or server are unexpected. Keep identity output private. The Kubernetes context and Argo CD CLI context are independent. Avoid passwords in arguments and never share the CLI config file. After completing the API exercises follow section 20 for logout.
 
 ## 7. Read-only Application operations
 
-\`\`\`bash
-argocd app get demo-app-dev
-argocd app history demo-app-dev
-argocd app manifests demo-app-dev
-argocd app resources demo-app-dev
-argocd app diff demo-app-dev
-\`\`\`
+```bash
+lab_argo app list --project demo-platform -o name
+lab_argo app get demo-app-dev
+lab_argo app history demo-app-dev
+lab_argo app resources demo-app-dev
+```
 
-Commands depend on your Argo CD version and privileges. The \`diff\` command compares desired and live state and is generally nonmutating, but may invoke manifest generation and should be used with awareness of custom plugins.
+Inspect the diff only in a private terminal with logging disabled and a trusted diff tool. The following example reserves exit code 42 for differences so that ordinary CLI errors remain distinct.
+
+```bash
+compare_dev() {
+  local rc=0
+  lab_argo app diff demo-app-dev --diff-exit-code 42 || rc=$?
+  case "$rc" in
+    0) echo "No reported differences" ;;
+    42) echo "Differences found. Review before any sync." ;;
+    *) echo "Comparison failed ($rc)" >&2; return "$rc" ;;
+  esac
+}
+compare_dev
+```
+
+Commands depend on your Argo CD version and privileges. The `diff` command compares desired and live state and is generally nonmutating, but may invoke manifest generation and should be used with awareness of custom plugins.
 
 Compare:
 
@@ -157,16 +169,15 @@ Compare:
 
 When Argo CD API authentication is unavailable but Kubernetes read access is authorized:
 
-\`\`\`bash
-kubectl get applications.argoproj.io -n argocd
-kubectl get application demo-app-dev -n argocd \
-  -o jsonpath='{.status.sync.status}{" "}{.status.health.status}{"\\n"}'
-kubectl describe application demo-app-dev -n argocd
-kubectl get deployment,pods,svc -n demo-dev
-kubectl get endpointslices -n demo-dev
-\`\`\`
+```bash
+lab_kube get applications.argoproj.io demo-app-dev -n argocd \
+  -o custom-columns='PROJECT:.spec.project,DEST:.spec.destination.namespace,REV:.status.sync.revision,SYNC:.status.sync.status,HEALTH:.status.health.status,CONDITIONS:.status.conditions[*].type'
+lab_kube get deployment,pods,svc -n demo-dev -l app.kubernetes.io/instance=demo-app-dev
+lab_kube get endpointslices.discovery.k8s.io -n demo-dev \
+  -l kubernetes.io/service-name=demo-app-dev-demo-app
+```
 
-PowerShell can use the same \`jsonpath\` expression in single quotes. Do not assume Kubernetes RBAC grants permission to modify Argo CD Applications.
+Confirm the destination before querying workloads. These names assume the Chapter 036 chart. In PowerShell use `kubectl --context $ContextName` in place of the Bash helper. Direct Kubernetes reads require their own permissions.
 
 ## 9. Authentication and RBAC boundaries
 
@@ -182,20 +193,20 @@ An operator may be allowed to view an Application but not sync it. A GitLab main
 
 ## 10. Inspect RBAC configuration safely
 
-With authorized read access:
+The [Chapter 037](037-argocd-installation-namespaces-rbac-initial-configuration.md) groups have no Project or repository grants and no implied Kubernetes permissions. Authorized platform administrators can check the default policy and claim scopes without dumping entire ConfigMaps.
 
-\`\`\`bash
-kubectl get configmap argocd-rbac-cm -n argocd -o yaml
-kubectl get configmap argocd-cm -n argocd -o yaml
-\`\`\`
+```bash
+lab_kube get configmap argocd-rbac-cm -n argocd \
+  -o jsonpath='{.data.policy\.default}{" "}{.data.scopes}{"\n"}'
+```
 
-These ConfigMaps may expose security-sensitive configuration details; redact before sharing. Verify \`policy.default\`, role mappings, SSO group claims and resource-scoped permissions. Avoid a broad default read role if confidential repository/application metadata must be restricted.
+These ConfigMaps may expose security-sensitive configuration details; redact before sharing. Verify `policy.default`, role mappings, SSO group claims and resource-scoped permissions. Avoid a broad default read role if confidential repository/application metadata must be restricted.
 
 Where supported by your installed version, use the CLI RBAC validation commands in a controlled environment to confirm both allowed and denied actions. An RBAC policy that permits an action is not proof that the underlying Kubernetes service account can execute it.
 
 ## 11. GitLab repository connection architecture
 
-\`\`\`text
+```text
 argocd-repo-server
        |
    DNS / proxy / firewall / TLS
@@ -205,9 +216,9 @@ GitLab repository
 HTTPS deploy token / SSH deploy key
        |
 Git source + chart + values
-\`\`\`
+```
 
-A repository may be publicly readable or private. For private GitLab projects, prefer a **read-only** deploy token or read-only deploy key, scoped to the specific repository or approved group.
+For GitLab HTTPS, use a project deploy token with only `read_repository`, its assigned username and an expiry. For SSH, enable a read-only deploy key on the intended project and keep the private key in managed storage. For private GitLab projects, prefer a **read-only** deploy token or read-only deploy key, scoped to the specific repository or approved group.
 
 **Security requirements:**
 
@@ -220,34 +231,45 @@ A repository may be publicly readable or private. For private GitLab projects, p
 
 ## 12. Lab E — Inspect repository connectivity (read-only)
 
-\`\`\`bash
-argocd repo list
-argocd app get demo-app-dev
-kubectl get pods -n argocd
-kubectl logs -n argocd deployment/argocd-repo-server --tail=100
-\`\`\`
+For the Chapter 037 Dev operator, review Application conditions with `lab_argo app get demo-app-dev`. A repository administrator with separate read privileges can inspect the project-scoped connection below. Replace the example URL with the approved canonical clone URL including the GitLab `.git` suffix. Use the same URL in the Application, Project and repository configuration.
+
+```bash
+repo=https://gitlab.example.com/platform/demo-gitops.git
+lab_argo proj get demo-platform
+lab_argo repo get "$repo" --project demo-platform
+```
+
+Connection status may be cached. An authorized administrator can request a fresh connection check by adding `--refresh hard` to the repository query. It initiates network activity. Check the last successfully compared revision separately. For a Kubernetes operator with log access, inspect only the required time window in a private terminal.
+
+```bash
+lab_kube get pods -n argocd -l app.kubernetes.io/name=argocd-repo-server
+lab_kube logs -n argocd deployment/argocd-repo-server -c argocd-repo-server --since=5m --tail=50
+```
+
+A Deployment log query may select one replica. Use the relevant Pod when investigating a particular request.
 
 A healthy repo-server Pod does not prove every repository is reachable. A repository's connection status, credentials, URL and chart path must all be validated. Logs may contain sensitive metadata; sanitize before sharing.
 
 For a GitLab HTTPS repository, inspect the **exact URL**:
 
-\`\`\`text
+```text
 https://gitlab.example.com/platform/demo-gitops.git
-\`\`\`
+```
 
 A mismatch in scheme, host, path or redirect behavior can break repository credential matching.
 
 ## 13. Lab F — Add a public read-only repository (optional)
 
-Only on an authorized disposable Argo CD instance:
+This changes Argo CD configuration. Use a disposable instance and an authorized repository administrator. Choose either this public example or the private configuration in section 14. Verify the URL, Project and absence of an existing registration first. Check that no credential template matches the public URL.
 
-\`\`\`bash
-argocd repo add https://gitlab.example.com/platform/demo-gitops.git \
-  --name demo-gitops
-argocd repo list
-\`\`\`
+```bash
+read -r -p "Approved public GitLab HTTPS clone URL: " repo
+[[ "$repo" =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+\.git$ ]] || exit 1
+lab_argo repo add "$repo" --type git --project demo-platform --name demo-gitops &&
+  lab_argo repo get "$repo" --project demo-platform --refresh hard
+```
 
-This command assumes the repository is publicly readable and the operator has repository-management permission. For private repositories, **do not** use personal credentials or inline \`--password\` flags as the default workflow. Instead, use a reviewed Kubernetes Secret or approved external secret controller.
+This command assumes the repository is publicly readable and the operator has repository-management permission. For private repositories, **do not** use personal credentials or inline `--password` flags as the default workflow. Instead, use a reviewed Kubernetes Secret or approved external secret controller.
 
 ## 14. Declarative private GitLab repository configuration
 
@@ -255,7 +277,7 @@ Argo CD commonly discovers repository credentials from labeled Kubernetes Secret
 
 Example **structure only**; values are intentionally omitted:
 
-\`\`\`yaml
+```yaml
 apiVersion: v1
 kind: Secret
 metadata:
@@ -266,14 +288,17 @@ metadata:
 type: Opaque
 stringData:
   type: git
+  project: demo-platform
   url: https://gitlab.example.com/platform/demo-gitops.git
   username: <INJECTED_BY_SECRET_MANAGER>
   password: <INJECTED_BY_SECRET_MANAGER>
-\`\`\`
+```
 
 **Do not commit this manifest with real or placeholder credentials and assume it is safe.** Treat it as a schema example. In production, have an approved external secret controller create the Secret from an enterprise secret store, or use a controlled bootstrap procedure. Validate whether the Argo CD release supports your selected secret-discovery model.
 
-Repository credential templates can reduce duplication for trusted URL prefixes, but scope them carefully: an overly broad prefix can cause credentials to be sent to unintended repositories.
+A `repo-creds` Secret provides a credential template for matching URL prefixes. The longest matching prefix wins. A repository with its own credentials does not inherit the template. When switching to templates, omit the per-repository credential fields entirely. Review similarly named paths and keep the prefix narrow. A Project source allowlist and credential selection serve different purposes.
+
+For SSH, use the exact approved clone URL in all three locations, with `sshPrivateKey` supplied by the secret manager in place of username and password. For a nonstandard port use the `ssh://git@host:port/group/repo.git` form. Verify the server fingerprint independently before adding it to managed known hosts.
 
 ## 15. HTTPS certificates and SSH host keys
 
@@ -284,56 +309,68 @@ When connecting to internal GitLab:
 - Verify certificate hostname, expiration and chain.
 - For SSH, pin trusted GitLab host keys using approved host-key verification.
 - Rotate trust material through controlled change management.
-- Do not use \`--insecure-skip-server-verification\` as a routine workaround.
+- Do not use `--insecure-skip-server-verification` as a routine workaround.
 - Do not disable SSH host-key verification.
 
 Certificate failures should trigger trust-chain investigation, not security bypass.
 
 ## 16. GitLab path, branch and Helm values validation
 
-Example Application source:
+The following fragment belongs under `spec` in the Chapter 037 Application. Keep the default release name equal to the Application name.
 
-\`\`\`yaml
+```yaml
 source:
   repoURL: https://gitlab.example.com/platform/demo-gitops.git
   targetRevision: main
   path: charts/demo-app
   helm:
     valueFiles:
-      - env/dev-values.yaml
-\`\`\`
+      - ../../environments/dev/values.yaml
+```
 
 Confirm the GitLab repository actually contains:
 
-\`\`\`text
+```text
 charts/demo-app/Chart.yaml
 charts/demo-app/values.yaml
-charts/demo-app/env/dev-values.yaml
+charts/demo-app/Chart.lock
+charts/platform-common/Chart.yaml
+environments/dev/values.yaml
 charts/demo-app/templates/
-\`\`\`
+```
 
 For four environments, use separate Applications referencing:
 
 | Application | Namespace | Values file |
 | --- | --- | --- |
-| \`demo-app-dev\` | \`demo-dev\` | \`env/dev-values.yaml\` |
-| \`demo-app-test\` | \`demo-test\` | \`env/test-values.yaml\` |
-| \`demo-app-staging\` | \`demo-staging\` | \`env/staging-values.yaml\` |
-| \`demo-app-prod\` | \`demo-prod\` | \`env/prod-values.yaml\` |
+| `demo-app-dev` | `demo-dev` | `../../environments/dev/values.yaml` |
+| `demo-app-test` | `demo-test` | `../../environments/test/values.yaml` |
+| `demo-app-staging` | `demo-staging` | `../../environments/staging/values.yaml` |
+| `demo-app-prod` | `demo-prod` | `../../environments/prod/values.yaml` |
 
-The source path is relative to the Git repository root; Helm \`valueFiles\` paths are relative to the chart source. Multi-source external values are addressed in later chapters.
+The source path is relative to the Git repository root; Helm `valueFiles` paths are relative to the chart source. Multi-source external values are addressed in later chapters.
 
 ## 17. Validate the chart offline
 
-In a trusted checkout:
+In a disposable copy of the reviewed [Chapter 033](../07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) checkout, run from the repository root. The local commands use repository-root paths. Section 16 uses chart-relative paths. Record the source commit and compare it with the Application's resolved revision.
 
-\`\`\`bash
-helm dependency build charts/demo-app
-helm lint charts/demo-app
-helm template demo-app charts/demo-app \
-  --namespace demo-dev \
-  -f charts/demo-app/env/dev-values.yaml > rendered-dev.yaml
-\`\`\`
+```bash
+(
+  set -eu
+  test -s charts/demo-app/Chart.lock
+  helm dependency build charts/demo-app --skip-refresh
+  for env in dev test staging prod; do
+    file="environments/$env/values.yaml"
+    test -s "$file"
+    helm lint charts/demo-app --strict --namespace "demo-$env" -f "$file"
+    helm template "demo-app-$env" charts/demo-app --namespace "demo-$env" \
+      --include-crds -f "$file" > /dev/null
+  done
+  python tests/trace-apps.py
+)
+```
+
+The final command uses the [Chapter 036](036-argocd-architecture-gitops-reconciliation-core-components.md) trace script, example Application and Project, Python 3.10+ and PyYAML. It expects the training URL and branch. Run it against the training fixtures before adapting those literals to an approved repository. Keep the sibling library available and confirm the lock and source revision. A remote dependency would require a separate verified cache or registry.
 
 If this fails, fix the chart or values before investigating Kubernetes. If offline rendering passes but Argo CD fails, focus on repo-server environment, credentials, network access, dependency registry access, plugin/tool versions or Application configuration.
 
@@ -341,7 +378,7 @@ If this fails, fix the chart or values before investigating Kubernetes. If offli
 
 Use this sequence:
 
-\`\`\`text
+```text
 CLI/UI unavailable?
    -> DNS/TLS/SSO/API-server
    -> RBAC permission checks
@@ -361,7 +398,7 @@ Manifest generation works, sync fails?
 Sync succeeds, app unhealthy?
    -> Pods -> events -> Service endpoints
    -> registry image digest -> probes -> SLOs
-\`\`\`
+```
 
 Do not confuse **repository connectivity**, **manifest generation**, **sync**, **resource health** and **application SLOs**.
 
@@ -375,14 +412,20 @@ Use a disposable Application and approved repository:
 | 2 | Expired read-only token | Authentication denied | Rotate token |
 | 3 | Invalid CA trust | TLS verification failure | Install approved CA |
 | 4 | Wrong Helm path | Manifest generation failure | Correct source path |
-| 5 | Missing values file | Helm rendering error | Restore chart-local file |
+| 5 | Missing values file | Helm rendering error | Restore the reviewed overlay |
 | 6 | Unauthorized Application read | RBAC denied | Validate group mapping |
 | 7 | Unauthorized repository management | RBAC denied | Keep least privilege |
-| 8 | Wrong image digest | Runtime image pull failure | Revert to verified digest |
+| 8 | Unavailable, well-formed image digest | Image pull failure | Revert to verified digest |
 
 Do not deliberately disable TLS, delete shared credentials or alter production Applications to create failures. Capture sanitized evidence of both the failure and the successful recovery.
 
 ## 20. Operational security checklist
+
+Use the verified host and port as the context name throughout. At the end of a successful CLI session, log out with the same endpoint. Check warnings even when the command exits successfully. The CLI can remove its local token while remote logout fails. Close browser sessions separately according to identity-provider policy. Remove the private temporary CLI directory after checking its contents. Local logout alone does not establish token revocation. Follow the approved revocation process if credentials may have been exposed.
+
+```bash
+argocd logout "${server:?missing lab endpoint}" --config "${cfg:?missing lab config}"
+```
 
 - [ ] Human access uses SSO/OIDC and approved MFA.
 - [ ] Argo CD API endpoint uses TLS and private access controls.
@@ -459,7 +502,7 @@ Provider identity does not replace Argo CD RBAC or GitLab repository authorizati
 
 ## 25. Evidence worksheet
 
-\`\`\`text
+```text
 CHAPTER 038 — ARGO CD CLI/UI/REPOSITORIES
 Date:
 Operator/reviewer:
@@ -484,12 +527,12 @@ Failure tests and recovery:
 SLO baseline:
 Open risks:
 Final decision: PASS / NOT READY / NOT TESTED
-\`\`\`
+```
 
 ## 26. Knowledge checks
 
 1. What is the difference between Argo CD API authentication and Kubernetes RBAC?
-2. Why is \`--grpc-web\` sometimes required?
+2. Why is `--grpc-web` sometimes required?
 3. Why should repository credentials be read-only and URL-scoped?
 4. How do you validate internal GitLab HTTPS certificates?
 5. What is the security risk of disabling SSH host-key verification?
@@ -503,4 +546,19 @@ Final decision: PASS / NOT READY / NOT TESTED
 
 **Pass:** You can securely use Argo CD CLI/UI, inspect Applications and Projects, validate trusted GitLab repository connectivity, diagnose authentication/TLS/Helm rendering failures, and produce an SRE incident and evidence record.
 
-**Next: Chapter 039 — Argo CD Application Creation, Synchronization, Health and Drift Detection.**
+## Official references
+
+- [Private repositories and trust](https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/)
+- [Declarative repository configuration](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/)
+- [Argo CD RBAC](https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/)
+- [Helm values and release names](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
+- [CLI login](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_login/)
+- [Application diff](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/)
+- [Repository connection checks](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_repo_get/)
+- [Effective permissions](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_account_can-i/)
+- [GitLab deploy tokens](https://docs.gitlab.com/user/project/deploy_tokens/)
+- [GitLab deploy keys](https://docs.gitlab.com/user/project/deploy_keys/)
+
+---
+
+[← Previous · 037](037-argocd-installation-namespaces-rbac-initial-configuration.md) · [GitOps index](../README.md) · [Next · 039 →](039-argocd-application-creation-synchronization-health-drift-detection.md)
