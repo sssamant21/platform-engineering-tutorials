@@ -8,7 +8,7 @@
 
 ## Detailed verification in progress
 
-**2026-12-28 · Baseline [cecce70](https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654).** The previous source table samples one claim per chapter. The expanded review includes course-wide checks and [detailed evidence for Chapters 001–010](#governance-and-recovery-evidence). Live control validation remains open. Detailed verification of Chapters 011–100 is pending. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.
+**2026-12-28 · Baseline [cecce70](https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654).** The previous source table samples one claim per chapter. The expanded review includes course-wide checks and [detailed evidence for Chapters 001–010](#governance-and-recovery-evidence) and [Chapters 011–020](#gitlab-ci-and-runner-verification). Live control validation remains open. Detailed verification of Chapters 021–100 is pending. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.
 
 ### Foundations evidence
 
@@ -42,11 +42,36 @@ Reviewed against [afa499f](https://github.com/sssamant21/platform-engineering-tu
 
 Run `python scripts/check_gitops_foundations.py` with PyYAML. It checks 108 decisions across 12 rule sets and nine event combinations plus 20 literal path cases. This small model supports only the expressions used in these examples. It cannot resolve GitLab memberships, evaluate organizational policies or replace CI Lint. The other local experiments above used temporary repositories, local Git remotes, mock responses and synthetic data. No live GitLab or cluster endpoint was used.
 
+### GitLab CI and runner verification
+
+Reviewed Chapters 011–020 against [656ab61](https://github.com/sssamant21/platform-engineering-tutorials/commit/656ab61a269030702281718bc2934343b37ac641). These chapters contain 143 numbered sections and 202 fenced examples. The execution results cover assembled training jobs. Standalone fragments and operational advice have narrower evidence.
+
+| Chapter | Technical finding and evidence |
+| --- | --- |
+| 011 | Checked event selection before job rules. Required tests now fail on missing cases, skips and expected failures. A successful [unittest](https://docs.python.org/3/library/unittest.html) exit alone can hide skipped coverage. |
+| 012 | Traced [needs](https://docs.gitlab.com/ci/yaml/needs/) to producers, distinguishing scheduling from downloads. A missing optional job differs from a failed required job. Verified the required test path and missing inputs locally. |
+| 013 | Exercised file-variable line endings, environment presence and overrides using synthetic values. The prepare action can change automatic stop time. [ID token](https://docs.gitlab.com/ci/secrets/id_token_authentication/) presence does not establish issuer, audience, signature or trust. |
+| 014 | Checked downloaded artifacts separately from [cache](https://docs.gitlab.com/ci/caching/) reuse. Documented the boundaries of [artifacts:access](https://docs.gitlab.com/ci/yaml/#artifactsaccess) for UI/API users, job tokens and downstream forwarding. |
+| 015 | Ran the recovery commands with two local Git repositories and non-fast-forward merges. Swapped parent IDs stopped the revert before branch creation. Correct parent order restored the baseline tree after the revert merge. Squash and fast-forward histories require a different procedure. |
+| 016 | Distinguished the [registered runner](https://docs.gitlab.com/ci/runners/new_creation_workflow/) from its managers. Exercised the runner ID comparison locally. Verify actual job assignment and manager system ID on GitLab. |
+| 017 | Compared the manager Role to the [executor permission table](https://docs.gitlab.com/runner/executors/kubernetes/). Replaced wildcard core access with explicit namespace rules. Pod creation and Secret access remain sensitive. Use a dedicated namespace and separate job identity. |
+| 018 | Assembled local includes and checked [template inheritance](https://docs.gitlab.com/ci/yaml/yaml_optimization/). Fixed zero-test success by packaging the tests and requiring three named cases. Checked child identity and rejected mismatched pipeline metadata. Verify mirror support on GitLab 18.2 or newer. |
+| 019 | Checked blocking test and artifact failures separately from advisory documentation failure. [JUnit reports](https://docs.gitlab.com/ci/testing/unit_test_reports/) expose results while the script exit status enforces failure. Synthetic gates cannot establish scanner coverage. |
+| 020 | Tested package handoff and release guards. Across 018–020 the verifier compares archive members, types and bytes against checkout content and regenerated metadata. Internally consistent substitutions were rejected. An actor who can replace the verifier still requires independent review controls. |
+
+Run `python scripts/check_gitops_ci.py` for the limited configuration model. Ten parent and two child configurations passed checks covering 47 jobs (45 scripts and two bridges), 39 dependency edges and 108 workflow cases. The model implements the lesson subset of GitLab syntax.
+
+Run `python scripts/test_gitops_ci_labs.py` only from a trusted checkout in a disposable, isolated non-root Linux environment with Python 3.12, Bash and PyYAML. It executes lesson code. With synthetic inputs and only declared artifact transfers, all 45 scripts passed. The harness rejected 27 test mutations, 38 artifact faults and 19 other negative cases. It also checked one advisory failure, four file variants, eight scope cases, two token presence cases, 16 report inspections, four cache cases and two overrides.
+
+Separately, Helm 3.18.6 linted and rendered [Runner chart 0.96.0](https://gitlab-charts.s3.amazonaws.com/gitlab-runner-0.96.0.tgz) with the Chapter 017 values. The package SHA-256 matched the [chart index](https://charts.gitlab.io/index.yaml) at `e5f3aab398fcc1d8bd4b76b289e18c428b6a7f6a9fbe2d5bfa1c138b02633d0e`. Five objects passed strict Kubernetes 1.35 schema checks. Checked 23 resource and verb pairs, manager binding, Secret reference and embedded TOML. The token Secret example used dummy data and client dry-run only.
+
+Open checks include server-side CI Lint and pipeline creation, bridge status propagation, protected variables, token exchange, artifact authorization and expiry, real scanner findings, runner registration, scheduling, isolation, autoscaling, Kubernetes admission and effective RBAC. Repeat on the target GitLab version and tier before production use.
+
 ### Course-wide example checks
 
-- Enumerated 1,539 fenced blocks and 20,735 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.
+- Enumerated 1,542 fenced blocks and 20,751 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.
 - In addition to the original syntax checks, parsed 17 HCL blocks, 14 PromQL blocks and one TOML block. Checked Bash syntax in 218 script-bearing YAML mappings across 58 chapters. Sixteen needs references in Chapters 012, 016, 018, 019, 020 and 087 point outside the individual example. Resolve them in the assembled pipeline with GitLab CI Lint before accepting the dependency graph.
-- ShellCheck 0.12.0 found no error-level findings across 596 standalone Bash blocks. The 16 directory warnings were resolved. Of 307 remaining warnings in Chapters 011–100, 305 concern variable use or assignment across isolated snippets. Review their session prerequisites before execution. Chapter 034 passes arguments to fault_upgrade in a later block. Chapter 071 assigns a literal resource group name.
+- ShellCheck 0.12.0 found no error-level findings across 599 standalone Bash blocks. The 16 directory warnings were resolved. Of 302 remaining warnings in Chapters 021–100, 300 concern variable use or assignment across isolated snippets. Review their session prerequisites before execution. Chapter 034 passes arguments to fault_upgrade in a later block. Chapter 071 assigns a literal resource group name.
 - Checked 163 native Kubernetes manifests against strict 1.35 schemas. Checked 84 custom resources against served versions of 25 upstream CRDs using structural JSON Schema checks. These do not evaluate webhook behavior, CEL, controller reconciliation, CRD-specific Kubernetes extensions or admission defaults.
 - Rendered eight Kustomization files in six overlay builds across Chapters 050, 051, 055 and 074. Checked namespaces, selectors, image and replica overrides where configured. The Chapter 074 mount is a patch. Validated the resulting Deployment and its read-only CSI mount. Checked the Chapter 063 constraint against its template kind and dry-run mode and the Chapter 078 BackendConfig against the Service port mapping and namespace. These ten documents have composition checks only.
 - The remaining review includes prose, tables, command semantics, embedded code, negative paths, cloud and product version constraints, live operations and recovery procedures. Preserve evidence per claim. Keep unrun checks open.
@@ -80,7 +105,7 @@ Run `python gitops/check_gitops.py` from the repository root with Python 3.11 or
 | Index and tracker | 100 unique files, matching first headings and reviewed rows |
 | Chapter navigation | 298 footer destinations, including 100 index returns and 198 adjacent chapter links |
 | Local targets | All Markdown paths and internal fragments resolved in the Pandoc GFM render |
-| Bash | 596 blocks passed syntax checks |
+| Bash | 599 blocks passed syntax checks |
 | Python | 118 parsed, including two Chapter 008 method fragments in class context |
 | JSON | 30 parsed, including the Chapter 033 object member in a wrapper |
 | YAML | 391 parsed, including composition of the Chapter 018 GitLab-specific tag |
@@ -97,7 +122,7 @@ Separately ran the reviewed Python examples from Chapters 093–100 in an isolat
 
 ## Reference coverage
 
-The final chapters contain 1,445 external link occurrences across 578 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
+The final chapters contain 1,452 external link occurrences across 578 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
 
 | Method | Distinct URLs | Limitation |
 |---|---:|---|

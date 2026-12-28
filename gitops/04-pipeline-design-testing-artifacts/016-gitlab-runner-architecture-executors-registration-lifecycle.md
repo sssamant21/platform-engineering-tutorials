@@ -206,7 +206,7 @@ if __name__ == "__main__":
 Disposable GitLab Runner architecture and lifecycle lab.
 ```
 
-In `.gitlab-ci.yml`, replace `12345` with the runner ID recorded in Step 1. Both jobs check the assignment. This is a diagnostic check. Job-controlled variables and scripts cannot enforce runner authorization.
+In `.gitlab-ci.yml`, replace `12345` with the runner ID recorded in Step 1. Both jobs check the assignment. This is a diagnostic check. Match the job to the expected manager system ID in GitLab because several managers can share one runner ID. Job-controlled variables and scripts cannot enforce runner authorization.
 
 ```yaml
 workflow:
@@ -237,8 +237,21 @@ smoke_tests:
   needs:
     - runner_environment
   script:
-    - python -B -m unittest -v tests.test_smoke.SmokeTests.test_runner
+    - |
+      python -B - <<'PY'
+      import unittest
+      names = [
+          "tests.test_smoke.SmokeTests.test_runner",
+      ]
+      suite = unittest.defaultTestLoader.loadTestsFromNames(names)
+      result = unittest.TextTestRunner(verbosity=2).run(suite)
+      if (result.testsRun != len(names) or not result.wasSuccessful()
+              or result.skipped or result.expectedFailures):
+          raise SystemExit("Required tests did not all pass")
+      PY
 ```
+
+The lab requires each named test to run successfully. The result check also rejects skipped cases and expected failures, which can otherwise leave a successful test command.
 
 Expected: both jobs run on the eligible training runner.
 
@@ -247,13 +260,13 @@ Expected: both jobs run on the eligible training runner.
 Validate the full configuration with CI Lint and review the staged changes.
 
 ```bash
-git add .gitlab-ci.yml README.md tests/__init__.py tests/test_smoke.py
-git diff --cached --check
+git add .gitlab-ci.yml README.md tests/__init__.py tests/test_smoke.py &&
+git diff --cached --check &&
 git diff --cached
 ```
 
 ```bash
-git commit -m "ci: validate isolated training runner"
+git commit -m "ci: validate isolated training runner" &&
 git push -u origin feature/ch016-runner-lab
 ```
 
@@ -422,6 +435,7 @@ Risks and follow-up:
 
 ## Official references
 
+- [Python unittest results and skips](https://docs.python.org/3.12/library/unittest.html)
 - [Register a runner](https://docs.gitlab.com/runner/register/)
 - [Runner commands and unregister behavior](https://docs.gitlab.com/runner/commands/)
 - [Advanced configuration](https://docs.gitlab.com/runner/configuration/advanced-configuration/)

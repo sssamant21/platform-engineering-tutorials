@@ -106,7 +106,7 @@ trusted_identity_example:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
   script:
     - test -n "${CLOUD_ID_TOKEN:-}"
-    - echo "ID token issued; do not print token contents"
+    - echo "Token variable is nonempty. Issuance and identity remain unverified."
 ```
 
 Use this only with a trusted runner and approved identity configuration. Production implementations must verify the signature with trusted keys and validate issuer, audience, subject/ref/project claims, expiry and least-privilege roles; never print or persist the token. This example validates token presence but does not perform an exchange.
@@ -135,7 +135,7 @@ In the GitLab project CI/CD variable settings, add:
 | `LAB_CONFIG_FILE` | `mode=training` | File | No |
 | `LAB_PRIVATE_MARKER` | `synthetic-value-only-12345` | Variable | No |
 
-Use environment scope `*` and disable expansion. Select Masked for the synthetic marker if supported. Never log it to test masking. For the other harmless keys use Visible. The baseline checks only the marker’s presence. It verifies the exact region, override and file contents.
+Use environment scope `*` and disable expansion. Select Masked for the synthetic marker if supported. Never log it to test masking. For the other harmless keys use Visible. The baseline checks only the marker’s presence. It checks the exact region and override. The file must contain exactly one training line with no terminator, LF or CRLF. Extra blank lines fail.
 
 ### Step B — Create files
 
@@ -188,7 +188,7 @@ try:
     content = Path(os.environ["LAB_CONFIG_FILE"]).read_bytes()
 except (OSError, ValueError):
     raise SystemExit("FAIL: unreadable file variable") from None
-if content.rstrip(b"\r\n") != b"mode=training":
+if content not in (b"mode=training", b"mode=training\n", b"mode=training\r\n"):
     raise SystemExit("FAIL: file variable content")
 report.write_text("Synthetic configuration checks passed\n", encoding="utf-8")
 print("PASS: precedence, metadata, file and marker presence")
@@ -256,13 +256,13 @@ The eligible project override wins over both job and global YAML values. The reg
 Validate the complete configuration with CI Lint and review the staged diff. The workflow admits MR events and default-branch pushes. Use a new MR pipeline after each settings change, not the web **New pipeline** action, which this workflow excludes. You can push a harmless README edit to the open MR to trigger each fresh run.
 
 ```bash
-git add .gitlab-ci.yml README.md scripts/inspect_config.py
-git diff --cached --check
+git add .gitlab-ci.yml README.md scripts/inspect_config.py &&
+git diff --cached --check &&
 git diff --cached
 ```
 
 ```bash
-git commit -m "ci: validate variable precedence safely"
+git commit -m "ci: validate variable precedence safely" &&
 git push -u origin feature/ch013-variables
 ```
 
@@ -341,7 +341,7 @@ check_outside_staging:
     - test -z "${LAB_ENV_LABEL+x}"
 ```
 
-The second job declares no environment and fails even if the key is present with an empty value. The prepare action associates the job with staging without creating a deployment. Verify environment permissions separately. No Kubernetes resources are created.
+The second job declares no environment and fails even if the key is present with an empty value. The prepare action associates the job with staging without creating a deployment. From GitLab 17.7, prepare can reset a configured automatic stop time. Use a disposable environment and verify permissions separately. No Kubernetes resources are created.
 
 Commit the additional jobs to the feature branch after CI Lint. Inspect each result individually. The report job only needs the two baseline checks, so it may succeed even when a scope check fails. Require the entire pipeline to pass. After independent review, merge through GitLab and check the new protected main **push** pipeline. Record the source, SHA, job results and pipeline ID for each run. A closed, unmerged MR leaves the main check unverified.
 

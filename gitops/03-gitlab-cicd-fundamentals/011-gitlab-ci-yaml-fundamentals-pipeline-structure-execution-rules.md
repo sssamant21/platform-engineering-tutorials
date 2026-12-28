@@ -336,7 +336,19 @@ unit_tests:
   needs:
     - validate_source
   script:
-    - python -B -m unittest -v tests.test_calculator.CalculatorTests.test_add tests.test_calculator.CalculatorTests.test_multiply
+    - |
+      python -B - <<'PY'
+      import unittest
+      names = [
+          "tests.test_calculator.CalculatorTests.test_add",
+          "tests.test_calculator.CalculatorTests.test_multiply",
+      ]
+      suite = unittest.defaultTestLoader.loadTestsFromNames(names)
+      result = unittest.TextTestRunner(verbosity=2).run(suite)
+      if (result.testsRun != len(names) or not result.wasSuccessful()
+              or result.skipped or result.expectedFailures):
+          raise SystemExit("Required tests did not all pass")
+      PY
 
 package:
   extends: .python_job
@@ -377,6 +389,8 @@ verify:
       PY
 ```
 
+The lab requires each named test to run successfully. The result check also rejects skipped cases and expected failures, which can otherwise leave a successful test command.
+
 Expect four jobs in sequence. The named tests fail if either required method disappears. The archive contains just the two source files. Verification checks their names, types and contents against a separate checkout. This does not establish release provenance. The latest successful artifacts on a ref may be retained beyond seven days. Pin a reviewed image digest for production.
 
 ### Step 3 — Validate with GitLab CI Lint
@@ -393,15 +407,15 @@ CI Lint’s pipeline simulation models a default-branch push. Verify MR behavior
 ### Step 4 — Commit and create MR
 
 ```bash
-git add .gitlab-ci.yml README.md src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py
-git diff --cached --check
+git add .gitlab-ci.yml README.md src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py &&
+git diff --cached --check &&
 git diff --cached
 ```
 
 After reviewing the staged changes, publish the branch.
 
 ```bash
-git commit -m "ci: add pipeline rules and DAG fundamentals lab"
+git commit -m "ci: add pipeline rules and DAG fundamentals lab" &&
 git push -u origin feature/ch011-ci-yaml
 ```
 

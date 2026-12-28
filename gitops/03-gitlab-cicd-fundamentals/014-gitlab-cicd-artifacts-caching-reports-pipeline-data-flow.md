@@ -62,7 +62,7 @@ package:
 
 Artifact retention and access settings are subject to GitLab instance configuration, project policy and feature availability. **Do not assume `expire_in` is an absolute deletion deadline** without checking keep-latest-successful-pipeline and retention policies.
 
-On versions supporting `artifacts:access`, `developer` limits UI and API downloads to Developer or higher. Review job-token access and CI/CD visibility separately. The setting also applies to report artifacts. Plan for retention of the latest successful artifacts per ref.
+On versions supporting `artifacts:access`, `developer` limits UI and API downloads to Developer or higher. This setting does not prevent downstream artifact forwarding or necessarily block runner API access with job tokens. Review job-token access and CI/CD visibility separately. The setting also applies to report artifacts. Plan for retention of the latest successful artifacts per ref.
 
 ## 4. Downloading artifacts with DAG dependencies
 
@@ -470,13 +470,13 @@ Use the project root. These local labels are placeholders. Verification checks c
 Check the complete pipeline in GitLab CI Lint. Review the staged diff and ensure generated reports and archives are absent.
 
 ```bash
-git add .gitignore .gitlab-ci.yml README.md src/ tests/ scripts/
-git diff --cached --check
+git add .gitignore .gitlab-ci.yml README.md src/ tests/ scripts/ &&
+git diff --cached --check &&
 git diff --cached
 ```
 
 ```bash
-git commit -m "ci: add artifact transfer and JUnit reporting lab"
+git commit -m "ci: add artifact transfer and JUnit reporting lab" &&
 git push -u origin feature/ch014-artifacts
 ```
 

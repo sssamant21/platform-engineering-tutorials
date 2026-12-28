@@ -281,6 +281,7 @@ print(f"PASS: packaged archive SHA256={digest}")
 
 ```python
 import hashlib
+import tarfile
 import json
 import os
 from pathlib import Path
@@ -299,10 +300,20 @@ if manifest != expected:
     raise SystemExit("package manifest mismatch")
 if (out / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
     raise SystemExit("checksum file mismatch")
+with tarfile.open(archive, "r:gz") as tar:
+    if tar.getnames() != ["src/__init__.py", "src/service.py"]:
+        raise SystemExit("Unexpected archive contents")
+    for member in tar.getmembers():
+        source = Path(member.name)
+        if not member.isfile() or source.is_symlink() or not source.is_file():
+            raise SystemExit("Expected regular source files")
+        stream = tar.extractfile(member)
+        if stream is None or stream.read() != source.read_bytes():
+            raise SystemExit("Package differs from checkout")
 print("PASS: archive and manifest verified")
 ```
 
-The manifest records the **child** pipeline ID. The parent shares its commit SHA but has a different pipeline ID. Local runs use `local` when those CI variables are absent. Checks survive `python -O`. A producer that can replace all three files can forge consistent metadata, so release trust still requires independent provenance verification.
+The verifier compares the archive member list, file types and bytes with the child checkout. The manifest records the **child** pipeline ID. The parent shares its commit SHA but has a different pipeline ID. Local runs use `local` when those CI variables are absent. Checks survive `python -O`. A producer that can replace all three files can forge consistent metadata, so release trust still requires independent provenance verification.
 
 ## 7. Reusable pipeline configuration
 
@@ -545,10 +556,15 @@ Continue only if the subshell exits successfully. Use a clean checkout to avoid 
 Example Git commands:
 
 ```bash
-git add .gitlab-ci.yml README.md ci/*.yml src/*.py tests/*.py scripts/*.py docs/RUNBOOK.md
-git diff --cached --stat
-# Stop if any unexpected files are staged.
-git commit -m "ci: complete enterprise runner and pipeline capstone"
+git add .gitlab-ci.yml README.md ci/*.yml src/*.py tests/*.py scripts/*.py docs/RUNBOOK.md &&
+git diff --cached --check &&
+git diff --cached
+```
+
+Stop if the staged diff contains unexpected changes. After reviewing it, publish the training branch.
+
+```bash
+git commit -m "ci: complete enterprise runner and pipeline capstone" &&
 git push -u origin feature/ch020-enterprise-capstone
 ```
 
@@ -713,6 +729,7 @@ Record Part 04 as complete only after scoring the live lab and verifying every c
 
 ## Official references
 
+- [Python archive member inspection](https://docs.python.org/3.12/library/tarfile.html)
 - [GitLab YAML reference](https://docs.gitlab.com/ci/yaml/)
 - [JUnit reports](https://docs.gitlab.com/ci/testing/unit_test_reports/)
 - [Job rules](https://docs.gitlab.com/ci/jobs/job_rules/)

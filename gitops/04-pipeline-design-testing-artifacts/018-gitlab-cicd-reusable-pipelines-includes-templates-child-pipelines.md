@@ -96,7 +96,7 @@ For a same-file anchor, set `before_script: &setup [ "python --version" ]` on th
 .validation_rules:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 lint:
@@ -147,7 +147,7 @@ git switch main &&
 git pull --ff-only origin main &&
 git switch -c feature/ch018-reusable-pipelines &&
 mkdir -p ci src tests scripts &&
-touch src/__init__.py
+touch src/__init__.py tests/__init__.py
 ```
 
 ```text
@@ -162,6 +162,7 @@ demo-app/
 │   ├── __init__.py
 │   └── calculator.py
 ├── tests/
+│   ├── __init__.py
 │   └── test_calculator.py
 └── scripts/
     ├── policy.py
@@ -169,7 +170,7 @@ demo-app/
     └── verify.py
 ```
 
-Keep `src/__init__.py` empty. Save each example under the indicated path.
+Keep `src/__init__.py` and `tests/__init__.py` empty. Save each example under the indicated path.
 
 `src/calculator.py`:
 
@@ -204,7 +205,12 @@ class CalculatorTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    names = ("test_add", "test_divide", "test_zero_division")
+    suite = unittest.TestSuite(CalculatorTests(name) for name in names)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    if (result.testsRun != len(names) or not result.wasSuccessful()
+            or result.skipped or result.expectedFailures):
+        raise SystemExit("Required calculator tests did not all pass")
 ```
 
 `README.md`:
@@ -260,6 +266,7 @@ required = [
     Path(".gitlab-ci.yml"),
     Path("src/__init__.py"),
     Path("src/calculator.py"),
+    Path("tests/__init__.py"),
     Path("tests/test_calculator.py"),
     Path("scripts/package.py"),
     Path("scripts/verify.py"),
@@ -306,6 +313,7 @@ digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 (out / "manifest.json").write_text(json.dumps({
     "application": "demo-app",
     "commit": os.environ.get("CI_COMMIT_SHA", "local"),
+    "pipeline": os.environ.get("CI_PIPELINE_ID", "local"),
     "sha256": digest,
 }, indent=2) + "\n", encoding="utf-8")
 print("PASS: package created")
@@ -315,6 +323,7 @@ print("PASS: package created")
 
 ```python
 import hashlib
+import tarfile
 import json
 import os
 from pathlib import Path
@@ -327,14 +336,26 @@ if manifest.get("application") != "demo-app":
     raise SystemExit("wrong application")
 if manifest.get("commit") != os.environ.get("CI_COMMIT_SHA", "local"):
     raise SystemExit("wrong commit")
+if manifest.get("pipeline") != os.environ.get("CI_PIPELINE_ID", "local"):
+    raise SystemExit("wrong child pipeline")
 if digest != manifest.get("sha256"):
     raise SystemExit("archive checksum mismatch")
 if (out / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
     raise SystemExit("checksum file mismatch")
+with tarfile.open(archive, "r:gz") as tar:
+    if tar.getnames() != ["src/__init__.py", "src/calculator.py"]:
+        raise SystemExit("Unexpected archive contents")
+    for member in tar.getmembers():
+        source = Path(member.name)
+        if not member.isfile() or source.is_symlink() or not source.is_file():
+            raise SystemExit("Expected regular source files")
+        stream = tar.extractfile(member)
+        if stream is None or stream.read() != source.read_bytes():
+            raise SystemExit("Package differs from checkout")
 print("PASS: artifact integrity verified")
 ```
 
-These checks detect inconsistent files and a mismatched commit. A compromised packaging job could replace all three files together. Independent provenance verification is required before trusting a release.
+The child manifest uses the child pipeline ID, not its parent’s ID. Both local scripts use `local` for absent CI identifiers. Verification checks the commit, pipeline, checksum, exact archive member list and source bytes against the consumer checkout. A compromised packaging job could replace all three files together. Independent provenance verification is required before trusting a release.
 
 ### Step D — Parent pipeline
 
@@ -363,7 +384,7 @@ unit_tests:
     - job: lint
       artifacts: false
   script:
-    - python -m unittest discover -s tests -v
+    - python -B -m tests.test_calculator
 
 child_pipeline:
   extends: .validation_rules
@@ -382,6 +403,8 @@ child_pipeline:
 ```
 
 The root workflow admits MR pipelines and default-branch pushes. The four parent jobs inherit matching rules from `ci/common.yml` because jobs without rules can be omitted from MR pipelines. Keep the root MR rule in `.gitlab-ci.yml` itself. Unit tests can start after lint while policy is still running.
+
+The test module runs three required methods by name. Discovery by itself can return success with zero tests. An absent method, skipped test or expected failure must block the child. Update the required list when adding a new mandatory test.
 
 **Gate logic:** The child pipeline is not created until `lint`, `policy` and `unit_tests` all succeed. If any mandatory check fails, the trigger job cannot proceed.
 
@@ -446,7 +469,7 @@ child_verify:
 set -e
 python -m compileall -q src tests scripts
 python scripts/policy.py
-python -m unittest discover -s tests -v
+python -B -m tests.test_calculator
 python scripts/package.py
 python scripts/verify.py
 )
@@ -465,10 +488,15 @@ PASS: artifact integrity verified
 ### Step G — GitLab MR validation
 
 ```bash
-git add .gitlab-ci.yml README.md ci/*.yml src/*.py tests/*.py scripts/*.py
-git diff --cached --stat
-# Stop if any unexpected files are staged.
-git commit -m "ci: modularize validation and child pipeline"
+git add .gitlab-ci.yml README.md ci/*.yml src/*.py tests/*.py scripts/*.py &&
+git diff --cached --check &&
+git diff --cached
+```
+
+Stop if the staged diff contains unexpected changes. After reviewing it, publish the training branch.
+
+```bash
+git commit -m "ci: modularize validation and child pipeline" &&
 git push -u origin feature/ch018-reusable-pipelines
 ```
 
@@ -637,8 +665,10 @@ Open issues and owners:
 
 **Pass:** A reusable, modular parent pipeline runs all mandatory gates, triggers a child pipeline, verifies child-produced artifacts and correctly reports downstream failures. Negative tests and security reviews are documented.
 
-## Official GitLab references
+## Official references
 
+- [Python archive member inspection](https://docs.python.org/3.12/library/tarfile.html)
+- [Python unittest results and skips](https://docs.python.org/3.12/library/unittest.html)
 - [CI/CD YAML syntax and trigger settings](https://docs.gitlab.com/ci/yaml/)
 - [Include order and overrides](https://docs.gitlab.com/ci/yaml/includes/)
 - [YAML reuse](https://docs.gitlab.com/ci/yaml/yaml_optimization/)
