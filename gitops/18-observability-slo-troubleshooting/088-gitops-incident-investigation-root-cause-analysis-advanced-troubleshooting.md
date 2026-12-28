@@ -59,19 +59,30 @@ Adapt severity to organization policy; do not infer severity solely from an Argo
 
 Save the following as incident-context.sh in a trusted working directory. Run each later Bash block as a separate script there. Use a trusted single-file LAB_CONFIG and independently reviewed context and kube-system namespace UID pairs for each plane. Set WORKLOAD_CONTEXT and WORKLOAD_UID for the demo, RUNNER_CONTEXT and RUNNER_UID for CI, and MGMT_CONTEXT and MGMT_UID for Argo CD. If two roles share a cluster, inventory that explicitly. Verify credentials, provider resource ID, TLS trust and account before use. The operator needs read access to the namespace UID. Stop on mismatch or missing access.
 
+Use jq and supply WORKLOAD_SERVER, RUNNER_SERVER or MGMT_SERVER for the selected plane from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.
+
 ~~~bash
 set -euo pipefail
 select_plane() {
-  local context expected actual
+  local context endpoint expected actual
+  unset k
   : "${LAB_CONFIG:?}"
   case "$1" in
-    workload) context=${WORKLOAD_CONTEXT:?}; expected=${WORKLOAD_UID:?} ;;
-    runner) context=${RUNNER_CONTEXT:?}; expected=${RUNNER_UID:?} ;;
-    management) context=${MGMT_CONTEXT:?}; expected=${MGMT_UID:?} ;;
+    workload) context=${WORKLOAD_CONTEXT:?}; endpoint=${WORKLOAD_SERVER:?}; expected=${WORKLOAD_UID:?} ;;
+    runner) context=${RUNNER_CONTEXT:?}; endpoint=${RUNNER_SERVER:?}; expected=${RUNNER_UID:?} ;;
+    management) context=${MGMT_CONTEXT:?}; endpoint=${MGMT_SERVER:?}; expected=${MGMT_UID:?} ;;
     *) return 2 ;;
   esac
   k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$context" --request-timeout=20s)
-  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
+  [[ "$endpoint" == https://* ]] || return 1
+  "${k[@]}" config view --minify -o json |
+    jq -e --arg server "$endpoint" --arg context "$context" '
+      ."current-context" == $context and (.clusters | length) == 1 and
+      .contexts[0].context.cluster == .clusters[0].name and
+      (.clusters[0].cluster | .server == $server and
+        .["insecure-skip-tls-verify"] != true and
+        .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null || return 1
+  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
   [[ "$actual" == "$expected" ]] || { echo "Cluster identity mismatch" >&2; return 1; }
 }
 ~~~
@@ -224,11 +235,11 @@ select_plane workload
   -o custom-columns='TYPE:.spec.type,SELECTOR:.spec.selector,PORT:.spec.ports[*].port,TARGET:.spec.ports[*].targetPort'
 "${k[@]}" -n demo-staging get endpointslices.discovery.k8s.io \
   -l kubernetes.io/service-name=demo-api \
-  -o custom-columns='SLICE:.metadata.name,PODS:.endpoints[*].targetRef.name,READY:.endpoints[*].conditions.ready,PORTS:.ports[*].port'
+  -o custom-columns='SLICE:.metadata.name,PODS:.endpoints[*].targetRef.name,READY:.endpoints[*].conditions.ready,SERVING:.endpoints[*].conditions.serving,TERMINATING:.endpoints[*].conditions.terminating,PORTS:.ports[*].port'
 "${k[@]}" -n demo-staging get networkpolicies.networking.k8s.io
 ~~~
 
-For a selector-backed ClusterIP Service, DNS may resolve while no ready backend exists. Inspect every slice, matched Pod labels, readiness, termination, publishNotReadyAddresses and named target ports. Check individual endpoint conditions when summary columns omit values. Compare requests from the same approved client through DNS, Service, ingress and Gateway. Verify both client egress and backend ingress. Policies are additive within each direction. Check dataplane support, firewalls, TLS and private DNS before attributing a timeout to policy.
+For a selector-backed ClusterIP Service, DNS may resolve while no ready backend exists. Inspect every slice, matched Pod labels, readiness, termination, publishNotReadyAddresses and named target ports. Inspect each endpoint in the original slice because omitted fields can misalign flattened columns. A terminating endpoint can still be serving. Proxies can fall back to serving, terminating endpoints when all available endpoints are terminating. Verify observed traffic before declaring a total outage. Compare requests from the same approved client through DNS, Service, ingress and Gateway. Verify both client egress and backend ingress. Policies are additive within each direction. Check dataplane support, firewalls, TLS and private DNS before attributing a timeout to policy.
 
 ## 18. Workload identity and secrets
 
@@ -666,6 +677,7 @@ Reviewer and sign-off:
 
 ## 57. References
 
+- [Kubernetes context inspection](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/)
 - [Pod lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
 - [Pod updates](https://kubernetes.io/docs/concepts/workloads/pods/)
 - [EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)

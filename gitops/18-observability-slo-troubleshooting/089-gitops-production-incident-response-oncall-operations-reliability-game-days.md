@@ -125,10 +125,21 @@ Compare exact names, owners, servers, namespaces and revisions with the approved
 
 Run the following Bash script from a trusted operator session. Supply a single-file kubeconfig, the approved staging context and the independently recorded demo-staging namespace UID. Confirm the cloud resource identity, API endpoint and TLS trust first. An authorized reader can set both POD and CONTAINER to inspect a specific replica. Omit both to skip logs.
 
+Use jq and supply EXPECTED_SERVER from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.
+
 ~~~bash
 set -euo pipefail
 : "${LAB_CONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_NS_UID:?}"
 k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$LAB_CONTEXT" --request-timeout=20s)
+: "${EXPECTED_SERVER:?}"
+[[ "$EXPECTED_SERVER" == https://* ]]
+"${k[@]}" config view --minify -o json |
+  jq -e --arg server "$EXPECTED_SERVER" --arg context "$LAB_CONTEXT" '
+    ."current-context" == $context and (.clusters | length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    (.clusters[0].cluster | .server == $server and
+      .["insecure-skip-tls-verify"] != true and
+      .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null
 uid=$("${k[@]}" get namespace demo-staging -o jsonpath='{.metadata.uid}')
 [[ "$uid" == "$EXPECTED_NS_UID" ]]
 ns=("${k[@]}" -n demo-staging)
@@ -248,6 +259,12 @@ def first_streak(plan, samples, phase):
     detect = phase == "detect"
     limit = plan["detection_deadline_seconds" if detect else "recovery_deadline_seconds"]
     needed = plan["consecutive_slow" if detect else "consecutive_healthy"]
+    interval = plan["probe_interval_seconds"]
+    if any(type(v) is not int or v <= 0 for v in
+           (interval, needed, limit, plan["slow_above_ms"], plan["max_duration_seconds"])):
+        raise ValueError("Invalid timing or threshold")
+    if needed * interval > limit or (detect and limit > plan["max_duration_seconds"]):
+        raise ValueError("Invalid deadline")
     count = 0
     first = None
     for i, (elapsed, success, latency) in enumerate(samples, 1):
@@ -255,13 +272,15 @@ def first_streak(plan, samples, phase):
                 or success is not True or type(latency) is not int or latency < 0):
             raise ValueError("Missing, invalid or failed probe")
         matches = (latency > plan["slow_above_ms"]) == detect
+        if not detect and first is not None and not matches:
+            raise ValueError("Recovery regressed after the healthy streak")
         count = count + 1 if matches else 0
         if first is None and count >= needed:
             first = elapsed
     return first if first is not None and first <= limit else None
 ~~~
 
-Three successful 750 ms samples at 10, 20 and 30 seconds qualify at 30 seconds. Six successful 500 ms samples after removal qualify at 60 seconds. Treat exceptions or None as insufficient evidence. The function identifies the first streak only. Reject a recovery claim if later probes regress, the stream stops unexpectedly or independent checks fail. A slow successful response need not trigger an availability burn alert. Lab L tests that separately.
+Three successful 750 ms samples at 10, 20 and 30 seconds qualify at 30 seconds. Six successful 500 ms samples after removal qualify at 60 seconds. Treat exceptions or None as insufficient evidence. The function returns the first qualifying time and rejects a later recovery regression in the supplied samples. It cannot detect a truncated tail without the harness observation deadline. Reject a recovery claim if later probes regress, the stream stops unexpectedly or independent checks fail. A slow successful response need not trigger an availability burn alert. Lab L tests that separately.
 
 ## 21. Game-day maturity ladder
 
@@ -684,6 +703,7 @@ Approver and teardown:
 
 ## 58. References
 
+- [Kubernetes context inspection](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/)
 - [Alertmanager routing](https://prometheus.io/docs/alerting/latest/alertmanager/)
 - [Prometheus alert states](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
 - [Argo CD automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)

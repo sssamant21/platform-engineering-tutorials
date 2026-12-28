@@ -130,7 +130,7 @@ Do not commit kubeconfigs, CI secrets, cloud tokens, decoded Kubernetes Secrets,
 
 ## 6. Preflight and evidence capture
 
-Use the incident-context.sh helper from [Chapter 088](088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) Section 5 in a trusted directory. Set LAB_CONFIG to a trusted kubeconfig and supply MGMT_CONTEXT, MGMT_UID, WORKLOAD_CONTEXT and WORKLOAD_UID from independently approved inventory. Each UID identifies the corresponding kube-system namespace. Verify cloud identity and TLS separately. Run the Bash script once per workload cluster. The example assumes a central management cluster.
+Use the incident-context.sh helper from [Chapter 088](088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) Section 5 in a trusted directory. Set LAB_CONFIG to a trusted kubeconfig and supply MGMT_CONTEXT, MGMT_SERVER, MGMT_UID, WORKLOAD_CONTEXT, WORKLOAD_SERVER and WORKLOAD_UID from independently approved inventory. Each UID identifies the corresponding kube-system namespace. Verify cloud identity and TLS separately. Run the Bash script once per workload cluster. The example assumes a central management cluster.
 
 ~~~bash
 source ./incident-context.sh || exit 1
@@ -350,7 +350,7 @@ groups:
 
 Provide demo_slo_expected independently from inventory. The warning checks for two distinct outcome rates. Partial replica loss, flat counters and loss of the inventory source need independent target, traffic and freshness checks. Missing data must block release even before a ticket fires. Pair sparse traffic with client probes and agree on volume policy before enabling paging.
 
-Run `promtool check rules capstone.yml` and `promtool test rules tests.yml`. Save the following as tests.yml. EKS has 2% failures, AKS has 1% and GKE has no outcome counters. This verifies expected labels in a test engine. It cannot verify human acknowledgement.
+Run `promtool check rules capstone.yml` and `promtool test rules tests.yml`. Save the following as tests.yml. In the first test EKS has 2% failures, AKS has 1% and GKE has no outcome counters. The second test models Section 21 with 50 requests per scrape, a five-minute fault starting after minute 60 and five healthy minutes after removal. At minute 70 the short window clears while the long window is still elevated. This verifies expected labels in a test engine. It cannot verify human acknowledgement.
 
 ~~~yaml
 rule_files: [capstone.yml]
@@ -383,6 +383,24 @@ tests:
         exp_alerts:
           - exp_labels: {cluster_id: gke-staging, environment: staging, service_name: demo-api, severity: ticket, team: platform-sre}
             exp_annotations: {summary: 'Missing outcome data on gke-staging'}
+  - interval: 30s
+    input_series:
+      - series: 'demo_requests_total{cluster_id="eks-staging",environment="staging",service_name="demo-api",outcome="bad"}'
+        values: '0+0x120 10+10x9 100+0x9'
+      - series: 'demo_requests_total{cluster_id="eks-staging",environment="staging",service_name="demo-api",outcome="good"}'
+        values: '0+50x120 6040+40x9 6450+50x9'
+    alert_rule_test:
+      - eval_time: 64m
+        alertname: DemoApiFastBurn
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: DemoApiFastBurn
+        exp_alerts:
+          - exp_labels: {cluster_id: eks-staging, environment: staging, service_name: demo-api, severity: page, team: platform-sre}
+            exp_annotations: {summary: 'Fast burn on eks-staging'}
+      - eval_time: 70m
+        alertname: DemoApiFastBurn
+        exp_alerts: []
 ~~~
 
 ## 15. SLO release gate
@@ -460,6 +478,8 @@ experiment:
 ~~~
 
 This plan needs a separate fault harness with a tested independent stop and automatic expiry. Keep the isolated fixture on its own metrics backend with the Section 14 labels. Use read-only synthetic requests and a test receiver. Do not mix in other demo-api traffic.
+
+Use a separate Service selecting only app=demo-api-drill and verify its EndpointSlice Pod UIDs against the authorized drill inventory. Keep the logical service_name label demo-api inside the isolated test backend. The ordinary demo-api Service in Section 6 remains a control. Never inject through that Service.
 
 Start with 60 healthy minutes. At 100 eligible requests per minute, each rolling hour contains 6,000 requests. Four minutes of evenly distributed faults yield 80/6,000 = 1.33% in the long window, below the 1.44% threshold. At five minutes the long window reaches 100/6,000 = 1.67% and the short window reaches 100/500 = 20%. Both exceed the threshold. These are ledger estimates. Scrape alignment, rate extrapolation and evaluation timing can shift the actual firing time. A 2% fault lasting only ten minutes would yield just 20/6,000 = 0.33% in the long window, unlike the sustained Section 14 fixture.
 

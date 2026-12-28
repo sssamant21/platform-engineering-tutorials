@@ -363,6 +363,23 @@ For a single-writer drill use an independent ledger of sequenced synthetic commi
 - Observed downtime equals validated client recovery time minus disruption time. Include approval, provisioning, restore and cutover delays.
 - With a 09:48 point, 10:00 interruption and 10:52 validated recovery on the same UTC day, the gap is 12 minutes and downtime is 52 minutes. These meet [Chapter 080](../16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md)'s illustrative 15- and 60-minute limits. Missing timestamps, clock ambiguity or failed integrity checks prevent acceptance.
 
+Score the same stopped-write case with the Chapter 085 limits. Supply trusted UTC epoch seconds for the last contiguous recovered commit, disruption, confirmed fencing, first promotion and verified client recovery. A late fence cannot establish safe promotion. The Boolean checks represent independently reviewed evidence. Set history_complete only after reconciling every acknowledgement, including the known loss interval.
+
+~~~python
+def score_dr(point, disruption, fenced, promoted, recovered, *,
+             history_complete, checksum_ok, old_writer_blocked, clients_ok):
+    times = (point, disruption, fenced, promoted, recovered)
+    if any(type(t) is not int or t < 0 for t in times) or tuple(sorted(times)) != times:
+        raise ValueError("Invalid stopped-write timeline")
+    if fenced == promoted:
+        raise ValueError("Need finer timestamps to establish fence order")
+    gap, outage = disruption - point, recovered - disruption
+    evidence = (history_complete, checksum_ok, old_writer_blocked, clients_ok)
+    return gap, outage, gap <= 900 and outage <= 3600 and all(x is True for x in evidence)
+~~~
+
+For the example above use seconds since midnight added to the same UTC date, with fencing at 10:20 and promotion at 10:40. Expect (720, 3120, True) only when all four checks pass. An exception leaves the drill unscored. Apply separate objectives for other services.
+
 A snapshot may be crash-consistent rather than application-consistent. Use database-native backups, WAL/binlog/oplog or approved replication as appropriate.
 
 ## 19. Data integrity and split-brain

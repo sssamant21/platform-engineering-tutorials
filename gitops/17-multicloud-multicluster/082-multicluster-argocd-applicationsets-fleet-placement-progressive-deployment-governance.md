@@ -341,7 +341,7 @@ A wave passes only when all expected Applications exist, Argo CD reports appropr
 
 For this staging example, require a complete ten-minute observation window after the candidate sync, at least 100 synthetic requests per target, less than 1% failures and evidence no older than one minute. These illustrative thresholds require workload-specific approval. Check ingress, identity and dependencies. Confirm the signed index and selected platform manifest when runtime image identifiers differ.
 
-The following Python function checks one wave. Supply an independent map of Application names to server URLs, a reviewed source commit, a verified digest and fresh observations from trusted collectors. Each row must refer to the same release and observation window. Use UTC epoch seconds. Compute errors from the probe stream and treat monitoring gaps as incomplete. Validate the full fleet and resource ownership separately before and after each wave.
+The following Python function checks one wave. Supply an independent map of Application names to server URLs, a reviewed source commit, a verified digest and fresh observations from trusted collectors. Start the shared window after the last target finishes syncing. Each row must refer to the same release and identical start and end seconds. Two individually fresh windows offset by even one second fail this exercise. Use UTC epoch seconds. Compute errors from the probe stream and treat monitoring gaps as incomplete. Validate the full fleet and resource ownership separately before and after each wave.
 
 ~~~python
 import re
@@ -353,6 +353,7 @@ def wave_ready(expected, revision, digest, now, rows):
             or type(now) is not int or now < 0):
         return False
     remaining = dict(expected)
+    window = None
     for row in rows:
         name = row["name"]
         if name not in remaining or row["server"] != remaining.pop(name):
@@ -368,6 +369,10 @@ def wave_ready(expected, revision, digest, now, rows):
             row[k] for k in ("synced_at", "start", "end", "total", "errors")
         )
         if any(type(x) is not int for x in (sync, start, end, total, errors)):
+            return False
+        if window is None:
+            window = (start, end)
+        if (start, end) != window:
             return False
         if not (0 <= sync <= start and end - start == 600
                 and 0 <= now - end <= 60 and total >= 100

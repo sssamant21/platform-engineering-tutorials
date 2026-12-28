@@ -136,14 +136,21 @@ Do not commit kubeconfigs, tokens, private keys, Terraform state, decoded Secret
 
 Use a trusted, single-file kubeconfig. Verify the active cloud principal, account, region, cluster resource ID, CA trust and billing owner independently. For an existing cluster, supply its approved context, HTTPS endpoint and kube-system namespace UID from an independent inventory. Set PLANE to management for the Argo CD host or workload for a staging target. A read-only operator runs this Bash script separately for each cluster after provisioning.
 
+Use jq and supply EXPECTED_SERVER from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.
+
 ~~~bash
 set -euo pipefail
 : "${KUBECONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_SERVER:?}" "${SYSTEM_UID:?}" "${PLANE:?}"
 [[ "$PLANE" == management || "$PLANE" == workload ]]
-[[ "$EXPECTED_SERVER" == https://* ]]
 k=(kubectl --kubeconfig "$KUBECONFIG" --context "$LAB_CONTEXT")
-server=$("${k[@]}" config view --minify -o jsonpath='{.clusters[0].cluster.server}')
-[[ "$server" == "$EXPECTED_SERVER" ]]
+[[ "$EXPECTED_SERVER" == https://* ]]
+"${k[@]}" config view --minify -o json |
+  jq -e --arg server "$EXPECTED_SERVER" --arg context "$LAB_CONTEXT" '
+    ."current-context" == $context and (.clusters | length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    (.clusters[0].cluster | .server == $server and
+      .["insecure-skip-tls-verify"] != true and
+      .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null
 uid=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
 [[ "$uid" == "$SYSTEM_UID" ]]
 if [[ "$PLANE" == management ]]; then
@@ -410,7 +417,7 @@ Promotion must halt on unexpected target count, unauthorized destination, untrus
 
 Use [Chapter 082](082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md)'s wave_ready check with capstone Application names and independently approved URLs. Require fresh successful evidence for the candidate digest and Git revision over the agreed window. For this lab retain the illustrative ten-minute canary gate, at least 100 probes per target, less than 1% failed probes and evidence at most 60 seconds old. This release check complements the rolling SLO and [Chapter 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) burn alerts. Measure reconciliation time from approval to successful sync separately from the post-sync observation window.
 
-After approval, change only the wave-2 pin to the verified candidate, review both overlays and manually sync those two Applications. Check the same gates again. If a target fails, stop remaining work. Confirm data compatibility before reverting the affected pins and manually synchronizing. Do not assume Git reversion reverses a migration.
+After approval, change only the wave-2 pin to the verified candidate, review both overlays and manually sync those two Applications. Start a new common ten-minute window once both wave-2 syncs have succeeded. Recheck the same gates against both targets. Keep watching the EKS canary independently. If a target fails, stop remaining work. Confirm data compatibility before reverting the affected pins and manually synchronizing. Do not assume Git reversion reverses a migration.
 
 ## 22. Data protection and recovery
 
@@ -418,7 +425,7 @@ Select application-consistent backup methods appropriate for the database, files
 
 Keep a UTC ledger of sequenced durable synthetic commits outside the source failure domain. Compare a canonical logical checksum and invariants at the last contiguous recovered point. Investigate gaps, duplicates and any acknowledgements during the interruption. Test access to copies, credentials and encryption keys without the primary provider. A provider-specific snapshot may require an application-native export to restore across clouds.
 
-For the stopped-write drill, measure the gap from the verified recovery point to service disruption. Measure downtime from disruption through validated client service after cutover. Include detection, approval and provisioning time. Report restore duration separately. Follow [Chapter 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) for clock checks and evidence.
+For the stopped-write drill, measure the gap from the verified recovery point to service disruption. Measure downtime from disruption through validated client service after cutover. Include detection, approval and provisioning time. Report restore duration separately. Follow [Chapter 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) for clock checks and evidence. Run its score_dr example for this stopped-write drill. Preserve raw timestamps and separate restore duration from client recovery. A timely restore with an unfenced writer fails.
 
 ## 23. Cross-cloud recovery dependencies
 

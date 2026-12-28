@@ -91,16 +91,26 @@ EKS Pod Identity uses supported Pod Identity associations and agent components t
 ~~~bash
 set -euo pipefail
 : "${AWS_REGION:?}" "${EXPECTED_ACCOUNT:?}" "${EXPECTED_CLUSTER_ARN:?}"
-account=$(aws sts get-caller-identity --query Account --output text --region "$AWS_REGION")
-[[ "$account" == "$EXPECTED_ACCOUNT" ]]
+set +x
+: "${EXPECTED_CALLER_ARN:?}" "${EXPECTED_ROLE_ARN:?}"
+aws sts get-caller-identity --region "$AWS_REGION" --output json |
+  jq -e --arg id "$EXPECTED_ACCOUNT" --arg caller "$EXPECTED_CALLER_ARN" '
+    .Account == $id and .Arn == $caller' >/dev/null
 cluster=$(aws eks describe-cluster --name eks-staging --region "$AWS_REGION" \
   --query cluster.arn --output text)
 [[ "$cluster" == "$EXPECTED_CLUSTER_ARN" ]]
-aws eks list-pod-identity-associations --cluster-name eks-staging \
-  --region "$AWS_REGION" --namespace demo-staging --service-account demo-reader
+association=$(aws eks list-pod-identity-associations --cluster-name eks-staging \
+  --region "$AWS_REGION" --namespace demo-staging --service-account demo-reader --output json |
+  jq -er '.associations | select(length == 1) | .[0].associationId | strings | select(length > 0)')
+aws eks describe-pod-identity-association --cluster-name eks-staging \
+  --association-id "$association" --region "$AWS_REGION" --output json |
+  jq -e --arg id "$association" --arg role "$EXPECTED_ROLE_ARN" '
+    .association | .associationId == $id and .clusterName == "eks-staging" and
+    .namespace == "demo-staging" and .serviceAccount == "demo-reader" and
+    .roleArn == $role and .targetRoleArn == null' >/dev/null
 ~~~
 
-Run the block as a Bash script with expected values from independent inventory. Inspect the returned association ID using describe-pod-identity-association and verify the role ARN. An empty list is not proof of registration. Use a fresh KSA without the IRSA annotation. The association links the cluster, namespace and KSA to a role in the cluster account. Its trust permits pods.eks.amazonaws.com to use sts:AssumeRole and sts:TagSession. Constrain trust to the approved workload using supported conditions. Confirm agent availability on eligible nodes, supported SDK container credentials, EKS Auth reachability and egress to the secret service. Remove higher-priority credential sources and allow for association propagation.
+Use Bash, jq and a trusted AWS CLI profile. Supply the approved operator session ARN and the separate workload role ARN from independent inventory. This single-account example rejects chained target roles. An association match still requires a workload-level access test. An empty list is not proof of registration. Use a fresh KSA without the IRSA annotation. The association links the cluster, namespace and KSA to a role in the cluster account. Its trust permits pods.eks.amazonaws.com to use sts:AssumeRole and sts:TagSession. Constrain trust to the approved workload using supported conditions. Confirm agent availability on eligible nodes, supported SDK container credentials, EKS Auth reachability and egress to the secret service. Remove higher-priority credential sources and allow for association propagation.
 
 ## 7. AKS Microsoft Entra Workload ID
 
@@ -365,11 +375,22 @@ Secrets Manager, Key Vault and Secret Manager endpoints may need explicit privat
 
 Preview label changes on an isolated namespace with a verified context. Use a supported policy version such as v1.32 on a matching lab cluster. Run the following as a Bash script. It sends a server-side dry run only.
 
+Use jq and supply EXPECTED_SERVER from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.
+
 ~~~bash
 set -euo pipefail
 : "${KUBECONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_NS_UID:?}" "${PSA_VERSION:?}"
 [[ "$PSA_VERSION" =~ ^v1\.[0-9]+$ ]]
 k=(kubectl --kubeconfig "$KUBECONFIG" --context "$LAB_CONTEXT")
+: "${EXPECTED_SERVER:?}"
+[[ "$EXPECTED_SERVER" == https://* ]]
+"${k[@]}" config view --minify -o json |
+  jq -e --arg server "$EXPECTED_SERVER" --arg context "$LAB_CONTEXT" '
+    ."current-context" == $context and (.clusters | length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    (.clusters[0].cluster | .server == $server and
+      .["insecure-skip-tls-verify"] != true and
+      .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null
 ns_uid=$("${k[@]}" get namespace demo-staging -o jsonpath='{.metadata.uid}')
 [[ "$ns_uid" == "$EXPECTED_NS_UID" ]]
 "${k[@]}" label namespace demo-staging \
@@ -734,6 +755,10 @@ Never record secret values, identity tokens, private keys or privileged kubeconf
 
 ## 51. References
 
+- [Kubernetes context inspection](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/)
+- [Describe a Pod Identity association](https://docs.aws.amazon.com/cli/latest/reference/eks/describe-pod-identity-association.html)
+- [List Pod Identity associations](https://docs.aws.amazon.com/cli/latest/reference/eks/list-pod-identity-associations.html)
+- [Caller identity](https://docs.aws.amazon.com/cli/latest/reference/sts/get-caller-identity.html)
 - [IRSA trust conditions](https://docs.aws.amazon.com/eks/latest/userguide/associate-service-account-role.html)
 - [EKS Pod Identity role trust](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-role.html)
 - [AKS workload federation setup](https://learn.microsoft.com/en-us/azure/aks/workload-identity-deploy-cluster)
