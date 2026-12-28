@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 028 — Kubernetes Services, Ingress, DNS and Application Connectivity for GitOps</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-networking-reference-architecture">2. Networking reference architecture</a><a href="#3-kubernetes-network-building-blocks">3. Kubernetes network building blocks</a><a href="#4-service-types">4. Service types</a><a href="#5-lab-prerequisites">5. Lab prerequisites</a><a href="#6-lab-a--deploy-a-service-backed-application">6. Lab A — Deploy a Service-backed application</a><a href="#7-lab-b--verify-endpoints-and-service-connectivity">7. Lab B — Verify endpoints and service connectivity</a><a href="#8-lab-c--dns-and-service-discovery">8. Lab C — DNS and service discovery</a><a href="#9-lab-d--ingress-and-tls-reference">9. Lab D — Ingress and TLS reference</a><a href="#10-gateway-api-overview">10. Gateway API overview</a><a href="#11-lab-e--networkpolicy-and-dns-allowances">11. Lab E — NetworkPolicy and DNS allowances</a><a href="#12-eks-aks-and-gke-considerations">12. EKS, AKS and GKE considerations</a><a href="#13-gitlab-ci-and-gitops-operational-separation">13. GitLab CI and GitOps operational separation</a><a href="#14-failure-injection-and-recovery">14. Failure injection and recovery</a><a href="#15-sre-incident-response-runbook">15. SRE incident response runbook</a><a href="#16-observability-and-alerting">16. Observability and alerting</a><a href="#17-cleanup">17. Cleanup</a><a href="#18-acceptance-checklist">18. Acceptance checklist</a><a href="#19-evidence-worksheet">19. Evidence worksheet</a><a href="#20-knowledge-checks">20. Knowledge checks</a><a href="#21-completion">21. Completion</a><a href="#references">References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-028--kubernetes-services-ingress-dns-and-application-connectivity-for-gitops">Chapter 028 — Kubernetes Services, Ingress, DNS and Application Connectivity for GitOps</h1>
+<p><strong>Part 06 — Kubernetes Deployment Fundamentals</strong> | <strong>Chapter 028 / 100</strong><br>
+<strong>Audience:</strong> Kubernetes SRE, infrastructure and platform engineers<br>
+<strong>Platforms:</strong> AWS EKS, Azure AKS, Google GKE<br>
+<strong>Reference environment:</strong> A single Kubernetes cluster with separate <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code> and <code>demo-prod</code> namespaces, each managed through environment-specific GitOps desired state.</p>
+<blockquote>
+<p><strong>Lab safety:</strong> Use a disposable namespace and generic sample applications only. Do not create public load balancers, change shared DNS zones, or modify production ingress controllers without authorization. Kubernetes Services, Ingress resources and NetworkPolicies are distinct layers; a resource existing does not prove that traffic is routed or secured.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After this chapter, you can:</p>
+<ol type="1">
+<li>Explain Pod IPs, Services, EndpointSlices, kube-proxy/service dataplanes and cluster DNS.</li>
+<li>Compare ClusterIP, NodePort, LoadBalancer and headless Services.</li>
+<li>Configure an internal Service for a digest-pinned application.</li>
+<li>Diagnose selectors, endpoints, target ports, readiness and DNS failures.</li>
+<li>Explain Ingress controller responsibilities, host/path routing and TLS.</li>
+<li>Understand Gateway API as an alternative for supported controllers.</li>
+<li>Enforce ingress/egress connectivity with NetworkPolicy without breaking DNS.</li>
+<li>Apply GitLab CI validation and Argo CD reconciliation boundaries.</li>
+<li>Compare EKS, AKS and GKE connectivity integrations.</li>
+<li>Perform an SRE incident investigation and rollback.</li>
+</ol>
+<h2 id="2-networking-reference-architecture">2. Networking reference architecture</h2>
+<figure><img src="../flow-028-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+    A["Internal client"] --&gt; B["Cluster DNS"]
+    B --&gt; C["Service ClusterIP and port"]
+    C --&gt; D["Service data plane"]
+    E["External client"] --&gt; F["DNS and approved edge address"]
+    F --&gt; G["Ingress or Gateway data plane"]
+    G --&gt;|"Service VIP or direct backends"| H["Ready Pod on TCP 8080"]
+    D --&gt; H
+    I["EndpointSlices"] --&gt; D
+    I --&gt; G</code></pre>
+</details></figure><p>The diagram separates name resolution, forwarding and backend discovery. The external controller may use endpoint data directly or route through the Service. GitLab produces the image and reviewed GitOps changes. Argo CD reconciles the corresponding manifests.</p>
+<p>A Service selects endpoints, while an Ingress or Gateway routes inbound HTTP(S) traffic using a controller. DNS only resolves names; it does not establish application readiness.</p>
+<h2 id="3-kubernetes-network-building-blocks">3. Kubernetes network building blocks</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Component</th>
+<th>Responsibility</th>
+<th>SRE inspection</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pod IP</td>
+<td>Pod network identity</td>
+<td><code>kubectl get pods -o wide</code></td>
+</tr>
+<tr class="even">
+<td>Service ClusterIP</td>
+<td>Stable virtual service endpoint</td>
+<td>Service IP, selector, ports</td>
+</tr>
+<tr class="odd">
+<td>EndpointSlice</td>
+<td>Backend endpoint inventory and readiness</td>
+<td>EndpointSlice addresses/conditions</td>
+</tr>
+<tr class="even">
+<td>CoreDNS</td>
+<td>Internal name resolution</td>
+<td>DNS Pods, ConfigMap, queries</td>
+</tr>
+<tr class="odd">
+<td>kube-proxy/eBPF dataplane</td>
+<td>Service forwarding implementation</td>
+<td>Platform/CNI diagnostics</td>
+</tr>
+<tr class="even">
+<td>Ingress</td>
+<td>HTTP(S) routing rules</td>
+<td>Controller, class, status, events</td>
+</tr>
+<tr class="odd">
+<td>Gateway API</td>
+<td>Role-oriented traffic routing APIs</td>
+<td>Installed CRDs/controller, route conditions</td>
+</tr>
+<tr class="even">
+<td>NetworkPolicy</td>
+<td>Pod traffic restrictions</td>
+<td>CNI support, allow/deny tests</td>
+</tr>
+<tr class="odd">
+<td>External load balancer</td>
+<td>Entry point outside cluster</td>
+<td>Cloud LB health, firewall, target groups</td>
+</tr>
+</tbody>
+</table>
+</div><p>A Service without matching ready Pods may exist but provide no useful backend. A NetworkPolicy requires a CNI implementation that enforces it.</p>
+<h2 id="4-service-types">4. Service types</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Type</th>
+<th>Typical use</th>
+<th>Operational note</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>ClusterIP</td>
+<td>Internal application traffic</td>
+<td>Default Service type</td>
+</tr>
+<tr class="even">
+<td>NodePort</td>
+<td>Expose a port on nodes</td>
+<td>Avoid broad internet exposure</td>
+</tr>
+<tr class="odd">
+<td>LoadBalancer</td>
+<td>Cloud-managed LB</td>
+<td>Cost, firewall and lifecycle implications</td>
+</tr>
+<tr class="even">
+<td>ExternalName</td>
+<td>DNS alias to another name</td>
+<td>Does not proxy or validate external service</td>
+</tr>
+<tr class="odd">
+<td>Headless (<code>clusterIP: None</code>)</td>
+<td>Direct endpoint discovery</td>
+<td>Common for stateful systems</td>
+</tr>
+</tbody>
+</table>
+</div><p>Headless is a Service configuration, not a fifth <code>spec.type</code> value. It uses <code>spec.clusterIP: None</code> and provides no virtual IP. Ingress is not itself a Service type. It requires a compatible controller. Gateway API similarly requires installed CRDs and an implementing controller.</p>
+<h2 id="5-lab-prerequisites">5. Lab prerequisites</h2>
+<ul>
+<li>Use Bash, curl and kubectl in a fresh disposable <code>demo-dev</code> namespace. Create a local <code>k8s/</code> directory. Avoid existing Chapter 026 or 027 objects and matching Pod labels. Do not run these manual changes against GitOps-managed resources.</li>
+<li>Use the verified Python image from Chapter 026 or 027 with <code>GET /healthz</code> on port 8080. Confirm runtime architecture and read-only registry access. Do not use a floating tag.</li>
+<li>For the optional edge lab, use only an approved private controller, hostname, certificate and listener. Creating an Ingress can provision a chargeable or public load balancer.</li>
+</ul>
+<p>Keep one Bash session. Check the displayed API endpoint against the approved training cluster before confirming the context.</p>
+<pre class="bash" tabindex="0"><code>kubectl config get-contexts
+read -r -p "Training context: " LAB_CONTEXT
+kubectl --context="${LAB_CONTEXT:?missing context}" config view --minify \
+  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+read -r -p "Retype the verified context: " confirmed
+lab() {
+  [[ -n "${LAB_CONTEXT:-}" &amp;&amp; "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  kubectl --context="$LAB_CONTEXT" --namespace=demo-dev "$@"
+}
+for resource in deployments.apps services pods; do
+  lab auth can-i create "$resource"
+done
+lab auth can-i list endpointslices.discovery.k8s.io
+lab auth can-i create pods --subresource=portforward
+lab auth can-i create pods --subresource=exec</code></pre>
+<p>Stop on an unexpected endpoint or missing required permission. Confirm get, list, watch, patch and cleanup permissions for the selected exercises. For optional edge discovery use <code>lab get ingressclass</code> and <code>lab get gatewayclass</code> where authorized. An empty list, an unsupported API and an RBAC denial have different causes.</p>
+<h2 id="6-lab-a--deploy-a-service-backed-application">6. Lab A — Deploy a Service-backed application</h2>
+<p>Create <code>k8s/deployment.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app
+  namespace: demo-dev
+  labels:
+    app.kubernetes.io/name: demo-app
+spec:
+  replicas: 2
+  progressDeadlineSeconds: 180
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo-app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: demo-app
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: demo-app
+          image: registry.example.com/training/demo-app@sha256:REPLACE_WITH_ACTUAL_DIGEST
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: 12
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]</code></pre>
+<p>Replace the entire image field value with the approved <code>repository@sha256:…</code> reference. Confirm registry pull permissions and node architecture. Never deploy the placeholder as-is.</p>
+<p>Create <code>k8s/service.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app
+  namespace: demo-dev
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: demo-app
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: http</code></pre>
+<p>Server-side validation and deployment:</p>
+<pre class="bash" tabindex="0"><code>check_image() {
+  local found
+  found=$(lab create --dry-run=client -f "$1" -o "jsonpath=$2") || return 1
+  [[ "$found" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ &amp;&amp; "$found" == "$approved" ]]
+}
+read -r -p "Independently approved full image reference: " approved
+(
+  set -e
+  check_image k8s/deployment.yaml '{.spec.template.spec.containers[0].image}'
+  for file in k8s/deployment.yaml k8s/service.yaml; do
+    lab create --dry-run=server --validate=strict -f "$file"
+  done
+  for file in k8s/deployment.yaml k8s/service.yaml; do
+    lab create --save-config -f "$file" -o jsonpath='{.kind}{" "}{.metadata.uid}{"\n"}'
+  done
+  lab rollout status deployment/demo-app --timeout=240s
+  lab get deployment,pods,service -o wide
+)</code></pre>
+<p>Stop on any error and record the UID of each successfully created object, even on partial failure. Initial creation refuses to overwrite an existing object. Server dry run does not create the future Pods.</p>
+<p>Expected: two ready Pods and one ClusterIP Service.</p>
+<h2 id="7-lab-b--verify-endpoints-and-service-connectivity">7. Lab B — Verify endpoints and service connectivity</h2>
+<pre class="bash" tabindex="0"><code>lab get endpointslices -l kubernetes.io/service-name=demo-app -o yaml
+lab describe service demo-app
+lab get pods -l app.kubernetes.io/name=demo-app -o wide</code></pre>
+<p>Check for two distinct ready Pod targets and TCP port 8080 across all slices. Look at <code>conditions.ready</code>, <code>targetRef</code> and addresses. Not-ready targets can remain listed. Dual-stack clusters can represent each Pod once per address family.</p>
+<p>Use local port forwarding:</p>
+<pre class="bash" tabindex="0"><code>lab port-forward --address 127.0.0.1 service/demo-app 8080:80</code></pre>
+<p>In a second terminal:</p>
+<pre class="bash" tabindex="0"><code>curl --noproxy '*' --max-time 5 --fail --silent --show-error http://127.0.0.1:8080/healthz</code></pre>
+<p>Expected: <code>{"status":"ok"}</code>.</p>
+<p>Stop port forwarding with Ctrl+C. On Windows PowerShell, use <code>Invoke-RestMethod http://127.0.0.1:8080/healthz</code>.</p>
+<p><strong>Interpretation:</strong> A successful port-forward validates a path to a selected backend, but does not by itself validate all cluster DNS, CNI or NetworkPolicy paths.</p>
+<h2 id="8-lab-c--dns-and-service-discovery">8. Lab C — DNS and service discovery</h2>
+<p>The short name <code>demo-app</code> uses the client namespace search list. From another namespace use <code>demo-app.demo-dev</code> or the full name <code>demo-app.demo-dev.svc.&lt;cluster-domain&gt;</code>. Confirm the suffix in the client’s resolver configuration. A normal ClusterIP Service resolves to its virtual IPs, even if no backends are ready. A selector-based headless Service normally returns ready backend addresses.</p>
+<p>Save <code>k8s/client.yaml</code> using the <strong>same verified Python image</strong> as the Deployment. This temporary client overrides the server command, has no API token and expires after 15 minutes. If exec is unavailable, use a platform-approved client and record the limitation.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Pod
+metadata:
+  name: dns-check
+  namespace: demo-dev
+  labels:
+    app.kubernetes.io/name: dns-check
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 900
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: client
+      image: registry.example.com/training/demo-app@sha256:REPLACE_WITH_ACTUAL_DIGEST
+      command: ["python", "-B", "-c", "import time; time.sleep(900)"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests: {cpu: 25m, memory: 32Mi}
+        limits: {cpu: 100m, memory: 64Mi}</code></pre>
+<pre class="bash" tabindex="0"><code>(
+  set -e
+  check_image k8s/client.yaml '{.spec.containers[0].image}'
+  lab create --dry-run=server --validate=strict -f k8s/client.yaml
+  lab create -f k8s/client.yaml -o jsonpath='{.metadata.uid}{"\n"}'
+  lab wait --for=condition=Ready pod/dns-check --timeout=120s
+  lab exec dns-check -- python -c 'print(open("/etc/resolv.conf").read())'
+)</code></pre>
+<p>Save this diagnostic as <code>check_service.py</code> on the workstation. It runs inside the client through standard input. The numeric IP check runs first so a DNS failure does not hide the direct Service result.</p>
+<pre class="python" tabindex="0"><code>import http.client
+import ipaddress
+import json
+import socket
+import sys
+
+ips = {ipaddress.ip_address(x) for x in json.loads(sys.argv[1])}
+domain = sys.argv[2].rstrip(".")
+if not ips or not domain:
+    raise SystemExit("Missing Service IPs or cluster domain")
+failed = False
+for target in [*sorted(map(str, ips)), "demo-app", f"demo-app.demo-dev.svc.{domain}."]:
+    conn = http.client.HTTPConnection(target, 80, timeout=5)
+    try:
+        if target.startswith("demo-app"):
+            answers = {ipaddress.ip_address(r[4][0]) for r in
+                       socket.getaddrinfo(target, 80, type=socket.SOCK_STREAM)}
+            if not answers or not answers.issubset(ips):
+                raise ValueError(f"unexpected DNS answers {answers}")
+            print(target, "resolved to", sorted(map(str, answers)))
+        conn.request("GET", "/healthz")
+        response = conn.getresponse()
+        if response.status != 200 or json.loads(response.read(4096)) != {"status": "ok"}:
+            raise ValueError(f"unexpected health result, HTTP {response.status}")
+        print(target, "healthy")
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        print(target, "failed", error)
+        failed = True
+    finally:
+        conn.close()
+sys.exit(int(failed))</code></pre>
+<pre class="bash" tabindex="0"><code>read -r -p "Confirmed cluster DNS suffix: " domain
+ips=$(lab get service demo-app -o jsonpath='{.spec.clusterIPs}') &amp;&amp;
+  lab exec -i dns-check -- python - "$ips" "${domain:?missing suffix}" &lt; check_service.py</code></pre>
+<p>Require success from each configured address family and both names. If IP requests work but names fail, inspect DNS search domains, resolver reachability and policy. If DNS answers are correct but HTTP fails, check endpoints, target ports and policy before blaming DNS. This is one client’s view. It does not prove cross-namespace reachability.</p>
+<h3 id="coredns-troubleshooting">CoreDNS troubleshooting</h3>
+<p>Where authorized, inspect the configured DNS service and resolver Pods using the confirmed context. Provider names and labels vary. Check for NodeLocal DNSCache or managed DNS before assuming traffic goes directly to CoreDNS. Do not modify shared DNS.</p>
+<h2 id="9-lab-d--ingress-and-tls-reference">9. Lab D — Ingress and TLS reference</h2>
+<p>The Ingress API is frozen. Kubernetes recommends Gateway API for new designs where supported. An Ingress resource alone does not create a functioning route. It needs an installed compatible controller, an IngressClass, network reachability, and (for HTTPS) a valid certificate.</p>
+<p>Create <code>k8s/ingress.yaml</code> only after confirming the approved ingress class and hostname:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-app
+  namespace: demo-dev
+spec:
+  ingressClassName: REPLACE_WITH_APPROVED_CLASS
+  tls:
+    - hosts:
+        - demo-dev.example.com
+      secretName: demo-dev-tls
+  rules:
+    - host: demo-dev.example.com
+      http:
+        paths:
+          - path: /healthz
+            pathType: Exact
+            backend:
+              service:
+                name: demo-app
+                port:
+                  name: http</code></pre>
+<p><strong>Template only:</strong> Replace the class and hostname with approved values; <code>demo-dev-tls</code> must exist and contain an authorized certificate/key, usually provisioned by a certificate controller or approved secret integration. Do not create public DNS or certificates as an unapproved lab step.</p>
+<p>Use the same approved host in the rule and TLS configuration. Keep the TLS Secret in <code>demo-dev</code>. Only the exact health path is exposed because the Chapter 027 server also has a training configuration endpoint. TLS termination at the edge does not guarantee encryption to the backend.</p>
+<pre class="bash" tabindex="0"><code>lab create --dry-run=server --validate=strict -f k8s/ingress.yaml</code></pre>
+<p>Dry run creates no route. Only after a separate authorized private deployment, inspect the actual object and check HTTPS with hostname and trust-chain verification. Do not disable certificate validation. Use the approved private CA bundle if required.</p>
+<pre class="bash" tabindex="0"><code>lab describe ingress demo-app
+lab get ingress demo-app -o wide
+read -r -p "Approved private hostname: " host
+[[ "$host" =~ ^[a-zA-Z0-9.-]+$ ]] &amp;&amp;
+  curl --noproxy '*' --fail --silent --show-error --max-time 10 "https://$host/healthz"</code></pre>
+<p>Require HTTP 200 and the expected JSON. Confirm that the controller does not expose unrelated application paths.</p>
+<h2 id="10-gateway-api-overview">10. Gateway API overview</h2>
+<p>Gateway API separates infrastructure ownership and application routing:</p>
+<ul>
+<li><code>GatewayClass</code>: controller implementation.</li>
+<li><code>Gateway</code>: listener and traffic entry point.</li>
+<li><code>HTTPRoute</code>: HTTP matching and backend routing.</li>
+<li><code>ReferenceGrant</code>: controlled cross-namespace reference permissions.</li>
+</ul>
+<p>A Gateway API deployment requires installed CRDs, a compatible controller, and approved listener/TLS configuration. Do not assume it replaces an existing Ingress controller automatically.</p>
+<p>Example HTTPRoute <strong>template</strong>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: demo-app
+  namespace: demo-dev
+spec:
+  parentRefs:
+    - name: approved-gateway
+      namespace: gateway-system
+  hostnames:
+    - demo-dev.example.com
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /healthz
+      backendRefs:
+        - name: demo-app
+          port: 80</code></pre>
+<p>Use this as an alternative to Ingress. Confirm the listener hostname, TLS and <code>allowedRoutes</code> permit HTTPRoute attachment from <code>demo-dev</code>. Listener namespace selection defaults to the Gateway’s own namespace. Route attachment uses <code>allowedRoutes</code>, without a ReferenceGrant. A backend Service in a different namespace would require a ReferenceGrant there. This example uses the local Service port 80. Inspect the intended parent’s <code>Accepted</code> and <code>ResolvedRefs</code> conditions for the current generation, the Gateway’s <code>Programmed</code> condition and an actual HTTPS request.</p>
+<h2 id="11-lab-e--networkpolicy-and-dns-allowances">11. Lab E — NetworkPolicy and DNS allowances</h2>
+<p>A default-deny egress policy can block DNS resolution. Do not apply it to a shared namespace without a complete, tested allowlist.</p>
+<p>Example <strong>reference-only</strong> default-deny:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: demo-dev
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]</code></pre>
+<p>Reference pair for traffic from the labeled client to the application in the same namespace. Never apply these examples to a shared environment. Selecting a Pod for egress isolation can cut off its DNS unless an appropriate rule already permits it.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-demo-app-internal
+  namespace: demo-dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: demo-app
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: dns-check
+      ports:
+        - protocol: TCP
+          port: 8080</code></pre>
+<p>The matching client egress rule below assumes the CNI evaluates destination Pod IPs and port 8080 after Service translation. Verify this on your platform. Pre-translation policy can see the virtual IP and port 80 instead.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-client-to-app
+  namespace: demo-dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: dns-check
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: demo-app
+      ports:
+        - protocol: TCP
+          port: 8080</code></pre>
+<p>These rules alone do not permit DNS. Add the approved resolver-specific policy before testing default-deny. For direct CoreDNS access, use one peer with both namespace and Pod selectors to require both matches. Separate peer entries would allow either match. Compare successful requests from the labeled client with a controlled negative test from a different approved client. Verify DNS separately so a resolver failure cannot be mistaken for an application traffic denial.</p>
+<p>This does <strong>not</strong> allow external ingress-controller Pods in other namespaces. Their access must be separately authorized. DNS egress allowances must match actual CoreDNS Pod labels/namespaces and DNS ports (UDP/TCP 53); cluster DNS architectures vary. Validate with real connectivity tests.</p>
+<p><strong>Important:</strong> NetworkPolicy is generally additive allow policy, and enforcement depends on the CNI. A network policy object present in the API is not proof of traffic isolation.</p>
+<h2 id="12-eks-aks-and-gke-considerations">12. EKS, AKS and GKE considerations</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Concern</th>
+<th>EKS</th>
+<th>AKS</th>
+<th>GKE</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Service LoadBalancer</td>
+<td>AWS cloud LB integration</td>
+<td>Azure Load Balancer integration</td>
+<td>Google Cloud Load Balancing</td>
+</tr>
+<tr class="even">
+<td>Ingress / Gateway</td>
+<td>AWS Load Balancer Controller or other approved controller</td>
+<td>Application Gateway for Containers / approved ingress controller</td>
+<td>GKE Ingress / Gateway controllers</td>
+</tr>
+<tr class="odd">
+<td>Pod networking</td>
+<td>Amazon VPC CNI or configured alternative</td>
+<td>Azure CNI variants</td>
+<td>GKE dataplane modes</td>
+</tr>
+<tr class="even">
+<td>DNS</td>
+<td>CoreDNS</td>
+<td>CoreDNS</td>
+<td>Cluster DNS implementation</td>
+</tr>
+<tr class="odd">
+<td>NetworkPolicy</td>
+<td>CNI/engine dependent</td>
+<td>Network policy engine dependent</td>
+<td>Dataplane / NetworkPolicy configuration</td>
+</tr>
+<tr class="even">
+<td>Identity</td>
+<td>EKS Pod Identity or IRSA</td>
+<td>Microsoft Entra Workload ID</td>
+<td>Workload Identity Federation for GKE</td>
+</tr>
+</tbody>
+</table>
+</div><p>Provider controllers and available features vary by cluster version and installation. Verify installed components before using cloud-specific annotations. A <code>LoadBalancer</code> Service may incur charges and create externally reachable infrastructure; avoid it in this lab.</p>
+<h2 id="13-gitlab-ci-and-gitops-operational-separation">13. GitLab CI and GitOps operational separation</h2>
+<p>GitLab CI should:</p>
+<ol type="1">
+<li>Validate YAML and Helm rendering.</li>
+<li>Run unit/integration and security checks.</li>
+<li>Build and publish one immutable image digest.</li>
+<li>Verify signature, SBOM and provenance.</li>
+<li>Propose a reviewed GitOps digest or routing change.</li>
+</ol>
+<p>Argo CD should:</p>
+<ol type="1">
+<li>Reconcile the approved Kubernetes desired state.</li>
+<li>Report sync/health status and drift.</li>
+<li>Apply changes according to approved sync policy.</li>
+<li>Preserve a traceable deployment history.</li>
+</ol>
+<p>Avoid giving untrusted merge-request jobs cluster-admin or DNS administration credentials.</p>
+<h3 id="validation-pipeline-template">Validation pipeline template</h3>
+<pre class="yaml" tabindex="0"><code>stages: [validate]
+kubernetes_network_manifest_validation:
+  stage: validate
+  image:
+    name: "registry.example.com/platform/kubeconform@sha256:&lt;APPROVED_TOOL_HEX&gt;"
+    entrypoint: [""]
+  tags: [mr-validation]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+  script:
+    - |
+      set -eu
+      kubeconform -strict -summary -kubernetes-version 1.34.0 \
+        -schema-location '/schemas/{{.NormalizedKubernetesVersion}}-standalone-strict/{{.ResourceKind}}{{.KindSuffix}}.json' \
+        k8s/deployment.yaml k8s/service.yaml k8s/client.yaml</code></pre>
+<p>Use an approved image with a shell, kubeconform and bundled strict schemas matching your cluster. Expect three validated core lab files and no skips. Check both image values independently against the approved reference. Validate optional manifests separately using the installed Gateway API version and relevant schemas. This job needs no cluster credentials and cannot prove admission, DNS or routing.</p>
+<h2 id="14-failure-injection-and-recovery">14. Failure injection and recovery</h2>
+<p>Use only the unmanaged disposable lab. Save known-good files. For A–D change one field, run <code>lab apply -f k8s/service.yaml</code> or <code>lab apply -f k8s/deployment.yaml</code> as appropriate and inspect Pods, EndpointSlices and the in-cluster diagnostic. Restore and reapply the saved file after each test. Require a successful rollout, two ready backends and a passing client test before continuing.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Test</th>
+<th>Fault</th>
+<th>Expected observation</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A</td>
+<td>Service selector mismatch</td>
+<td>No ready endpoints</td>
+<td>Restore labels/selector</td>
+</tr>
+<tr class="even">
+<td>B</td>
+<td>Set numeric <code>targetPort: 8081</code> with no listener</td>
+<td>DNS resolves but connections fail</td>
+<td>Restore named port</td>
+</tr>
+<tr class="odd">
+<td>C</td>
+<td>Readiness path <code>/missing</code></td>
+<td>New Pods stay unready. Old ready replicas can still serve traffic with zero unavailable</td>
+<td>Restore <code>/healthz</code></td>
+</tr>
+<tr class="even">
+<td>D</td>
+<td>Well-formed absent digest</td>
+<td>Admission denial or pull failure on new Pods. Inspect events</td>
+<td>Restore verified digest</td>
+</tr>
+<tr class="odd">
+<td>E</td>
+<td>Invalid hostname/TLS</td>
+<td>HTTPS validation fails</td>
+<td>Restore authorized host/cert</td>
+</tr>
+<tr class="even">
+<td>F</td>
+<td>Default-deny without DNS allowance</td>
+<td>DNS queries fail</td>
+<td>Apply approved allow policy / revert</td>
+</tr>
+<tr class="odd">
+<td>G</td>
+<td>Missing ingress controller</td>
+<td>Ingress exists without functioning route</td>
+<td>Install/configure controller through platform change</td>
+</tr>
+<tr class="even">
+<td>H</td>
+<td>Cross-namespace route not permitted</td>
+<td>HTTPRoute rejected/unaccepted</td>
+<td>Review listener <code>allowedRoutes</code> and hostname</td>
+</tr>
+</tbody>
+</table>
+</div><p>Do not apply Tests E–H to shared production ingress, DNS or gateway resources.</p>
+<h3 id="key-diagnostic-commands">Key diagnostic commands</h3>
+<pre class="bash" tabindex="0"><code>lab get pods,svc -o wide
+lab get endpointslices -l kubernetes.io/service-name=demo-app -o yaml
+lab describe service demo-app
+lab get events --sort-by=.metadata.creationTimestamp
+lab logs -l app.kubernetes.io/name=demo-app -c demo-app --prefix --tail=100
+lab rollout status deployment/demo-app --timeout=240s</code></pre>
+<p>A client timeout alone does not identify the cause. Inspect Deployment conditions and ReplicaSet events for failed creation.</p>
+<h2 id="15-sre-incident-response-runbook">15. SRE incident response runbook</h2>
+<p><strong>Scenario:</strong> Users report intermittent HTTP 503 errors after a GitOps routing change.</p>
+<ol type="1">
+<li>Identify the affected namespace, hostname, application and change commit.</li>
+<li>Confirm DNS resolves to the intended ingress/load balancer.</li>
+<li>Inspect ingress/gateway controller health, configuration and route conditions.</li>
+<li>Check Service selector, port and ready EndpointSlices.</li>
+<li>Check Deployment rollout, Pod readiness, restarts and application logs.</li>
+<li>Review NetworkPolicy and cloud firewall changes.</li>
+<li>Compare Git desired state with Argo CD live state.</li>
+<li>Revert the faulty GitOps change through an approved MR or break-glass procedure.</li>
+<li>Verify recovery using health checks, HTTP error rates and latency SLIs.</li>
+<li>Document root cause, blast radius, timeline and preventive actions.</li>
+</ol>
+<p>Automated sync with self-heal can reverse live edits. Revert the desired state in Git and confirm that Argo CD reconciled the intended revision.</p>
+<h2 id="16-observability-and-alerting">16. Observability and alerting</h2>
+<p>Track:</p>
+<ul>
+<li>Service availability and ready endpoint count.</li>
+<li>HTTP 4xx/5xx, p95/p99 latency and request volume.</li>
+<li>Ingress/Gateway controller reconciliation errors.</li>
+<li>TLS certificate expiration and handshake errors.</li>
+<li>CoreDNS errors, latency and saturation.</li>
+<li>CNI/NetworkPolicy drops and connectivity failures.</li>
+<li>Load balancer target health and backend failures.</li>
+<li>Argo CD OutOfSync/Degraded conditions.</li>
+<li>Rollout failure rate and image pull errors.</li>
+</ul>
+<p>Set alert thresholds using measured baselines and business SLOs, not arbitrary sample numbers.</p>
+<h2 id="17-cleanup">17. Cleanup</h2>
+<p>Only remove resources created for this lab:</p>
+<pre class="bash" tabindex="0"><code>lab get pod/dns-check service/demo-app deployment/demo-app \
+  -o custom-columns='KIND:.kind,NAME:.metadata.name,UID:.metadata.uid'</code></pre>
+<p>Remove any lab-owned edge routes first through their approved process. Compare live UIDs with the creation record. Only for matching objects, run <code>lab delete pod/dns-check</code>, <code>lab delete service/demo-app</code> and <code>lab delete deployment/demo-app</code> separately. Skip missing or replaced objects. Remove only lab-owned policies after confirming the remaining traffic controls. Do not delete shared gateway/controller resources or namespaces. For Argo CD-managed objects, clean up through GitOps.</p>
+<h2 id="18-acceptance-checklist">18. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Correct cluster context and namespace verified.</label></li>
+<li><label><input type="checkbox">Workload uses a real immutable image digest.</label></li>
+<li><label><input type="checkbox">Two ready Pods and a ClusterIP Service exist.</label></li>
+<li><label><input type="checkbox">EndpointSlices contain healthy backends.</label></li>
+<li><label><input type="checkbox">Port-forwarded health check succeeds.</label></li>
+<li><label><input type="checkbox">DNS service discovery validated or limitation documented.</label></li>
+<li><label><input type="checkbox">Ingress controller/class and TLS requirements understood.</label></li>
+<li><label><input type="checkbox">Gateway API ownership and route conditions understood.</label></li>
+<li><label><input type="checkbox">NetworkPolicy DNS and ingress dependencies documented.</label></li>
+<li><label><input type="checkbox">Service selector/port/readiness failure tests completed.</label></li>
+<li><label><input type="checkbox">GitLab CI and Argo CD responsibilities separated.</label></li>
+<li><label><input type="checkbox">GitOps rollback and SRE runbook reviewed.</label></li>
+<li><label><input type="checkbox">No unauthorized public networking changes made.</label></li>
+</ul>
+<h2 id="19-evidence-worksheet">19. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 028 — SERVICES, INGRESS, DNS AND CONNECTIVITY
+Date:
+Cluster / cloud:
+Namespace:
+Approved image digest:
+Deployment ready/desired:
+Service ClusterIP / port / targetPort:
+EndpointSlice ready endpoints:
+Port-forward health response:
+Client and resource UIDs:
+Service IP and DNS health results:
+Internal DNS result:
+IngressClass / GatewayClass:
+Ingress or HTTPRoute conditions (if tested):
+TLS verification (if tested):
+NetworkPolicy enforcement / DNS allowances:
+Cloud LB health (if applicable):
+Selector failure and recovery:
+TargetPort failure and recovery:
+Readiness failure and recovery:
+GitOps change and rollback plan:
+Reviewer:
+Open risks / owners:</code></pre>
+<h2 id="20-knowledge-checks">20. Knowledge checks</h2>
+<ol type="1">
+<li>Why can a Service exist without reachable backends?</li>
+<li>How do EndpointSlices relate to Pod readiness?</li>
+<li>What does CoreDNS do, and what does it not do?</li>
+<li>Why does an Ingress need a controller?</li>
+<li>How does Gateway API separate infrastructure and application routing?</li>
+<li>Why can default-deny egress break DNS?</li>
+<li>Why is a successful port-forward not proof of external ingress health?</li>
+<li>Which networking failure domains are shared by Dev/Test/Staging/Prod namespaces in one cluster?</li>
+</ol>
+<h2 id="21-completion">21. Completion</h2>
+<p><strong>Pass:</strong> The operator demonstrates a healthy digest-pinned Deployment behind a ClusterIP Service, validates EndpointSlices and DNS, diagnoses common routing failures, and documents safe ingress/gateway and NetworkPolicy practices.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Services</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlices</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">Service DNS</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/ingress/">Ingress</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Network policies</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/">Debugging Services</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/">Port forwarding</a></li>
+<li><a href="https://gateway-api.sigs.k8s.io/guides/multiple-ns/">Gateway cross-namespace routing</a></li>
+<li><a href="https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/apis/v1beta1/referencegrant_types.go">ReferenceGrant semantics</a></li>
+<li><a href="https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/apis/v1/shared_types.go">Route conditions</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/aws-load-balancer-controller.html">EKS load balancing</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/overview">Azure Application Gateway for Containers</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api">GKE Gateway API</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab job rules</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></li>
+<li><a href="https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/apis/v1/gateway_types.go">Gateway listener defaults</a></li>
+<li><a href="https://github.com/yannh/kubernetes-json-schema/tree/master/v1.34.0-standalone-strict">Kubernetes 1.34 strict schemas</a></li>
+<li><a href="https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/config/crd/standard/gateway.networking.k8s.io_httproutes.yaml">HTTPRoute v1.4.0 CRD</a></li>
+</ul>
+<hr>
+<p><a href="027-kubernetes-configuration-management-secrets-environment-isolation-gitops.html">← Previous · 027</a> · <a href="../index.html">GitOps index</a> · <a href="029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.html">Next · 029 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md">Markdown source</a></footer></main></div></body></html>

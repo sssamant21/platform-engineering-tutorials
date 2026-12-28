@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 095 — Enterprise GitOps Reliability, Disaster Recovery and Operational Resilience Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-mission-and-learning-outcomes">1. Mission and learning outcomes</a><a href="#2-capstone-scenario">2. Capstone scenario</a><a href="#3-reference-architecture">3. Reference architecture</a><a href="#4-recovery-objectives-and-decision-gates">4. Recovery objectives and decision gates</a><a href="#5-lab-preflight">5. Lab preflight</a><a href="#6-hands-on-capstone-labs-18">6. Hands-on capstone labs (18)</a><a href="#7-twenty-troubleshooting-scenarios">7. Twenty troubleshooting scenarios</a><a href="#8-eight-end-to-end-incident-runbooks">8. Eight end-to-end incident runbooks</a><a href="#9-final-capstone-scorecard-100-points">9. Final capstone scorecard (100 points)</a><a href="#10-capstone-deliverables">10. Capstone deliverables</a><a href="#11-incident-evidence-template">11. Incident evidence template</a><a href="#12-cleanup-and-production-readiness-signoff">12. Cleanup and production-readiness signoff</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-095--enterprise-gitops-reliability-disaster-recovery-and-operational-resilience-capstone">Chapter 095 — Enterprise GitOps Reliability, Disaster Recovery and Operational Resilience Capstone</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 19:</strong> Enterprise Reliability, Disaster Recovery and Resilience — Final Capstone<br>
+<strong>Chapter:</strong> 095 / 100<br>
+<strong>Audience:</strong> SRE, Platform Engineering, DBRE, Security, Incident Command and Release Engineering</p>
+<blockquote>
+<p><strong>Safety:</strong> Execute only on explicitly approved, disposable staging resources. No production fault injection, DNS changes, credential rotation, database promotion, destructive restore or volume deletion. A game-day controller and independent safety officer must have an immediate stop path.</p>
+</blockquote>
+<h2 id="1-mission-and-learning-outcomes">1. Mission and learning outcomes</h2>
+<p>This capstone integrates Chapters 091–094 into a realistic recovery assessment. Demonstrate dependency-aware resilience architecture, high availability, verified backups, deterministic GitOps bootstrap, clean-room restore, consistent database recovery, single-writer fencing, cross-region recovery, failback, incident command and evidence-backed RPO/RTO.</p>
+<p><strong>Success requires restored user transactions and verified data consistency.</strong></p>
+<h2 id="2-capstone-scenario">2. Capstone scenario</h2>
+<p>A fictional critical service runs on Kubernetes with GitLab pipelines, a protected GitOps repository, immutable OCI images, Argo CD, External Secrets, ingress, a stateful PostgreSQL database and independent telemetry. A primary-region control-plane impairment coincides with Git provider degradation and database replication lag. The team must determine whether to stay in-region or declare DR, recover trusted artifacts, restore a secondary environment and prove no split brain.</p>
+<p>Use synthetic data and a lab-only secondary cluster. No claim is made that any particular enterprise currently deploys this architecture.</p>
+<h2 id="3-reference-architecture">3. Reference architecture</h2>
+<pre class="text" tabindex="0"><code>   GitLab + protected Git -------- DR mirror / signed artifact vault
+             |                              |
+   Primary Argo CD                    Standby Argo CD
+             |                              |
+   Primary Kubernetes                 Secondary Kubernetes
+       app + DB writer                app + DB replica/restore
+             |                              |
+          FENCING + authoritative database lease
+                         |
+           approved traffic routing / DNS
+                         |
+          synthetic transactions + independent SLOs</code></pre>
+<p>GitOps source recovery, infrastructure recovery, secrets recovery, data recovery and user-facing traffic recovery have different dependencies and owners. A second cluster does not constitute DR until its critical dependencies and data restore are independently tested.</p>
+<h2 id="4-recovery-objectives-and-decision-gates">4. Recovery objectives and decision gates</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Gate</th>
+<th>Required proof</th>
+<th>Stop condition</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>G0 Authorization</td>
+<td>Approved change, context, owners, rollback</td>
+<td>Any unknown scope</td>
+</tr>
+<tr class="even">
+<td>G1 Steady state</td>
+<td>Baseline SLO, revision and transaction</td>
+<td>Missing observability</td>
+</tr>
+<tr class="odd">
+<td>G2 Source integrity</td>
+<td>Git mirror and immutable signed OCI digest</td>
+<td>Mismatch or untrusted artifact</td>
+</tr>
+<tr class="even">
+<td>G3 Backup</td>
+<td>Encrypted backup, usable keys and verified recovery chain</td>
+<td>Partial or stale backup</td>
+</tr>
+<tr class="odd">
+<td>G4 Bootstrap</td>
+<td>IaC, identity, CNI, CSI, CRDs, Argo CD and policy</td>
+<td>Missing prerequisite</td>
+</tr>
+<tr class="even">
+<td>G5 Data</td>
+<td>Clean-room restore, DB-native consistency, recovery point, checksums</td>
+<td>Unverified data</td>
+</tr>
+<tr class="odd">
+<td>G6 Fencing</td>
+<td>Old writer demonstrably isolated</td>
+<td>Dual writer possible</td>
+</tr>
+<tr class="even">
+<td>G7 Cutover</td>
+<td>TLS, synthetic transaction, routing and SLO</td>
+<td>User journey fails</td>
+</tr>
+<tr class="odd">
+<td>G8 Failback</td>
+<td>Reverse sync, fencing and recovery approval</td>
+<td>Divergent authority</td>
+</tr>
+</tbody>
+</table>
+</div><p>G0–G8 are evidence requirements. Inspect backup coverage at G3, then verify restoration after the isolated platform is available. G5 and G6 must both pass before authorizing any new writer. Revalidate the recovery point after fencing, including writes accepted while the primary was still reachable. If fencing or final replay is uncertain, keep the candidate read-only and escalate.</p>
+<h3 id="worked-decision">Worked decision</h3>
+<p>At 12:00 UTC clients lose order submission. At 12:03 the incident commander declares an incident. The API is unavailable but a separate probe still sees the original database accepting writes until the confirmed fence at 12:04. Do not infer writer loss from control-plane failure. Compare the estimated time to repair locally with the time to recover safely in the secondary region. Prepare both paths in parallel under one recovery authority. Freeze deployments and keep the secondary isolated. A deadline never overrides a failed gate.</p>
+<p>For this exercise use a five-minute recovery point objective (RPO) and a 20-minute recovery time objective (RTO). The approved data-loss boundary is the end of possible writes at 12:04. An initial checkpoint at 11:57 leaves seven minutes at risk. Hold promotion. Verified replay through 12:02 reduces the gap to two minutes. Account for every acknowledged order after that point and obtain explicit data-owner acceptance of any loss before proceeding. A zero-loss requirement would still block missing orders.</p>
+<p>Suppose the first successful order completes at 12:14 and the agreed five-minute stability period ends at 12:19. Recovery took 19 minutes from impact. Record both objectives separately. Without a verified boundary or checkpoint the gap is unknown. A tabletop timeline is illustrative only.</p>
+<h2 id="5-lab-preflight">5. Lab preflight</h2>
+<p>Use two disposable clusters with independent inventory entries, accounts or project identifiers, API endpoints, trusted CAs and read-only identities. Record the incident ticket, approved private routes, namespace owners, rollback operator, safety officer and independent stop channel. Rehearse automatic fault expiry and confirm the last good backup remains protected. A separate change record must authorize any isolated lab mutation. Use tabletop decisions for promotion and failback. To claim operational acceptance, attach independent evidence from a separately authorized staging exercise on the same configuration. The examples below perform inspection and local evaluation only.</p>
+<p>Use <a href="094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.html">Chapter 094</a> Section 5 separately for each target with its own trusted inventory and kubeconfig. In each reviewed copy replace the fixed context and namespace throughout, including the evidence line. For example use capstone-primary with gitops-capstone-lab and capstone-secondary with gitops-capstone-restored. Verify the secondary after bootstrap. Never reuse primary credentials or accept an unknown namespace UID. Require distinct cluster identities and fresh evidence directories. Provision the restore namespace empty of application objects and verify system-created objects separately.</p>
+<h2 id="6-hands-on-capstone-labs-18">6. Hands-on capstone labs (18)</h2>
+<p>Record the hypothesis, operator, approved scope, UTC start and end, expected and observed results, SLO effect, rollback decision and redacted evidence link for each lab. Label each result as tabletop, offline or live staging. Stop on scope drift, missing safety signals, unexpected impact, data inconsistency or uncertain authority. Remove the fault, independently verify containment and escalate before retrying. Use synthetic data only.</p>
+<h3 id="lab-01--scope-and-bia">Lab 01 — Scope and BIA</h3>
+<p>Rank order creation, order lookup and reporting by tolerated interruption and data loss. Assign a business owner, fallback, incident lead and escalation deadline to each.</p>
+<p><strong>Acceptance.</strong> Obtain signed objectives and a decision matrix for operating read-only, stopping intake or activating DR.</p>
+<h3 id="lab-02--baseline-observability">Lab 02 — Baseline observability</h3>
+<p>Run one unique synthetic order every ten seconds for ten minutes. Track acknowledgements, read-back latency, duplicate effects, Git revision, reconciliation age and database replay progress independently.</p>
+<p><strong>Acceptance.</strong> Account for all 60 probes and compare with agreed thresholds. Missing probes invalidate the baseline.</p>
+<h3 id="lab-03--failure-domain-map">Lab 03 — Failure-domain map</h3>
+<p>Trace both regions through DNS, identity, registry, KMS, Git, storage, network paths and monitoring. Remove the common identity provider on paper.</p>
+<p><strong>Acceptance.</strong> Demonstrate how responders reach the secondary and retrieve recovery keys independently or record a blocking dependency.</p>
+<h3 id="lab-04--git-recovery-validation">Lab 04 — Git recovery validation</h3>
+<p>Compare the mirror’s main branch tip to an independently approved release commit and verify its signature. Check server-side branch rules, CI protections, submodules and large file availability separately.</p>
+<p><strong>Acceptance.</strong> Reject an unsigned, untrusted or different tip. Object integrity alone cannot prove release authorization.</p>
+<p>Run in a trusted local mirror with modern Git and OpenSSH. Supply the full commit ID and SSH fingerprint from a separate signed release record. Use an absolute path to an independently managed allowed signers file containing only the current authorized release key. Verify key validity and revocation policy before running. This example assumes SSH-signed commits on main.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+: "${APPROVED_COMMIT:?}" "${SIGNERS:?}" "${KEY_FP:?}"
+[[ "$SIGNERS" == /* &amp;&amp; -s "$SIGNERS" &amp;&amp; "$KEY_FP" == SHA256:?* ]]
+export GIT_NO_REPLACE_OBJECTS=1
+g=(git -c "gpg.ssh.allowedSignersFile=$SIGNERS")
+"${g[@]}" fsck --full
+tip=$("${g[@]}" rev-parse --verify 'refs/heads/main^{commit}')
+[[ "$tip" == "$APPROVED_COMMIT" ]]
+"${g[@]}" verify-commit "$tip"
+fp=$("${g[@]}" show -s --format=%GF "$tip")
+[[ "$fp" == "$KEY_FP" ]]
+printf 'Verified release tip %s\n' "$tip"</code></pre>
+<h3 id="lab-05--oci-supply-chain-recovery">Lab 05 — OCI supply-chain recovery</h3>
+<p>From the rendered release enumerate application, init and injected container images. Match each digest against the signed release inventory and verify signer policy, chart digest and target platform availability.</p>
+<p><strong>Acceptance.</strong> Prove a cold pull from the secondary registry on an isolated worker. Reject substituted artifacts.</p>
+<h3 id="lab-06--secretkms-readiness">Lab 06 — Secret/KMS readiness</h3>
+<p>Use a synthetic encrypted marker and the intended secondary workload identity. Verify provider access, controller refresh and application adoption by version. Try an unrelated identity.</p>
+<p><strong>Acceptance.</strong> Require successful authorized use and denied unauthorized access without logging secrets.</p>
+<h3 id="lab-07--backup-verification">Lab 07 — Backup verification</h3>
+<p>Record the exact Velero backup UID, item coverage, errors, warnings and expiry. Separately locate a PostgreSQL base backup and uninterrupted archived WAL through the required target on the correct timeline.</p>
+<p><strong>Acceptance.</strong> Reject missing segments or inaccessible keys. Keep restorability pending until Labs 10 and 11.</p>
+<h3 id="lab-08--cold-cluster-bootstrap">Lab 08 — Cold cluster bootstrap</h3>
+<p>Rebuild from pinned infrastructure definitions. Verify private connectivity, DNS, admission policy, volume provisioning and CRD availability using disposable fixtures. Repeat the secondary preflight.</p>
+<p><strong>Acceptance.</strong> Require functional probes and matching target identity before enabling controllers.</p>
+<h3 id="lab-09--argo-cd-restoration">Lab 09 — Argo CD restoration</h3>
+<p>Install compatible CRDs and controllers, then restricted AppProjects and repository access. Inspect ApplicationSet templates and generated destinations. Disable unintended automation at its controlling source and hold writers, hooks and pruning.</p>
+<p><strong>Acceptance.</strong> Render and compare the approved revision. Reconcile only isolated non-writing components and verify their health.</p>
+<h3 id="lab-10--kubernetes-clean-room-restore">Lab 10 — Kubernetes clean-room restore</h3>
+<p>Repeat the <a href="092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.html">Chapter 092</a> marker restore with a dedicated backup. Explicitly filter the source namespace and ConfigMaps, exclude cluster-scoped resources and map to the verified destination. Keep reconciliation from overwriting the marker.</p>
+<p><strong>Acceptance.</strong> Inspect restored content, exact object inventory, exclusions, skips and warnings. Namespace mapping alone does not restrict scope.</p>
+<h3 id="lab-11--database-integrity">Lab 11 — Database integrity</h3>
+<p>Recover the synthetic PostgreSQL base backup on independent storage with no client access. Replay WAL to the chosen point under the database runbook. Compare the ordered ledger from <a href="093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.html">Chapter 093</a>, row hashes, totals and foreign keys at a common boundary.</p>
+<p><strong>Acceptance.</strong> Detect a changed amount even when counts match. Record the checkpoint, latest possible write, missing acknowledgements and owner decision.</p>
+<h3 id="lab-12--single-writer-fencing">Lab 12 — Single-writer fencing</h3>
+<p>Present a disconnected primary, an expired lease with a stale client and a confirmed enforceable fence. Check what happens when the original server restarts.</p>
+<p><strong>Acceptance.</strong> Block the first two cases. Require independent proof of continued write denial on reconnect and a single authority before accepting a live result.</p>
+<h3 id="lab-13--git-outage-game-day">Lab 13 — Git outage game day</h3>
+<p>Use the bounded mock outage from <a href="093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.html">Chapter 093</a> with an uncached approved commit. Measure the alert, client success and convergence after removal.</p>
+<p><strong>Acceptance.</strong> Require detection within 90 seconds and convergence within five minutes of removal. Abort on any failed or missing client check.</p>
+<h3 id="lab-14--registry-outage-game-day">Lab 14 — Registry outage game day</h3>
+<p>Use a disposable registry proxy to simulate unavailability during a cold pull. Compare with a missing digest and an admission rejection. Keep healthy replicas serving.</p>
+<p><strong>Acceptance.</strong> Correlate registry responses with Pod events and verify recovery by approved digest. A missing image alone tests a different failure.</p>
+<h3 id="lab-15--az-capacity-loss">Lab 15 — AZ capacity loss</h3>
+<p>Model the loss of the busiest zone. Subtract unavailable nodes and check remaining requests, quotas, affinity, topology and volume constraints. Evaluate voluntary eviction separately.</p>
+<p><strong>Acceptance.</strong> Document placement feasibility and headroom. PodDisruptionBudgets cannot prevent involuntary loss. Reserve live claims for measured disruption tests.</p>
+<h3 id="lab-16--regional-cutover-rehearsal">Lab 16 — Regional cutover rehearsal</h3>
+<p>Use the private secondary hostname and trusted TLS chain. Verify the responding site and route. Exercise a dedicated synthetic order fixture isolated from both database writers. Create, read and retry one order with the same idempotency key.</p>
+<p><strong>Acceptance.</strong> Require one durable order with matching amount and one downstream effect. A fixture proves the client flow only. Attach actual timed staging cutover evidence for G7.</p>
+<h3 id="lab-17--failback-and-rollback">Lab 17 — Failback and rollback</h3>
+<p>Walk through reseeding the fenced original site from the current authority. Stop intake, drain outstanding writes, fence the current writer and verify final replay and parity before any reverse promotion decision.</p>
+<p><strong>Acceptance.</strong> If writes were accepted at the secondary, preserve them. Block routing reversal on unknown authority or divergent history. Require independent live proof for G8.</p>
+<h3 id="lab-18--final-incident-simulation">Lab 18 — Final incident simulation</h3>
+<p>Combine mock control-plane loss, Git degradation and delayed replay on a tabletop. Introduce the events from Section 4 one at a time. Require a named decision maker to state the next action, abort signal and next communication time.</p>
+<p><strong>Acceptance.</strong> Submit the decision timeline, independent measurements, acknowledged handoff, score, failed gates and corrective actions. Keep simulated results separate from measured evidence.</p>
+<h2 id="7-twenty-troubleshooting-scenarios">7. Twenty troubleshooting scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Initial investigation</th>
+<th>Containment and verified recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Git mirror stale</td>
+<td>Approved SHA versus mirror tip</td>
+<td>Freeze sync until Lab 04 passes</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Git provider unreachable</td>
+<td>DNS, TLS and fetch from repo-server</td>
+<td>Use verified mirror and prove fresh render</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>OCI digest missing</td>
+<td>Manifest lookup by digest and platform</td>
+<td>Restore exact signed content and test cold pull</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Image signature invalid</td>
+<td>Signer, trust root and signed subject</td>
+<td>Quarantine and require policy-approved digest</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Argo CD repo-server crash</td>
+<td>Exit reason, memory and renderer version</td>
+<td>Bound render load and repeat affected render</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Application controller backlog</td>
+<td>Queue age and shard ownership</td>
+<td>Resolve bottleneck and verify all target revisions</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Redis connection failure</td>
+<td>Endpoint, TLS and authentication</td>
+<td>Repair cache access and check fresh comparisons</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Kubernetes API unavailable</td>
+<td>Independent API and service probes</td>
+<td>Freeze changes and verify provider recovery before reconciling</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>CRD version mismatch</td>
+<td>Served and stored versions, conversion webhook</td>
+<td>Follow supported migration and verify reads and writes</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>External Secrets failing</td>
+<td>Provider version and refresh condition</td>
+<td>Restore binding and verify adoption without printing values</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>KMS decrypt denied</td>
+<td>Audit principal, key state and region</td>
+<td>Restore minimum grants and retest synthetic marker</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>CSI snapshot unavailable</td>
+<td>Snapshot readiness and driver compatibility</td>
+<td>Use validated alternate backup and verify isolated restore</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Velero partial restore</td>
+<td>Failed and skipped items by type</td>
+<td>Quarantine destination and repeat into clean scope</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>DB transaction checksum mismatch</td>
+<td>Ledger boundary, hash inputs and timeline</td>
+<td>Hold traffic and reconcile against independent records</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Replication lag exceeds RPO</td>
+<td>WAL continuity and last replayed checkpoint</td>
+<td>Hold promotion until verified gap meets target</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Old primary not fenced</td>
+<td>Lease enforcement and reconnect behavior</td>
+<td>Stop writes and require independent fence confirmation</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Ingress/TLS mismatch</td>
+<td>Hostname, trust chain and served certificate</td>
+<td>Correct lab route and recheck with TLS verification enabled</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>DNS cutover stale</td>
+<td>Resolver answers, cached connections and TTL</td>
+<td>Keep former writer fenced and confirm actual client destination</td>
+</tr>
+<tr class="odd">
+<td>19</td>
+<td>DR capacity exhausted</td>
+<td>Pending workloads, quota and topology</td>
+<td>Hold shift until headroom and load checks pass</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td>Telemetry blind spot</td>
+<td>Probe heartbeat and alert delivery</td>
+<td>Stop drill and revalidate independent monitoring</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-eight-end-to-end-incident-runbooks">8. Eight end-to-end incident runbooks</h2>
+<p>Use these as decision guides under the opening safety limits. Record incident ID, UTC times, operator, approvals, redacted evidence and signed handoff for each stage. Stop progression on failed or unknown prerequisites.</p>
+<h3 id="rb-01--declare-and-govern-incident">RB-01 — Declare and govern incident</h3>
+<p><strong>Trigger, action and decision:</strong> Incident commander verifies impact, RTO clock, release freeze, communications, ownership and explicit recovery authority.</p>
+<h3 id="rb-02--recover-trusted-desired-state">RB-02 — Recover trusted desired state</h3>
+<p><strong>Trigger, action and decision:</strong> Verify Git mirror, protected refs, signed commits, immutable OCI digests and Helm chart digests. Block untrusted revisions.</p>
+<h3 id="rb-03--restore-platform-control-plane">RB-03 — Restore platform control plane</h3>
+<p><strong>Trigger, action and decision:</strong> Provision isolated infrastructure and bootstrap IAM, CNI, CSI, DNS, policy, secrets, Argo CD CRDs, AppProjects and Applications with synchronization held until targets and data dependencies are verified.</p>
+<h3 id="rb-04--recover-persistent-data">RB-04 — Recover persistent data</h3>
+<p><strong>Trigger, action and decision:</strong> Choose approved native database backup/PITR boundary, restore in isolation, validate transaction consistency and record measured RPO.</p>
+<h3 id="rb-05--fence-and-promote-authoritative-writer">RB-05 — Fence and promote authoritative writer</h3>
+<p><strong>Trigger, action and decision:</strong> Require independent proof old writer is blocked, final replay proof and DB owner authorization. If a promotion outcome is unknown, reconcile actual roles before any retry.</p>
+<h3 id="rb-06--restore-user-traffic">RB-06 — Restore user traffic</h3>
+<p><strong>Trigger, action and decision:</strong> Validate service health, TLS, synthetic read/write and observed client routing before approved traffic shift.</p>
+<h3 id="rb-07--stabilize-and-fail-back">RB-07 — Stabilize and fail back</h3>
+<p><strong>Trigger, action and decision:</strong> Observe error budget, reconcile Git, restore redundancy, reverse-replicate authoritative data and require Lab 17 parity and fencing before reverse promotion.</p>
+<h3 id="rb-08--close-incident-and-improve">RB-08 — Close incident and improve</h3>
+<p><strong>Trigger, action and decision:</strong> Capture evidence, RTO/RPO, RCA, corrective actions, owners, deadlines, runbook revisions and next DR drill.</p>
+<h2 id="9-final-capstone-scorecard-100-points">9. Final capstone scorecard (100 points)</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Category</th>
+<th style="text-align: right;">Points</th>
+<th>Required artifact</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Architecture, ownership and BIA</td>
+<td style="text-align: right;">10</td>
+<td>Dependency graph and RACI</td>
+</tr>
+<tr class="even">
+<td>HA and failure-domain resilience</td>
+<td style="text-align: right;">10</td>
+<td>AZ/region design and baseline</td>
+</tr>
+<tr class="odd">
+<td>Git, CI and supply-chain recovery</td>
+<td style="text-align: right;">10</td>
+<td>Verified mirror, signed digest</td>
+</tr>
+<tr class="even">
+<td>Backup and clean-room restoration</td>
+<td style="text-align: right;">15</td>
+<td>Restore log and checksums</td>
+</tr>
+<tr class="odd">
+<td>GitOps bootstrap and policy</td>
+<td style="text-align: right;">10</td>
+<td>Pinned rebuild transcript</td>
+</tr>
+<tr class="even">
+<td>Database integrity and fencing</td>
+<td style="text-align: right;">15</td>
+<td>Transaction and single-writer proof</td>
+</tr>
+<tr class="odd">
+<td>Cutover, failback and RTO/RPO</td>
+<td style="text-align: right;">15</td>
+<td>Timed end-to-end evidence</td>
+</tr>
+<tr class="even">
+<td>Incident command and communications</td>
+<td style="text-align: right;">5</td>
+<td>Decision timeline</td>
+</tr>
+<tr class="odd">
+<td>Runbooks, RCA and corrective actions</td>
+<td style="text-align: right;">10</td>
+<td>Reviewed closure packet</td>
+</tr>
+<tr class="even">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Acceptance:</strong> 90/100 or above and <strong>all</strong> mandatory gates G0–G8. Any split-brain risk, unverified backup, unauthorized scope, missing recovery evidence or failed user transaction is an automatic fail regardless of score.</p>
+<p>Award the full row weight only for complete evidence, otherwise zero. Require measured duration and gap within the approved limits for G7. Missing evidence fails acceptance for this submission. Mark the underlying test as pending if it was never executed.</p>
+<h3 id="offline-scoring-exercise">Offline scoring exercise</h3>
+<p>Use Python 3. The nine row flags follow table order. Gate values must come from independent review of this exercise. Use integer seconds, rounding fractional elapsed time up. This checks the decision logic only and cannot authenticate evidence or authorize a change.</p>
+<pre class="python" tabindex="0"><code>def assess(rows, gates, duration, gap, rto, rpo):
+    weights = (10, 10, 10, 15, 10, 15, 15, 5, 10)
+    if type(rows) is not list or len(rows) != len(weights) or any(
+        type(flag) is not bool for flag in rows
+    ):
+        raise ValueError("supply nine Boolean artifact results")
+    score = sum(w for w, flag in zip(weights, rows) if flag)
+    complete = (
+        type(gates) is dict
+        and gates.keys() == {f"G{i}" for i in range(9)}
+        and all(value is True for value in gates.values())
+    )
+    timed = (
+        all(type(t) is int and t &gt;= 0 for t in (duration, gap, rto, rpo))
+        and duration &lt;= rto and gap &lt;= rpo
+    )
+    return score, score &gt;= 90 and complete and timed
+
+
+rows = [True] * 9
+gates = {f"G{i}": True for i in range(9)}
+assert assess(rows, gates, 1140, 120, 1200, 300) == (100, True)
+assert assess(rows, gates, 1140, 420, 1200, 300) == (100, False)
+assert assess(rows, dict(gates, G6=False), 1140, 120, 1200, 300) == (100, False)</code></pre>
+<h2 id="10-capstone-deliverables">10. Capstone deliverables</h2>
+<ol type="1">
+<li>Architecture and dependency map with failure domains and business criticality.</li>
+<li>Business-approved RPO/RTO, SLO and recovery owner matrix.</li>
+<li>Protected Git mirror and immutable artifact provenance evidence.</li>
+<li>Backup inventory, encryption/key recovery and clean-room restore proof.</li>
+<li>Reproducible Kubernetes and Argo CD bootstrap manifest/versions.</li>
+<li>Data integrity, database restore point and old-writer fencing proof.</li>
+<li>Cross-region cutover/failback plan with synthetic user validation.</li>
+<li>Incident timeline, runbooks, redacted logs, scorecard, RCA and remediation backlog.</li>
+</ol>
+<h2 id="11-incident-evidence-template">11. Incident evidence template</h2>
+<pre class="text" tabindex="0"><code>Capstone ID / ticket:
+Primary / secondary cluster and region:
+Incident commander / safety officer / DB owner:
+Approved context and namespace:
+Git commit / image digest / chart version:
+Fault hypothesis and injected scenario:
+Baseline SLI / alert UTC:
+Backup ID / data recovery point / checksum:
+Old writer fencing evidence:
+Impact UTC / declaration UTC / last possible write UTC:
+First successful transaction UTC / stable recovery UTC:
+Evidence class and link for G0 through G8:
+Measured RPO / RTO versus targets:
+DNS and TLS verification:
+Failback and rollback state:
+Final score / failed gates:
+RCA / corrective action / owner / due date:
+Approvals / next drill:</code></pre>
+<h2 id="12-cleanup-and-production-readiness-signoff">12. Cleanup and production-readiness signoff</h2>
+<p>Return synthetic routing only after approved failback and confirmed authority. Otherwise preserve isolation and escalate. Verify a single authoritative database writer, confirm Argo CD desired-state revision and application SLO, then remove only labeled disposable recovery resources according to retention policy. Never delete the sole valid backup. Keep redacted evidence and corrective actions for audit.</p>
+<p><strong>Part 19 completion criterion:</strong> all five chapters (091–095) exist in the master index and the capstone passes the mandatory recovery gates in a controlled environment. Publishing the tutorial is not proof that a live organization has passed its DR drill.</p>
+<h3 id="primary-references">Primary references</h3>
+<ul>
+<li><a href="https://git-scm.com/docs/git-fsck">Git object integrity</a></li>
+<li><a href="https://git-scm.com/docs/git-verify-commit">Git commit signatures</a></li>
+<li><a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">PostgreSQL failover</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and PITR</a></li>
+<li><a href="https://velero.io/docs/main/restore-reference/">Velero restore behavior (match the installed version)</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruption budgets</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automatic sync</a></li>
+<li><a href="https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide">Google Cloud recovery objectives</a></li>
+<li><a href="https://git-scm.com/docs/git-config">Git SSH trust configuration</a></li>
+</ul>
+<hr>
+<p><a href="094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.html">← Previous · 094</a> · <a href="../index.html">GitOps index</a> · <a href="../20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.html">Next · 096 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md">Markdown source</a></footer></main></div></body></html>

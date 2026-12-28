@@ -1,0 +1,890 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 032 — Advanced Helm Templates, Functions, Helpers and Values Schema Design</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-objectives">1. Objectives</a><a href="#2-helm-rendering-pipeline">2. Helm rendering pipeline</a><a href="#3-lab-directory">3. Lab directory</a><a href="#4-understand-template-context-and-scope">4. Understand template context and scope</a><a href="#1-objectives-1">1. Objectives</a><a href="#2-helm-rendering-pipeline-1">2. Helm rendering pipeline</a><a href="#3-lab-directory-1">3. Lab directory</a><a href="#4-understand-template-context-and-scope-1">4. Understand template context and scope</a><a href="#5-reusable-helper-templates">5. Reusable helper templates</a><a href="#6-expanded-values-defaults">6. Expanded values defaults</a><a href="#7-configmap-and-controlled-rollout">7. ConfigMap and controlled rollout</a><a href="#8-deployment-template-with-hpa-aware-replicas">8. Deployment template with HPA-aware replicas</a><a href="#9-optional-hpa-template">9. Optional HPA template</a><a href="#10-optional-pdb-template">10. Optional PDB template</a><a href="#11-optional-networkpolicy-template">11. Optional NetworkPolicy template</a><a href="#12-strengthen-valuesschemajson">12. Strengthen values.schema.json</a><a href="#13-cross-field-validation-guards">13. Cross-field validation guards</a><a href="#14-environment-overlays">14. Environment overlays</a><a href="#15-render-and-inspect-all-environments">15. Render and inspect all environments</a><a href="#16-negative-tests">16. Negative tests</a><a href="#17-helm-values-precedence-pitfalls">17. Helm values precedence pitfalls</a><a href="#18-gitlab-ci-validation-workflow">18. GitLab CI validation workflow</a><a href="#19-gitops-integration-and-field-ownership">19. GitOps integration and field ownership</a><a href="#20-troubleshooting-runbook">20. Troubleshooting runbook</a><a href="#21-operational-recovery">21. Operational recovery</a><a href="#22-acceptance-checklist">22. Acceptance checklist</a><a href="#23-evidence-worksheet">23. Evidence worksheet</a><a href="#24-knowledge-checks">24. Knowledge checks</a><a href="#25-completion">25. Completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-032--advanced-helm-templates-functions-helpers-and-values-schema-design">Chapter 032 — Advanced Helm Templates, Functions, Helpers and Values Schema Design</h1>
+<p><strong>Part 07 — Enterprise Helm Chart Engineering</strong> | <strong>Chapter 032 / 100</strong><br>
+<strong>Audience:</strong> Platform engineers, Kubernetes administrators and SREs<br>
+<strong>Prerequisite:</strong> Chapter 031's reusable <code>charts/demo-app</code> Helm chart<br>
+<strong>Operating model:</strong> GitLab CI validates; Argo CD reconciles. Dev, Test, Staging and Production are separate namespaces within the same Kubernetes cluster.</p>
+<blockquote>
+<p><strong>Lab safety:</strong> Use generic names, synthetic nonsecret configuration and an approved disposable namespace. Rendering is offline. Never store credentials in Helm values, and never install the sample image placeholder. Pin and verify real image digests for cluster testing.</p>
+</blockquote>
+<h2 id="1-objectives">1. Objectives</h2>
+<p>After this chapter, you can:</p>
+<ol type="1">
+<li>Explain Helm Go-template context, scopes, pipelines, functions and whitespace control.</li>
+<li>Build reusable named helpers for stable labels, names and ServiceAccounts.</li>
+<li>Use <code>include</code>, <code>required</code>, <code>default</code>, <code>quote</code>, <code>toYaml</code>, <code>nindent</code>, <code>dict</code>, <code>list</code>, <code>range</code> and <code>with</code> safely.</li>
+<li>Understand values merge precedence, maps vs lists, <code>null</code> and type coercion.</li>
+<li>Enforce value contracts with <code>values.schema.json</code> and template-level guards.</li>
+<li>Add optional HPA, PDB and NetworkPolicy templates without unsafe defaults.</li>
+<li>Validate four environment overlays and detect selector/configuration drift.</li>
+<li>Test negative cases and document release troubleshooting and recovery.</li>
+</ol>
+<h2 id="2-helm-rendering-pipeline">2. Helm rendering pipeline</h2>
+<pre class="text" tabindex="0"><code>Chart.yaml + values.yaml + values.schema.json
+                |
+      -f environment overlay
+                |
+        CLI / Argo CD parameters
+                |
+       Go templates + Sprig
+                |
+         Kubernetes YAML
+                |
+   lint / schema / policy / API validation
+                |
+     GitOps-reviewed deployment</code></pre>
+<p>Helm template functions generate text, not validated Kubernetes objects. A chart that renders successfully can still violate admission policy or fail at runtime.</p>
+<h2 id="3-lab-directory">3. Lab directory</h2>
+<p>Extend <a href="031-helm-architecture-charts-templates-values-fundamentals.html">Chapter 031</a>'s chart:</p>
+<pre class="text" tabindex="0"><code>charts/demo-app/
+├── Chart.yaml
+├── values.yaml
+├── values.schema.json
+└── templates/
+    ├── _helpers.tpl
+    ├── configmap.yaml
+    ├── deployment.yaml
+    ├── service.yaml
+    ├── serviceaccount.yaml
+    ├── hpa.yaml
+    ├── pdb.yaml
+    └── networkpolicy.yaml
+environments/
+├── dev/values.yaml
+├── test/values.yaml
+├── staging/values.yaml
+└── prod/values.yaml
+tests/
+└── negative-values/
+    ├── invalid-replicas.yaml
+    ├── invalid-image.yaml
+    └── invalid-network.yaml</code></pre>
+<p>Use the <a href="031-helm-architecture-charts-templates-values-fundamentals.html">Chapter 031</a> chart as the starting point; keep its Service and ServiceAccount templates. Append section 6 to the defaults, replace the named files and prepend section 13 to the new Deployment before running any checks. Work in a separate copy with synthetic values.</p>
+<h2 id="4-understand-template-context-and-scope">4. Understand template context and scope</h2>
+<p>Helm supplies <code>.Values</code>, <code>.Chart</code>, <code>.Release</code>, <code>.Capabilities</code>, <code>.Files</code> and <code>.Template</code>. Inside <code>range</code> and <code>with</code>, the meaning of <code>.</code> changes. `# Chapter 032 — Advanced Helm Templates, Functions, Helpers and Values Schema Design</p>
+<p><strong>Part 07 — Enterprise Helm Chart Engineering</strong> | <strong>Chapter 032 / 100</strong><br>
+<strong>Audience:</strong> Platform engineers, Kubernetes administrators and SREs<br>
+<strong>Prerequisite:</strong> Chapter 031's reusable <code>charts/demo-app</code> Helm chart<br>
+<strong>Operating model:</strong> GitLab CI validates; Argo CD reconciles. Dev, Test, Staging and Production are separate namespaces within the same Kubernetes cluster.</p>
+<blockquote>
+<p><strong>Lab safety:</strong> Use generic names, synthetic nonsecret configuration and an approved disposable namespace. Rendering is offline. Never store credentials in Helm values, and never install the sample image placeholder. Pin and verify real image digests for cluster testing.</p>
+</blockquote>
+<h2 id="1-objectives-1">1. Objectives</h2>
+<p>After this chapter, you can:</p>
+<ol type="1">
+<li>Explain Helm Go-template context, scopes, pipelines, functions and whitespace control.</li>
+<li>Build reusable named helpers for stable labels, names and ServiceAccounts.</li>
+<li>Use <code>include</code>, <code>required</code>, <code>default</code>, <code>quote</code>, <code>toYaml</code>, <code>nindent</code>, <code>dict</code>, <code>list</code>, <code>range</code> and <code>with</code> safely.</li>
+<li>Understand values merge precedence, maps vs lists, <code>null</code> and type coercion.</li>
+<li>Enforce value contracts with <code>values.schema.json</code> and template-level guards.</li>
+<li>Add optional HPA, PDB and NetworkPolicy templates without unsafe defaults.</li>
+<li>Validate four environment overlays and detect selector/configuration drift.</li>
+<li>Test negative cases and document release troubleshooting and recovery.</li>
+</ol>
+<h2 id="2-helm-rendering-pipeline-1">2. Helm rendering pipeline</h2>
+<pre class="text" tabindex="0"><code>Chart.yaml + values.yaml + values.schema.json
+                |
+      -f environment overlay
+                |
+        CLI / Argo CD parameters
+                |
+       Go templates + Sprig
+                |
+         Kubernetes YAML
+                |
+   lint / schema / policy / API validation
+                |
+     GitOps-reviewed deployment</code></pre>
+<p>Helm template functions generate text, not validated Kubernetes objects. A chart that renders successfully can still violate admission policy or fail at runtime.</p>
+<h2 id="3-lab-directory-1">3. Lab directory</h2>
+<p>Extend <a href="031-helm-architecture-charts-templates-values-fundamentals.html">Chapter 031</a>'s chart:</p>
+<pre class="text" tabindex="0"><code>charts/demo-app/
+├── Chart.yaml
+├── values.yaml
+├── values.schema.json
+└── templates/
+    ├── _helpers.tpl
+    ├── configmap.yaml
+    ├── deployment.yaml
+    ├── service.yaml
+    ├── serviceaccount.yaml
+    ├── hpa.yaml
+    ├── pdb.yaml
+    └── networkpolicy.yaml
+environments/
+├── dev/values.yaml
+├── test/values.yaml
+├── staging/values.yaml
+└── prod/values.yaml
+tests/
+└── negative-values/
+    ├── invalid-replicas.yaml
+    ├── invalid-image.yaml
+    └── invalid-network.yaml</code></pre>
+<p>Use the <a href="031-helm-architecture-charts-templates-values-fundamentals.html">Chapter 031</a> chart as the starting point; keep its Service and ServiceAccount templates. Append section 6 to the defaults, replace the named files and prepend section 13 to the new Deployment before running any checks. Work in a separate copy with synthetic values.</p>
+<h2 id="4-understand-template-context-and-scope-1">4. Understand template context and scope</h2>
+<p>Helm supplies <code>.Values</code>, <code>.Chart</code>, <code>.Release</code>, <code>.Capabilities</code>, <code>.Files</code> and <code>.Template</code>. Inside <code>range</code> and <code>with</code>, the meaning of <code>.</code> changes. refers to the initial argument of the current template. A helper called with a dictionary receives that dictionary as its root. For example, <code>dict "root" $ "ports" (list 80 443)</code> lets the helper read <code>.root.Release.Name</code> and iterate over <code>.ports</code>.</p>
+<p>Example:</p>
+<pre class="gotemplate" tabindex="0"><code>{{- range $name, $value := .Values.extraLabels }}
+{{ $name | quote }}: {{ $value | quote }}
+{{- end }}</code></pre>
+<p>Inside nested scopes:</p>
+<pre class="gotemplate" tabindex="0"><code>{{- with .Values.config }}
+APP_ENV: {{ .appEnv | quote }}
+RELEASE_NAME: {{ $.Release.Name | quote }}
+{{- end }}</code></pre>
+<p>Do not use untrusted values as arbitrary template source with <code>tpl</code> unless your security design explicitly permits template execution. Treat chart inputs as code-adjacent.</p>
+<h2 id="5-reusable-helper-templates">5. Reusable helper templates</h2>
+<p>Replace <code>charts/demo-app/templates/_helpers.tpl</code>:</p>
+<pre class="gotemplate" tabindex="0"><code>{{- define "demo-app.name" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "demo-app.fullname" -}}
+{{- if .Values.fullnameOverride -}}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-%s" .Release.Name (include "demo-app.name" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "demo-app.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "demo-app.name" . | quote }}
+app.kubernetes.io/instance: {{ .Release.Name | quote }}
+{{- end -}}
+
+{{- define "demo-app.labels" -}}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
+{{ include "demo-app.selectorLabels" . }}
+{{- end -}}
+
+{{- define "demo-app.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create -}}
+{{- default (include "demo-app.fullname" .) .Values.serviceAccount.name -}}
+{{- else -}}
+{{- required "serviceAccount.name must be set when create=false" .Values.serviceAccount.name -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "demo-app.image" -}}
+{{- printf "%s@%s" (required "image.repository is required" .Values.image.repository) (required "image.digest is required" .Values.image.digest) -}}
+{{- end -}}
+
+{{- define "demo-app.configChecksum" -}}
+{{- include (print $.Template.BasePath "/configmap.yaml") . | sha256sum -}}
+{{- end -}}</code></pre>
+<p>Keep the newline before the selector include. A left trim here joins the managed-by value and the next key, breaking YAML. This chapter tightens the identity contract. When creation is disabled, supply the name of an existing approved ServiceAccount.</p>
+<p><strong>SRE design:</strong> Selector labels must be stable between revisions; labels such as chart version belong in metadata but <strong>not</strong> immutable Deployment selectors. Reuse a single helper for Service selectors and Pod labels.</p>
+<h2 id="6-expanded-values-defaults">6. Expanded values defaults</h2>
+<p>Merge these fields into <code>charts/demo-app/values.yaml</code> from Chapter 031, preserving existing <code>image</code>, <code>service</code>, <code>config</code>, <code>resources</code>, <code>probes</code>, <code>deployment</code>, <code>securityContext</code> and <code>serviceAccount</code> values:</p>
+<pre class="yaml" tabindex="0"><code>extraLabels: {}
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+  scaleDownStabilizationSeconds: 300
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+networkPolicy:
+  enabled: false
+  allowSameNamespaceIngress: true</code></pre>
+<p>Keep <code>image.digest</code> as a synthetic 64-character lowercase hex digest only for offline rendering; replace with a real verified digest before installation.</p>
+<h2 id="7-configmap-and-controlled-rollout">7. ConfigMap and controlled rollout</h2>
+<p><code>charts/demo-app/templates/configmap.yaml</code>:</p>
+<pre class="gotemplate" tabindex="0"><code>apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: {{ .Release.Namespace | quote }}
+  name: {{ include "demo-app.fullname" . }}-config
+  labels:
+    {{- include "demo-app.labels" . | nindent 4 }}
+data:
+  APP_ENV: {{ .Values.config.appEnv | quote }}
+  FEATURE_ENABLED: {{ .Values.config.featureEnabled | toString | quote }}
+  LOG_LEVEL: {{ .Values.config.logLevel | quote }}</code></pre>
+<p>The ConfigMap contains <strong>nonsecret</strong> values only. The Deployment's checksum annotation must be computed from the rendered ConfigMap to trigger a new Pod template when environment-variable values change.</p>
+<h2 id="8-deployment-template-with-hpa-aware-replicas">8. Deployment template with HPA-aware replicas</h2>
+<p>Replace <code>charts/demo-app/templates/deployment.yaml</code>:</p>
+<pre class="gotemplate" tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: {{ .Release.Namespace | quote }}
+  name: {{ include "demo-app.fullname" . | quote }}
+  labels:
+    {{- include "demo-app.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  minReadySeconds: {{ .Values.deployment.minReadySeconds }}
+  progressDeadlineSeconds: {{ .Values.deployment.progressDeadlineSeconds }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ .Values.deployment.maxSurge }}
+      maxUnavailable: {{ .Values.deployment.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "demo-app.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "demo-app.selectorLabels" . | nindent 8 }}
+        {{- with .Values.extraLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include "demo-app.configChecksum" . | quote }}
+    spec:
+      serviceAccountName: {{ include "demo-app.serviceAccountName" . | quote }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.securityContext.runAsUser }}
+        runAsGroup: {{ .Values.securityContext.runAsGroup }}
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: demo-app
+          image: {{ include "demo-app.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.targetPort }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "demo-app.fullname" . }}-config
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: {{ .Values.probes.startup.failureThreshold }}
+            periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL</code></pre>
+<p>When HPA is enabled, <code>spec.replicas</code> is omitted to reduce competing ownership. On an existing Deployment, changing field ownership requires care: omitting the field does not automatically prove that all prior field managers relinquished it. Inspect server-side apply/Argo CD behavior before production adoption.</p>
+<p><strong>Guardrail:</strong> <code>extraLabels</code> must not override <code>app.kubernetes.io/name</code> or <code>app.kubernetes.io/instance</code>. The lab schema accepts only simple lowercase unprefixed keys. This narrower convention excludes the reserved keys.</p>
+<h2 id="9-optional-hpa-template">9. Optional HPA template</h2>
+<p><code>charts/demo-app/templates/hpa.yaml</code>:</p>
+<pre class="gotemplate" tabindex="0"><code>{{- if .Values.autoscaling.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  namespace: {{ .Release.Namespace | quote }}
+  name: {{ include "demo-app.fullname" . | quote }}
+  labels:
+    {{- include "demo-app.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "demo-app.fullname" . | quote }}
+  minReplicas: {{ .Values.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.autoscaling.targetCPUUtilizationPercentage }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: {{ .Values.autoscaling.scaleDownStabilizationSeconds }}
+{{- end }}</code></pre>
+<p>HPA requires the metrics API and meaningful CPU requests. A successful Helm render does not establish that HPA can scale.</p>
+<h2 id="10-optional-pdb-template">10. Optional PDB template</h2>
+<p><code>charts/demo-app/templates/pdb.yaml</code>:</p>
+<pre class="gotemplate" tabindex="0"><code>{{- if .Values.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  namespace: {{ .Release.Namespace | quote }}
+  name: {{ include "demo-app.fullname" . | quote }}
+  labels:
+    {{- include "demo-app.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "demo-app.selectorLabels" . | nindent 6 }}
+{{- end }}</code></pre>
+<p>A PDB constrains requests through the Eviction API. Direct Pod deletion, Deployment rollouts and involuntary node loss can still reduce availability. At three healthy replicas and <code>minAvailable: 2</code>, one eviction is normally possible. Check <code>status.disruptionsAllowed</code> before maintenance and avoid overlapping PDBs.</p>
+<h2 id="11-optional-networkpolicy-template">11. Optional NetworkPolicy template</h2>
+<p><code>charts/demo-app/templates/networkpolicy.yaml</code>:</p>
+<pre class="gotemplate" tabindex="0"><code>{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  namespace: {{ .Release.Namespace | quote }}
+  name: {{ include "demo-app.fullname" . }}-ingress
+  labels:
+    {{- include "demo-app.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "demo-app.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    {{- if .Values.networkPolicy.allowSameNamespaceIngress }}
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.service.targetPort }}
+    {{- else }}
+    []
+    {{- end }}
+{{- end }}</code></pre>
+<p>This optional policy is deliberately <strong>off by default</strong>. With <code>allowSameNamespaceIngress: true</code>, it permits same-namespace Pods on TCP 8080. With <code>false</code>, it grants no ingress. Other applicable policies can still allow traffic because rules are additive. Traffic from the local node has special handling. This policy leaves egress unchanged. Verify CNI enforcement and test expected access from clients, ingress controllers and monitoring Pods.</p>
+<h2 id="12-strengthen-valuesschemajson">12. Strengthen values.schema.json</h2>
+<p>Replace <code>charts/demo-app/values.schema.json</code> with:</p>
+<pre class="json" tabindex="0"><code>{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["replicaCount","image","nameOverride","fullnameOverride","serviceAccount","service","config","resources","deployment","probes","securityContext","autoscaling","podDisruptionBudget","networkPolicy","extraLabels"],
+  "properties": {
+    "replicaCount": {"type":"integer","minimum":1,"maximum":20},
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository","digest","pullPolicy"],
+      "properties": {
+        "repository": {"type":"string","pattern":"^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/[a-z0-9]+([._/-][a-z0-9]+)*$"},
+        "digest": {"type":"string","pattern":"^sha256:[a-f0-9]{64}$","maxLength":71},
+        "pullPolicy": {"enum":["IfNotPresent","Always"]}
+      }
+    },
+    "nameOverride": {"type":"string","pattern":"^$|^[a-z]([-a-z0-9]*[a-z0-9])?$","maxLength":63},
+    "fullnameOverride": {"type":"string","pattern":"^$|^[a-z]([-a-z0-9]*[a-z0-9])?$","maxLength":63},
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["create","name"],
+      "properties": {
+        "create": {"type":"boolean"},
+        "name": {"type":"string","pattern":"^$|^[a-z]([-a-z0-9]*[a-z0-9])?$","maxLength":63}
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type","port","targetPort"],
+      "properties": {
+        "type": {"enum":["ClusterIP"]},
+        "port": {"type":"integer","minimum":1,"maximum":65535},
+        "targetPort": {"enum":[8080]}
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["appEnv","featureEnabled","logLevel"],
+      "properties": {
+        "appEnv": {"enum":["dev","test","staging","prod"]},
+        "featureEnabled": {"type":"boolean"},
+        "logLevel": {"enum":["debug","info","warn","error"]}
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requests","limits"],
+      "properties": {
+        "requests": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cpu","memory"],
+          "properties": {
+            "cpu": {"type":"string","pattern":"^[1-9][0-9]*m$"},
+            "memory": {"type":"string","pattern":"^[1-9][0-9]*Mi$"}
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cpu","memory"],
+          "properties": {
+            "cpu": {"type":"string","pattern":"^[1-9][0-9]*m$"},
+            "memory": {"type":"string","pattern":"^[1-9][0-9]*Mi$"}
+          }
+        }
+      }
+    },
+    "deployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxSurge","maxUnavailable","minReadySeconds","progressDeadlineSeconds"],
+      "properties": {
+        "maxSurge": {"type":"integer","minimum":0},
+        "maxUnavailable": {"type":"integer","minimum":0},
+        "minReadySeconds": {"type":"integer","minimum":0},
+        "progressDeadlineSeconds": {"type":"integer","minimum":1}
+      },
+      "not": {"properties":{"maxSurge":{"const":0},"maxUnavailable":{"const":0}}}
+    },
+    "probes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startup","readiness","liveness"],
+      "properties": {
+        "startup": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["failureThreshold","periodSeconds"],
+          "properties": {"failureThreshold":{"type":"integer","minimum":1},"periodSeconds":{"type":"integer","minimum":1}}
+        },
+        "readiness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["periodSeconds","timeoutSeconds"],
+          "properties": {"periodSeconds":{"type":"integer","minimum":1},"timeoutSeconds":{"type":"integer","minimum":1}}
+        },
+        "liveness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["periodSeconds","timeoutSeconds"],
+          "properties": {"periodSeconds":{"type":"integer","minimum":1},"timeoutSeconds":{"type":"integer","minimum":1}}
+        }
+      }
+    },
+    "securityContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runAsUser","runAsGroup"],
+      "properties": {"runAsUser":{"type":"integer","minimum":1},"runAsGroup":{"type":"integer","minimum":1}}
+    },
+    "autoscaling": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "minReplicas",
+        "maxReplicas",
+        "targetCPUUtilizationPercentage",
+        "scaleDownStabilizationSeconds"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "minReplicas": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "maxReplicas": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "targetCPUUtilizationPercentage": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "scaleDownStabilizationSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600
+        }
+      },
+      "additionalProperties": false
+    },
+    "podDisruptionBudget": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "minAvailable"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "minAvailable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        }
+      },
+      "additionalProperties": false
+    },
+    "networkPolicy": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "allowSameNamespaceIngress"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "allowSameNamespaceIngress": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "extraLabels": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$|^[a-z]$",
+        "maxLength": 63
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^$|^[a-zA-Z0-9]([-a-zA-Z0-9_.]*[a-zA-Z0-9])?$",
+        "maxLength": 63
+      }
+    }
+  }
+}</code></pre>
+<p>The schema preserves the Chapter 031 restrictions and validates the merged values. It excludes prefixed labels by design. The next step compares values across fields. Run <code>helm template</code> as well as lint because lint can suppress <code>required</code> and <code>fail</code> errors.</p>
+<h2 id="13-cross-field-validation-guards">13. Cross-field validation guards</h2>
+<p>Add to the <strong>top</strong> of <code>charts/demo-app/templates/deployment.yaml</code>, before <code>apiVersion</code>:</p>
+<pre class="gotemplate" tabindex="0"><code>{{- if and .Values.autoscaling.enabled (gt (int .Values.autoscaling.minReplicas) (int .Values.autoscaling.maxReplicas)) -}}
+{{- fail "autoscaling.minReplicas must be &lt;= autoscaling.maxReplicas" -}}
+{{- end -}}
+{{- if le (int .Values.deployment.progressDeadlineSeconds) (int .Values.deployment.minReadySeconds) -}}
+{{- fail "progressDeadlineSeconds must exceed minReadySeconds" -}}
+{{- end -}}
+{{- $floor := int .Values.replicaCount -}}
+{{- if .Values.autoscaling.enabled -}}
+{{- $floor = int .Values.autoscaling.minReplicas -}}
+{{- end -}}
+{{- if and .Values.podDisruptionBudget.enabled (ge (int .Values.podDisruptionBudget.minAvailable) $floor) -}}
+{{- fail "PDB minAvailable must be below the replica floor for this lab" -}}
+{{- end -}}
+{{- range $key, $_ := .Values.extraLabels -}}
+{{- if or (eq $key "app.kubernetes.io/name") (eq $key "app.kubernetes.io/instance") -}}
+{{- fail (printf "extraLabels cannot override reserved selector label %s" $key) -}}
+{{- end -}}
+{{- end -}}</code></pre>
+<p>The lab reserves room for one voluntary eviction at the configured replica floor. This is a chart policy. Kubernetes also supports stricter budgets that block drains. Check actual readiness, quorum and admission policy separately.</p>
+<h2 id="14-environment-overlays">14. Environment overlays</h2>
+<p><code>environments/dev/values.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>replicaCount: 2
+config:
+  appEnv: dev
+  featureEnabled: true
+  logLevel: debug
+autoscaling:
+  enabled: false
+podDisruptionBudget:
+  enabled: false
+networkPolicy:
+  enabled: false</code></pre>
+<p><code>environments/test/values.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>replicaCount: 2
+config:
+  appEnv: test
+  featureEnabled: false
+  logLevel: info</code></pre>
+<p><code>environments/staging/values.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>replicaCount: 3
+config:
+  appEnv: staging
+  featureEnabled: false
+  logLevel: info
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 6
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2</code></pre>
+<p><code>environments/prod/values.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>replicaCount: 3
+config:
+  appEnv: prod
+  featureEnabled: false
+  logLevel: warn
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 8
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2</code></pre>
+<p>These are examples for <strong>offline rendering</strong>. Do not treat the shared-cluster production namespace as a sufficient isolation boundary for critical workloads.</p>
+<h2 id="15-render-and-inspect-all-environments">15. Render and inspect all environments</h2>
+<pre class="bash" tabindex="0"><code>(
+  set -eu
+  helm lint charts/demo-app --strict
+  for env in dev test staging prod; do
+    file="environments/$env/values.yaml"
+    helm lint charts/demo-app --strict --namespace "demo-$env" -f "$file"
+    helm template "demo-$env" charts/demo-app --namespace "demo-$env" \
+      -f "$file" &gt; "rendered-$env.yaml"
+    test -s "rendered-$env.yaml"
+  done
+)</code></pre>
+<p>Expected: Dev/Test render Deployment, ConfigMap, Service and ServiceAccount; Staging/Prod additionally render HPA and PDB. NetworkPolicy is absent until explicitly enabled.</p>
+<p>Inspect the rendered YAML for:</p>
+<ul>
+<li>Identical selector labels across Deployment/Service/PDB.</li>
+<li>Non-root security context, requests, limits and probes.</li>
+<li>No <code>spec.replicas</code> when HPA is enabled.</li>
+<li>Correct environment configuration.</li>
+<li>Digest-based image reference.</li>
+<li>ConfigMap checksum annotation.</li>
+<li>No plaintext secrets.</li>
+</ul>
+<h2 id="16-negative-tests">16. Negative tests</h2>
+<p>Run <code>mkdir -p tests/negative-values</code> first.</p>
+<p>Create <code>tests/negative-values/invalid-replicas.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>replicaCount: 0</code></pre>
+<p>Create <code>tests/negative-values/invalid-image.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>image:
+  digest: latest</code></pre>
+<p>Create <code>tests/negative-values/invalid-network.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>networkPolicy:
+  enabled: "yes"</code></pre>
+<p>Run this block from the repository root. The baseline must succeed. Each invalid case must fail with the expected diagnostic so that an unrelated parse error cannot pass the suite.</p>
+<pre class="bash" tabindex="0"><code>(
+  set -eu
+  render() { helm template demo-dev charts/demo-app --namespace demo-dev "$@"; }
+  render &gt;/dev/null
+  reject() {
+    expected=$1
+    shift
+    if output=$(render "$@" 2&gt;&amp;1); then
+      echo "Unexpected success for $expected" &gt;&amp;2
+      exit 1
+    fi
+    printf '%s\n' "$output" | grep -F -- "$expected" &gt;/dev/null || {
+      echo "Unexpected failure for $expected" &gt;&amp;2
+      exit 1
+    }
+  }
+  reject replicaCount -f tests/negative-values/invalid-replicas.yaml
+  reject digest -f tests/negative-values/invalid-image.yaml
+  reject networkPolicy -f tests/negative-values/invalid-network.yaml
+  reject "autoscaling.minReplicas must" --set autoscaling.enabled=true,autoscaling.minReplicas=8
+  reject "PDB minAvailable must" --set autoscaling.enabled=true,podDisruptionBudget.enabled=true,podDisruptionBudget.minAvailable=2
+  reject app.kubernetes.io/name --set-string 'extraLabels.app\.kubernetes\.io/name=overridden'
+)</code></pre>
+<p>Single quotes preserve the backslashes that escape dots in the literal label key. Save the block as <code>tests/negative.sh</code> for CI.</p>
+<h2 id="17-helm-values-precedence-pitfalls">17. Helm values precedence pitfalls</h2>
+<p>Typical precedence: chart defaults, <code>-f</code> files in supplied order, then CLI overrides. Later files/overrides win.</p>
+<ul>
+<li>Maps are merged by key; lists are generally replaced rather than merged item-by-item.</li>
+<li>YAML <code>true</code> and <code>"true"</code> have different types.</li>
+<li><code>--set</code> may infer numbers/booleans; use <code>--set-string</code> when strings are required.</li>
+<li>A <code>null</code> value can remove an inherited key and break a template.</li>
+<li><code>default</code> treats some values, including <code>false</code> and <code>0</code>, as empty; use explicit conditionals when those are meaningful.</li>
+</ul>
+<p>Avoid production-only <code>--set</code> overrides outside version-controlled GitOps state.</p>
+<h2 id="18-gitlab-ci-validation-workflow">18. GitLab CI validation workflow</h2>
+<p>Illustrative <code>.gitlab-ci.yml</code> job:</p>
+<pre class="yaml" tabindex="0"><code>stages: [validate]
+helm_advanced_validation:
+  stage: validate
+  image:
+    name: "registry.example.com/platform/helm@sha256:&lt;APPROVED_TOOL_HEX&gt;"
+    entrypoint: [""]
+  tags: [mr-validation]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+  script:
+    - |
+      set -eu
+      helm lint charts/demo-app --strict
+      for env in dev test staging prod; do
+        file="environments/$env/values.yaml"
+        helm lint charts/demo-app --strict --namespace "demo-$env" -f "$file"
+        helm template "demo-$env" charts/demo-app --namespace "demo-$env" \
+          -f "$file" &gt; "rendered-$env.yaml"
+        test -s "rendered-$env.yaml"
+      done
+      sh tests/negative.sh</code></pre>
+<p>Replace the tool-image placeholder with an approved real digest. Add policy-as-code and schema validation to the production pipeline; rendering alone is not enough. Use an isolated runner with Helm, sh and grep, without deployment credentials. This job retains no rendered artifacts. Merge the validate stage and job into any existing pipeline.</p>
+<h2 id="19-gitops-integration-and-field-ownership">19. GitOps integration and field ownership</h2>
+<p>Argo CD renders the chart from reviewed Git state. It normally does not create Helm's release history, so use a <strong>Git revert</strong> for durable rollback.</p>
+<p>When HPA is enabled:</p>
+<ul>
+<li>Omit Deployment <code>spec.replicas</code> from the chart output.</li>
+<li>Review server-side apply ownership and Argo CD diff behavior.</li>
+<li>Verify HPA is not fighting another controller.</li>
+<li>Check resource quota and surge capacity.</li>
+</ul>
+<p>Keep Application and Helm release names aligned (<code>demo-dev</code> through <code>demo-prod</code>) when tracking uses <code>app.kubernetes.io/instance</code>. Overwriting the instance label can break selectors. Rehearse the HPA handoff in isolation because removing an existing replica field can temporarily reset capacity to one.</p>
+<p>Use separate Argo CD Applications and namespaces for Dev/Test/Staging/Prod. Promote one verified image digest; do not rebuild independently for each environment.</p>
+<h2 id="20-troubleshooting-runbook">20. Troubleshooting runbook</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>SRE response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Template parse error</td>
+<td>Bad Go-template delimiters or whitespace</td>
+<td><code>helm template --debug</code></td>
+</tr>
+<tr class="even">
+<td>YAML indentation error</td>
+<td>Incorrect <code>nindent</code>/trim markers</td>
+<td>Inspect rendered YAML</td>
+</tr>
+<tr class="odd">
+<td>Missing key</td>
+<td>Wrong scope inside <code>with</code>/<code>range</code></td>
+<td>Use <code>$</code> root or pass context</td>
+</tr>
+<tr class="even">
+<td>Schema failure</td>
+<td>Invalid type/range</td>
+<td>Correct values file</td>
+</tr>
+<tr class="odd">
+<td>HPA render missing</td>
+<td><code>autoscaling.enabled=false</code></td>
+<td>Inspect overlay</td>
+</tr>
+<tr class="even">
+<td>PDB blocks maintenance</td>
+<td><code>minAvailable</code> too strict</td>
+<td>Review replica count and policy</td>
+</tr>
+<tr class="odd">
+<td>Service no endpoints</td>
+<td>Selector mismatch</td>
+<td>Compare helper outputs</td>
+</tr>
+<tr class="even">
+<td>ConfigMap update stale</td>
+<td>Missing checksum or rollout</td>
+<td>Inspect Pod template revision</td>
+</tr>
+<tr class="odd">
+<td>Network outage after policy</td>
+<td>Incorrect allowed flows</td>
+<td>Revert policy, validate CNI</td>
+</tr>
+<tr class="even">
+<td>Argo CD drift</td>
+<td>Competing managers or manual changes</td>
+<td>Restore Git ownership</td>
+</tr>
+<tr class="odd">
+<td>Image pull failure</td>
+<td>Invalid digest/registry permissions</td>
+<td>Verify OCI artifact and events</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="21-operational-recovery">21. Operational recovery</h2>
+<ol type="1">
+<li>Identify the changed chart version, values file and GitOps commit.</li>
+<li>Render the last known-good configuration.</li>
+<li>Compare Deployment selectors, image digests, resources and policies.</li>
+<li>Stop further promotion.</li>
+<li>Revert the approved GitOps commit and allow Argo CD to reconcile.</li>
+<li>Verify ready Pods, EndpointSlices, application SLOs and HPA/PDB state.</li>
+<li>Record incident evidence and preventive checks.</li>
+</ol>
+<p>For a standalone disposable Helm release (not Argo CD-managed), <code>helm history</code> and <code>helm rollback</code> may be used. Never mix independent managers for the same Kubernetes objects.</p>
+<h2 id="22-acceptance-checklist">22. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Reusable helper templates render stable names and labels.</label></li>
+<li><label><input type="checkbox">ConfigMap checksum changes on configuration update.</label></li>
+<li><label><input type="checkbox">HPA template is conditional and omits Deployment replicas.</label></li>
+<li><label><input type="checkbox">PDB and NetworkPolicy are disabled unless configured.</label></li>
+<li><label><input type="checkbox">JSON schema rejects invalid digest, replica count and types.</label></li>
+<li><label><input type="checkbox">Cross-field guards reject HPA min/max mismatch.</label></li>
+<li><label><input type="checkbox">Reserved selector labels cannot be overridden.</label></li>
+<li><label><input type="checkbox">All four environment overlays render correctly.</label></li>
+<li><label><input type="checkbox">No secret values are committed or rendered.</label></li>
+<li><label><input type="checkbox">GitLab CI validation design is documented.</label></li>
+<li><label><input type="checkbox">Argo CD field ownership and rollback behavior understood.</label></li>
+<li><label><input type="checkbox">Negative tests and recovery results recorded.</label></li>
+</ul>
+<h2 id="23-evidence-worksheet">23. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 032 — ADVANCED HELM TEMPLATES AND SCHEMA
+Date:
+Chart version:
+Helm version:
+Source commit:
+Rendered Dev/Test/Staging/Prod:
+Selector label consistency:
+ConfigMap checksum before/after:
+HPA enabled/replicas ownership:
+PDB minAvailable review:
+NetworkPolicy ingress-flow review:
+JSON schema negative tests:
+Cross-field guard negative tests:
+Image digest verification status:
+CI validation results:
+GitOps rollback commit:
+Reviewer:
+Open risks and owners:</code></pre>
+<h2 id="24-knowledge-checks">24. Knowledge checks</h2>
+<ol type="1">
+<li>What is the difference between <code>include</code> and a direct template definition?</li>
+<li>Why is <code>$</code> useful inside <code>range</code> and <code>with</code>?</li>
+<li>Why must selector labels remain stable across releases?</li>
+<li>What problem does a ConfigMap checksum solve?</li>
+<li>Why should HPA-enabled Deployments avoid independent replica management?</li>
+<li>Which invariants cannot be enforced by the provided JSON schema alone?</li>
+<li>Why is <code>default</code> risky for boolean false and numeric zero?</li>
+<li>Why must a NetworkPolicy template be disabled until required traffic flows are tested?</li>
+</ol>
+<h2 id="25-completion">25. Completion</h2>
+<p><strong>Pass:</strong> You render and validate a reusable enterprise chart with optional autoscaling and disruption controls, schema-enforced values, negative tests and GitOps-compatible ownership.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://helm.sh/docs/chart_template_guide/named_templates/">Helm named templates</a></li>
+<li><a href="https://helm.sh/docs/chart_template_guide/function_list/">Helm function list</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Kubernetes horizontal autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes network policies</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD Helm integration</a></li>
+<li><a href="https://helm.sh/docs/topics/charts/">Helm chart schemas</a></li>
+</ul>
+<hr>
+<p><a href="031-helm-architecture-charts-templates-values-fundamentals.html">← Previous · 031</a> · <a href="../index.html">GitOps index</a> · <a href="033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.html">Next · 033 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.md">Markdown source</a></footer></main></div></body></html>

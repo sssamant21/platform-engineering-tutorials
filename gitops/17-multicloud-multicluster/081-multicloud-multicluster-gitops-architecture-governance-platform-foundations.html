@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 081 — Multi-Cloud and Multi-Cluster GitOps Architecture, Governance and Platform Foundations</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture-options">2. Architecture options</a><a href="#3-reference-architecture">3. Reference architecture</a><a href="#4-multi-cloud-is-not-multi-region-dr">4. Multi-cloud is not multi-region DR</a><a href="#5-cluster-inventory-contract">5. Cluster inventory contract</a><a href="#6-gitops-repository-model">6. GitOps repository model</a><a href="#7-fleet-control-plane-ownership">7. Fleet control-plane ownership</a><a href="#8-cluster-onboarding-lifecycle">8. Cluster onboarding lifecycle</a><a href="#9-remote-cluster-authentication">9. Remote cluster authentication</a><a href="#10-network-reachability">10. Network reachability</a><a href="#11-argo-cd-appproject-governance">11. Argo CD AppProject governance</a><a href="#12-applicationset-cluster-generator">12. ApplicationSet cluster generator</a><a href="#13-applicationset-templating-risks">13. ApplicationSet templating risks</a><a href="#14-environment-promotion">14. Environment promotion</a><a href="#15-cohort-based-rollout">15. Cohort-based rollout</a><a href="#16-cloud-identity-boundaries">16. Cloud identity boundaries</a><a href="#17-secret-management">17. Secret management</a><a href="#18-registry-and-artifact-strategy">18. Registry and artifact strategy</a><a href="#19-multi-cloud-network-boundaries">19. Multi-cloud network boundaries</a><a href="#20-policy-as-code">20. Policy-as-code</a><a href="#21-multi-cluster-observability">21. Multi-cluster observability</a><a href="#22-reliability-objectives">22. Reliability objectives</a><a href="#23-cost-governance">23. Cost governance</a><a href="#24-disaster-recovery-foundations">24. Disaster recovery foundations</a><a href="#25-operational-guardrails">25. Operational guardrails</a><a href="#26-lab-a--fleet-inventory">26. Lab A — Fleet inventory</a><a href="#27-lab-b--multi-cloud-network-preflight">27. Lab B — Multi-cloud network preflight</a><a href="#28-lab-c--remote-rbac-scope">28. Lab C — Remote RBAC scope</a><a href="#29-lab-d--argo-cd-cluster-registration">29. Lab D — Argo CD cluster registration</a><a href="#30-lab-e--appproject-isolation">30. Lab E — AppProject isolation</a><a href="#31-lab-f--applicationset-discovery">31. Lab F — ApplicationSet discovery</a><a href="#32-lab-g--selector-poisoning-test">32. Lab G — Selector poisoning test</a><a href="#33-lab-h--provider-specific-workload-identity">33. Lab H — Provider-specific workload identity</a><a href="#34-lab-i--secret-delivery">34. Lab I — Secret delivery</a><a href="#35-lab-j--immutable-artifact-promotion">35. Lab J — Immutable artifact promotion</a><a href="#36-lab-k--progressive-fleet-rollout">36. Lab K — Progressive fleet rollout</a><a href="#37-lab-l--cross-cloud-policy-validation">37. Lab L — Cross-cloud policy validation</a><a href="#38-lab-m--drift-detection">38. Lab M — Drift detection</a><a href="#39-lab-n--multi-cluster-observability">39. Lab N — Multi-cluster observability</a><a href="#40-lab-o--fleet-outage-tabletop">40. Lab O — Fleet outage tabletop</a><a href="#41-troubleshooting--eighteen-scenarios">41. Troubleshooting — eighteen scenarios</a><a href="#42-runbook--remote-cluster-registration-outage">42. Runbook — remote cluster registration outage</a><a href="#43-runbook--applicationset-targeting-incident">43. Runbook — ApplicationSet targeting incident</a><a href="#44-runbook--cross-cloud-identity-or-secret-outage">44. Runbook — cross-cloud identity or secret outage</a><a href="#45-runbook--fleet-deployment-regression">45. Runbook — fleet deployment regression</a><a href="#46-runbook--central-argo-cd-outage">46. Runbook — central Argo CD outage</a><a href="#47-evidence-template">47. Evidence template</a><a href="#48-scored-operational-readiness">48. Scored operational readiness</a><a href="#49-final-acceptance-checklist">49. Final acceptance checklist</a><a href="#50-knowledge-check">50. Knowledge check</a><a href="#51-references">51. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-081--multi-cloud-and-multi-cluster-gitops-architecture-governance-and-platform-foundations">Chapter 081 — Multi-Cloud and Multi-Cluster GitOps Architecture, Governance and Platform Foundations</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 17:</strong> Multi-Cloud and Multi-Cluster GitOps<br>
+<strong>Chapter:</strong> 081 / 100<br>
+<strong>Audience:</strong> SREs, Platform Engineers, DevSecOps, Cloud Architects, Security Engineers and Incident Commanders</p>
+<blockquote>
+<p><strong>Safety:</strong> Use isolated non-production EKS, AKS and GKE clusters with synthetic applications and data. Multi-cluster controllers can propagate mistakes across environments. Do not register production clusters with broad cluster-admin credentials, enable unrestricted automated pruning, or use shared wildcard destinations. Every change must have a defined blast radius, rollback and independent approval.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>By the end of this chapter, you can:</p>
+<ol type="1">
+<li>Design a GitOps control plane across EKS, AKS and GKE.</li>
+<li>Compare centralized, distributed and hub-and-spoke Argo CD topologies.</li>
+<li>Define cluster identity, metadata and ownership contracts.</li>
+<li>Register remote clusters with least-privilege access.</li>
+<li>Deploy workloads using ApplicationSets and cluster generators.</li>
+<li>Isolate environments through AppProjects, namespaces and policy.</li>
+<li>Implement cloud-specific workload identity without static credentials.</li>
+<li>Design cross-cloud networking, DNS, registry and secret boundaries.</li>
+<li>Establish safe GitLab promotion and drift management.</li>
+<li>Measure multi-cluster SLOs, capacity, cost and recovery readiness.</li>
+</ol>
+<h2 id="2-architecture-options">2. Architecture options</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Model</th>
+<th>Advantages</th>
+<th>Risks</th>
+<th>Typical use</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Central Argo CD managing remote clusters</td>
+<td>Unified inventory and rollout</td>
+<td>Control-plane concentration, remote credential/network dependency</td>
+<td>Small-to-medium fleets</td>
+</tr>
+<tr class="even">
+<td>Per-cluster Argo CD</td>
+<td>Strong blast-radius isolation, local recovery</td>
+<td>More controllers and governance overhead</td>
+<td>Regulated and high-criticality workloads</td>
+</tr>
+<tr class="odd">
+<td>Regional/hub-and-spoke controllers</td>
+<td>Balance of local autonomy and fleet governance</td>
+<td>More complex routing and lifecycle</td>
+<td>Large multi-region fleets</td>
+</tr>
+<tr class="even">
+<td>Pull-based agent design</td>
+<td>Reduces inbound connectivity requirements</td>
+<td>Product-specific agent trust and operations</td>
+<td>Restricted/private networks</td>
+</tr>
+</tbody>
+</table>
+</div><p>Choose based on failure domains, sovereignty, security, network reachability and recovery objectives. A single central Argo CD installation is not automatically highly available across clouds.</p>
+<h2 id="3-reference-architecture">3. Reference architecture</h2>
+<pre class="text" tabindex="0"><code>                   GitLab protected repositories
+                       /              \
+            Infrastructure IaC     GitOps desired state
+                    |                    |
+             EKS / AKS / GKE       CI policy gates
+                    |                    |
+          cloud IAM federation      signed image digests
+                    |                    |
+         Cluster inventory / ownership registry
+                    |
+            Fleet governance contract
+                    |
+       Argo CD management namespace
+       AppProject + ApplicationSet
+              Applications
+             /     |      \
+          EKS     AKS     GKE
+           |       |       |
+       workloads workloads workloads
+           \           |         /
+         metrics / audit / SLO aggregation
+                    |
+            SRE incident command</code></pre>
+<p>In this central model, the AppProject, ApplicationSet and generated Applications live on the management cluster. The application controller connects to each destination API. Losing that controller interrupts reconciliation. Existing workloads may continue serving while their dependencies remain available.</p>
+<h2 id="4-multi-cloud-is-not-multi-region-dr">4. Multi-cloud is not multi-region DR</h2>
+<p>A fleet of clusters across cloud providers provides potential placement diversity but not guaranteed service recovery. Applications may still depend on one database, one identity provider, one registry, one DNS zone or one Git server.</p>
+<p>Map shared dependencies and failure domains before claiming resilience. Define data replication, write ownership, backup integrity, traffic steering and RPO/RTO independently of cluster count.</p>
+<h2 id="5-cluster-inventory-contract">5. Cluster inventory contract</h2>
+<p>Every managed cluster must have a stable identifier, environment, provider, region, tenant, owner, security tier, lifecycle state and operational contact.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Secret
+metadata:
+  name: cluster-eks-staging
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: cluster
+    platform.example.com/cluster-id: eks-staging
+    platform.example.com/owner: platform
+    platform.example.com/security-tier: internal
+    platform.example.com/provider: aws
+    platform.example.com/environment: staging
+    platform.example.com/region: us-east-1
+    platform.example.com/tenant: shared
+    platform.example.com/lifecycle: active
+  annotations:
+    platform.example.com/contact: platform@example.invalid
+type: Opaque
+stringData:
+  name: eks-staging
+  server: https://eks-staging.example.invalid
+  namespaces: demo-staging
+  clusterResources: "false"
+  config: |
+    {}</code></pre>
+<p><strong>Illustration only:</strong> This is not a functional secure cluster registration. Never commit a live Argo CD cluster Secret or token to Git. Use a supported registration mechanism with short-lived/federated credentials or securely provisioned cluster credentials, narrow permissions and a tested rotation process. Treat labels as untrusted until governance validates them.</p>
+<p>For this exercise, require unique, immutable registration names equal to the inventory IDs. Bind each ID to the approved endpoint and provider resource identity. Reapprove replacements, even if they reuse a DNS name. Restrict the registration to the precreated demo-staging namespace. This narrows Argo CD discovery and management. Enforce the same scope at the remote API. Do not export raw Secret objects for inventory checks.</p>
+<h2 id="6-gitops-repository-model">6. GitOps repository model</h2>
+<pre class="text" tabindex="0"><code>gitops/
+  fleet/
+    inventory/
+    policies/
+    applicationsets/
+    promotion/
+  clusters/
+    eks-staging/
+      platform/
+      applications/
+    aks-staging/
+      platform/
+      applications/
+    gke-staging/
+      platform/
+      applications/
+  apps/
+    demo/
+      base/
+      overlays/
+        staging/
+        production/
+  security/
+    projects/
+    policies/
+  runbooks/
+    cluster-registration.md
+    remote-sync.md
+    credential-rotation.md
+    rollback.md
+    fleet-outage.md</code></pre>
+<p>Prefer immutable artifact references and explicit per-environment configuration. Avoid copying secrets, kubeconfigs or raw remote cluster tokens into repositories.</p>
+<h2 id="7-fleet-control-plane-ownership">7. Fleet control-plane ownership</h2>
+<p>Terraform or the approved IaC system owns cloud infrastructure, networking, cluster IAM and foundational configuration. Argo CD owns delegated Kubernetes resources. GitLab CI validates, builds, signs and proposes promotion changes.</p>
+<p>Fleet inventory should be reconciled through a governed source of truth. A cluster is not production-ready simply because it appears in the Argo CD UI.</p>
+<h2 id="8-cluster-onboarding-lifecycle">8. Cluster onboarding lifecycle</h2>
+<pre class="text" tabindex="0"><code>Request -&gt; security review -&gt; inventory metadata
+        -&gt; network reachability validation
+        -&gt; scoped identity / Kubernetes RBAC
+        -&gt; cluster registration
+        -&gt; platform add-ons
+        -&gt; policy and observability tests
+        -&gt; application onboarding
+        -&gt; acceptance sign-off</code></pre>
+<p>Onboarding should be idempotent and independently reversible. Record who approved access, which controller owns the cluster and how access is revoked.</p>
+<h2 id="9-remote-cluster-authentication">9. Remote cluster authentication</h2>
+<p>For EKS, use supported AWS identity and Kubernetes access mechanisms; for AKS, use Microsoft Entra and Azure identities; for GKE, use Google Cloud IAM and supported Kubernetes authentication.</p>
+<p>Argo CD remote cluster connectivity requires a Kubernetes API endpoint, usable authentication and authorization through the configured Kubernetes or provider authorizer. Human SSO to Argo CD does not automatically grant Argo CD controller access to remote clusters.</p>
+<p>Where native cloud identity federation is available, prefer short-lived credentials and scoped permissions. Validate the exact Argo CD version and authentication plugin support before assuming a specific cloud auth configuration works.</p>
+<h2 id="10-network-reachability">10. Network reachability</h2>
+<p>Private clusters may require VPN, private connectivity, VPC/VNet peering, transit networks, private DNS or local Argo CD controllers. Never make Kubernetes APIs public solely to simplify GitOps.</p>
+<p>Measure control-plane RTT, DNS resolution, egress firewall rules and TLS certificate trust. Distinguish Argo CD repository connectivity from remote Kubernetes API connectivity.</p>
+<h2 id="11-argo-cd-appproject-governance">11. Argo CD AppProject governance</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: staging-apps
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://gitlab.example.com/platform/gitops-apps.git
+  destinations:
+    - namespace: demo-staging
+      server: https://eks-staging.example.invalid
+    - namespace: demo-staging
+      server: https://aks-staging.example.invalid
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service</code></pre>
+<p>The two exact URLs must match registered servers. Replace all example URLs consistently. Use the same reviewed repository as Section 12. The platform team provisions namespaces, quotas, service accounts and policy. The demo overlay contains only a Deployment and an internal ClusterIP Service. Restrict Service exposure and Pod templates through admission. A principal that creates workloads can indirectly use namespace Secrets and service accounts. Constrain volumes, identity selection, privilege and images even when direct Secret reads are denied.</p>
+<p>Restrict project and ApplicationSet writes to platform administrators. Deny alternate deployment paths via permissive projects, arbitrary Application edits, parameter overrides or direct cluster access. Check all effective destinations, including any project-scoped registrations.</p>
+<h2 id="12-applicationset-cluster-generator">12. ApplicationSet cluster generator</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: demo-staging-fleet
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
+  generators:
+    - clusters:
+        selector:
+          matchLabels:
+            argocd.argoproj.io/secret-type: cluster
+            platform.example.com/tenant: shared
+            platform.example.com/environment: staging
+            platform.example.com/lifecycle: active
+  template:
+    metadata:
+      name: 'demo-{{ .nameNormalized }}'
+      namespace: argocd
+    spec:
+      project: staging-apps
+      source:
+        repoURL: https://gitlab.example.com/platform/gitops-apps.git
+        targetRevision: "0123456789abcdef0123456789abcdef01234567"
+        path: apps/demo/overlays/staging
+      destination:
+        server: '{{ .server }}'
+        namespace: demo-staging</code></pre>
+<p>Replace the illustrative SHA with a reviewed Git commit. The generated Applications require manual sync. Precreate demo-staging. Compare the actual rendered manifests, including explicit namespaces, with the approved scope before authorizing sync. The Secret label excludes the default local cluster without a Secret. A registered local cluster with matching labels can still be selected.</p>
+<p>Three controls have different effects.</p>
+<ul>
+<li>The template omits automated sync. A user with sync permission can still request pruning. Restrict manual actions and review each diff.</li>
+<li>An effective create-update policy retains Applications when generator results shrink. Check controller policy and whether per-set overrides are enabled. A controller-wide policy can take precedence. Test with disposable resources before relying on this behavior. Retained Applications may still be synced and need explicit retirement.</li>
+<li>preserveResourcesOnDeletion prevents the generator from adding the Argo CD resource deletion finalizer to new Applications. Inspect existing finalizers individually. Deleting the parent can still garbage-collect owned Applications. Never use parent deletion to pause rollout. Track any surviving workloads and their new owner.</li>
+</ul>
+<h2 id="13-applicationset-templating-risks">13. ApplicationSet templating risks</h2>
+<p>A malicious or mistaken cluster label can cause unintended placement. Limit who may edit Argo CD cluster Secrets and ApplicationSets. Use validated inventory metadata, separate staging/production controllers or projects, and explicit allowlists for critical destinations.</p>
+<p>Compare exact identities before applying a selector change and again before sync. For example, replacing AKS with an unapproved endpoint still yields two targets. Block that change. Also compare existing Applications with the proposed set to detect retained targets.</p>
+<p>This offline Python check takes a list of generated Application objects and an independently approved mapping from registration IDs to servers. Use a trusted render of the proposed revision. The example deliberately requires short DNS labels so normalization cannot merge distinct names.</p>
+<pre class="python" tabindex="0"><code>import re
+
+def check_targets(apps, approved, revision):
+    if not approved or len(set(approved.values())) != len(approved):
+        raise ValueError("Empty approval or duplicate server")
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Expected a reviewed commit ID")
+    expected = {}
+    for cluster, server in approved.items():
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?", cluster):
+            raise ValueError("Invalid registration ID")
+        expected["demo-" + cluster] = server
+    for app in apps:
+        meta, spec = app["metadata"], app["spec"]
+        name = meta["name"]
+        if meta["namespace"] != "argocd" or name not in expected:
+            raise ValueError("Unexpected or duplicate Application")
+        if spec["destination"] != {"server": expected.pop(name),
+                                   "namespace": "demo-staging"}:
+            raise ValueError("Wrong destination")
+        source = {"repoURL": "https://gitlab.example.com/platform/gitops-apps.git",
+                  "targetRevision": revision, "path": "apps/demo/overlays/staging"}
+        if (spec["project"] != "staging-apps" or spec["source"] != source
+                or "sources" in spec or spec.get("syncPolicy")):
+            raise ValueError("Unexpected project, source or sync policy")
+    if expected:
+        raise ValueError("Missing target")</code></pre>
+<p>Treat any exception as a failed check. Use the demo repository URL above or update both the check and manifests together. Run on proposed objects before API defaulting. This narrow check assumes a trusted inventory and renderer. It does not validate Kubernetes schemas, cloud identity, admission, permissions or live health.</p>
+<h2 id="14-environment-promotion">14. Environment promotion</h2>
+<pre class="text" tabindex="0"><code>Build once -&gt; sign immutable digest
+          -&gt; staging GitOps MR
+          -&gt; staging SLO + security gates
+          -&gt; production GitOps MR
+          -&gt; environment owner approval
+          -&gt; progressive rollout by cohort
+          -&gt; verify and continue / rollback</code></pre>
+<p>Do not rebuild a different artifact for production. Promote the same verified digest. Recheck signatures, attestations and trust policy at each registry. Copying an image may omit associated evidence. For multi-platform artifacts map each runtime image identifier to its platform manifest and signed index.</p>
+<h2 id="15-cohort-based-rollout">15. Cohort-based rollout</h2>
+<p>Partition clusters by environment, region, tenant and risk. Start with a synthetic canary cohort and proceed only after explicit health gates.</p>
+<p>Avoid fleet-wide automated sync of high-risk network, admission, RBAC or storage changes. Changing one template revision updates desired state for the entire selected set. For this manual staging drill, grant sync only for named canary Applications and withhold broader sync rights. For independently pinned cohorts use disjoint generators or sets with separate reviewed revisions. Stop on stale metrics, missing clusters or SLO breaches. Reverting Git still requires a manual sync here.</p>
+<h2 id="16-cloud-identity-boundaries">16. Cloud identity boundaries</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Provider</th>
+<th>Human/cloud IAM</th>
+<th>Workload identity</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>EKS</td>
+<td>AWS IAM and supported Kubernetes access</td>
+<td>EKS Pod Identity or IRSA, depending on design</td>
+</tr>
+<tr class="even">
+<td>AKS</td>
+<td>Microsoft Entra, Azure RBAC, Kubernetes RBAC</td>
+<td>Microsoft Entra Workload ID</td>
+</tr>
+<tr class="odd">
+<td>GKE</td>
+<td>Google Cloud IAM, Kubernetes RBAC</td>
+<td>Workload Identity Federation for GKE</td>
+</tr>
+</tbody>
+</table>
+</div><p>Workload identities must be scoped to the correct cluster, namespace, service account and cloud resource. Never use one static cloud key across providers.</p>
+<ul>
+<li>On EKS, verify the Pod Identity association for the cluster, namespace and service account, agent availability and SDK support. For IRSA verify OIDC issuer, audience and subject.</li>
+<li>On AKS, match the federated credential to the cluster issuer and service account subject. Set the Pod template label <code>azure.workload.identity/use: "true"</code> and verify the intended client identity.</li>
+<li>On GKE, identical namespace and service account names in a shared workload pool may represent the same principal. Separate trust domains or apply supported cluster conditions. Repeat negative tests from a second cluster.</li>
+</ul>
+<h2 id="17-secret-management">17. Secret management</h2>
+<p>Use AWS Secrets Manager, Azure Key Vault and Google Secret Manager through supported CSI or external-secret integration. Centralized governance should specify rotation, audit, naming and access requirements without forcing all secret values into one provider.</p>
+<p>Do not copy decrypted secrets between clouds through GitLab artifacts. Test secret access denial for unrelated clusters.</p>
+<h2 id="18-registry-and-artifact-strategy">18. Registry and artifact strategy</h2>
+<p>Signed immutable images may be replicated into ECR, ACR and Artifact Registry, or retrieved from a trusted common registry with tested network access. Preserve artifact provenance and verify digest equivalence.</p>
+<p>Plan registry outage, rate limits, regional availability, image pull identity and cross-cloud egress costs. A registry URL alone does not guarantee an image can be pulled in a disaster.</p>
+<h2 id="19-multi-cloud-network-boundaries">19. Multi-cloud network boundaries</h2>
+<p>Design per-cloud private API connectivity, DNS, ingress/Gateway, CIDR allocation, egress and interconnect separately. Avoid overlapping Pod/Service CIDRs when direct routing is required.</p>
+<p>Do not assume AWS VPC, Azure VNet and Google Cloud VPC firewall or load-balancer semantics are interchangeable. Standardize intent, not unsupported controller annotations.</p>
+<h2 id="20-policy-as-code">20. Policy-as-code</h2>
+<p>Validate namespace ownership, restricted Pod security, signed images, allowed registries, RBAC, network isolation, quota, backup labeling and safe resource pruning.</p>
+<p>Use a common policy contract with provider-specific adapters. Test admission in audit/warn before enforcement and document exceptions with expiry and owners.</p>
+<h2 id="21-multi-cluster-observability">21. Multi-cluster observability</h2>
+<p>Use bounded cluster, region, provider, environment and service labels. Estimate series count before adding namespace and tenant dimensions. Keep arbitrary tenant IDs and commit SHAs in controlled logs or deployment events. Exclude secrets and patient data.</p>
+<p>Aggregate service SLOs and incident context while preserving local audit ownership and data residency requirements. Monitor Argo CD sync duration, controller health, cluster API connectivity, image pulls, admission denial and workload health.</p>
+<h2 id="22-reliability-objectives">22. Reliability objectives</h2>
+<p>Track per-cluster reconciliation SLO, fleet deployment completion, application availability, drift age and credential rotation age. Set numeric targets using measured baselines.</p>
+<p>A healthy Argo CD Application does not prove user-facing service health. Combine Kubernetes readiness with synthetic probes, application metrics and dependency checks.</p>
+<p>For a ten-minute rollout gate, count approved targets at the reviewed revision with successful sync, healthy resources and fresh passing probes. Divide by the full approved target count. Two healthy clusters and a third with missing telemetry yield 2/3 and block advancement. For request availability, divide total successful requests by total eligible requests across the same window. Check each cluster separately so a busy healthy cluster cannot mask a smaller outage. Treat absent or zero traffic as unknown and run probes.</p>
+<h2 id="23-cost-governance">23. Cost governance</h2>
+<p>Measure per-cloud cluster fees, nodes, load balancers, NAT, private connectivity, logging, storage, egress, registry replication and idle standby resources.</p>
+<p>A multi-cloud design may increase operational cost significantly. Document why the resilience, regulatory or placement benefit justifies the complexity.</p>
+<h2 id="24-disaster-recovery-foundations">24. Disaster recovery foundations</h2>
+<p>Decide whether GitOps controllers are centralized or per-cluster, where their configuration is backed up, how cluster credentials are recovered and how repository outage affects reconciliation.</p>
+<p>Git desired state is not a backup of database content. A recovery cluster needs independent data restore, cloud IAM, secrets, registry and traffic routing.</p>
+<h2 id="25-operational-guardrails">25. Operational guardrails</h2>
+<ul>
+<li>Require protected branches and CODEOWNERS.</li>
+<li>Separate staging and production AppProjects.</li>
+<li>Review generated ApplicationSet targets.</li>
+<li>Restrict cluster Secret mutation.</li>
+<li>Disable unreviewed automated pruning for stateful resources.</li>
+<li>Test least-privilege remote RBAC.</li>
+<li>Preserve immutable artifact provenance.</li>
+<li>Record cluster owner and break-glass path.</li>
+<li>Require measured recovery exercises before production onboarding.</li>
+</ul>
+<h2 id="26-lab-a--fleet-inventory">26. Lab A — Fleet inventory</h2>
+<ol type="1">
+<li>List staging EKS, AKS and GKE clusters.</li>
+<li>Record provider, region, environment, owner and API endpoint.</li>
+<li>Verify each cluster's current access method.</li>
+<li>Confirm no production context is active.</li>
+<li>Validate inventory metadata and lifecycle.</li>
+<li>Archive redacted evidence.</li>
+</ol>
+<p><strong>Pass:</strong> all test clusters have authoritative ownership.</p>
+<h2 id="27-lab-b--multi-cloud-network-preflight">27. Lab B — Multi-cloud network preflight</h2>
+<ol type="1">
+<li>Verify private Kubernetes API connectivity for each cluster.</li>
+<li>Resolve API hostnames from the Argo CD controller network.</li>
+<li>Check TLS trust and egress firewall paths.</li>
+<li>Record connection latency.</li>
+<li>Simulate one isolated unreachable test endpoint.</li>
+<li>Restore connectivity without public exposure.</li>
+</ol>
+<p><strong>Pass:</strong> remote API reachability is understood.</p>
+<h2 id="28-lab-c--remote-rbac-scope">28. Lab C — Remote RBAC scope</h2>
+<ol type="1">
+<li>Create dedicated staging remote identity.</li>
+<li>Grant namespace-scoped read/write as required.</li>
+<li>Verify permitted Deployment read.</li>
+<li>Check denied Secret get/list/watch, namespace creation and writes to a sibling namespace with authorization reviews under the actual identity. Never retrieve live Secret contents.</li>
+<li>Record audit events.</li>
+<li>Revoke test privileges.</li>
+</ol>
+<p><strong>Pass:</strong> required demo operations succeed and all tested forbidden actions are denied. Inspect additional bindings and admission before signing off.</p>
+<h2 id="29-lab-d--argo-cd-cluster-registration">29. Lab D — Argo CD cluster registration</h2>
+<ol type="1">
+<li>Select supported authentication method.</li>
+<li>Register one disposable staging cluster.</li>
+<li>Validate Argo CD connectivity.</li>
+<li>Confirm identity and RBAC.</li>
+<li>Rotate the disposable credential. Revoke old trust and test both renewal and already-issued sessions through expiry.</li>
+<li>Verify controlled recovery.</li>
+</ol>
+<p><strong>Pass:</strong> onboarding and revocation are repeatable.</p>
+<h2 id="30-lab-e--appproject-isolation">30. Lab E — AppProject isolation</h2>
+<ol type="1">
+<li>Create staging AppProject.</li>
+<li>Restrict repository and destination namespace.</li>
+<li>Sync permitted test application.</li>
+<li>Validate a disposable Application against a reachable but unapproved staging destination without syncing.</li>
+<li>Require a project destination error. Connectivity failures are inconclusive.</li>
+<li>Restore reviewed configuration.</li>
+</ol>
+<p><strong>Pass:</strong> projects enforce intended scope.</p>
+<h2 id="31-lab-f--applicationset-discovery">31. Lab F — ApplicationSet discovery</h2>
+<ol type="1">
+<li>Prepare the EKS and AKS registrations with the labels from Section 5 and distinct approved IDs and endpoints. Keep production inaccessible.</li>
+<li>Verify Section 12 deletion settings and manual sync. Render the proposed two Applications in isolation. Run Section 13 against the signed inventory before applying.</li>
+<li>Verify both generated names, endpoints, namespace, project and revision. Check for unexpected existing Applications.</li>
+<li>Approve the third GKE endpoint and add its exact demo-staging destination to the AppProject before activating matching labels.</li>
+<li>Repeat the comparison for three targets. Hold all sync during the removal test.</li>
+<li>Mark GKE inactive. Expect two generator results and three existing Applications under effective create-update. Inspect finalizers, transfer or retire disposable resources under approval, retire the stale Application, remove its project destination, then revoke registration. Verify the two remaining targets.</li>
+</ol>
+<p><strong>Pass:</strong> selectors generate only approved targets.</p>
+<h2 id="32-lab-g--selector-poisoning-test">32. Lab G — Selector poisoning test</h2>
+<ol type="1">
+<li>Create disposable cluster inventory entry.</li>
+<li>Change the environment in an offline copy and substitute an unauthorized endpoint while keeping the expected count.</li>
+<li>Verify governance detects mismatch with source of truth.</li>
+<li>Block production placement.</li>
+<li>Correct metadata.</li>
+<li>Record audit trail.</li>
+</ol>
+<p><strong>Pass:</strong> labels alone cannot bypass approval.</p>
+<h2 id="33-lab-h--provider-specific-workload-identity">33. Lab H — Provider-specific workload identity</h2>
+<ol type="1">
+<li>Deploy synthetic KSA in each cloud.</li>
+<li>Configure EKS IRSA/Pod Identity, AKS Workload ID and GKE WIF as applicable.</li>
+<li>Grant read-only synthetic cloud resource permission.</li>
+<li>Verify authorized read.</li>
+<li>Verify a harmless forbidden action against an expendable resource. Require an authorization error from the intended principal and repeat with an unrelated KSA.</li>
+<li>Revoke test grants.</li>
+</ol>
+<p><strong>Pass:</strong> no cross-cloud static keys.</p>
+<h2 id="34-lab-i--secret-delivery">34. Lab I — Secret delivery</h2>
+<ol type="1">
+<li>Create synthetic secret in each cloud provider.</li>
+<li>Configure supported secret delivery.</li>
+<li>Verify correct cluster access.</li>
+<li>Verify unrelated cluster denial.</li>
+<li>Rotate test secret.</li>
+<li>Confirm application reload and audit.</li>
+</ol>
+<p><strong>Pass:</strong> secrets stay within approved trust boundaries.</p>
+<h2 id="35-lab-j--immutable-artifact-promotion">35. Lab J — Immutable artifact promotion</h2>
+<ol type="1">
+<li>Build synthetic image once.</li>
+<li>Generate SBOM and sign digest.</li>
+<li>Replicate approved artifact to test registries.</li>
+<li>Verify digest equivalence.</li>
+<li>Deploy same digest in two clusters.</li>
+<li>Reconcile runtime identifiers and platform manifests with the signed artifact as in Section 14.</li>
+</ol>
+<p><strong>Pass:</strong> artifact provenance survives promotion.</p>
+<h2 id="36-lab-k--progressive-fleet-rollout">36. Lab K — Progressive fleet rollout</h2>
+<ol type="1">
+<li>Select staging canary cohort.</li>
+<li>Propose protected GitOps MR.</li>
+<li>Sync only canary Application.</li>
+<li>Verify health and SLO.</li>
+<li>Promote to second cohort.</li>
+<li>Stop on synthetic regression and revert.</li>
+</ol>
+<p><strong>Pass:</strong> rollout blast radius is controlled.</p>
+<h2 id="37-lab-l--cross-cloud-policy-validation">37. Lab L — Cross-cloud policy validation</h2>
+<ol type="1">
+<li>Define common Pod security and registry policy.</li>
+<li>Deploy compliant synthetic workload on each cluster.</li>
+<li>Submit separate server-side dry-run requests with one privilege or image violation each. Do not persist either workload.</li>
+<li>Identify each enforcing policy by its denial response. Record warnings separately. If dry-run is unsupported, leave the result pending.</li>
+<li>Review provider-specific exceptions.</li>
+<li>Archive policy evidence.</li>
+</ol>
+<p><strong>Pass:</strong> common intent has effective local enforcement.</p>
+<h2 id="38-lab-m--drift-detection">38. Lab M — Drift detection</h2>
+<ol type="1">
+<li>Deploy approved GitOps revision.</li>
+<li>Change a tracked, non-ignored annotation on a disposable Deployment’s top-level metadata with self-heal disabled.</li>
+<li>Observe OutOfSync state.</li>
+<li>Review expected diff.</li>
+<li>Restore through approved reconciliation.</li>
+<li>Record time to convergence.</li>
+</ol>
+<p><strong>Pass:</strong> drift is detected and recovered safely.</p>
+<h2 id="39-lab-n--multi-cluster-observability">39. Lab N — Multi-cluster observability</h2>
+<ol type="1">
+<li>Tag telemetry by provider, cluster and environment.</li>
+<li>Generate synthetic application error in one cluster.</li>
+<li>Confirm local and aggregated dashboards.</li>
+<li>Validate incident routing to cluster owner.</li>
+<li>Check telemetry cardinality and cost.</li>
+<li>Restore healthy workload.</li>
+</ol>
+<p><strong>Pass:</strong> incidents retain cluster-level attribution.</p>
+<h2 id="40-lab-o--fleet-outage-tabletop">40. Lab O — Fleet outage tabletop</h2>
+<ol type="1">
+<li>Simulate central Argo CD unavailable.</li>
+<li>Determine which clusters continue serving traffic.</li>
+<li>Identify reconciliation and promotion impact.</li>
+<li>Restore controller from reviewed configuration.</li>
+<li>Validate cluster registrations and Application state.</li>
+<li>Record the recovery target, estimated timeline, gaps and follow-up work. Measure actual downtime in a separate drill.</li>
+</ol>
+<p><strong>Pass:</strong> participants identify write controls and recovery owners. A tabletop cannot establish actual recovery time.</p>
+<h2 id="41-troubleshooting--eighteen-scenarios">41. Troubleshooting — eighteen scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Cluster Unknown</td>
+<td>API unreachable</td>
+<td>Verify private path</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>TLS handshake fails</td>
+<td>CA or endpoint mismatch</td>
+<td>Restore trust</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Remote sync Forbidden</td>
+<td>RBAC insufficient</td>
+<td>Correct scoped role</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Remote auth expires</td>
+<td>Token/federation issue</td>
+<td>Rotate identity</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>ApplicationSet generates no apps</td>
+<td>Label selector mismatch</td>
+<td>Inspect inventory</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>ApplicationSet targets wrong cluster</td>
+<td>Misleading metadata</td>
+<td>Enforce allowlist</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Production sync unexpectedly proposed</td>
+<td>Broad AppProject</td>
+<td>Restrict destination</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Git repository unreachable</td>
+<td>DNS/credentials</td>
+<td>Restore repo access</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>EKS API auth fails</td>
+<td>AWS identity/access</td>
+<td>Verify auth path</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>AKS auth fails</td>
+<td>Entra federation/RBAC</td>
+<td>Repair scoped access</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>GKE auth fails</td>
+<td>Google IAM/plugin</td>
+<td>Repair supported auth</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Secret retrieval fails</td>
+<td>Provider IAM/CSI</td>
+<td>Restore least privilege</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>ImagePullBackOff</td>
+<td>Registry IAM/egress</td>
+<td>Fix pull path</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Admission rejects app</td>
+<td>Policy/signature</td>
+<td>Fix compliant artifact</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Application OutOfSync</td>
+<td>Live differences or pending revision</td>
+<td>Review diff</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Rollout stalls</td>
+<td>Quota, scheduling or readiness</td>
+<td>Restore capacity</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Fleet metrics missing</td>
+<td>Label/export pipeline</td>
+<td>Repair telemetry</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Controller recovery fails</td>
+<td>Missing credentials/config</td>
+<td>Restore approved bootstrap</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="42-runbook--remote-cluster-registration-outage">42. Runbook — remote cluster registration outage</h2>
+<ol type="1">
+<li>Identify cluster, provider, region and owner.</li>
+<li>Verify remote API DNS, TLS and private routing.</li>
+<li>Check Argo CD cluster registration and authentication.</li>
+<li>Inspect Kubernetes RBAC and cloud IAM.</li>
+<li>Restore scoped access through approved mechanism.</li>
+<li>Validate safe dry-run sync and health.</li>
+<li>Record incident and credential rotation evidence.</li>
+</ol>
+<h2 id="43-runbook--applicationset-targeting-incident">43. Runbook — ApplicationSet targeting incident</h2>
+<ol type="1">
+<li>Block new syncs and automated writes, including manual overrides. Inspect in-flight operations and fence unauthorized access.</li>
+<li>Inspect selector, generated Applications and cluster metadata.</li>
+<li>Compare against authoritative inventory.</li>
+<li>Inspect owner references, deletion policy, pending operations, finalizers and volume retention before changing selectors. Preserve evidence and secure backups.</li>
+<li>Correct placement under review. Explicitly retire retained Applications and transfer or recover affected resources without destructive pruning.</li>
+<li>Verify target count and AppProject restrictions.</li>
+<li>Record blast radius and RCA.</li>
+</ol>
+<h2 id="44-runbook--cross-cloud-identity-or-secret-outage">44. Runbook — cross-cloud identity or secret outage</h2>
+<ol type="1">
+<li>Identify provider, KSA, cloud identity and target resource.</li>
+<li>Review federation subject/audience and scoped IAM.</li>
+<li>Inspect secret CSI/external-secret controller.</li>
+<li>Restore trust without static keys.</li>
+<li>Verify allowed and denied access.</li>
+<li>Rotate compromised credentials if necessary.</li>
+<li>Archive audit events.</li>
+</ol>
+<h2 id="45-runbook--fleet-deployment-regression">45. Runbook — fleet deployment regression</h2>
+<ol type="1">
+<li>Identify artifact digest, GitLab MR and affected cohort.</li>
+<li>Stop promotion to remaining clusters.</li>
+<li>Compare local SLOs, policy and runtime state.</li>
+<li>Revert affected cohort through reviewed GitOps.</li>
+<li>Verify data integrity and service health.</li>
+<li>Record provider-specific differences.</li>
+<li>Update rollout gates.</li>
+</ol>
+<h2 id="46-runbook--central-argo-cd-outage">46. Runbook — central Argo CD outage</h2>
+<ol type="1">
+<li>Declare impact and freeze risky promotions.</li>
+<li>Verify existing workloads continue operating.</li>
+<li>Fence the former controller and restore from approved backup/IaC with outbound mutation blocked.</li>
+<li>Recover repository access and cluster registrations.</li>
+<li>Inspect generated Applications before enabling sync.</li>
+<li>Compare intended and actual targets, revision and pending deletes. Restore one canary write path and verify reconciliation and client SLO before expanding.</li>
+<li>Document RTO and resilience improvements.</li>
+</ol>
+<h2 id="47-evidence-template">47. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Change / incident ID:
+GitLab repository and protected MR:
+Argo CD version and controller topology:
+Cluster IDs, provider, region and environment:
+Inventory owner and approved labels:
+Remote API endpoint, private routing and TLS:
+Authentication method and Kubernetes RBAC:
+AppProject and ApplicationSet selectors:
+Generated Application destinations:
+Image digest, signature and provenance:
+Provider workload identity and secret access:
+Admission, network and storage policy:
+Per-cluster SLO and aggregated telemetry:
+Rollback and recovery evidence:
+Cost, approver and reviewer:</code></pre>
+<h2 id="48-scored-operational-readiness">48. Scored operational readiness</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Architecture and cluster inventory</td>
+<td style="text-align: right;">20</td>
+<td>Approved topology and metadata</td>
+</tr>
+<tr class="even">
+<td>Authentication and RBAC</td>
+<td style="text-align: right;">20</td>
+<td>Least-privilege positive/negative tests</td>
+</tr>
+<tr class="odd">
+<td>AppProjects and ApplicationSets</td>
+<td style="text-align: right;">20</td>
+<td>Safe targeting and denied destinations</td>
+</tr>
+<tr class="even">
+<td>Delivery and policy governance</td>
+<td style="text-align: right;">15</td>
+<td>Signed digest and staged rollout</td>
+</tr>
+<tr class="odd">
+<td>Observability and incident response</td>
+<td style="text-align: right;">15</td>
+<td>Cluster attribution and runbooks</td>
+</tr>
+<tr class="even">
+<td>Recovery and cost governance</td>
+<td style="text-align: right;">10</td>
+<td>Tabletop, budget and evidence</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 85/100 and no critical failure: uncontrolled production targeting, unrestricted cluster-admin remote credentials, unapproved secret propagation, unsigned image bypass, unsafe pruning or missing recovery ownership.</p>
+<h2 id="49-final-acceptance-checklist">49. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Multi-cloud control-plane topology approved.</label></li>
+<li><label><input type="checkbox">EKS, AKS and GKE inventory authoritative.</label></li>
+<li><label><input type="checkbox">Private API reachability and TLS verified.</label></li>
+<li><label><input type="checkbox">Remote identity and RBAC least-privileged.</label></li>
+<li><label><input type="checkbox">Cluster registration rotation and revocation tested.</label></li>
+<li><label><input type="checkbox">AppProjects restrict repositories and destinations.</label></li>
+<li><label><input type="checkbox">ApplicationSet selectors validated against inventory.</label></li>
+<li><label><input type="checkbox">Staging/production promotion independently approved.</label></li>
+<li><label><input type="checkbox">Provider-specific workload identity tested.</label></li>
+<li><label><input type="checkbox">Secret isolation and rotation verified.</label></li>
+<li><label><input type="checkbox">Signed artifact digest consistent across clusters.</label></li>
+<li><label><input type="checkbox">Network and admission policies enforced locally.</label></li>
+<li><label><input type="checkbox">Drift detection and safe reconciliation tested.</label></li>
+<li><label><input type="checkbox">Fleet telemetry and incident routing validated.</label></li>
+<li><label><input type="checkbox">Fourteen practical labs and one outage tabletop completed.</label></li>
+<li><label><input type="checkbox">Eighteen troubleshooting scenarios reviewed.</label></li>
+<li><label><input type="checkbox">Five production runbooks validated.</label></li>
+<li><label><input type="checkbox">Recovery and FinOps review signed off.</label></li>
+</ul>
+<h2 id="50-knowledge-check">50. Knowledge check</h2>
+<ol type="1">
+<li>What is the tradeoff between central and per-cluster Argo CD?</li>
+<li>Why is cluster inventory metadata a security boundary?</li>
+<li>Why does Argo CD SSO not automatically authorize remote Kubernetes operations?</li>
+<li>How can an ApplicationSet cluster generator cause unintended deployment?</li>
+<li>Why should production fleet rollouts use cohorts?</li>
+<li>How do EKS, AKS and GKE workload identities differ?</li>
+<li>Why must registry digest equivalence be verified across clouds?</li>
+<li>What is the distinction between Git desired state and data backup?</li>
+<li>Why does multi-cloud not automatically guarantee disaster recovery?</li>
+<li>How can fleet telemetry preserve attribution without excessive cardinality?</li>
+</ol>
+<h2 id="51-references">51. References</h2>
+<ul>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/">ApplicationSet modification policies</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/">Application deletion and finalizers</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/">AppProject specification</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">Kubernetes RBAC good practices</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">EKS Pod Identity</a></p></li>
+<li><p><a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">AKS Workload ID</a></p></li>
+<li><p><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">GKE identity sameness</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/#clusters">Argo CD cluster management</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/">Argo CD ApplicationSet</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/">ApplicationSet cluster generator</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Argo CD AppProjects</a></p></li>
+<li><p><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">GitLab protected branches</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/">GitLab CI/CD</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">Amazon EKS</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/">Azure AKS</a></p></li>
+<li><p><a href="https://cloud.google.com/kubernetes-engine/docs">Google Kubernetes Engine</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Kubernetes RBAC</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes NetworkPolicy</a></p></li>
+</ul>
+<hr>
+<p><strong>Chapter 081 complete — Part 17: Multi-Cloud and Multi-Cluster GitOps started.</strong></p>
+<hr>
+<p><a href="../16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.html">← Previous · 080</a> · <a href="../index.html">GitOps index</a> · <a href="082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.html">Next · 082 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.md">Markdown source</a></footer></main></div></body></html>

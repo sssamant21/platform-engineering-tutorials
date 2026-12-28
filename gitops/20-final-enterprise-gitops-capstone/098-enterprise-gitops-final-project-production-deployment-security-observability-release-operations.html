@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 098 — Enterprise GitOps Final Project: Production Deployment, Security, Observability and Release Operations</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-end-to-end-release-control-plane">2. End-to-end release control plane</a><a href="#3-production-readiness-gates">3. Production readiness gates</a><a href="#4-security-reference-manifests">4. Security reference manifests</a><a href="#5-slo-and-canary-decision-model">5. SLO and canary decision model</a><a href="#6-gitlab-protected-promotion-pattern">6. GitLab protected promotion pattern</a><a href="#7-lab-preflight">7. Lab preflight</a><a href="#8-eighteen-hands-on-release-and-operations-labs">8. Eighteen hands-on release and operations labs</a><a href="#9-twenty-troubleshooting-scenarios">9. Twenty troubleshooting scenarios</a><a href="#10-eight-operational-runbooks">10. Eight operational runbooks</a><a href="#11-release-acceptance-scorecard-100-points">11. Release acceptance scorecard (100 points)</a><a href="#12-release-evidence-template">12. Release evidence template</a><a href="#13-definition-of-done">13. Definition of done</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-098--enterprise-gitops-final-project-production-deployment-security-observability-and-release-operations">Chapter 098 — Enterprise GitOps Final Project: Production Deployment, Security, Observability and Release Operations</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 20:</strong> Final Enterprise GitOps Capstone<br>
+<strong>Chapter:</strong> 098 / 100<br>
+<strong>Audience:</strong> SRE, Platform Engineering, Security, Release Engineering and On-Call Operations</p>
+<blockquote>
+<p><strong>Safety:</strong> “Production” in the chapter title describes production-grade practices, not permission to modify a live environment. All exercises use approved disposable staging workloads. Promotion, secrets changes and incident simulations require explicit change control.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Operate the <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a> platform through a secure release lifecycle: signed image provenance, GitLab protected CI gates, Argo CD policy, Kubernetes least privilege, network/secret security, Helm validation, progressive delivery, service-level monitoring, incident response and reversible rollback.</p>
+<h2 id="2-end-to-end-release-control-plane">2. End-to-end release control plane</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Stage</th>
+<th>Required decision</th>
+<th>Stop condition</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Build</td>
+<td>Bind tests, SBOM and signature to the image digest</td>
+<td>Identity or subject mismatch</td>
+</tr>
+<tr class="even">
+<td>Prepare</td>
+<td>Verify both versions can use the current schema and data</td>
+<td>Irreversible migration or unsafe fallback</td>
+</tr>
+<tr class="odd">
+<td>Authorize</td>
+<td>Approve the exact GitOps revision, target and recovery plan</td>
+<td>Changed revision or missing approval</td>
+</tr>
+<tr class="even">
+<td>Reconcile</td>
+<td>Compare Argo CD output with reviewed manifests</td>
+<td>Unexpected object, hook, destination or privilege</td>
+</tr>
+<tr class="odd">
+<td>Observe</td>
+<td>Compare candidate and stable cohorts under matched load</td>
+<td>Missing telemetry, transaction failure or regression</td>
+</tr>
+<tr class="even">
+<td>Expand</td>
+<td>Recheck controls before each traffic change</td>
+<td>Expired evidence or unresolved incident</td>
+</tr>
+</tbody>
+</table>
+</div><p><a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a> provides a rolling Deployment behind one ClusterIP Service. A weighted canary requires separate stable and candidate backends with disjoint selectors, version-labelled telemetry and a controller or router that can split traffic. Do not reuse the stable Service selector on candidate Pods. Platform owners manage routing outside the restricted application project. Without this infrastructure, run the offline exercise and leave live progressive delivery pending.</p>
+<p><strong>Never</strong> allow a generic CI runner to bypass protected GitOps state by applying directly to production. Separate application developers, release approvers, Argo CD controller identities and incident responders.</p>
+<h2 id="3-production-readiness-gates">3. Production readiness gates</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Gate</th>
+<th>Evidence</th>
+<th>Hard stop</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>G1 Source integrity</td>
+<td>Protected commit, approved PR</td>
+<td>Unreviewed code</td>
+</tr>
+<tr class="even">
+<td>G2 Artifact provenance</td>
+<td>Signed immutable digest and SBOM</td>
+<td>Signature or policy failure</td>
+</tr>
+<tr class="odd">
+<td>G3 CI quality</td>
+<td>Unit/integration/security tests</td>
+<td>Required check failed</td>
+</tr>
+<tr class="even">
+<td>G4 Cluster policy</td>
+<td>AppProject, RBAC, PodSecurity, network isolation</td>
+<td>Privilege or destination violation</td>
+</tr>
+<tr class="odd">
+<td>G5 Secrets</td>
+<td>Workload identity, External Secrets and KMS</td>
+<td>Missing or leaked credential</td>
+</tr>
+<tr class="even">
+<td>G6 Reliability</td>
+<td>SLO baseline, canary and synthetic transactions</td>
+<td>Burn-rate or user journey failure</td>
+</tr>
+<tr class="odd">
+<td>G7 Observability</td>
+<td>Metrics, logs, traces, paging</td>
+<td>Blind release</td>
+</tr>
+<tr class="even">
+<td>G8 Rollback</td>
+<td>Compatible prior digest, Git revert and owner</td>
+<td>No safe recovery path</td>
+</tr>
+</tbody>
+</table>
+</div><p>A release cannot pass with a high numeric score if a hard-stop gate fails.</p>
+<h2 id="4-security-reference-manifests">4. Security reference manifests</h2>
+<h3 id="restricted-workload-security-context">Restricted workload security context</h3>
+<p>Compare this expected render with <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a>. Maintain the Helm chart as the sole workload source. Do not apply a second copy. The Service targets the named port http. The image must implement /ready and /live on 8080, run as a numeric non-root user and support read-only storage. Replace the placeholder with the verified digest before rendering.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: synthetic-api
+  namespace: enterprise-gitops-lab
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: synthetic-api}
+  template:
+    metadata:
+      labels: {app: synthetic-api}
+    spec:
+      serviceAccountName: synthetic-api
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: "registry.example.invalid/lab/synthetic-api@sha256:REPLACE_WITH_VERIFIED_DIGEST"
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+          livenessProbe:
+            httpGet: {path: /live, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}</code></pre>
+<h3 id="platform-owned-network-controls">Platform-owned network controls</h3>
+<p>The <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a> AppProject allows only Deployments and Services. Review the following pair separately with the platform team. Scope isolation to the API Pods in a disposable namespace. The sample assumes a dedicated client namespace with tightly controlled labels and no API-initiated connections.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: isolate-api
+  namespace: enterprise-gitops-lab
+spec:
+  podSelector:
+    matchLabels: {app: synthetic-api}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-lab-client
+  namespace: enterprise-gitops-lab
+spec:
+  podSelector:
+    matchLabels: {app: synthetic-api}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: lab-clients}
+          podSelector:
+            matchLabels: {role: synthetic-probe}
+      ports: [{protocol: TCP, port: 8080}]</code></pre>
+<p>The two selectors inside one peer must both match. Confirm source egress separately. Reply traffic for allowed connections is implicit. Policies combine additively, so another policy can allow additional paths. Require an enforcing network plugin. Check node and host-network exceptions. Inventory DNS, gateway, database, metrics and trace paths before enabling isolation. Add narrowly scoped allowances for actual dependencies and test with new connections. Stop if monitoring or rollback access is lost.</p>
+<h2 id="5-slo-and-canary-decision-model">5. SLO and canary decision model</h2>
+<p>For a rolling 30-day 99.9% success objective, count eligible completed requests including failures and timeouts exactly once. At 200,000 eligible requests the budget is 200 failures. With 150 failures, 50 remain at that traffic volume. Track independent probes separately. Define burn rate as observed bad fraction divided by 0.001. A 1.5% bad fraction burns at 15 times the target rate.</p>
+<h3 id="fast-burn-page">Fast-burn page</h3>
+<p>Assume an instrumented gateway exports monotonically increasing eligible_requests_total with service, environment and outcome labels. Initialize both good and bad counters even at zero. Define the two recording rules below at the same aggregation level. This illustrative page requires both windows to exceed 14.4 times the allowed error fraction. Also design slower alerts and an independent missing-data signal. Zero traffic, missing series and stale scrapes cannot establish health.</p>
+<pre class="yaml" tabindex="0"><code>groups:
+  - name: capstone-staging
+    interval: 30s
+    rules:
+      - record: service:bad_fraction:rate5m
+        expr: |
+          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome="bad"}[5m]))
+          /
+          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging"}[5m]))
+      - record: service:bad_fraction:rate1h
+        expr: |
+          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome="bad"}[1h]))
+          /
+          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging"}[1h]))
+      - alert: StagingFastBurn
+        expr: |
+          (service:bad_fraction:rate1h{service="synthetic-api",environment="staging"} &gt; 0.0144)
+          and on (service, environment)
+          (service:bad_fraction:rate5m{service="synthetic-api",environment="staging"} &gt; 0.0144)
+        labels:
+          severity: page
+        annotations:
+          summary: "Staging synthetic API is consuming its error budget rapidly"</code></pre>
+<p>Save as rules.yaml. Run <code>promtool check rules rules.yaml</code> and exercise both windows with rule fixtures before loading. Expect a page for 1.5% in both windows, none for 1.5% in only one and none at exactly 1.44%. Route exercises to a dedicated staging receiver.</p>
+<h3 id="candidate-decision">Candidate decision</h3>
+<p>Compare concurrent five-minute windows for the same route and traffic mix. Use integer request counts, pooled successful-request p95 in milliseconds rounded up and an independent transaction result. Require at least 1,000 eligible requests per cohort. The example permits at most 0.1% failures and 300 ms p95 in either cohort, with at most 20% candidate latency regression. These are illustrative release thresholds. One window cannot prove the monthly objective. Hold on insufficient data and stop on a failed transaction or lost telemetry. Require fresh evidence before every expansion.</p>
+<p>Save as scripts/canary.py. A trusted observer supplies the JSON document for one staging release. The script evaluates a single window and does not control traffic.</p>
+<pre class="python" tabindex="0"><code>import json
+import os
+import re
+import time
+from pathlib import Path
+
+
+def unique(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate evidence field")
+    return obj
+
+
+def decide(report, revision, digest, now):
+    fields = {"revision", "digest", "environment", "start", "end",
+              "transaction", "telemetry", "stable", "candidate"}
+    if (type(report) is not dict or set(report) != fields
+            or not re.fullmatch("[0-9a-f]{40}", revision)
+            or not re.fullmatch("sha256:[0-9a-f]{64}", digest)
+            or report["revision"] != revision or report["digest"] != digest
+            or report["environment"] != "staging"
+            or report["transaction"] is not True or report["telemetry"] is not True):
+        return "STOP"
+    start, end = report["start"], report["end"]
+    if (any(type(t) is not int or t &lt; 0 for t in (start, end, now))
+            or end - start != 300 or not 0 &lt;= now - end &lt;= 120):
+        return "STOP"
+    hold = False
+    for name in ("stable", "candidate"):
+        x = report[name]
+        if (type(x) is not dict or set(x) != {"total", "bad", "p95_ms"}
+                or any(type(v) is not int or v &lt; 0 for v in x.values())
+                or x["bad"] &gt; x["total"]):
+            return "STOP"
+        if x["total"] &lt; 1000:
+            hold = True
+        elif not 0 &lt; x["p95_ms"] &lt;= 300 or 1000 * x["bad"] &gt; x["total"]:
+            return "STOP"
+    if hold:
+        return "HOLD"
+    if 5 * report["candidate"]["p95_ms"] &gt; 6 * report["stable"]["p95_ms"]:
+        return "STOP"
+    return "REVIEW"
+
+
+if __name__ == "__main__":
+    raw = Path(os.environ["WINDOW_FILE"]).read_text(encoding="utf-8")
+    result = decide(json.loads(raw, object_pairs_hook=unique),
+                    os.environ["CI_COMMIT_SHA"], os.environ["APPROVED_DIGEST"],
+                    int(time.time()))
+    print(result)
+    raise SystemExit(0 if result == "REVIEW" else 1)</code></pre>
+<p>Example offline fixture with Unix seconds. For a deterministic unit test call decide with the matching revision and digest and now equal to 1400. Expect REVIEW. Historical fixture timestamps must fail a current pipeline.</p>
+<pre class="json" tabindex="0"><code>{
+  "environment": "staging",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "start": 1000, "end": 1300,
+  "transaction": true, "telemetry": true,
+  "stable": {"total": 2000, "bad": 1, "p95_ms": 200},
+  "candidate": {"total": 2000, "bad": 2, "p95_ms": 240}
+}</code></pre>
+<h2 id="6-gitlab-protected-promotion-pattern">6. GitLab protected promotion pattern</h2>
+<p>Use this separate review pipeline on the approved chart commit after the staging canary has started. The default branch tip must still match the deployed chart commit. In this workflow the platform bootstrap definition lives in a separate protected project. Require <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a> build, provenance and policy evidence before starting. Independently authenticate the observer and validate its report against the deployed stable and candidate identities. Supply WINDOW_FILE as a protected GitLab file variable containing that JSON and APPROVED_DIGEST as the protected verified candidate digest. Restrict pipeline and manual variable overrides. Only trusted automation should update the evidence. Never accept a report from the candidate repository itself.</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" &amp;&amp; $CI_COMMIT_BRANCH &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+    - when: never
+stages: [observe, review]
+default:
+  image: registry.example.invalid/ci/security-toolchain@sha256:REPLACE_WITH_VERIFIED_DIGEST
+  tags: [protected-capstone]
+observe:
+  stage: observe
+  script:
+    - python scripts/canary.py
+review_staging:
+  stage: review
+  environment:
+    name: staging-review
+  when: manual
+  allow_failure: false
+  script:
+    - python scripts/canary.py</code></pre>
+<p>Pin the Python image, restrict the runner and protect staging-review with authorized approvers. Both jobs must have access to the nonsecret evidence inputs. Recheck report freshness in the manual job. If it expires, collect a new window and start a new pipeline. Archive the exact report, timestamps, approval and pipeline ID in restricted evidence storage. REVIEW allows human review only. Check all eight gates and the current live revision again before a separate protected GitOps traffic change. Neither job signs an artifact, verifies provenance or deploys.</p>
+<h2 id="7-lab-preflight">7. Lab preflight</h2>
+<p>Follow <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a> Section 9 with trusted inventory and the dedicated read-only identity. Match the staging account, API endpoint, cluster and namespace UIDs, Argo CD destination and private client route. Require independent monitoring, a change ticket, an active rollback owner and a tested stop path. Keep write-capable dry-run credentials separate. Stop on any mismatch.</p>
+<h2 id="8-eighteen-hands-on-release-and-operations-labs">8. Eighteen hands-on release and operations labs</h2>
+<p>Record the baseline, approved scope, operator, UTC timeline, redacted evidence and rollback decision for each exercise. Halt traffic expansion on missing evidence, unexpected impact, unclear data authority or a failed gate. Preserve stable service and escalate before destructive action.</p>
+<h3 id="lab-01--deployment-readiness-review">Lab 01 — Deployment readiness review</h3>
+<p>Match the release ticket, named approvers, protected commits, signed digest and prior compatible revision. Check the change window.</p>
+<p><strong>Acceptance.</strong> Reject a changed commit or expired approval.</p>
+<h3 id="lab-02--baseline-slis">Lab 02 — Baseline SLIs</h3>
+<p>Capture the full SLO window and a recent matched stable baseline. Record successful order rate, p95, p99, capacity headroom and telemetry freshness.</p>
+<p><strong>Acceptance.</strong> Reconcile totals with independent client counts before using the budget.</p>
+<h3 id="lab-03--supply-chain-attestation">Lab 03 — Supply-chain attestation</h3>
+<p>Verify the expected signer and issuer against the exact immutable digest. Check SBOM subject, source, builder and platform-specific image mapping.</p>
+<p><strong>Acceptance.</strong> Reject a substituted digest even when its tag is unchanged.</p>
+<h3 id="lab-04--argo-cd-project-policy">Lab 04 — Argo CD project policy</h3>
+<p>Compare the capstone-lab project and Application to <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a>. Review generated destinations, project selection, permitted kinds and override privileges.</p>
+<p><strong>Acceptance.</strong> Require rejection of an unrelated repository, cluster resource and foreign namespace.</p>
+<h3 id="lab-05--kubernetes-rbac-audit">Lab 05 — Kubernetes RBAC audit</h3>
+<p>With an authorized auditor test the effective synthetic-api identity including its service account groups. Check reading Secrets, creating workloads, modifying bindings and creating ClusterRoles. Verify an expected allowed request separately with the correct identity.</p>
+<p><strong>Acceptance.</strong> Require explicit authorization denials. Impersonation failure, timeouts and wrong credentials are inconclusive.</p>
+<h3 id="lab-06--pod-security-posture">Lab 06 — Pod security posture</h3>
+<p>Compare rendered and admitted Pods, including injected containers, security context, volumes and token projections. Try an isolated denied privilege fixture.</p>
+<p><strong>Acceptance.</strong> Require the intended identity, non-root execution and successful probes. Confirm admission actually rejects the unsafe Pod.</p>
+<h3 id="lab-07--networkpolicy-enforcement">Lab 07 — NetworkPolicy enforcement</h3>
+<p>Test a new TCP connection from the labelled client, an unlabelled client in the same namespace and a labelled client elsewhere. Verify other applicable policies and control endpoint reachability.</p>
+<p><strong>Acceptance.</strong> Only the authorized client should reach the API. Test each required egress exception separately.</p>
+<h3 id="lab-08--secret-rotation-rehearsal">Lab 08 — Secret rotation rehearsal</h3>
+<p><a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a>’s minimal API has no secret consumer. Use a dedicated test consumer with an isolated provider. Rotate a synthetic credential and track provider, controller and process versions. Restart environment-variable consumers under change control.</p>
+<p><strong>Acceptance.</strong> Verify new access and old credential rejection without displaying secret values.</p>
+<h3 id="lab-09--tls-and-ingress-validation">Lab 09 — TLS and ingress validation</h3>
+<p>Provision an approved private gateway separately. Check hostname, certificate chain, route and expected site identity. Test an authorized transaction and denial of an unauthorized request.</p>
+<p><strong>Acceptance.</strong> Require the expected status and response contents. A redirect or a healthy probe cannot establish authorization.</p>
+<h3 id="lab-10--helm-pre-release-validation">Lab 10 — Helm pre-release validation</h3>
+<p>Repeat <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a> Section 6 with release name capstone-lab and the chart defaults. Compare the exact render with Argo CD output and follow its Lab 12 server dry run using the separate scoped identity.</p>
+<p><strong>Acceptance.</strong> Block unexpected hooks, images, destinations and admission errors.</p>
+<h3 id="lab-11--gitlab-release-pipeline">Lab 11 — GitLab release pipeline</h3>
+<p>Use GitLab CI Lint, then test protected default branch review, rejected unprotected refs, unauthorized manual users and expired evidence in an isolated project.</p>
+<p><strong>Acceptance.</strong> Record who could start and approve the review. Confirm no cluster credentials are available.</p>
+<h3 id="lab-12--canary-release-rehearsal">Lab 12 — Canary release rehearsal</h3>
+<p>First run the Section 5 fixture. In an approved staging experiment route a small share to a distinct candidate. Compare observed traffic fractions and matched cohorts before each increase.</p>
+<p><strong>Acceptance.</strong> Require sufficient volume and passing gates. A rolling update alone cannot demonstrate weighted routing.</p>
+<h3 id="lab-13--progressive-delivery-abort">Lab 13 — Progressive delivery abort</h3>
+<p>Change only the offline fixture to report three bad candidate requests in 2,000. Repeat with missing telemetry and then with 999 eligible requests and no failures.</p>
+<p><strong>Acceptance.</strong> Expect STOP, STOP and HOLD. Verify the live abort mechanism separately against a disposable route.</p>
+<h3 id="lab-14--argo-cd-drift-review">Lab 14 — Argo CD drift review</h3>
+<p>Compare the pinned revision and rendered desired resources with live fields and field managers. Distinguish defaulting and autoscaler ownership from unauthorized changes.</p>
+<p><strong>Acceptance.</strong> Resolve the owner conflict through review without blanket diff exclusions or forced pruning.</p>
+<h3 id="lab-15--metricslogstraces">Lab 15 — Metrics/logs/traces</h3>
+<p>Send a uniquely identified synthetic order through an instrumented fixture. Correlate redacted logs and trace spans with aggregate request counters. Keep order IDs out of metric labels.</p>
+<p><strong>Acceptance.</strong> Check ingestion delay, retention, sampling and missing-signal behavior.</p>
+<h3 id="lab-16--alert-routing-and-escalation">Lab 16 — Alert routing and escalation</h3>
+<p>Trigger a staging-only test alert. Confirm the route, grouping, acknowledgement deadline, escalation and resolution notice with the exercise receiver.</p>
+<p><strong>Acceptance.</strong> Record delivery and recovery times and link the responsible runbook.</p>
+<h3 id="lab-17--rollback-and-recovery">Lab 17 — Rollback and recovery</h3>
+<p>Check database and event compatibility before restoring traffic or code. Repin the Application to the approved earlier chart commit through the platform workflow. Verify the live digest and reconcile writes since the release.</p>
+<p><strong>Acceptance.</strong> Require a successful idempotent transaction and restored service indicators. Escalate incompatible reversals to the data owner.</p>
+<h3 id="lab-18--release-acceptance-and-handoff">Lab 18 — Release acceptance and handoff</h3>
+<p>Review every gate with security, operations and the release owner. Include unresolved findings, the next observation deadline and a named on-call handoff.</p>
+<p><strong>Acceptance.</strong> Record a signed decision and preserve all negative results.</p>
+<h2 id="9-twenty-troubleshooting-scenarios">9. Twenty troubleshooting scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Failure</th>
+<th>Investigation</th>
+<th>Recovery verification</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Release approval absent</td>
+<td>Approval missing for current revision</td>
+<td>Reopen review and match ticket to exact commit</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Protected branch bypass</td>
+<td>Direct push in audit history</td>
+<td>Freeze promotion and retest branch protections</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Unsigned image digest</td>
+<td>Signer or subject absent</td>
+<td>Quarantine and verify newly signed digest</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>SBOM policy violation</td>
+<td>Prohibited dependency or expired exception</td>
+<td>Rebuild and recheck the new SBOM</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Argo CD repo authentication</td>
+<td>Repository TLS or identity error</td>
+<td>Restore scoped access and fetch pinned revision</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>AppProject destination denied</td>
+<td>Server or namespace differs</td>
+<td>Correct target without widening project scope</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>RBAC privilege escalation</td>
+<td>Unexpected allowed identity test</td>
+<td>Contain excess binding and repeat effective permission checks</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>PodSecurity admission denial</td>
+<td>Rejected Pod field and policy version</td>
+<td>Fix chart and verify admitted Pod</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>NetworkPolicy DNS blocked</td>
+<td>Resolver IP, protocol and applicable rules</td>
+<td>Test narrowly allowed DNS over required transports</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>ExternalSecret sync failed</td>
+<td>Provider grant and refresh condition</td>
+<td>Confirm version adoption by consumer</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>TLS certificate invalid</td>
+<td>Served chain, expiry and hostname</td>
+<td>Renew and verify each address with TLS validation</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Ingress route misconfigured</td>
+<td>Host, route and backend endpoints</td>
+<td>Verify intended site with an authenticated request</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Helm chart rendering failure</td>
+<td>Chart commit and value overrides</td>
+<td>Repeat exact CI render and compare controller output</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Canary error-rate spike</td>
+<td>Stable versus candidate counts</td>
+<td>Stop expansion and retest stable route under load</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Readiness probe misconfigured</td>
+<td>Named port, path and response timing</td>
+<td>Verify ready endpoints and independent traffic</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Argo CD drift loop</td>
+<td>Field managers and generated values</td>
+<td>Restore single ownership and observe convergence</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Metrics missing</td>
+<td>Scrape health, labels and last sample</td>
+<td>Hold release until fresh end-to-end telemetry returns</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Alert storm or missing page</td>
+<td>Grouping, silences and receiver route</td>
+<td>Send controlled firing and resolution events</td>
+</tr>
+<tr class="odd">
+<td>19</td>
+<td>Rollback DB incompatibility</td>
+<td>Migration history and old reader compatibility</td>
+<td>Hold downgrade and verify a forward repair</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td>Production capacity insufficient</td>
+<td>Requests, surge room and zone headroom</td>
+<td>Require representative staging load evidence before expansion</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-eight-operational-runbooks">10. Eight operational runbooks</h2>
+<p>For each runbook capture change ID, owner, UTC timeline, approved actions, source revision, image digest, client result, SLO impact and rollback state.</p>
+<h3 id="rb-01-release-gono-go">RB-01 Release go/no-go</h3>
+<p><strong>Trigger and actions:</strong> Confirm protected commit, signed digest, pipeline tests, change approval, SLO baseline, rollback and on-call staffing; block on failed gate.</p>
+<h3 id="rb-02-security-incident-containment">RB-02 Security incident containment</h3>
+<p><strong>Trigger and actions:</strong> Freeze release, revoke compromised CI identity, quarantine artifacts, preserve logs and verify provenance before restoring deployment.</p>
+<h3 id="rb-03-argo-cd-reconciliation-recovery">RB-03 Argo CD reconciliation recovery</h3>
+<p><strong>Trigger and actions:</strong> Inspect repo-server, controller, AppProject, sync windows and diff; resolve policy or source errors without force-pruning.</p>
+<h3 id="rb-04-canary-rollback">RB-04 Canary rollback</h3>
+<p><strong>Trigger and actions:</strong> Stop promotion on burn-rate, error, latency or transaction failure. Verify stable capacity and schema compatibility before switching traffic or repinning Git. If unsafe, contain writes and engage the data owner.</p>
+<h3 id="rb-05-secret-and-identity-outage">RB-05 Secret and identity outage</h3>
+<p><strong>Trigger and actions:</strong> Inspect workload identity, KMS and External Secrets conditions; rotate only through approved vault, never expose plaintext.</p>
+<h3 id="rb-06-observability-outage">RB-06 Observability outage</h3>
+<p><strong>Trigger and actions:</strong> Use independent synthetic probes, restore metrics/log pipelines, verify alert routing and avoid declaring release success while blind.</p>
+<h3 id="rb-07-kubernetes-workload-degradation">RB-07 Kubernetes workload degradation</h3>
+<p><strong>Trigger and actions:</strong> Inspect events, probes, quotas, PDB, autoscaling, node capacity and network policy; mitigate and prove user-journey recovery.</p>
+<h3 id="rb-08-release-closeout">RB-08 Release closeout</h3>
+<p><strong>Trigger and actions:</strong> Archive approvals, revisions, SBOM/signature, SLO results, incident notes, rollback and operational owner handoff.</p>
+<h2 id="11-release-acceptance-scorecard-100-points">11. Release acceptance scorecard (100 points)</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Category</th>
+<th style="text-align: right;">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>GitLab change control and pipeline quality</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Image provenance and supply-chain security</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Argo CD/Kubernetes authorization and policy</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Secrets, workload identity and network isolation</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Canary, rollback and release safety</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Observability, SLOs and incident response</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Audit, documentation and on-call handoff</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 90/100 and all hard-stop gates G1–G8, including a successful synthetic business transaction and verified rollback.</p>
+<p>Only award full points for demonstrated categories. Unknown gates block approval. Offline exercises cannot satisfy live staging requirements.</p>
+<h2 id="12-release-evidence-template">12. Release evidence template</h2>
+<pre class="text" tabindex="0"><code>Release ID / environment / change ticket:
+Approver and on-call owner:
+Git commit / GitOps revision:
+Signed OCI digest / SBOM / vulnerability exceptions:
+Helm chart version and rendered diff:
+AppProject / RBAC / NetworkPolicy checks:
+Secret provider and workload identity status:
+Stable and candidate identities / window UTC / counts / latency:
+Baseline SLI / remaining error budget / gate results G1–G8:
+Synthetic transaction:
+Rollback target and DB migration compatibility:
+Alerts / incident escalation:
+Go/no-go decision and UTC timestamps:
+Final score / risks / corrective actions:</code></pre>
+<h2 id="13-definition-of-done">13. Definition of done</h2>
+<p>The release is ready only when a protected GitOps change produces a verified immutable workload in an isolated staging environment, security gates hold, the canary stays within SLO, telemetry and paging are actionable, rollback is safe and operational evidence is signed. A completed tutorial is not a production deployment claim.</p>
+<h3 id="primary-references">Primary references</h3>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">NetworkPolicy behavior</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes Service ports</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_control/">GitLab manual jobs</a></li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">SLO burn-rate alerts</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus functions</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD Helm releases</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/">Kubernetes probes</a></li>
+</ul>
+<hr>
+<p><a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">← Previous · 097</a> · <a href="../index.html">GitOps index</a> · <a href="099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">Next · 099 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/20-final-enterprise-gitops-capstone/098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md">Markdown source</a></footer></main></div></body></html>

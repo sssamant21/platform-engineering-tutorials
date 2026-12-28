@@ -1,0 +1,935 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 035 — Enterprise Helm Chart Engineering, Security and Release Operations Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-mission-and-exit-criteria">1. Mission and exit criteria</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-required-repository-deliverables">3. Required repository deliverables</a><a href="#4-preflight-and-operational-safety">4. Preflight and operational safety</a><a href="#5-phase-1--chart-architecture-audit">5. Phase 1 — Chart architecture audit</a><a href="#6-phase-2--four-environment-values-audit">6. Phase 2 — Four-environment values audit</a><a href="#7-phase-3--dependency-and-packaging-checks">7. Phase 3 — Dependency and packaging checks</a><a href="#8-phase-4--render-all-environments">8. Phase 4 — Render all environments</a><a href="#9-phase-5--automated-rendered-manifest-verification">9. Phase 5 — Automated rendered-manifest verification</a><a href="#10-phase-6--negative-tests-and-guardrails">10. Phase 6 — Negative tests and guardrails</a><a href="#11-phase-7--gitlab-ci-pipeline">11. Phase 7 — GitLab CI pipeline</a><a href="#12-phase-8--oci-publication-and-artifact-evidence">12. Phase 8 — OCI publication and artifact evidence</a><a href="#13-phase-9--gitops-promotion-plan">13. Phase 9 — GitOps promotion plan</a><a href="#14-phase-10--optional-standalone-helm-failure-lab">14. Phase 10 — Optional standalone Helm failure lab</a><a href="#15-failure-injection-and-recovery-matrix">15. Failure-injection and recovery matrix</a><a href="#16-release-reliability-and-slo-gate">16. Release reliability and SLO gate</a><a href="#17-incident-response-runbook">17. Incident response runbook</a><a href="#18-change-record">18. Change record</a><a href="#19-acceptance-scoring-rubric">19. Acceptance scoring rubric</a><a href="#20-acceptance-checklist">20. Acceptance checklist</a><a href="#21-evidence-worksheet">21. Evidence worksheet</a><a href="#22-cleanup">22. Cleanup</a><a href="#23-knowledge-assessment">23. Knowledge assessment</a><a href="#24-part-07-completion-and-next-chapter">24. Part 07 completion and next chapter</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-035--enterprise-helm-chart-engineering-security-and-release-operations-capstone">Chapter 035 — Enterprise Helm Chart Engineering, Security and Release Operations Capstone</h1>
+<p><strong>Part 07 — Enterprise Helm Chart Engineering (Final Capstone)</strong><br>
+<strong>Chapter:</strong> 035 of 100<br>
+<strong>Audience:</strong> SRE, infrastructure, Kubernetes and platform operations teams<br>
+<strong>Prerequisites:</strong> Chapters 031–034 and the software supply-chain foundations in Chapters 021–025<br>
+<strong>Deployment model:</strong> One shared training Kubernetes cluster with four namespaces: <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code>, <code>demo-prod</code>.</p>
+<blockquote>
+<p><strong>Safety and scope:</strong> This capstone uses generic names and a disposable application. The four namespaces are not four separate clusters and do not provide hard security or control-plane isolation. Never test faults against production workloads. The default path is offline chart validation. Optional live exercises require an approved isolated namespace, verified image digest, authorized registry and clear resource ownership. In the reference production workflow <strong>Argo CD owns deployments</strong>, and GitLab CI builds, tests, packages and publishes; do not use independent Helm upgrades against Argo CD-managed objects.</p>
+</blockquote>
+<h2 id="1-mission-and-exit-criteria">1. Mission and exit criteria</h2>
+<p>You are the on-call platform engineer responsible for certifying a reusable Helm chart and its release process before the platform team adopts it.</p>
+<p>Deliver a complete evidence-backed package that:</p>
+<ol type="1">
+<li>Renders a single chart correctly for Dev, Test, Staging and Production.</li>
+<li>Enforces stable naming, selectors, typed values and configuration-driven rollouts.</li>
+<li>Uses immutable OCI image digests and reviewed chart dependencies.</li>
+<li>Applies non-root security, least privilege, probes, resource requests/limits and optional HPA/PDB/NetworkPolicy.</li>
+<li>Detects invalid inputs and policy violations before deployment.</li>
+<li>Supports approved packaging, publishing, provenance verification and environment promotion.</li>
+<li>Demonstrates a failed rollout, diagnosis, rollback and restored application health.</li>
+<li>Produces operational runbooks, a change record, evidence and a scored acceptance decision.</li>
+</ol>
+<p><strong>Passing standard:</strong> At least 85/100 points, with no failed critical controls and all required evidence present. An untested integration must be marked <strong>Not Tested</strong>, not assumed successful.</p>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<pre class="text" tabindex="0"><code>                      GitLab source repository
+                                |
+                    tests / chart lint / policy
+                                |
+                  dependency lock + build checks
+                                |
+                 chart package + SBOM/provenance
+                                |
+                      trusted OCI chart registry
+                                |
+       verified application image@sha256:&lt;immutable-digest&gt;
+                                |
+                        reviewed GitOps MRs
+                                |
+                     Argo CD renders Helm chart
+                                |
+                  ONE Kubernetes cluster
+                                |
+        +-----------------------+----------------------+
+        |                       |                      |
+     demo-dev                demo-test            demo-staging
+        |                       |                      |
+        +-----------------------+----------------------+
+                                |
+                             demo-prod
+                                |
+                Deployment / Service / ConfigMap
+                 optional HPA / PDB / NetworkPolicy
+                                |
+                  readiness / EndpointSlices / SLIs</code></pre>
+<p>Each environment has a separate Argo CD Application, namespace and values overlay. Promotion changes approved GitOps desired state; it does not rebuild the image. Production-critical systems may warrant separate clusters, accounts and stronger boundaries.</p>
+<h2 id="3-required-repository-deliverables">3. Required repository deliverables</h2>
+<pre class="text" tabindex="0"><code>enterprise-helm-capstone/
+├── .gitlab-ci.yml
+├── charts/
+│   ├── demo-app/
+│   │   ├── Chart.yaml
+│   │   ├── Chart.lock
+│   │   ├── values.yaml
+│   │   ├── values.schema.json
+│   │   └── templates/
+│   │       ├── _helpers.tpl
+│   │       ├── configmap.yaml
+│   │       ├── deployment.yaml
+│   │       ├── service.yaml
+│   │       ├── serviceaccount.yaml
+│   │       ├── hpa.yaml
+│   │       ├── pdb.yaml
+│   │       └── networkpolicy.yaml
+│   └── platform-common/
+│       ├── Chart.yaml
+│       └── templates/_labels.tpl
+├── environments/
+│   ├── dev/values.yaml
+│   ├── test/values.yaml
+│   ├── staging/values.yaml
+│   └── prod/values.yaml
+├── tests/
+│   ├── negative-values/
+│   ├── negative.sh
+│   ├── render.sh
+│   └── verify-render.py
+└── docs/
+    ├── CHANGE-RECORD.md
+    ├── RUNBOOK.md
+    ├── ACCEPTANCE.md
+    └── EVIDENCE.md</code></pre>
+<p>Reuse the <strong>complete, tested chart from Chapters 031–033</strong> rather than creating a new, incompatible chart. <a href="032-advanced-helm-templates-functions-helpers-values-schema-design.html">Chapter 032</a> adds conditional HPA/PDB/NetworkPolicy and validation guards; <a href="033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.html">Chapter 033</a> adds the local library dependency. <a href="034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">Chapter 034</a> provides the standalone Helm release exercises.</p>
+<h2 id="4-preflight-and-operational-safety">4. Preflight and operational safety</h2>
+<p>Use a clean disposable checkout with Chapters 031–033 assembled, including <code>tests/negative.sh</code> and its fixtures. Run from the repository root with Helm 3.22 or Helm 4, a POSIX shell, Python 3 and a reviewed PyYAML installation. Keep generated files private and outside version control.</p>
+<pre class="bash" tabindex="0"><code>helm version
+git status --short</code></pre>
+<p>Record:</p>
+<pre class="text" tabindex="0"><code>Training cluster/context:
+Namespace(s):
+Chart source commit:
+Chart version:
+Dependency lock digest/revision:
+Approved OCI chart digest:
+Approved OCI image digest:
+Release owner:
+Rollback owner:
+Authorized change window:
+Application SLO baseline:</code></pre>
+<p>For offline validation, no Kubernetes write permissions are required.</p>
+<p>For optional live tests, use an <strong>independent disposable namespace</strong> such as <code>demo-helm-capstone-lab</code>, created by an authorized administrator. Check that no Argo CD Application or other controller already owns the chosen objects. Do not create or delete namespaces without approval.</p>
+<h2 id="5-phase-1--chart-architecture-audit">5. Phase 1 — Chart architecture audit</h2>
+<p>Audit <code>Chart.yaml</code>, <code>values.yaml</code>, <code>values.schema.json</code>, helpers and templates.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Control</th>
+<th>Required outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Chart metadata</td>
+<td>Correct <code>apiVersion: v2</code>, chart name and SemVer version</td>
+</tr>
+<tr class="even">
+<td>Dependencies</td>
+<td>Explicit approved versions and reviewed <code>Chart.lock</code></td>
+</tr>
+<tr class="odd">
+<td>Labels</td>
+<td>Stable Deployment selectors and matching Service selectors</td>
+</tr>
+<tr class="even">
+<td>Values</td>
+<td>Typed defaults and environment-specific overlays</td>
+</tr>
+<tr class="odd">
+<td>Configuration</td>
+<td>ConfigMap nonsecret; checksum triggers new Pod template</td>
+</tr>
+<tr class="even">
+<td>Image</td>
+<td><code>repository@sha256:&lt;verified-digest&gt;</code></td>
+</tr>
+<tr class="odd">
+<td>Workload</td>
+<td>Non-root, seccomp, no privilege escalation, capabilities dropped</td>
+</tr>
+<tr class="even">
+<td>Availability</td>
+<td>Startup/readiness/liveness probes, rolling-update constraints</td>
+</tr>
+<tr class="odd">
+<td>Resources</td>
+<td>CPU/memory requests and limits</td>
+</tr>
+<tr class="even">
+<td>Identity</td>
+<td>ServiceAccount and no unneeded API token mounting</td>
+</tr>
+<tr class="odd">
+<td>Scaling</td>
+<td>HPA conditional, no competing replica ownership</td>
+</tr>
+<tr class="even">
+<td>Disruption</td>
+<td>PDB conditional and compatible with replica capacity</td>
+</tr>
+<tr class="odd">
+<td>Network</td>
+<td>NetworkPolicy off until real traffic flows reviewed</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Security caveat:</strong> A valid 64-character digest string proves format, not authenticity. Use approved registry and signing/provenance verification to establish trust.</p>
+<h2 id="6-phase-2--four-environment-values-audit">6. Phase 2 — Four-environment values audit</h2>
+<p>Example environment matrix:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Setting</th>
+<th>Dev</th>
+<th>Test</th>
+<th>Staging</th>
+<th>Production</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Namespace</td>
+<td><code>demo-dev</code></td>
+<td><code>demo-test</code></td>
+<td><code>demo-staging</code></td>
+<td><code>demo-prod</code></td>
+</tr>
+<tr class="even">
+<td>Replica baseline</td>
+<td>2</td>
+<td>2</td>
+<td>3</td>
+<td>3</td>
+</tr>
+<tr class="odd">
+<td>HPA</td>
+<td>Off</td>
+<td>Off</td>
+<td>On</td>
+<td>On</td>
+</tr>
+<tr class="even">
+<td>PDB</td>
+<td>Off</td>
+<td>Off</td>
+<td>On</td>
+<td>On</td>
+</tr>
+<tr class="odd">
+<td>Logging</td>
+<td>debug</td>
+<td>info</td>
+<td>info</td>
+<td>warn</td>
+</tr>
+<tr class="even">
+<td>Feature flag</td>
+<td>On</td>
+<td>Off</td>
+<td>Off</td>
+<td>Off</td>
+</tr>
+<tr class="odd">
+<td>Image</td>
+<td>Same verified digest</td>
+<td>Same digest</td>
+<td>Same digest</td>
+<td>Same digest</td>
+</tr>
+<tr class="even">
+<td>Chart</td>
+<td>Approved version</td>
+<td>Approved version</td>
+<td>Approved version</td>
+<td>Approved version</td>
+</tr>
+</tbody>
+</table>
+</div><p>The image digest is <strong>identical across a single promotion wave</strong>. Each environment may be at a different approved version while promotion is in progress, but a promotion must never silently rebuild an environment-specific artifact.</p>
+<p>Ensure the chart's <code>values.schema.json</code> accepts each overlay and that the values do not include real credentials.</p>
+<h2 id="7-phase-3--dependency-and-packaging-checks">7. Phase 3 — Dependency and packaging checks</h2>
+<p>From the repository root:</p>
+<pre class="bash" tabindex="0"><code>set -eu
+test -s charts/demo-app/Chart.lock
+helm dependency build charts/demo-app --skip-refresh
+helm dependency list charts/demo-app
+helm lint charts/demo-app --strict
+mkdir dist
+helm package charts/demo-app --destination dist
+helm show chart dist/demo-app-0.1.0.tgz</code></pre>
+<p>Replace <code>0.1.0</code> in the final command with the actual reviewed chart version if it differs. This exercise pins 0.1.0. Change every matching CI path and pull version together for a new release. Use a fresh checkout to avoid stale archives. Without the precheck, Helm can regenerate a missing lock. Review the sibling source at the pinned commit because the lock does not authenticate its contents.</p>
+<p>Verify <code>Chart.lock</code> matches the reviewed dependency declaration and that the local <code>platform-common</code> library chart is present. A local <code>file://</code> dependency requires the sibling directory in the CI checkout.</p>
+<p><strong>PowerShell:</strong></p>
+<pre class="powershell" tabindex="0"><code>New-Item -ItemType Directory -Force dist | Out-Null
+Get-FileHash .\dist\demo-app-0.1.0.tgz -Algorithm SHA256</code></pre>
+<p><strong>Linux with GNU coreutils</strong> (use <code>shasum -a 256</code> on macOS)</p>
+<pre class="bash" tabindex="0"><code>sha256sum dist/demo-app-0.1.0.tgz</code></pre>
+<p>The archive SHA-256 and registry OCI manifest digest are different identifiers. Capture both when available.</p>
+<h2 id="8-phase-4--render-all-environments">8. Phase 4 — Render all environments</h2>
+<p>Save as <code>tests/render.sh</code>. Validate the packaged candidate with the Chapter 032 release names. Align Argo CD Application and release names when the instance label tracks Applications.</p>
+<pre class="bash" tabindex="0"><code>set -eu
+pkg=${1:?supply a packaged chart}
+for env in dev test staging prod; do
+  values="environments/$env/values.yaml"
+  helm lint "$pkg" --strict --namespace "demo-$env" -f "$values"
+  helm template "demo-$env" "$pkg" --namespace "demo-$env" \
+    --include-crds -f "$values" &gt; "rendered-$env.yaml"
+  test -s "rendered-$env.yaml"
+done</code></pre>
+<p>Run in the same checkout.</p>
+<pre class="bash" tabindex="0"><code>sh tests/render.sh dist/demo-app-0.1.0.tgz</code></pre>
+<p>Expected results</p>
+<ul>
+<li>Dev/Test: Deployment, Service, ConfigMap and ServiceAccount.</li>
+<li>Staging/Production: those resources plus HPA and PDB.</li>
+<li>NetworkPolicy: only where explicitly enabled and reviewed.</li>
+<li>Every Deployment image uses an immutable digest.</li>
+<li>Deployment selectors and Service selectors agree.</li>
+<li>HPA-enabled Deployment omits independent <code>spec.replicas</code>.</li>
+</ul>
+<p>This chart emits explicit namespaces. Check each against the Argo CD destination. The baseline keeps NetworkPolicy disabled. A reviewed change to the resource inventory or budgets requires updating these expected values and testing that change.</p>
+<h2 id="9-phase-5--automated-rendered-manifest-verification">9. Phase 5 — Automated rendered-manifest verification</h2>
+<p>Create <code>tests/verify-render.py</code>:</p>
+<pre class="python" tabindex="0"><code>#!/usr/bin/env python3
+"""Check the specific Chapter 035 candidate matrix. Requires PyYAML."""
+import argparse
+import os
+import re
+from pathlib import Path
+import yaml
+
+parser = argparse.ArgumentParser()
+parser.add_argument("mode", choices=["offline", "release"])
+mode = parser.parse_args().mode
+approved = os.getenv("APPROVED_IMAGE", "")
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+class UniqueLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep=deep)
+        require(len(result) == len(node.value), "duplicate YAML key")
+        return result
+
+def check(env):
+    ns = "demo-" + env
+    name = ns + "-demo-app"
+    scaled = env in ("staging", "prod")
+    versions = dict(Deployment="apps/v1", Service="v1", ConfigMap="v1", ServiceAccount="v1")
+    if scaled:
+        versions.update(HorizontalPodAutoscaler="autoscaling/v2", PodDisruptionBudget="policy/v1")
+    objects = {}
+    with Path(f"rendered-{env}.yaml").open(encoding="utf-8") as stream:
+        for obj in yaml.load_all(stream, Loader=UniqueLoader):
+            if obj is None:
+                continue
+            kind = obj["kind"]
+            require(kind in versions and kind not in objects, "unexpected or duplicate resource")
+            require(obj["apiVersion"] == versions[kind], "API version")
+            meta = obj["metadata"]
+            require(meta["namespace"] == ns, "namespace")
+            require(meta["name"] == (name + "-config" if kind == "ConfigMap" else name), "name")
+            objects[kind] = obj
+    require(objects.keys() == versions.keys(), "missing resource")
+    dep = objects["Deployment"]["spec"]
+    svc = objects["Service"]["spec"]
+    pod = dep["template"]
+    labels = {"app.kubernetes.io/name": "demo-app", "app.kubernetes.io/instance": ns}
+    require(dep["selector"] == {"matchLabels": labels} and svc["selector"] == labels, "selectors")
+    require(pod["metadata"]["labels"] == labels, "Pod labels")
+    require(svc["type"] == "ClusterIP" and svc["ports"] == [
+        dict(name="http", port=80, targetPort="http", protocol="TCP")], "Service port")
+    require(dep["strategy"] == dict(type="RollingUpdate", rollingUpdate=dict(
+        maxSurge=1, maxUnavailable=0)), "rolling update")
+    if scaled:
+        hpa = objects["HorizontalPodAutoscaler"]["spec"]
+        pdb = objects["PodDisruptionBudget"]["spec"]
+        require("replicas" not in dep, "competing replica ownership")
+        require(hpa["scaleTargetRef"] == dict(apiVersion="apps/v1", kind="Deployment", name=name),
+                "HPA target")
+        require(hpa["minReplicas"] == 3 and hpa["maxReplicas"] == (6 if env == "staging" else 8),
+                "HPA bounds")
+        require(pdb == dict(minAvailable=2, selector=dep["selector"]), "PDB")
+    else:
+        require(dep["replicas"] == 2, "fixed replicas")
+    expected = dict(APP_ENV=env, FEATURE_ENABLED=str(env == "dev").lower(),
+                    LOG_LEVEL={"dev": "debug", "prod": "warn"}.get(env, "info"))
+    require(objects["ConfigMap"]["data"] == expected, "configuration")
+    checksum = pod["metadata"]["annotations"]["checksum/config"]
+    require(re.fullmatch("[a-f0-9]{64}", checksum), "checksum format")
+    spec = pod["spec"]
+    require(spec["serviceAccountName"] == name and spec["automountServiceAccountToken"] is False
+            and objects["ServiceAccount"]["automountServiceAccountToken"] is False, "identity")
+    require(not any(spec.get(k) for k in ("hostNetwork", "hostIPC", "hostPID", "volumes",
+                                         "initContainers", "ephemeralContainers")), "Pod isolation")
+    security = spec["securityContext"]
+    require(security["runAsNonRoot"] is True and security["runAsUser"] == 65532
+            and security["runAsGroup"] == 65532 and security["seccompProfile"] == {"type": "RuntimeDefault"},
+            "Pod security")
+    container, = spec["containers"]
+    require(container["securityContext"] == dict(allowPrivilegeEscalation=False,
+            readOnlyRootFilesystem=True, capabilities={"drop": ["ALL"]}), "container security")
+    require(container["envFrom"] == [{"configMapRef": {"name": name + "-config"}}]
+            and not container.get("env"), "configuration source")
+    require(container["ports"] == [dict(name="http", containerPort=8080)], "container port")
+    require(container["resources"] == dict(requests=dict(cpu="100m", memory="64Mi"),
+            limits=dict(cpu="500m", memory="256Mi")), "resource budget")
+    for probe in ("startupProbe", "readinessProbe", "livenessProbe"):
+        require(container[probe]["httpGet"] == dict(path="/healthz", port="http"), probe)
+    image = container["image"]
+    require(re.fullmatch(r"[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}", image),
+            "image format")
+    if mode == "release":
+        require(image == approved and not image.startswith("registry.example.com/")
+                and not image.endswith("@sha256:" + "a"*64), "unapproved or placeholder image")
+    return image
+
+images = set()
+for env in ("dev", "test", "staging", "prod"):
+    try:
+        images.add(check(env))
+    except (OSError, yaml.YAMLError, KeyError, TypeError, AttributeError, ValueError) as exc:
+        reason = str(exc) if type(exc) is ValueError else type(exc).__name__
+        raise SystemExit(f"FAIL {env}: {reason}") from None
+if len(images) != 1:
+    raise SystemExit("FAIL: candidate images differ")
+print(f"PASS: {mode} manifest checks only")</code></pre>
+<p>Run in the prepared Python environment.</p>
+<pre class="bash" tabindex="0"><code>python tests/verify-render.py offline</code></pre>
+<p>Offline mode accepts the Chapter 031 synthetic digest. For the release candidate, supply the approved real image through the reviewed values files, render again and run <code>python tests/verify-render.py release</code> with <code>APPROVED_IMAGE</code> set independently from verified release evidence. This matrix represents a single candidate across all environments, even when live promotion is staggered.</p>
+<p>The script checks this chart's baseline. It checks checksum format only. Repeat the <a href="034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">Chapter 034</a> comparison to verify checksum changes. Run Kubernetes API schema validation, secret scanning and admission policy checks separately. Neither mode authenticates a signer or tests traffic.</p>
+<h2 id="10-phase-6--negative-tests-and-guardrails">10. Phase 6 — Negative tests and guardrails</h2>
+<p>Create malformed values files or use approved overrides to prove rejection:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Negative test</th>
+<th>Injection</th>
+<th>Required result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Invalid digest</td>
+<td><code>image.digest: latest</code></td>
+<td>Schema failure</td>
+</tr>
+<tr class="even">
+<td>Replica count zero</td>
+<td><code>replicaCount: 0</code></td>
+<td>Schema failure</td>
+</tr>
+<tr class="odd">
+<td>Wrong boolean type</td>
+<td><code>networkPolicy.enabled: "yes"</code></td>
+<td>Schema failure</td>
+</tr>
+<tr class="even">
+<td>HPA min &gt; max</td>
+<td>Enable HPA with <code>minReplicas: 8</code>, <code>maxReplicas: 2</code></td>
+<td>Template guard failure</td>
+</tr>
+<tr class="odd">
+<td>PDB too strict</td>
+<td>Enable PDB with <code>minAvailable: 5</code>, <code>replicaCount: 2</code>, HPA off</td>
+<td>Guard failure</td>
+</tr>
+<tr class="even">
+<td>Selector override</td>
+<td>Reserved label in <code>extraLabels</code></td>
+<td>Schema or guard failure</td>
+</tr>
+<tr class="odd">
+<td>Invalid Service type</td>
+<td><code>service.type: LoadBalancer</code></td>
+<td>Schema failure</td>
+</tr>
+<tr class="even">
+<td>Unavailable dependency</td>
+<td>Remove local library chart in disposable copy</td>
+<td>Dependency build failure</td>
+</tr>
+<tr class="odd">
+<td>Missing config</td>
+<td>Set <code>config.appEnv</code> to null to remove the inherited value</td>
+<td>Schema or template failure</td>
+</tr>
+<tr class="even">
+<td>Secret in values</td>
+<td>Synthetic sentinel string matching secret-scan rule</td>
+<td>Policy failure</td>
+</tr>
+</tbody>
+</table>
+</div><p>Run the six <a href="032-advanced-helm-templates-functions-helpers-values-schema-design.html">Chapter 032</a> tests. Exercise the additional matrix cases separately. Also test the verifier by changing one namespace and adding an unexpected resource in separate disposable renders. Regenerate clean output after each failure.</p>
+<pre class="bash" tabindex="0"><code>sh tests/negative.sh</code></pre>
+<p>A negative test passes only if the command <strong>exits nonzero</strong> and the expected guard is responsible. Do not inject real credentials.</p>
+<h2 id="11-phase-7--gitlab-ci-pipeline">11. Phase 7 — GitLab CI pipeline</h2>
+<p>The following example assumes an approved internal Helm tool image that includes Helm, Python and PyYAML. Replace the tool digest and runner tags with your organization's approved values.</p>
+<pre class="yaml" tabindex="0"><code>stages: [validate, package, publish]
+default:
+  image:
+    name: "registry.example.com/platform/helm-python@sha256:&lt;APPROVED_TOOL_HEX&gt;"
+    entrypoint: [""]
+
+helm_validate:
+  stage: validate
+  tags: [mr-validation]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - |
+      set -eu
+      test -s charts/demo-app/Chart.lock
+      helm dependency build charts/demo-app --skip-refresh
+      helm lint charts/demo-app --strict
+      sh tests/negative.sh
+      mkdir dist
+      helm package charts/demo-app --destination dist
+      sh tests/render.sh dist/demo-app-0.1.0.tgz
+      python tests/verify-render.py offline
+
+helm_package:
+  stage: package
+  tags: [trusted-build]
+  needs: [helm_validate]
+  environment: chart-signing
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: false
+  script:
+    - |
+      set -eu
+      test -s charts/demo-app/Chart.lock
+      helm dependency build charts/demo-app --skip-refresh
+      mkdir dist
+      helm package charts/demo-app --destination dist --sign \
+        --key "$SIGNER" --keyring "$SECRET_RING" --passphrase-file "$PASSPHRASE_FILE"
+      helm verify dist/demo-app-0.1.0.tgz --keyring "$PUBLIC_RING"
+      sh tests/render.sh dist/demo-app-0.1.0.tgz
+      python tests/verify-render.py release
+      sha256sum dist/demo-app-0.1.0.tgz &gt; dist/SHA256SUMS
+  artifacts:
+    paths: [dist/demo-app-0.1.0.tgz, dist/demo-app-0.1.0.tgz.prov, dist/SHA256SUMS]
+    expire_in: 7 days
+
+helm_publish:
+  stage: publish
+  tags: [trusted-publish]
+  environment: chart-publication
+  needs:
+    - job: helm_package
+      artifacts: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: false
+  script:
+    - |
+      set -eu
+      sha256sum -c dist/SHA256SUMS
+      helm verify dist/demo-app-0.1.0.tgz --keyring "$PUBLIC_RING"
+      test -n "$REGISTRY_USER"
+      test -n "$REGISTRY_PASSWORD"
+      trap 'helm registry logout registry.example.com' EXIT
+      printf '%s' "$REGISTRY_PASSWORD" | helm registry login registry.example.com --username "$REGISTRY_USER" --password-stdin
+      helm push dist/demo-app-0.1.0.tgz oci://registry.example.com/platform/charts</code></pre>
+<p>Configure separate protected signing and publication environments as in Chapter 033. Provide signing keys only to the reviewed signing job and registry credentials only to publication. Provide the public keyring independently to both. Set <code>APPROVED_IMAGE</code> from trusted evidence in the signing job. Review all job and test code before signing. Use fresh runners with sh, grep, sha256sum, Helm, Python and PyYAML. Retain only the signed package, provenance and checksum as build artifacts.</p>
+<p><strong>Additional controls</strong> include trusted runners, protected credentials, protected branches/tags, MR approvals, secret scanning, policy validation, artifact immutability, signature/provenance checks and verified OCI digests. A successful pipeline alone does not certify production readiness.</p>
+<h2 id="12-phase-8--oci-publication-and-artifact-evidence">12. Phase 8 — OCI publication and artifact evidence</h2>
+<p>Use the protected <a href="033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.html">Chapter 033</a> publication procedure once. Do not push the unsigned offline archive. After authorized publication, retrieve the exact signed package in a fresh job with read-only registry access. Supply the original signed package, independently trusted public keyring and verified image reference. Use an isolated authenticated profile and log out on exit.</p>
+<pre class="bash" tabindex="0"><code>set -eu
+trap 'helm registry logout registry.example.com' EXIT
+mkdir pulled
+helm pull oci://registry.example.com/platform/charts/demo-app \
+  --version 0.1.0 --destination pulled --verify --keyring "$PUBLIC_RING"
+cmp dist/demo-app-0.1.0.tgz pulled/demo-app-0.1.0.tgz
+sh tests/render.sh pulled/demo-app-0.1.0.tgz
+python tests/verify-render.py release</code></pre>
+<p>Compare the registry manifest digest printed during pull with the approved push record. Stop promotion on a mismatch. Record the following evidence.</p>
+<ul>
+<li>Chart source commit and package version.</li>
+<li>Local package checksum.</li>
+<li>Registry artifact manifest digest.</li>
+<li>Approved signer identity/provenance evidence.</li>
+<li>Application image digest and its independent verification.</li>
+<li>GitLab pipeline/job identity.</li>
+<li>GitOps commit that references the release.</li>
+</ul>
+<p>Do not treat <code>helm pull</code> or a syntactically valid digest as proof of trusted provenance. Signature verification must be explicitly implemented with supported tooling.</p>
+<h2 id="13-phase-9--gitops-promotion-plan">13. Phase 9 — GitOps promotion plan</h2>
+<p>A production-oriented workflow is:</p>
+<ol type="1">
+<li>GitLab CI validates chart and application artifacts.</li>
+<li>The chart package and image are published to approved immutable registries.</li>
+<li>A reviewed GitOps change pins chart version and verified image digest for <code>demo-dev</code>.</li>
+<li>Argo CD reconciles the Dev Application; SRE validates readiness, connectivity and SLIs.</li>
+<li>The <strong>same image digest</strong> is promoted through <code>demo-test</code> and <code>demo-staging</code>.</li>
+<li>Production promotion requires explicit approval, change record and rollback readiness.</li>
+<li>The <code>demo-prod</code> Application reconciles only after policy gates pass.</li>
+<li>Any failed gate halts further promotion and initiates the recovery plan.</li>
+</ol>
+<p>A separate Argo CD Application targets each namespace in the same cluster. Argo CD integration is implemented in Parts 08–10; this capstone verifies the interface contract and operating model rather than pretending a complete Argo CD deployment exists.</p>
+<h2 id="14-phase-10--optional-standalone-helm-failure-lab">14. Phase 10 — Optional standalone Helm failure lab</h2>
+<p><strong>Do not perform this on Argo CD-managed resources.</strong> Use a disposable independent Helm release, e.g. <code>demo-app-helm-capstone</code>, and a real verified application image.</p>
+<p>Follow <a href="034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">Chapter 034, sections 4–13</a> in a fresh shell. Make these substitutions before the first live command.</p>
+<ul>
+<li>Set <code>ns=demo-helm-capstone-lab</code> and <code>rel=demo-app-helm-capstone</code> in the setup block. Set <code>fullnameOverride: demo-app-helm-capstone</code> in the dedicated lab values. Keep the approved repository and digest in those values.</li>
+<li>Verify the endpoint, permissions and absence of existing owners. Install the signed package with a fresh release name. Confirm baseline health and a successful configuration upgrade before injecting the fault.</li>
+<li>Render the isolated fault copy and confirm only the readiness path changes. Use the <a href="034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">Chapter 034</a> fault command against that copy. Record the failed revision and readiness events. Restore the reviewed healthy revision, verify ready replicas, EndpointSlices, HTTP health and SLO recovery, then exercise the appropriate automatic rollback flag.</li>
+</ul>
+<p>If live testing is unavailable, record <strong>Not Tested</strong> and keep acceptance incomplete. Do not assume rollback reverses database changes, CRD changes, PersistentVolume contents, hooks or external side effects.</p>
+<h2 id="15-failure-injection-and-recovery-matrix">15. Failure-injection and recovery matrix</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Failure</th>
+<th>Detection</th>
+<th>Recovery</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Invalid chart values</td>
+<td>Lint/schema guard</td>
+<td>Correct reviewed values</td>
+<td>Failed test log</td>
+</tr>
+<tr class="even">
+<td>Missing dependency</td>
+<td>Dependency build</td>
+<td>Restore locked trusted dependency</td>
+<td>Lockfile and build</td>
+</tr>
+<tr class="odd">
+<td>Invalid image digest</td>
+<td>CI/policy/Pod event</td>
+<td>Restore approved digest</td>
+<td>Registry verification</td>
+</tr>
+<tr class="even">
+<td>Broken readiness probe</td>
+<td>Unready Pods/timeout</td>
+<td>Git revert or Helm rollback by owner</td>
+<td>Rollout timeline</td>
+</tr>
+<tr class="odd">
+<td>Selector mismatch</td>
+<td>Empty EndpointSlices</td>
+<td>Restore stable helper selectors</td>
+<td>Service/Pod comparison</td>
+</tr>
+<tr class="even">
+<td>ConfigMap not applied</td>
+<td>Stale app config</td>
+<td>Reviewed checksum-triggered rollout</td>
+<td>Config endpoint</td>
+</tr>
+<tr class="odd">
+<td>HPA metric failure</td>
+<td>Unknown metrics</td>
+<td>Repair metrics API; hold promotion</td>
+<td>HPA events</td>
+</tr>
+<tr class="even">
+<td>PDB blocks eviction</td>
+<td>Eviction denied</td>
+<td>Review minAvailable/capacity</td>
+<td>PDB status</td>
+</tr>
+<tr class="odd">
+<td>NetworkPolicy blocks traffic</td>
+<td>Connectivity failure</td>
+<td>Revert reviewed policy</td>
+<td>Traffic test</td>
+</tr>
+<tr class="even">
+<td>OCI artifact tampering</td>
+<td>Signature/digest policy failure</td>
+<td>Restore trusted artifact</td>
+<td>Provenance record</td>
+</tr>
+<tr class="odd">
+<td>Helm/Argo CD ownership conflict</td>
+<td>Drift and unexpected changes</td>
+<td>Restore single owner</td>
+<td>Controller history</td>
+</tr>
+<tr class="even">
+<td>Upgrade with incompatible schema</td>
+<td>Application/database errors</td>
+<td>Compatible migration/recovery</td>
+<td>DB rollback plan</td>
+</tr>
+</tbody>
+</table>
+</div><p>At least four failure cases must be executed or simulated with explicit evidence, including one rollback exercise in an authorized disposable environment.</p>
+<h2 id="16-release-reliability-and-slo-gate">16. Release reliability and SLO gate</h2>
+<p>A release is not successful solely because Kubernetes reports a healthy Deployment. Evaluate:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Signal</th>
+<th>Question</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Deployment availability</td>
+<td>Are desired Pods available?</td>
+</tr>
+<tr class="even">
+<td>Service endpoints</td>
+<td>Are backends ready and routable?</td>
+</tr>
+<tr class="odd">
+<td>Startup/readiness/liveness</td>
+<td>Are probes correctly configured?</td>
+</tr>
+<tr class="even">
+<td>Application HTTP 5xx</td>
+<td>Did errors increase after release?</td>
+</tr>
+<tr class="odd">
+<td>p95/p99 latency</td>
+<td>Did user experience regress?</td>
+</tr>
+<tr class="even">
+<td>CPU/memory</td>
+<td>Is the workload throttled or OOM-killed?</td>
+</tr>
+<tr class="odd">
+<td>HPA</td>
+<td>Can scaling respond to load?</td>
+</tr>
+<tr class="even">
+<td>PDB</td>
+<td>Is maintenance capacity sufficient?</td>
+</tr>
+<tr class="odd">
+<td>Argo CD sync/health</td>
+<td>Is desired state reconciled?</td>
+</tr>
+<tr class="even">
+<td>Security controls</td>
+<td>Did admission or policy detect unsafe changes?</td>
+</tr>
+</tbody>
+</table>
+</div><p>Use service-specific measured baselines, error budgets and approved release gates. Do not invent universal thresholds.</p>
+<h2 id="17-incident-response-runbook">17. Incident response runbook</h2>
+<p>Create <code>docs/RUNBOOK.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># Helm and GitOps Release Incident Runbook
+
+## Triage
+1. Confirm cluster context, namespace, resource owner and change ID.
+2. Stop further promotion.
+3. Identify chart version, chart digest, image digest and GitOps commit.
+4. Inspect Deployment, Pods, Service EndpointSlices and Kubernetes events.
+5. Compare application error rate and latency to pre-release baselines.
+
+## Containment
+- Preserve nonsecret evidence and audit logs.
+- Do not bypass admission, image verification or registry policy.
+- Avoid ad hoc changes to Argo CD-managed live objects.
+
+## Recovery
+- Argo CD-managed: revert approved GitOps desired state.
+- Standalone Helm-managed: rollback to a verified Helm revision.
+- Verify Pods, Service routing and application SLO recovery.
+- Confirm no external data or schema changes require separate recovery.
+
+## Follow-up
+Record root cause, impact, timeline, rollback duration, owners,
+preventive checks, and next release acceptance conditions.</code></pre>
+<h2 id="18-change-record">18. Change record</h2>
+<p>Create <code>docs/CHANGE-RECORD.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># Helm Chart Release Change Record
+
+Change ID:
+Change owner:
+Approver:
+Window:
+Target namespaces:
+Chart version and OCI digest:
+Application image digest:
+Source commit and GitOps commit:
+Dependency lock reviewed:
+Security and policy results:
+Pre-release SLO baseline:
+Deployment/rollback steps:
+Stop conditions:
+Backout artifact availability:
+Communications and escalation:
+Final result:</code></pre>
+<h2 id="19-acceptance-scoring-rubric">19. Acceptance scoring rubric</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Category</th>
+<th style="text-align: right;">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Chart architecture, labels and templates</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Values, schema and negative tests</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Security context and least privilege</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Dependency locking and packaging</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>OCI digest, provenance and supply-chain controls</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Four-environment render and promotion design</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>HPA/PDB/NetworkPolicy and reliability</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>GitLab CI and GitOps ownership boundaries</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>Failure injection, rollback and SRE runbook</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr class="even">
+<td>Evidence, change record and sign-off</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Critical controls (all mandatory):</strong></p>
+<ul>
+<li>Correct cluster and namespace context.</li>
+<li>No real secrets in values, manifests or logs.</li>
+<li>Real verified immutable image digest before deployment.</li>
+<li>Stable Deployment and Service selectors.</li>
+<li>Non-root workload and appropriate resource budgets.</li>
+<li>No unapproved privileged/cluster-scoped resources.</li>
+<li>A single authoritative deployment controller.</li>
+<li>Documented, tested rollback path.</li>
+<li>No bypass of registry/admission/security policy.</li>
+</ul>
+<p>Create <code>docs/ACCEPTANCE.md</code> with category scores, evidence links, critical control results, reviewer and decision. A failed critical control or a completed score below 85 means <strong>NOT READY</strong>. Missing required evidence or an untested critical control, including live rollback, means <strong>INCOMPLETE</strong> unless a failure already requires rejection. Award <strong>PASS</strong> only with 85 or more, all critical controls passed and all required evidence present.</p>
+<h2 id="20-acceptance-checklist">20. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Chart renders and lints for all four namespaces.</label></li>
+<li><label><input type="checkbox">JSON schema rejects malformed values.</label></li>
+<li><label><input type="checkbox">Cross-field guards reject HPA/PDB incompatibilities.</label></li>
+<li><label><input type="checkbox">ConfigMap checksum changes when nonsecret configuration changes.</label></li>
+<li><label><input type="checkbox">HPA-enabled Deployment does not independently manage replicas.</label></li>
+<li><label><input type="checkbox">NetworkPolicy traffic review completed.</label></li>
+<li><label><input type="checkbox">Dependency lock and package integrity reviewed.</label></li>
+<li><label><input type="checkbox">Chart and image digests recorded separately.</label></li>
+<li><label><input type="checkbox">OCI signature/provenance policy documented and verified where available.</label></li>
+<li><label><input type="checkbox">GitLab CI validation and publication workflow reviewed.</label></li>
+<li><label><input type="checkbox">Argo CD ownership and GitOps promotion design documented.</label></li>
+<li><label><input type="checkbox">At least four negative tests captured.</label></li>
+<li><label><input type="checkbox">Approved rollback exercise completed or explicitly marked untested.</label></li>
+<li><label><input type="checkbox">Incident runbook and change record completed.</label></li>
+<li><label><input type="checkbox">SRE reviewer assigned acceptance decision.</label></li>
+</ul>
+<h2 id="21-evidence-worksheet">21. Evidence worksheet</h2>
+<p>Create <code>docs/EVIDENCE.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># Chapter 035 — Enterprise Helm Capstone Evidence
+
+Date:
+Reviewer:
+Repository / source commit:
+Cluster / context:
+Chart name/version:
+Dependency lock:
+Chart archive checksum:
+OCI chart digest:
+Verified image digest:
+Image signature/provenance:
+Dev render:
+Test render:
+Staging render:
+Production render:
+Schema and guard negative tests:
+Selector consistency:
+ConfigMap checksum test:
+Security policy checks:
+HPA/PDB/NetworkPolicy review:
+GitLab CI pipeline:
+GitOps approval reference:
+Failure injection cases:
+Rollback exercise result:
+SLO baseline / after:
+Open risks / owners:
+Score / 100:
+Critical controls: PASS / FAIL / NOT TESTED
+Final decision: PASS / NOT READY / INCOMPLETE</code></pre>
+<h2 id="22-cleanup">22. Cleanup</h2>
+<p>For a standalone disposable Helm release, preserve evidence and follow <a href="034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">Chapter 034</a> section 23 using the same pinned context, namespace and release from section 14. Stop if ownership changed.</p>
+<p>Delete only lab-owned local render artifacts after evidence capture. Keep reviewed chart source, <code>Chart.lock</code>, change records and accepted evidence. Do not delete shared namespaces, CRDs, registries, cluster metrics or Argo CD-managed resources.</p>
+<h2 id="23-knowledge-assessment">23. Knowledge assessment</h2>
+<ol type="1">
+<li>What is the operational distinction between a Helm chart and a Helm release?</li>
+<li>Why must the chart OCI digest and application image digest be recorded separately?</li>
+<li>What does <code>Chart.lock</code> provide, and what does it not establish?</li>
+<li>Why must a ConfigMap update change the Pod template for environment variables?</li>
+<li>Why is <code>spec.replicas</code> omitted when HPA manages scaling?</li>
+<li>Which kinds of failures are outside the protection of a PDB?</li>
+<li>Why can a valid chart render still fail admission or runtime readiness?</li>
+<li>Why should Argo CD rollback use Git desired state rather than an independent Helm rollback?</li>
+<li>What makes a production release gate different from a Deployment readiness check?</li>
+<li>Which artifacts and evidence must be retained to support incident recovery?</li>
+</ol>
+<h2 id="24-part-07-completion-and-next-chapter">24. Part 07 completion and next chapter</h2>
+<p>Part 07 now covers:</p>
+<ul>
+<li><strong>031:</strong> Helm architecture, charts, templates and values fundamentals.</li>
+<li><strong>032:</strong> Advanced templates, helpers, optional resources and schema design.</li>
+<li><strong>033:</strong> Dependencies, OCI chart registries, packaging and supply-chain trust.</li>
+<li><strong>034:</strong> Release lifecycle, upgrades, rollback and production troubleshooting.</li>
+<li><strong>035:</strong> Integrated enterprise Helm engineering and operations capstone.</li>
+</ul>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://helm.sh/docs/helm/helm_dependency_build/">Helm dependency build</a></li>
+<li><a href="https://helm.sh/docs/topics/provenance/">Helm provenance</a></li>
+<li><a href="https://helm.sh/docs/topics/registries/">Helm OCI registries</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD Helm integration</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Kubernetes Pod Security Standards</a></li>
+<li><a href="https://docs.gitlab.com/ci/environments/protected_environments/">GitLab protected environments</a></li>
+</ul>
+<hr>
+<p><a href="034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">← Previous · 034</a> · <a href="../index.html">GitOps index</a> · <a href="../08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.html">Next · 036 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md">Markdown source</a></footer></main></div></body></html>

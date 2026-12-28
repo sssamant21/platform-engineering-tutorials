@@ -1,0 +1,937 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 080 — GKE Enterprise GitOps Production Operations and Disaster Recovery Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-capstone-mission">1. Capstone mission</a><a href="#2-end-to-end-architecture">2. End-to-end architecture</a><a href="#3-success-criteria">3. Success criteria</a><a href="#4-recovery-objectives">4. Recovery objectives</a><a href="#5-prerequisites">5. Prerequisites</a><a href="#6-safety-preflight">6. Safety preflight</a><a href="#7-reference-repository">7. Reference repository</a><a href="#8-terraform-state-and-approvals">8. Terraform state and approvals</a><a href="#9-vpc-native-networking-baseline">9. VPC-native networking baseline</a><a href="#10-regional-cluster-and-node-pool-design">10. Regional cluster and node pool design</a><a href="#11-workload-placement-and-scaling">11. Workload placement and scaling</a><a href="#12-hpa-and-cluster-autoscaler">12. HPA and Cluster Autoscaler</a><a href="#13-gateway-api-and-internal-tls">13. Gateway API and internal TLS</a><a href="#14-networkpolicy-enforcement">14. NetworkPolicy enforcement</a><a href="#15-workload-identity-federation-for-gke">15. Workload Identity Federation for GKE</a><a href="#16-secret-manager-and-artifact-registry">16. Secret Manager and Artifact Registry</a><a href="#17-gitlab-and-argo-cd-delivery-chain">17. GitLab and Argo CD delivery chain</a><a href="#18-gitlab-pipeline-illustration">18. GitLab pipeline illustration</a><a href="#19-stateful-storage-and-recovery">19. Stateful storage and recovery</a><a href="#20-backup-integrity-and-encryption">20. Backup integrity and encryption</a><a href="#21-recovery-architecture">21. Recovery architecture</a><a href="#22-observability">22. Observability</a><a href="#23-upgrade-strategy">23. Upgrade strategy</a><a href="#24-incident-governance">24. Incident governance</a><a href="#25-lab-a--project-and-organization-audit">25. Lab A — Project and organization audit</a><a href="#26-lab-b--terraform-reproducibility">26. Lab B — Terraform reproducibility</a><a href="#27-lab-c--regional-gke-resilience">27. Lab C — Regional GKE resilience</a><a href="#28-lab-d--hpa-and-autoscaler-interaction">28. Lab D — HPA and autoscaler interaction</a><a href="#29-lab-e--private-endpoint-and-egress">29. Lab E — Private endpoint and egress</a><a href="#30-lab-f--networkpolicy-and-dns">30. Lab F — NetworkPolicy and DNS</a><a href="#31-lab-g--gateway-api-and-tls">31. Lab G — Gateway API and TLS</a><a href="#32-lab-h--workload-identity-federation">32. Lab H — Workload Identity Federation</a><a href="#33-lab-i--secret-manager-rotation">33. Lab I — Secret Manager rotation</a><a href="#34-lab-j--artifact-trust-and-gitops-promotion">34. Lab J — Artifact trust and GitOps promotion</a><a href="#35-lab-k--gitops-rollback">35. Lab K — GitOps rollback</a><a href="#36-lab-l--persistent-disk-csi-recovery">36. Lab L — Persistent Disk CSI recovery</a><a href="#37-lab-m--filestore-csi-shared-storage">37. Lab M — Filestore CSI shared storage</a><a href="#38-lab-n--application-consistent-backup-restore">38. Lab N — Application-consistent backup restore</a><a href="#39-lab-o--cloud-audit-and-slo-alerting">39. Lab O — Cloud Audit and SLO alerting</a><a href="#40-lab-p--node-upgrade-rehearsal">40. Lab P — Node upgrade rehearsal</a><a href="#41-lab-q--independent-recovery-cluster">41. Lab Q — Independent recovery cluster</a><a href="#42-lab-r--integrated-incident-command-and-finops">42. Lab R — Integrated incident command and FinOps</a><a href="#43-troubleshooting--twenty-scenarios">43. Troubleshooting — twenty scenarios</a><a href="#44-runbook--private-cluster-connectivity">44. Runbook — private cluster connectivity</a><a href="#45-runbook--node-pool-and-autoscaling-incident">45. Runbook — node pool and autoscaling incident</a><a href="#46-runbook--workload-identity-or-secret-manager-outage">46. Runbook — Workload Identity or Secret Manager outage</a><a href="#47-runbook--gateway-dns-and-network-incident">47. Runbook — Gateway, DNS and network incident</a><a href="#48-runbook--persistent-storage-incident">48. Runbook — persistent storage incident</a><a href="#49-runbook--gitops-release-failure">49. Runbook — GitOps release failure</a><a href="#50-runbook--gke-upgrade-stalled">50. Runbook — GKE upgrade stalled</a><a href="#51-runbook--full-regional-disaster-recovery">51. Runbook — full regional disaster recovery</a><a href="#52-evidence-template">52. Evidence template</a><a href="#53-scored-enterprise-readiness-assessment">53. Scored enterprise readiness assessment</a><a href="#54-final-acceptance-checklist">54. Final acceptance checklist</a><a href="#55-knowledge-check">55. Knowledge check</a><a href="#56-references">56. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-080--gke-enterprise-gitops-production-operations-and-disaster-recovery-capstone">Chapter 080 — GKE Enterprise GitOps Production Operations and Disaster Recovery Capstone</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 16:</strong> Google Kubernetes Engine (GKE) — Final Capstone<br>
+<strong>Chapter:</strong> 080 / 100<br>
+<strong>Audience:</strong> SREs, Platform Engineers, DBREs, DevSecOps, Cloud Architects and Incident Commanders</p>
+<blockquote>
+<p><strong>Safety:</strong> Run all exercises in an isolated Google Cloud staging project using synthetic data, dedicated service identities, approved quotas and budgets. Never destroy production clusters, volumes, backup archives or shared VPC resources. Disaster recovery must be demonstrated using independent recovery resources and verified backups, not assumed from Kubernetes replica counts.</p>
+</blockquote>
+<h2 id="1-capstone-mission">1. Capstone mission</h2>
+<p>Build, operate, secure, upgrade and recover a production-oriented Google Kubernetes Engine platform managed through Terraform, GitLab CI/CD and Argo CD. Demonstrate end-to-end traceability from approved infrastructure changes and signed application artifacts to observable runtime behavior and independently verified data recovery.</p>
+<p>This capstone integrates:</p>
+<ul>
+<li><a href="076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 076</a> — GKE architecture, provisioning and platform foundations.</li>
+<li><a href="077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">Chapter 077</a> — Node pools, autoscaling, scheduling and capacity.</li>
+<li><a href="078-gke-networking-ingress-gateway-api-persistent-storage-gitops.html">Chapter 078</a> — VPC-native networking, Ingress, Gateway API and persistent storage.</li>
+<li><a href="079-gke-security-workload-identity-federation-observability-upgrade-operations.html">Chapter 079</a> — Workload Identity Federation, security, observability and upgrades.</li>
+</ul>
+<p><strong>Required result:</strong> A reviewer can reproduce the staging environment, deploy an approved signed image digest, test identity and admission controls, survive planned disruption, restore application-consistent data to a separate environment and verify measured SLO, RPO and RTO.</p>
+<h2 id="2-end-to-end-architecture">2. End-to-end architecture</h2>
+<pre class="text" tabindex="0"><code>Google Cloud Organization / Org Policy / IAM
+                      |
+         Protected GitLab Terraform MR
+                      |
+        GCP project / VPC / Cloud DNS
+                      |
+    Subnet + Pod/Service secondary ranges
+                      |
+       Private regional GKE Standard
+                /             \
+         system pool         app pools
+             |               /      \
+          Argo CD       on-demand    Spot batch
+             |               |
+        GitOps sync      signed images
+             |               |
+         AppProjects     Artifact Registry
+             |               |
+        NetworkPolicy + Gateway API
+                      |
+          Workload Identity Federation
+                      |
+          Secret Manager / Google APIs
+                      |
+          Persistent Disk / Filestore
+                      |
+      application-consistent backups
+                      |
+      independent recovery GKE cluster
+                      |
+Cloud Audit Logs / Logging / Monitoring
+                      |
+        Managed Prometheus / SRE</code></pre>
+<p>Terraform owns GCP resources and GKE configuration. Argo CD owns approved Kubernetes objects. GKE-managed controllers own supported cloud load balancer, CSI and managed control-plane reconciliation. Avoid competing ownership.</p>
+<h2 id="3-success-criteria">3. Success criteria</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Landing zone</td>
+<td>Approved project, IAM, Org Policy, budgets</td>
+</tr>
+<tr class="even">
+<td>Terraform</td>
+<td>Reproducible reviewed plan and state</td>
+</tr>
+<tr class="odd">
+<td>GKE</td>
+<td>Regional cluster, stable system pool, resilient app pools</td>
+</tr>
+<tr class="even">
+<td>Networking</td>
+<td>Private access, DNS, NetworkPolicy, internal Gateway</td>
+</tr>
+<tr class="odd">
+<td>Identity</td>
+<td>Least privilege and positive/negative WIF tests</td>
+</tr>
+<tr class="even">
+<td>Supply chain</td>
+<td>Signed digest and admission denial of untrusted image</td>
+</tr>
+<tr class="odd">
+<td>GitOps</td>
+<td>Protected MR, AppProject restrictions, rollback</td>
+</tr>
+<tr class="even">
+<td>Storage</td>
+<td>Persistent Disk and Filestore behavior, verified restore</td>
+</tr>
+<tr class="odd">
+<td>Observability</td>
+<td>Audit logs, metrics, synthetic alert</td>
+</tr>
+<tr class="even">
+<td>DR</td>
+<td>Recovery cluster, measured RPO/RTO, data integrity</td>
+</tr>
+<tr class="odd">
+<td>FinOps</td>
+<td>Resource tagging, quota, budget, cleanup</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="4-recovery-objectives">4. Recovery objectives</h2>
+<p>Set actual application-specific SLOs and RPO/RTO with the business owner. Illustrative staging exercise targets:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Metric</th>
+<th>Example target</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Application ready replicas</td>
+<td>All required replicas Ready after recovery</td>
+</tr>
+<tr class="even">
+<td>Identity</td>
+<td>Unauthorized API calls denied</td>
+</tr>
+<tr class="odd">
+<td>Ingress</td>
+<td>Internal HTTPS endpoint healthy</td>
+</tr>
+<tr class="even">
+<td>Backup restore</td>
+<td>Integrity and consistency verified</td>
+</tr>
+<tr class="odd">
+<td>RPO</td>
+<td>At most 15 minutes</td>
+</tr>
+<tr class="even">
+<td>RTO</td>
+<td>At most 60 minutes</td>
+</tr>
+<tr class="odd">
+<td>Audit coverage</td>
+<td>Required control-plane and application events visible</td>
+</tr>
+</tbody>
+</table>
+</div><p>These are proposed targets, not guarantees. Cold cluster provisioning, DNS cutover, database restore size, image replication and region availability may exceed them. If measurements fail, redesign or revise the approved target.</p>
+<h2 id="5-prerequisites">5. Prerequisites</h2>
+<ul>
+<li>Isolated Google Cloud project with billing and cost alert.</li>
+<li>Approved GKE region, Kubernetes version and quotas.</li>
+<li>gcloud, gke-gcloud-auth-plugin, Terraform, kubectl and Helm.</li>
+<li>Private management connectivity and Cloud DNS.</li>
+<li>Regional Standard GKE system/user node pools.</li>
+<li>Workload Identity Federation for GKE and least-privilege IAM.</li>
+<li>Artifact Registry with signed synthetic images.</li>
+<li>GitLab protected branches, OIDC federation and CODEOWNERS.</li>
+<li>Argo CD with restricted AppProjects.</li>
+<li>Gateway API or approved ingress controller.</li>
+<li>Persistent Disk CSI, Filestore CSI where supported.</li>
+<li>Cloud Logging, Cloud Monitoring and Managed Prometheus.</li>
+<li>Application-consistent backup, isolated restore and recovery region plan.</li>
+<li>Incident commander, change approver and teardown owner.</li>
+</ul>
+<h2 id="6-safety-preflight">6. Safety preflight</h2>
+<p>For this Standard cluster with an internal IP endpoint, use a trusted operator session. Compare the active account with the approved change record. Supply the exact staging project, region and cluster from that record. Run the block in a fresh Bash process. Use a separate approved inventory for recovery.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+: "${PROJECT:?}" "${REGION:?}" "${CLUSTER:?}" "${OPERATOR:?}"
+[[ "$(gcloud auth list --filter=status:ACTIVE --format='value(account)')" == "$OPERATOR" ]]
+impersonation=$(gcloud config get-value auth/impersonate_service_account 2&gt;/dev/null)
+[[ -z "$impersonation" || "$impersonation" == "(unset)" ]]
+umask 077
+work=$(mktemp -d)
+trap 'rm -f -- "$work/config" "$work/config.lock" &amp;&amp; rmdir -- "$work"' EXIT
+export KUBECONFIG="$work/config"
+args=("$CLUSTER" --region "$REGION" --project "$PROJECT")
+state=$(gcloud container clusters describe "${args[@]}" --format='value(status)')
+[[ "$state" == RUNNING ]]
+gcloud container clusters get-credentials "${args[@]}" --internal-ip
+test -s "$KUBECONFIG"
+kubectl get nodes -o wide
+kubectl get storageclasses,csidrivers
+kubectl -n argocd get applications.argoproj.io</code></pre>
+<p>This isolates local context changes. Check effective credentials, endpoint restrictions and cluster identity against the inventory before any mutation. A successful internal connection alone cannot rule out public access.</p>
+<p><strong>Stop conditions:</strong> wrong project or cluster, unresolved production dependencies, absent backup, unknown Terraform state owner, missing private endpoint access, insufficient recovery quota, or unapproved budget.</p>
+<h2 id="7-reference-repository">7. Reference repository</h2>
+<pre class="text" tabindex="0"><code>gke-enterprise-capstone/
+  terraform/
+    versions.tf
+    providers.tf
+    backend.tf
+    project-services.tf
+    network.tf
+    iam.tf
+    gke.tf
+    nodepools.tf
+    observability.tf
+    outputs.tf
+    environments/staging.tfvars
+  gitops/
+    bootstrap/argocd/
+    clusters/gke-staging/
+      platform/
+        security/
+        networking/
+        gateway/
+        storage/
+        observability/
+      applications/
+        stateless-demo/
+        stateful-demo/
+  ci/
+    validate-terraform.sh
+    validate-manifests.sh
+    verify-signatures.sh
+    check-policy.sh
+    generate-evidence.sh
+  runbooks/
+    private-access.md
+    nodepool-capacity.md
+    workload-identity.md
+    ingress-dns.md
+    persistent-storage.md
+    gitops-recovery.md
+    region-dr.md
+  evidence/
+    acceptance-report.md</code></pre>
+<p>Scripts and paths are examples; implement and validate them. Never commit state, credential JSON, access tokens, secret values or privileged kubeconfigs.</p>
+<h2 id="8-terraform-state-and-approvals">8. Terraform state and approvals</h2>
+<p>Use a secure, versioned remote backend with least-privilege access and tested state recovery. Pin Terraform/provider versions and validate GKE resource schema before apply.</p>
+<pre class="bash" tabindex="0"><code>set -eu
+umask 077
+terraform -chdir=terraform init -lockfile=readonly
+terraform -chdir=terraform fmt -check
+terraform -chdir=terraform validate
+terraform -chdir=terraform plan \
+  -var-file=environments/staging.tfvars \
+  -out=staging.tfplan
+terraform -chdir=terraform show staging.tfplan</code></pre>
+<p>Commit the reviewed dependency lock file first. Use a restricted workspace and inspect the rendered plan privately. Apply the same approved plan to the verified backend and workspace. Plan files may contain sensitive values. Protect them in CI and require independent approval for deletions, IAM changes and cluster upgrades.</p>
+<h2 id="9-vpc-native-networking-baseline">9. VPC-native networking baseline</h2>
+<p>Verify primary node subnet and Pod/Service secondary ranges. Calculate expected IP allocation using max Pods per node and regional node scale, not merely total CIDR addresses.</p>
+<p>Review VPC firewall, Cloud DNS, Private Google Access, Cloud NAT and private control-plane endpoint. Private nodes alone do not prove that the API endpoint is private.</p>
+<h2 id="10-regional-cluster-and-node-pool-design">10. Regional cluster and node pool design</h2>
+<p>Use reliable system capacity for critical controllers, resilient application pools across supported zones, autoscaling bounds, PodDisruptionBudgets and topology spread.</p>
+<p>Regional pool node counts and autoscaling bounds may be per-zone or total depending on configuration. Validate actual VM inventory, regional quota and cost.</p>
+<h2 id="11-workload-placement-and-scaling">11. Workload placement and scaling</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-api
+  namespace: demo-staging
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: demo-api}
+  template:
+    metadata:
+      labels: {app: demo-api}
+    spec:
+      serviceAccountName: demo-api
+      nodeSelector:
+        iam.gke.io/gke-metadata-server-enabled: "true"
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: {app: demo-api}
+      containers:
+        - name: api
+          image: REGION-docker.pkg.dev/PROJECT_ID/demo/api@sha256:REPLACE_WITH_REAL_DIGEST
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /readyz, port: 8080}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {memory: 512Mi}</code></pre>
+<p>Create the namespace and demo-api service account first. Use a signed image with a numeric non-root user and the indicated readiness endpoint. Replace the registry and digest placeholders. Spread applies across eligible domains. Verify actual placements across three zones before the drill and recheck during capacity loss. Configure the load balancer health check separately.</p>
+<h2 id="12-hpa-and-cluster-autoscaler">12. HPA and Cluster Autoscaler</h2>
+<p>HPA adjusts replicas based on supported metrics. Cluster Autoscaler adjusts node capacity for unschedulable Pods, subject to pool bounds, quota and constraints. Do not let Terraform or Argo CD continually overwrite autoscaler-managed values.</p>
+<p>For Lab D, install and verify the resource metrics API. Transfer replica ownership to HPA through a reviewed migration, excluding spec.replicas from subsequent GitOps writes. Watch for a temporary replica drop during handoff. Use measured resource requests, stable scaling behavior and capacity headroom for rollouts and AZ failures.</p>
+<h2 id="13-gateway-api-and-internal-tls">13. Gateway API and internal TLS</h2>
+<p>Use a supported GKE GatewayClass and an approved internal load balancer. Platform teams own shared Gateway listeners and certificates; application teams own restricted HTTPRoutes where allowed.</p>
+<p>Validate hostnames, route attachment conditions, TLS certificate chain, backend health, firewall rules and DNS. Never assume a Service or Gateway is private without verifying its actual frontend.</p>
+<h2 id="14-networkpolicy-enforcement">14. NetworkPolicy enforcement</h2>
+<p>Apply policies only after confirming the installed GKE dataplane supports and enforces them. Test allowed frontend-to-API traffic and denied unauthorized Pod traffic. Verify required DNS, metrics and health-check paths remain functional.</p>
+<h2 id="15-workload-identity-federation-for-gke">15. Workload Identity Federation for GKE</h2>
+<p>Grant a synthetic KSA direct Google Cloud resource IAM access where supported, or use a dedicated IAM service account impersonation pattern with exact binding and annotation.</p>
+<p>Clusters sharing a workload pool can share the same namespace and KSA principal. Check for unintended cross-cluster access. In a separate recovery project derive the principal from its own pool and project number and retest resource bindings. Test positive and negative API calls. Never store service account keys in Git, CI variables or Pod images.</p>
+<h2 id="16-secret-manager-and-artifact-registry">16. Secret Manager and Artifact Registry</h2>
+<p>Use Workload Identity Federation to access synthetic Secret Manager data. Verify rotation, reload and audit events. Grant Artifact Registry pull permissions to the correct node identity and push permissions to protected CI identity.</p>
+<p>Deploy immutable signed digests. Verify enforcement using an intentionally untrusted synthetic image in staging.</p>
+<h2 id="17-gitlab-and-argo-cd-delivery-chain">17. GitLab and Argo CD delivery chain</h2>
+<pre class="text" tabindex="0"><code>Source MR -&gt; tests -&gt; SBOM -&gt; scan -&gt; sign digest
+          -&gt; protected GitOps MR -&gt; CODEOWNERS
+          -&gt; Argo CD sync -&gt; admission verification
+          -&gt; Pod imageID -&gt; readiness -&gt; SLO</code></pre>
+<p>GitLab should use short-lived Google Cloud federation. Argo CD AppProjects should restrict repositories, destinations and privileged resource kinds. Rollback through reviewed Git history rather than untracked imperative edits.</p>
+<h2 id="18-gitlab-pipeline-illustration">18. GitLab pipeline illustration</h2>
+<pre class="yaml" tabindex="0"><code>stages: [validate, test, build, verify, promote]
+
+validate:
+  stage: validate
+  image: registry.example.internal/ci/gke-tools@sha256:REPLACE_WITH_64_HEX
+  script:
+    - ./ci/validate-terraform.sh
+    - ./ci/validate-manifests.sh
+
+test:
+  stage: test
+  image: registry.example.internal/ci/test-tools@sha256:REPLACE_WITH_64_HEX
+  script:
+    - ./ci/run-tests.sh
+
+build:
+  stage: build
+  rules: &amp;release
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true" &amp;&amp; $CI_PIPELINE_SOURCE == "push"'
+  artifacts:
+    paths: [image.ref]
+  image: registry.example.internal/ci/oci-builder@sha256:REPLACE_WITH_64_HEX
+  script:
+    - ./ci/build-and-push.sh
+
+verify:
+  stage: verify
+  rules: *release
+  needs: [{job: build, artifacts: true}]
+  artifacts:
+    paths: [image.ref]
+  image: registry.example.internal/ci/security-tools@sha256:REPLACE_WITH_64_HEX
+  script:
+    - ./ci/verify-signatures.sh
+    - ./ci/check-policy.sh
+
+promote:
+  stage: promote
+  rules: *release
+  needs: [{job: verify, artifacts: true}]
+  image: registry.example.internal/ci/gitlab-tools@sha256:REPLACE_WITH_64_HEX
+  script:
+    - ./ci/propose-protected-gitops-mr.sh</code></pre>
+<p>Images and scripts are placeholders, not supplied runnable components. Pin real tool digests. The builder must write one canonical allowlisted repository@sha256 digest to image.ref and generate the SBOM, scan, sign and produce any required attestation. Verify provenance against the expected source commit and signer before forwarding that unchanged file. Promotion must recheck it and propose that exact reference. Reject missing, mutable or malformed references. Keep credentials out of artifacts. Restrict OIDC audience, project, ref and protected runner access independently of pipeline rules. Validate in GitLab CI Lint before use.</p>
+<h2 id="19-stateful-storage-and-recovery">19. Stateful storage and recovery</h2>
+<p>Persistent Disk CSI supplies supported block storage; Filestore CSI supplies appropriate shared NFS storage. A zonal disk cannot be assumed to move seamlessly across zones.</p>
+<p>Application-consistent backups are required for database recovery. Snapshot support and Filestore backup behavior depend on service tier and configuration. Backup for GKE does not automatically protect arbitrary NFS contents or recreate the cluster. For Filestore, verify supported custom backup handling or arrange a separate Filestore backup and restore. Inventory external stores and test access to the recovery copy and decryption key with the source region unavailable. Test restore to independent PVCs and namespaces before a disaster.</p>
+<h2 id="20-backup-integrity-and-encryption">20. Backup integrity and encryption</h2>
+<p>Document backup frequency, retention, encryption key availability, IAM permissions, immutable storage policy, restore region and application consistency.</p>
+<p>For a controlled drill, write a sequenced synthetic transaction every second. Keep an independent UTC ledger of durable acknowledgements. Check clock offsets and record the last contiguous, verified commit recovered before opening writes. Compare a canonical logical checksum at that same recovery point and check application invariants. Investigate gaps, duplicates and any writes after the assumed failure boundary.</p>
+<ul>
+<li>Compare the gap from that commit to service disruption against the recovery point objective (RPO). Backup completion time can overstate freshness.</li>
+<li>Compare elapsed time from disruption through validated client service after cutover against the recovery time objective (RTO). Record detection and declaration separately.</li>
+<li>At 10:00 UTC disruption, a 09:48 recovery point and 10:52 validated service give a 12-minute gap and 52 minutes of downtime. Both meet the sample limits. Unknown timestamps leave the result unverified.</li>
+</ul>
+<p>Use integer UTC epoch seconds from the drill. This Python example checks Section 4 limits for the single-writer exercise. The Boolean evidence must come from independent checks.</p>
+<pre class="python" tabindex="0"><code>def assess(point, disruption, restored, *, integrity, fenced, client_slo):
+    if any(type(t) is not int or t &lt; 0 for t in (point, disruption, restored)):
+        raise ValueError("Require UTC epoch seconds")
+    if not point &lt;= disruption &lt;= restored:
+        raise ValueError("Reconcile timeline before scoring")
+    gap, downtime = disruption - point, restored - disruption
+    verified = all(v is True for v in (integrity, fenced, client_slo))
+    return gap, downtime, verified and gap &lt;= 900 and downtime &lt;= 3600</code></pre>
+<h2 id="21-recovery-architecture">21. Recovery architecture</h2>
+<p>A second GKE cluster alone is not a DR solution. Include recovery project, VPC, IAM, DNS, Artifact Registry, Secret Manager, quotas, encryption keys, GitOps state and backup access.</p>
+<p>Select cold rebuild, warm standby or active-active based on measured recovery requirements and budget. Test loss of primary region dependencies.</p>
+<h2 id="22-observability">22. Observability</h2>
+<p>Collect Cloud Audit Logs, GKE operational logs, Cloud Monitoring metrics, Managed Prometheus, Gateway/load balancer telemetry, CSI events and Argo CD metrics.</p>
+<p>Alert on user-impacting error budget burn, node Ready loss, Pending Pods, DNS failures, Gateway 5xx, secret access failures, volume mount failures, backup failures and GitOps drift.</p>
+<h2 id="23-upgrade-strategy">23. Upgrade strategy</h2>
+<p>Inventory GKE release channel, target versions, CRDs, admission webhooks, node image, CSI, Gateway controller, Argo CD and Workload Identity Federation behavior. Rehearse node upgrades with PDB and surge headroom.</p>
+<p>Surge upgrades can force eviction after up to an hour of respecting disruption budgets during drain. Watch availability throughout and escalate before headroom is exhausted. GKE control-plane downgrade is not a routine rollback. Prepare supported forward remediation or replacement-cluster recovery.</p>
+<h2 id="24-incident-governance">24. Incident governance</h2>
+<p>Assign incident commander, platform lead, application owner, security lead and communications owner. Maintain timestamps, approved changes, evidence, blast radius, data-integrity decisions, RPO/RTO and corrective actions.</p>
+<p>Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundaries and data integrity take precedence over cosmetic health indicators.</p>
+<p>Before each fault, record a healthy baseline, isolate one disposable target, set a time limit and assign an operator to undo the fault. Stop on unexpected impact, missing telemetry or integrity uncertainty. Recheck baseline after rollback. Keep shared routes and firewalls unchanged.</p>
+<h2 id="25-lab-a--project-and-organization-audit">25. Lab A — Project and organization audit</h2>
+<ol type="1">
+<li>Verify organization, project, region and billing.</li>
+<li>Review IAM and Organization Policy.</li>
+<li>Confirm approved budget, labels and quota.</li>
+<li>Inventory GKE APIs and Terraform state.</li>
+<li>Validate private operator connectivity.</li>
+<li>Archive redacted evidence.</li>
+</ol>
+<p><strong>Pass:</strong> staging isolation and ownership are documented.</p>
+<h2 id="26-lab-b--terraform-reproducibility">26. Lab B — Terraform reproducibility</h2>
+<ol type="1">
+<li>Pin provider and module versions.</li>
+<li>Run fmt, validate and plan.</li>
+<li>Review IAM, networking and deletion impact.</li>
+<li>Apply approved staging plan.</li>
+<li>Verify GCP resource inventory.</li>
+<li>Document state recovery and drift detection.</li>
+</ol>
+<p><strong>Pass:</strong> infrastructure is reproducible from reviewed code.</p>
+<h2 id="27-lab-c--regional-gke-resilience">27. Lab C — Regional GKE resilience</h2>
+<ol type="1">
+<li>Inventory system and application pools.</li>
+<li>Verify zone distribution and actual VM counts.</li>
+<li>Check quotas and spare capacity.</li>
+<li>Simulate one-zone app capacity reduction.</li>
+<li>Observe scheduler and autoscaler.</li>
+<li>Restore capacity and measure SLO.</li>
+</ol>
+<p><strong>Pass:</strong> the measured capacity reduction stays within the agreed SLO. A partial reduction cannot establish full zone-loss tolerance.</p>
+<h2 id="28-lab-d--hpa-and-autoscaler-interaction">28. Lab D — HPA and autoscaler interaction</h2>
+<ol type="1">
+<li>Deploy synthetic workload with resource requests.</li>
+<li>Configure CPU-based HPA.</li>
+<li>Generate controlled demand.</li>
+<li>Observe Pod replica scale-up.</li>
+<li>Confirm a Pending Pod could fit a new node and observe scale-up. If all Pods fit, record node scaling as untested.</li>
+<li>Remove load and measure stabilization.</li>
+</ol>
+<p><strong>Pass:</strong> controllers scale without conflicting ownership.</p>
+<h2 id="29-lab-e--private-endpoint-and-egress">29. Lab E — Private endpoint and egress</h2>
+<ol type="1">
+<li>Verify private GKE control-plane access path.</li>
+<li>Inspect Cloud DNS, firewall and Cloud NAT.</li>
+<li>Test approved Google API access from private nodes.</li>
+<li>Simulate restricted egress in isolated scope.</li>
+<li>Restore approved routes.</li>
+<li>Confirm no unintended public exposure.</li>
+</ol>
+<p><strong>Pass:</strong> management and workload connectivity are controlled.</p>
+<h2 id="30-lab-f--networkpolicy-and-dns">30. Lab F — NetworkPolicy and DNS</h2>
+<ol type="1">
+<li>Deploy frontend, API and unauthorized client.</li>
+<li>Verify the configured resolver (kube-dns or Cloud DNS), any NodeLocal DNSCache and Service discovery.</li>
+<li>Apply reviewed ingress isolation policy.</li>
+<li>Test permitted frontend traffic.</li>
+<li>Retest the previously successful unauthorized client against the same resolved endpoint and port. Correlate denial with policy evidence and repeat the allowed control.</li>
+<li>Restore baseline policy and record evidence.</li>
+</ol>
+<p><strong>Pass:</strong> isolation is enforced by the dataplane.</p>
+<h2 id="31-lab-g--gateway-api-and-tls">31. Lab G — Gateway API and TLS</h2>
+<ol type="1">
+<li>Inspect supported GatewayClass.</li>
+<li>Create internal staging Gateway.</li>
+<li>Attach approved HTTPRoute.</li>
+<li>Configure supported TLS certificate.</li>
+<li>Test hostname, backend health and HTTPS.</li>
+<li>Confirm frontend is internal and clean up.</li>
+</ol>
+<p><strong>Pass:</strong> private routing and TLS are functional.</p>
+<h2 id="32-lab-h--workload-identity-federation">32. Lab H — Workload Identity Federation</h2>
+<ol type="1">
+<li>Create synthetic KSA.</li>
+<li>Grant exact workload principal minimum resource IAM role.</li>
+<li>Deploy workload to WIF-supported nodes.</li>
+<li>Verify allowed Google API read.</li>
+<li>Test a harmless forbidden operation on a disposable resource and a read from an unrelated KSA. Require authorization denials from the service and verify caller identities.</li>
+<li>Remove temporary permissions.</li>
+</ol>
+<p><strong>Pass:</strong> no service account key is required.</p>
+<h2 id="33-lab-i--secret-manager-rotation">33. Lab I — Secret Manager rotation</h2>
+<ol type="1">
+<li>Create synthetic secret.</li>
+<li>Grant scoped workload access.</li>
+<li>Mount/read through supported mechanism.</li>
+<li>Add a new version. For automatic refresh use a supported add-on with rotation enabled and a latest reference. For pinned versions update the reference and remount.</li>
+<li>Verify the mounted file updates, then confirm the process reloads using a nonsecret version marker. Check Data Access logging.</li>
+<li>Confirm no secret value leaked into logs.</li>
+</ol>
+<p><strong>Pass:</strong> rotation and least privilege are tested.</p>
+<h2 id="34-lab-j--artifact-trust-and-gitops-promotion">34. Lab J — Artifact trust and GitOps promotion</h2>
+<ol type="1">
+<li>Build synthetic image.</li>
+<li>Generate SBOM, scan and sign digest.</li>
+<li>Propose protected GitOps MR.</li>
+<li>Obtain independent approval.</li>
+<li>Match Argo CD revision, Pod spec digest and runtime evidence. For multi-platform images trace the selected child manifest through the signed index.</li>
+<li>Submit an otherwise valid disposable Pod lacking the required attestation under enforcing policy. Require the specific admission denial and a successful attested control. Pull failures do not qualify.</li>
+</ol>
+<p><strong>Pass:</strong> supply-chain policy is enforced.</p>
+<h2 id="35-lab-k--gitops-rollback">35. Lab K — GitOps rollback</h2>
+<ol type="1">
+<li>Deploy approved healthy revision.</li>
+<li>Introduce synthetic app regression.</li>
+<li>Confirm the SLO alert. Record sync and health independently. A functional regression can remain Synced and Healthy.</li>
+<li>Revert through reviewed MR.</li>
+<li>Validate readiness and SLO.</li>
+<li>Confirm persistent resources were not pruned.</li>
+</ol>
+<p><strong>Pass:</strong> rollback is traceable and data-safe.</p>
+<h2 id="36-lab-l--persistent-disk-csi-recovery">36. Lab L — Persistent Disk CSI recovery</h2>
+<ol type="1">
+<li>Create disposable zonal Persistent Disk PVC.</li>
+<li>Write synthetic data and checksum.</li>
+<li>Restart Pod and verify persistence.</li>
+<li>Simulate incompatible node affinity.</li>
+<li>Restore compatible placement.</li>
+<li>Verify checksum and record topology.</li>
+</ol>
+<p><strong>Pass:</strong> storage placement is understood.</p>
+<h2 id="37-lab-m--filestore-csi-shared-storage">37. Lab M — Filestore CSI shared storage</h2>
+<ol type="1">
+<li>Verify supported Filestore tier and CSI driver.</li>
+<li>Provision disposable RWX volume.</li>
+<li>Mount in two synthetic Pods.</li>
+<li>Test NFS permissions and shared writes.</li>
+<li>Use an isolated test node and disposable share to deny a fresh mount on a dedicated path. Pod NetworkPolicy may miss node-originated CSI traffic.</li>
+<li>Restore and verify data integrity.</li>
+</ol>
+<p><strong>Pass:</strong> shared storage failure is recoverable.</p>
+<h2 id="38-lab-n--application-consistent-backup-restore">38. Lab N — Application-consistent backup restore</h2>
+<ol type="1">
+<li>Generate synthetic stateful dataset.</li>
+<li>Quiesce/backup using application-approved method.</li>
+<li>Record the consistent commit marker, checksum and backup ID. Confirm writes resume even on backup failure.</li>
+<li>Restore to new namespace and PVC.</li>
+<li>Verify application semantics and checksum.</li>
+<li>Measure recovered data age and restore time.</li>
+</ol>
+<p><strong>Pass:</strong> restored data agrees with the recorded point. Use Lab Q for end-to-end downtime.</p>
+<h2 id="39-lab-o--cloud-audit-and-slo-alerting">39. Lab O — Cloud Audit and SLO alerting</h2>
+<ol type="1">
+<li>Confirm Cloud Audit Logs and GKE logging.</li>
+<li>Verify Managed Prometheus collection.</li>
+<li>Generate denied IAM/Kubernetes API operation.</li>
+<li>Trigger synthetic workload availability failure.</li>
+<li>Confirm alert and runbook delivery.</li>
+<li>Record detection latency.</li>
+</ol>
+<p><strong>Pass:</strong> security and reliability failures are observable.</p>
+<h2 id="40-lab-p--node-upgrade-rehearsal">40. Lab P — Node upgrade rehearsal</h2>
+<ol type="1">
+<li>Review GKE target version and release channel.</li>
+<li>Scan deprecated APIs and webhooks.</li>
+<li>Validate surge, quota and PDB.</li>
+<li>Perform approved staging node upgrade.</li>
+<li>Verify Gateway, CSI, WIF and SLO.</li>
+<li>Record forward-repair plan.</li>
+</ol>
+<p><strong>Pass:</strong> maintenance meets disruption budget.</p>
+<h2 id="41-lab-q--independent-recovery-cluster">41. Lab Q — Independent recovery cluster</h2>
+<p>Follow Section 51 throughout, including fencing and client cutover.</p>
+<ol type="1">
+<li>Select approved recovery project and region.</li>
+<li>Provision isolated VPC and GKE from Terraform.</li>
+<li>Recreate IAM, WIF and Secret Manager trust.</li>
+<li>Bootstrap Argo CD and approved platform resources.</li>
+<li>Restore synthetic application data from protected backup.</li>
+<li>Validate signed images, Gateway, identity and SLO.</li>
+<li>Measure RPO/RTO and document cutover.</li>
+</ol>
+<p><strong>Pass:</strong> service is recoverable without primary cluster.</p>
+<h2 id="42-lab-r--integrated-incident-command-and-finops">42. Lab R — Integrated incident command and FinOps</h2>
+<ol type="1">
+<li>Simulate Pod Pending, Gateway 5xx and CSI mount failure.</li>
+<li>Assign incident roles and establish timeline.</li>
+<li>Correlate scheduler, GKE events, Cloud Monitoring and GitOps revisions.</li>
+<li>Restore capacity, routing and storage safely.</li>
+<li>Verify data integrity and user SLO.</li>
+<li>Review incident cost, resource cleanup and preventive controls.</li>
+</ol>
+<p><strong>Pass:</strong> recovery is coordinated, measured and auditable.</p>
+<h2 id="43-troubleshooting--twenty-scenarios">43. Troubleshooting — twenty scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>GKE provisioning fails</td>
+<td>API/IAM/quota</td>
+<td>Inspect GCP operation</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Private API inaccessible</td>
+<td>Endpoint/DNS/routing</td>
+<td>Restore approved access</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>kubectl Forbidden</td>
+<td>IAM/RBAC or admission</td>
+<td>Verify identity, verb, scope and denial source before changing grants</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Node pool scale-up fails</td>
+<td>Quota/bounds</td>
+<td>Restore headroom</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Pods Pending</td>
+<td>Affinity/topology</td>
+<td>Correct placement</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>HPA not scaling</td>
+<td>Missing metrics/requests</td>
+<td>Repair metrics</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Spot Job interrupted</td>
+<td>No retry/checkpoint</td>
+<td>Restore batch</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Pod IP allocation fails</td>
+<td>Secondary range shortage</td>
+<td>Plan supported expansion</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Cluster DNS timeout</td>
+<td>DNS/upstream/network</td>
+<td>Restore resolver</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>NetworkPolicy blocks app</td>
+<td>Missing allowed path</td>
+<td>Fix scoped policy</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Gateway route unattached</td>
+<td>ParentRefs/policy</td>
+<td>Correct delegation</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Internal HTTPS unavailable</td>
+<td>LB/TLS/backend</td>
+<td>Trace frontend</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>WIF token fails</td>
+<td>Principal/pool/placement</td>
+<td>Repair trust</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Secret Manager denied</td>
+<td>IAM/CSI</td>
+<td>Restore least privilege</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Artifact Registry pull fails</td>
+<td>Node identity/egress</td>
+<td>Repair pull path</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Binary Authorization rejects</td>
+<td>Missing attestation</td>
+<td>Verify artifact</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Argo CD sync fails</td>
+<td>Project/admission</td>
+<td>Repair reviewed manifest</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Persistent Disk mount fails</td>
+<td>Zone/CSI</td>
+<td>Restore compatible node</td>
+</tr>
+<tr class="odd">
+<td>19</td>
+<td>Filestore NFS unavailable</td>
+<td>VPC/firewall</td>
+<td>Restore path</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td>DR restore inconsistent</td>
+<td>Backup semantics</td>
+<td>Use verified recovery point</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="44-runbook--private-cluster-connectivity">44. Runbook — private cluster connectivity</h2>
+<ol type="1">
+<li>Confirm project, region and GKE operation state.</li>
+<li>Verify gcloud identity and auth plugin.</li>
+<li>Inspect endpoint access, DNS, firewall and routing.</li>
+<li>Test from approved management network.</li>
+<li>Restore private access without broad public exposure.</li>
+<li>Validate kubectl, Argo CD and critical services.</li>
+<li>Record RCA.</li>
+</ol>
+<h2 id="45-runbook--node-pool-and-autoscaling-incident">45. Runbook — node pool and autoscaling incident</h2>
+<ol type="1">
+<li>Identify Pending Pods, requests and scheduler events.</li>
+<li>Inspect node pool Ready count, zones and autoscaler logs.</li>
+<li>Check quota, pool bounds, affinity, taints and PDBs.</li>
+<li>Restore approved compatible capacity.</li>
+<li>Verify workload SLO and critical platform controllers.</li>
+<li>Measure recovery and cost.</li>
+<li>Update forecast.</li>
+</ol>
+<h2 id="46-runbook--workload-identity-or-secret-manager-outage">46. Runbook — Workload Identity or Secret Manager outage</h2>
+<ol type="1">
+<li>Identify KSA, workload pool, principal and target resource.</li>
+<li>Review direct IAM binding or impersonation configuration.</li>
+<li>Check node WIF support and Pod placement.</li>
+<li>Restore exact trust and least-privilege role.</li>
+<li>Validate secret retrieval, rotation and negative tests.</li>
+<li>Preserve audit logs.</li>
+<li>Document preventive controls.</li>
+</ol>
+<h2 id="47-runbook--gateway-dns-and-network-incident">47. Runbook — Gateway, DNS and network incident</h2>
+<ol type="1">
+<li>Identify hostnames, routes, Services and backends.</li>
+<li>Inspect Gateway conditions, TLS, LB health and DNS.</li>
+<li>Check NetworkPolicy, VPC firewall and Cloud NAT.</li>
+<li>Restore approved GitOps/network configuration.</li>
+<li>Validate internal exposure and application SLO.</li>
+<li>Record recovery timeline.</li>
+<li>Update monitoring.</li>
+</ol>
+<h2 id="48-runbook--persistent-storage-incident">48. Runbook — persistent storage incident</h2>
+<ol type="1">
+<li>Identify PVC/PV, CSI driver, disk/Filestore and zone.</li>
+<li>Inspect CSI events, topology and NFS/network dependencies.</li>
+<li>Protect data; do not delete live PVCs.</li>
+<li>Restore supported mount or recover from verified backup.</li>
+<li>Validate application consistency and checksum.</li>
+<li>Measure RPO/RTO.</li>
+<li>Record RCA.</li>
+</ol>
+<h2 id="49-runbook--gitops-release-failure">49. Runbook — GitOps release failure</h2>
+<ol type="1">
+<li>Identify GitLab pipeline, image digest and Argo CD revision.</li>
+<li>Distinguish image trust, RBAC, admission, network and runtime failures.</li>
+<li>Freeze unsafe promotions.</li>
+<li>Revert through reviewed GitOps MR or deploy approved fix.</li>
+<li>Prevent destructive pruning of stateful resources.</li>
+<li>Verify SLO and data integrity.</li>
+<li>Archive evidence.</li>
+</ol>
+<h2 id="50-runbook--gke-upgrade-stalled">50. Runbook — GKE upgrade stalled</h2>
+<ol type="1">
+<li>Freeze concurrent platform changes.</li>
+<li>Inspect GKE operation, version and release channel.</li>
+<li>Review PDB, quota, surge and unhealthy Pods.</li>
+<li>Inspect deprecated APIs, admission and CSI/Gateway compatibility.</li>
+<li>Restore supported capacity/add-ons.</li>
+<li>Plan forward repair or replacement-cluster recovery.</li>
+<li>Validate WIF, networking, storage and SLO.</li>
+<li>Record incident.</li>
+</ol>
+<h2 id="51-runbook--full-regional-disaster-recovery">51. Runbook — full regional disaster recovery</h2>
+<p>Use a single-writer recovery model for Lab Q. Rehearse with isolated staging traffic.</p>
+<ol type="1">
+<li>Record disruption, declaration, approved limits and decision owners. Freeze promotions and competing reconcilers.</li>
+<li>Fence primary writes using a verified storage or database control that survives reconnection. Stop workers and scheduled writes. Prove the old writer cannot commit. If uncertain, keep recovery read-only and escalate. DNS alone cannot fence writers.</li>
+<li>Verify independent project, private access, quota, keys and backups. Build the recovery network and GKE from separate reviewed Terraform state.</li>
+<li>Restore scoped IAM, WIF, registry, secrets, policy and telemetry. Bootstrap platform resources only. Hold application sync, pruning, migrations and background jobs.</li>
+<li>Restore to fresh storage. Assign one owner per restored object. Validate PVC bindings, logical checksum, commit sequence and business invariants before attaching clients.</li>
+<li>Check the signed release, identity denials, internal TLS and read-only probes. Obtain approval for the measured data gap. Record any objective breach even if an exception is granted.</li>
+<li>Reconfirm fencing, enable only the recovery writer and shift staging traffic gradually. Check stale DNS and persistent connections. Verify a synthetic write and read through the client path and measure the agreed SLO window. Record validated restoration time.</li>
+<li>On failure stop shifting traffic and protect new writes. After recovery writes begin, resynchronize and verify the former primary before any approved reverse cutover. Fence the recovery writer before enabling the original writer. Restore jobs once, reconcile Git and preserve evidence.</li>
+</ol>
+<h2 id="52-evidence-template">52. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Capstone/change ID:
+GCP organization, project, region and cluster:
+Terraform backend and plan identifiers and provider version:
+GKE Standard/Autopilot mode, release channel:
+VPC, subnet, Pod/Service ranges and private access:
+System/user node pools, AZs and quota:
+Autoscaler, HPA, PDB and placement:
+Gateway/Ingress, DNS, TLS and firewall:
+Google IAM, Kubernetes RBAC and WIF principal:
+Secret Manager and Artifact Registry:
+Binary Authorization / image signature:
+GitLab pipeline, GitOps MR, Argo CD revision:
+Persistent Disk / Filestore and backup location:
+UTC commit, disruption, declaration and validated recovery times:
+Writer fencing proof, client probes and failback decision:
+Restore checksum, observed gap and downtime versus RPO/RTO:
+Cloud Audit Logs, Monitoring and Prometheus:
+Incident timeline, SLO and corrective actions:
+Cost report, cleanup and independent approval:</code></pre>
+<p>Do not archive credentials, decoded Secrets, tokens, Terraform state or privileged kubeconfigs.</p>
+<h2 id="53-scored-enterprise-readiness-assessment">53. Scored enterprise readiness assessment</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Landing zone and Terraform</td>
+<td style="text-align: right;">15</td>
+<td>Approved infrastructure</td>
+</tr>
+<tr class="even">
+<td>Regional cluster and capacity</td>
+<td style="text-align: right;">15</td>
+<td>AZ and autoscaling tests</td>
+</tr>
+<tr class="odd">
+<td>Networking, Gateway and TLS</td>
+<td style="text-align: right;">15</td>
+<td>Private connectivity and policy</td>
+</tr>
+<tr class="even">
+<td>IAM, WIF and supply-chain security</td>
+<td style="text-align: right;">15</td>
+<td>Positive/negative tests</td>
+</tr>
+<tr class="odd">
+<td>GitLab/Argo CD governance</td>
+<td style="text-align: right;">10</td>
+<td>Signed digest and rollback</td>
+</tr>
+<tr class="even">
+<td>Storage, backup and disaster recovery</td>
+<td style="text-align: right;">20</td>
+<td>Integrity and measured RPO/RTO</td>
+</tr>
+<tr class="odd">
+<td>Observability and incident response</td>
+<td style="text-align: right;">5</td>
+<td>Synthetic alerts and runbooks</td>
+</tr>
+<tr class="even">
+<td>FinOps and evidence</td>
+<td style="text-align: right;">5</td>
+<td>Budget and approval</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p>Require all mandatory labs and critical controls, including proven writer fencing and post-cutover client SLO. Mark missing live evidence pending.</p>
+<p><strong>Pass:</strong> at least 85/100 and all critical controls: correct project, private management boundary, least-privilege IAM, enforced required artifact trust, approved GitOps promotion, no unsafe storage deletion and verified backup restoration meeting accepted objectives.</p>
+<h2 id="54-final-acceptance-checklist">54. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">GCP project, IAM, quota and budget verified.</label></li>
+<li><label><input type="checkbox">Terraform provisioning reproducible and reviewed.</label></li>
+<li><label><input type="checkbox">Regional GKE capacity and AZ resilience tested.</label></li>
+<li><label><input type="checkbox">HPA and Cluster Autoscaler interaction validated.</label></li>
+<li><label><input type="checkbox">Private API, DNS, egress and NetworkPolicy tested.</label></li>
+<li><label><input type="checkbox">Internal Gateway, TLS and backend health verified.</label></li>
+<li><label><input type="checkbox">Workload Identity Federation allowed/denied tests passed.</label></li>
+<li><label><input type="checkbox">Secret Manager rotation and Artifact Registry access tested.</label></li>
+<li><label><input type="checkbox">Binary Authorization or approved image trust enforced.</label></li>
+<li><label><input type="checkbox">GitLab/Argo CD promotion and rollback verified.</label></li>
+<li><label><input type="checkbox">Persistent Disk and Filestore behavior tested.</label></li>
+<li><label><input type="checkbox">Application-consistent backup and isolated restore passed.</label></li>
+<li><label><input type="checkbox">Cloud Audit Logs and SLO alerts operational.</label></li>
+<li><label><input type="checkbox">GKE upgrade rehearsal completed.</label></li>
+<li><label><input type="checkbox">Eighteen integrated labs completed.</label></li>
+<li><label><input type="checkbox">Twenty troubleshooting scenarios reviewed.</label></li>
+<li><label><input type="checkbox">Eight production runbooks validated.</label></li>
+<li><label><input type="checkbox">Independent RPO/RTO, SLO and cost sign-off obtained.</label></li>
+</ul>
+<h2 id="55-knowledge-check">55. Knowledge check</h2>
+<ol type="1">
+<li>Why does regional GKE not automatically provide multi-region DR?</li>
+<li>How do Terraform and Argo CD resource ownership differ?</li>
+<li>Why must Cluster Autoscaler capacity account for regional node multiplicity?</li>
+<li>How can a strict topology spread rule block recovery?</li>
+<li>What proves a GKE control-plane endpoint is private?</li>
+<li>Why are WIF principal permissions separate from Kubernetes RBAC?</li>
+<li>How does Binary Authorization differ from image signing?</li>
+<li>Why can a zonal Persistent Disk block Pod rescheduling?</li>
+<li>What evidence proves a backup is application-consistent?</li>
+<li>How should RPO and RTO be measured during recovery?</li>
+</ol>
+<h2 id="56-references">56. References</h2>
+<ul>
+<li><p><a href="https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide">DR planning and objectives</a></p></li>
+<li><p><a href="https://docs.cloud.google.com/kubernetes-engine/docs/add-on/backup-for-gke/concepts/backup-for-gke">Backup for GKE scope and exclusions</a></p></li>
+<li><p><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies">Node upgrade strategies</a></p></li>
+<li><p><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-discovery">GKE service discovery</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/yaml/">GitLab pipeline syntax and artifact dependencies</a></p></li>
+<li><p><a href="https://cloud.google.com/kubernetes-engine/docs">GKE documentation</a></p></li>
+<li><p><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/security-overview">GKE baseline security</a></p></li>
+<li><p><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters">GKE regional clusters</a></p></li>
+<li><p><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">GKE Cluster Autoscaler</a></p></li>
+<li><p><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/private-clusters">GKE private clusters</a></p></li>
+<li><p><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api">GKE Gateway API</a></p></li>
+<li><p><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/gce-pd-csi-driver">GKE Persistent Disk CSI</a></p></li>
+<li><p><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/filestore-csi-driver">GKE Filestore CSI</a></p></li>
+<li><p><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">Workload Identity Federation for GKE</a></p></li>
+<li><p><a href="https://cloud.google.com/binary-authorization/docs">Binary Authorization</a></p></li>
+<li><p><a href="https://cloud.google.com/logging/docs/audit">Cloud Audit Logs</a></p></li>
+<li><p><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/observability">GKE Observability</a></p></li>
+<li><p><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster">GKE Upgrades</a></p></li>
+<li><p><a href="https://registry.terraform.io/providers/hashicorp/google/latest/docs">Terraform Google Provider</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/">Argo CD</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/">GitLab CI/CD</a></p></li>
+</ul>
+<hr>
+<p><strong>Chapter 080 complete — Part 16: Google Kubernetes Engine complete (Chapters 076–080).</strong></p>
+<hr>
+<p><a href="079-gke-security-workload-identity-federation-observability-upgrade-operations.html">← Previous · 079</a> · <a href="../index.html">GitOps index</a> · <a href="../17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.html">Next · 081 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>

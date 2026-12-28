@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 015 — GitLab CI/CD Fundamentals and Pipeline Reliability Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-capstone-objectives">1. Capstone objectives</a><a href="#2-architecture-and-trust-boundaries">2. Architecture and trust boundaries</a><a href="#3-enterprise-acceptance-targets">3. Enterprise acceptance targets</a><a href="#4-repository-layout">4. Repository layout</a><a href="#5-application-and-tests">5. Application and tests</a><a href="#6-policy-check">6. Policy check</a><a href="#7-real-junit-report-generator">7. Real JUnit report generator</a><a href="#8-package-and-verify">8. Package and verify</a><a href="#9-complete-gitlab-ci-pipeline">9. Complete GitLab CI pipeline</a><a href="#10-operational-runbook">10. Operational runbook</a><a href="#11-lab-execution">11. Lab execution</a><a href="#12-reliability-measurements-and-slos">12. Reliability measurements and SLOs</a><a href="#13-troubleshooting-and-incident-response">13. Troubleshooting and incident response</a><a href="#14-evidence-and-assessment-worksheet">14. Evidence and assessment worksheet</a><a href="#15-final-acceptance-checklist">15. Final acceptance checklist</a><a href="#16-part-03-completion-and-next-chapter">16. Part 03 completion and next chapter</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-015--gitlab-cicd-fundamentals-and-pipeline-reliability-capstone">Chapter 015 — GitLab CI/CD Fundamentals and Pipeline Reliability Capstone</h1>
+<p><strong>Part 03 — Final Capstone</strong> | <strong>Chapter 015 / 100</strong><br>
+<strong>Role:</strong> SRE / Infrastructure / Platform Engineering<br>
+<strong>Scope:</strong> GitLab CI configuration, pipeline reliability, runner operations, governance and safe failure recovery<br>
+<strong>Lab environment:</strong> Disposable private GitLab project, unprivileged container runner, Python standard library<br>
+<strong>Reference deployment model:</strong> GitLab CI → immutable artifact → approved GitOps promotion → Argo CD → Dev/Test/Staging/Prod namespaces in one Kubernetes cluster</p>
+<blockquote>
+<p><strong>Safety:</strong> This is a nonproduction lab. No cloud keys, real secrets, production kubeconfigs, customer data, privileged runner sockets or actual deployments are needed.</p>
+</blockquote>
+<h2 id="1-capstone-objectives">1. Capstone objectives</h2>
+<p>This project integrates Chapters 011–014. By the end, you will demonstrate:</p>
+<ol type="1">
+<li>Correct <code>workflow: rules</code> for merge-request and default-branch pipelines.</li>
+<li>Job-level rules, stage ordering, and explicit DAG <code>needs</code> dependencies.</li>
+<li>Safe variable handling, including precedence and protected-ref considerations.</li>
+<li>Genuine unit-test reporting through JUnit XML.</li>
+<li>Artifact production, checksum verification, access and retention review.</li>
+<li>Cache isolation and resilience to cache misses.</li>
+<li>Negative testing for failing tests, policy violations, missing artifacts and runner unavailability.</li>
+<li>Operational evidence, measurable reliability SLOs, incident response and rollback.</li>
+</ol>
+<h2 id="2-architecture-and-trust-boundaries">2. Architecture and trust boundaries</h2>
+<p>The merge request (MR) pipeline starts compilation and policy checks independently. Tests can start once compilation passes. Packaging waits for compilation, policy and tests, then verification checks the downloaded files against a fresh checkout. On merge, a push to protected main runs the same five jobs.</p>
+<p>A later trusted workflow publishes an image digest and proposes a separate GitOps change. This lab ends at verification.</p>
+<p><strong>Separation of duties:</strong> Passing CI does not authorize production release. GitOps production changes need independent approval, Argo CD RBAC and Kubernetes permissions. Namespace separation is not equivalent to cluster isolation.</p>
+<h2 id="3-enterprise-acceptance-targets">3. Enterprise acceptance targets</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th>Target</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pipeline creation</td>
+<td>MR and default-branch events only, as configured</td>
+</tr>
+<tr class="even">
+<td>Quality gates</td>
+<td>All required jobs must pass before packaging</td>
+</tr>
+<tr class="odd">
+<td>Tests</td>
+<td>Actual tests pass; failures surface in JUnit and job status</td>
+</tr>
+<tr class="even">
+<td>Policy</td>
+<td>Synthetic forbidden marker blocks packaging</td>
+</tr>
+<tr class="odd">
+<td>Artifacts</td>
+<td>Explicit producer/consumer dependencies and checksum verification</td>
+</tr>
+<tr class="even">
+<td>Secrets</td>
+<td>No real credentials in YAML, jobs, logs, artifacts or caches</td>
+</tr>
+<tr class="odd">
+<td>Runner</td>
+<td>Nonprivileged execution, documented capacity and trust tier</td>
+</tr>
+<tr class="even">
+<td>Reliability</td>
+<td>Capture real baseline and define alert thresholds</td>
+</tr>
+<tr class="odd">
+<td>Recovery</td>
+<td>Failure injection, diagnosis, recovery and reviewed revert documented</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="4-repository-layout">4. Repository layout</h2>
+<p>Initialize a fresh private training project with a README on protected <code>main</code>. Use Git, Bash (Git Bash on Windows), Python 3.12 and an isolated Docker or Kubernetes runner accepting untagged jobs. Arrange an independent reviewer and authorized merger. Enable <strong>Pipelines must succeed</strong>. Replace the URL below and confirm the remote before editing. Stop on any unexpected error.</p>
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git demo-app
+cd demo-app
+git remote -v
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch015-pipeline-capstone
+mkdir -p src tests scripts docs
+touch src/__init__.py tests/__init__.py scripts/__init__.py
+printf '__pycache__/\n*.pyc\ndist/\nreports/\n.cache/\n' &gt; .gitignore</code></pre>
+<pre class="text" tabindex="0"><code>demo-app/
+├── .gitignore
+├── .gitlab-ci.yml
+├── README.md
+├── src/
+│   ├── __init__.py
+│   └── service.py
+├── tests/
+│   ├── __init__.py
+│   └── test_service.py
+├── scripts/
+│   ├── __init__.py
+│   ├── policy.py
+│   ├── run_tests.py
+│   ├── package.py
+│   └── verify.py
+└── docs/
+    └── RUNBOOK.md</code></pre>
+<p>Leave the three <code>__init__.py</code> files empty. Run Python modules from the project root.</p>
+<h2 id="5-application-and-tests">5. Application and tests</h2>
+<p><code>src/service.py</code>:</p>
+<pre class="python" tabindex="0"><code>def normalize_name(name: str) -&gt; str:
+    value = name.strip()
+    if not value:
+        raise ValueError("name cannot be blank")
+    return value.lower()
+
+
+def health() -&gt; dict[str, str]:
+    return {"status": "ok"}</code></pre>
+<p><code>tests/test_service.py</code>:</p>
+<pre class="python" tabindex="0"><code>import unittest
+from src.service import normalize_name, health
+
+
+class ServiceTests(unittest.TestCase):
+    def test_normalize(self):
+        self.assertEqual(normalize_name("  DEMO  "), "demo")
+
+    def test_blank_name(self):
+        with self.assertRaises(ValueError):
+            normalize_name("  ")
+
+    def test_health(self):
+        self.assertEqual(health(), {"status": "ok"})
+
+
+if __name__ == "__main__":
+    unittest.main()</code></pre>
+<h2 id="6-policy-check">6. Policy check</h2>
+<p><code>scripts/policy.py</code>:</p>
+<pre class="python" tabindex="0"><code>from pathlib import Path
+
+required = [
+    Path("README.md"),
+    Path(".gitlab-ci.yml"),
+    Path("src/service.py"),
+    Path("tests/test_service.py"),
+    Path("docs/RUNBOOK.md"),
+    Path("scripts/policy.py"),
+    Path("scripts/run_tests.py"),
+    Path("scripts/package.py"),
+    Path("scripts/verify.py"),
+]
+missing = [str(path) for path in required if path.is_symlink() or not path.is_file() or not path.read_bytes().strip()]
+if missing:
+    raise SystemExit(f"FAIL: invalid or missing required files: {missing}")
+
+marker = b"DEMO_FORBIDDEN_" + b"MARKER_123"
+for folder in ("src", "tests", "scripts"):
+    for path in Path(folder).rglob("*.py"):
+        if path.is_symlink() or not path.is_file():
+            raise SystemExit("FAIL: unexpected Python file type")
+        if marker in path.read_bytes():
+            raise SystemExit(f"FAIL: synthetic policy marker in {path}")
+
+print("PASS: required files and synthetic policy")</code></pre>
+<p>This is a deliberately narrow training check, <strong>not</strong> a real secret detector. Production secret detection and supply-chain scanning are separate controls.</p>
+<h2 id="7-real-junit-report-generator">7. Real JUnit report generator</h2>
+<p><code>scripts/run_tests.py</code>:</p>
+<pre class="python" tabindex="0"><code>import time
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+names = ("test_normalize", "test_blank_name", "test_health")
+group = "tests.test_service.ServiceTests"
+root = ET.Element("testsuite", name="demo-app", tests=str(len(names)))
+counts = {"failure": 0, "error": 0, "skipped": 0}
+runner = unittest.TextTestRunner(verbosity=2)
+for name in names:
+    suite = unittest.defaultTestLoader.loadTestsFromName(f"{group}.{name}")
+    start = time.perf_counter()
+    result = runner.run(suite)
+    case = ET.SubElement(root, "testcase", classname=group, name=name,
+                         file="tests/test_service.py",
+                         time=f"{time.perf_counter() - start:.6f}")
+    if result.errors or result.testsRun != 1 or result.unexpectedSuccesses:
+        outcome = "error"
+    elif result.failures or result.expectedFailures:
+        outcome = "failure"
+    elif result.skipped:
+        outcome = "skipped"
+    else:
+        continue
+    counts[outcome] += 1
+    ET.SubElement(case, outcome).text = f"Required case {name}: {outcome}"
+
+for key, value in counts.items():
+    root.set("skipped" if key == "skipped" else key + "s", str(value))
+Path("reports").mkdir(exist_ok=True)
+ET.ElementTree(root).write("reports/junit.xml", encoding="utf-8", xml_declaration=True)
+raise SystemExit(1 if any(counts.values()) else 0)</code></pre>
+<p>This fixed list runs the three named cases once each. Missing methods produce errors. Skipped cases are reported and also fail the lab. Add new required tests to the list explicitly. For large production suites, use a maintained JUnit reporting library.</p>
+<h2 id="8-package-and-verify">8. Package and verify</h2>
+<p><code>scripts/package.py</code>:</p>
+<pre class="python" tabindex="0"><code>import hashlib
+import json
+import os
+from pathlib import Path
+import tarfile
+
+out = Path("dist")
+out.mkdir(exist_ok=True)
+archive = out / "demo-app.tar.gz"
+with tarfile.open(archive, "w:gz") as tar:
+    for name in ("src/__init__.py", "src/service.py"):
+        if Path(name).is_symlink() or not Path(name).is_file():
+            raise SystemExit("Expected regular source files")
+        tar.add(name, arcname=name)
+
+digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+(out / "SHA256SUMS").write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
+(out / "manifest.json").write_text(json.dumps({
+    "application": "demo-app",
+    "commit": os.environ["CI_COMMIT_SHA"],
+    "pipeline": os.environ["CI_PIPELINE_ID"],
+    "sha256": digest
+}, indent=2) + "\n", encoding="utf-8")
+print(f"PASS: packaged training archive SHA256={digest}")</code></pre>
+<p><code>scripts/verify.py</code>:</p>
+<pre class="python" tabindex="0"><code>import hashlib
+import json
+import os
+from pathlib import Path
+import tarfile
+
+out = Path("dist")
+archive = out / "demo-app.tar.gz"
+digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+if (out / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
+    raise SystemExit("Checksum mismatch")
+expected = {
+    "application": "demo-app",
+    "commit": os.environ["CI_COMMIT_SHA"],
+    "pipeline": os.environ["CI_PIPELINE_ID"],
+    "sha256": digest,
+}
+if json.loads((out / "manifest.json").read_text(encoding="utf-8")) != expected:
+    raise SystemExit("Manifest differs from this pipeline")
+with tarfile.open(archive, "r:gz") as tar:
+    if tar.getnames() != ["src/__init__.py", "src/service.py"]:
+        raise SystemExit("Unexpected source list")
+    for member in tar.getmembers():
+        if not member.isfile():
+            raise SystemExit("Expected a regular file")
+        stream = tar.extractfile(member)
+        if stream is None or stream.read() != Path(member.name).read_bytes():
+            raise SystemExit("Packaged source differs from checkout")
+print("PASS: package, manifest and checkout agree")</code></pre>
+<p>This is an integrity demonstration, <strong>not</strong> a signature, attestation or production container image.</p>
+<h2 id="9-complete-gitlab-ci-pipeline">9. Complete GitLab CI pipeline</h2>
+<p><code>.gitlab-ci.yml</code>:</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+stages:
+  - validate
+  - test
+  - package
+  - verify
+
+default:
+  image: python:3.12-slim
+  interruptible: true
+
+variables:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+lint:
+  stage: validate
+  script:
+    - python -m compileall -q src tests scripts
+    - test -s README.md
+
+policy:
+  stage: validate
+  script:
+    - python -B -m scripts.policy
+
+unit_tests:
+  stage: test
+  needs:
+    - job: lint
+      artifacts: false
+  script:
+    - python -B -m scripts.run_tests
+  artifacts:
+    access: developer
+    when: always
+    reports:
+      junit: reports/junit.xml
+    paths:
+      - reports/junit.xml
+    expire_in: 7 days
+
+package:
+  stage: package
+  needs:
+    - job: lint
+      artifacts: false
+    - job: policy
+      artifacts: false
+    - job: unit_tests
+      artifacts: false
+  script:
+    - python -B -m scripts.package
+  artifacts:
+    access: developer
+    paths:
+      - dist/demo-app.tar.gz
+      - dist/SHA256SUMS
+      - dist/manifest.json
+    expire_in: 7 days
+
+verify:
+  stage: verify
+  needs:
+    - job: package
+      artifacts: true
+  script:
+    - python -B -m scripts.verify</code></pre>
+<p><strong>Important:</strong> <code>package</code> depends on all three required gates. <code>unit_tests</code> may begin after <code>lint</code> while <code>policy</code> runs, but <code>package</code> waits for <code>policy</code> and <code>unit_tests</code>. No job deploys anything.</p>
+<p>The workflow admits MR events and default-branch pushes only. The <code>lint</code> job checks compilation and a nonempty README, without enforcing style. A failing test returns a nonzero status. GitLab collects declared reports on ordinary failures and <code>when: always</code> also requests the downloadable XML archive. A missing file or runner interruption can prevent collection.</p>
+<p>Use a GitLab version supporting <code>artifacts:access</code>. The developer setting limits UI and API downloads. Review job token access separately. Latest successful artifacts can survive beyond seven days. Pin a reviewed container digest outside this training project.</p>
+<h2 id="10-operational-runbook">10. Operational runbook</h2>
+<p><code>docs/RUNBOOK.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># Demo CI Pipeline Reliability Runbook
+
+## Symptoms
+- Pipeline not created
+- Job stuck pending
+- Unit tests fail
+- Policy gate fails
+- Artifact missing or checksum mismatch
+
+## Initial triage
+1. Identify MR URL, pipeline ID, commit SHA and pipeline source.
+2. Review workflow rules and CI Lint.
+3. Check runner eligibility, tags, protection and concurrency.
+4. Find the first failing job and its direct dependencies.
+5. Inspect artifact paths, expiry and download settings.
+6. Do not print CI credentials while debugging.
+
+## Recovery
+- Correct configuration through a reviewed MR.
+- Retry only transient infrastructure failures.
+- Restore required quality gates before merging.
+- Revert a merged faulty change through an approved MR.
+
+## Evidence
+Record job status, queue duration, pipeline duration,
+runner identity, root cause, mitigation and validation.</code></pre>
+<p><code>README.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># demo-app
+
+Disposable GitLab CI/CD fundamentals and pipeline reliability capstone.
+
+No production credentials or deployments.</code></pre>
+<h2 id="11-lab-execution">11. Lab execution</h2>
+<h3 id="step-a--local-validation">Step A — Local validation</h3>
+<p>Run from the project root. The local identity labels are placeholders.</p>
+<pre class="bash" tabindex="0"><code>(
+  set -eu
+  export CI_COMMIT_SHA=local-checkout CI_PIPELINE_ID=local-run
+  python -m compileall -q src tests scripts
+  python -B -m scripts.policy
+  python -B -m scripts.run_tests
+  python -B -m scripts.package
+  python -B -m scripts.verify
+)</code></pre>
+<p>Expect three passing cases in <code>reports/junit.xml</code>, the three files under <code>dist/</code> and a successful source comparison.</p>
+<h3 id="step-b--create-feature-mr">Step B — Create feature MR</h3>
+<p>Use GitLab CI Lint before pushing. Review the staged diff. Generated bytecode, reports and archives must be absent.</p>
+<pre class="bash" tabindex="0"><code>git add .gitignore .gitlab-ci.yml README.md src/ tests/ scripts/ docs/
+git diff --cached --check
+git diff --cached</code></pre>
+<pre class="bash" tabindex="0"><code>git commit -m "ci: complete pipeline reliability capstone"
+git push -u origin feature/ch015-pipeline-capstone</code></pre>
+<p>Open an MR to main. Keep auto-merge disabled and wait for each deliberate failure to finish before pushing its correction. Record each pipeline ID, source and SHA.</p>
+<p>Expected five jobs:</p>
+<pre class="text" tabindex="0"><code>lint         passed
+policy       passed
+unit_tests   passed
+package      passed
+verify       passed</code></pre>
+<p>Record the MR URL, pipeline ID, job timings and runner identity.</p>
+<h3 id="step-c--failure-injection-1-test-regression">Step C — Failure injection 1: test regression</h3>
+<p>Temporarily change the expected normalized value in <code>test_normalize</code> from <code>"demo"</code> to <code>"incorrect"</code>, commit and push.</p>
+<p>Expected: <code>unit_tests</code> fails and publishes a JUnit failure; <code>package</code> and <code>verify</code> are blocked. Restore the correct expectation and verify green.</p>
+<h3 id="step-d--failure-injection-2-synthetic-policy-violation">Step D — Failure injection 2: synthetic policy violation</h3>
+<p>Temporarily add a comment containing <code>DEMO_FORBIDDEN_MARKER_123</code> to <code>src/service.py</code>, commit and push.</p>
+<p>Expected: <code>policy</code> fails, blocking <code>package</code> even if tests pass. Remove marker and rerun.</p>
+<h3 id="step-e--failure-injection-3-missing-artifact">Step E — Failure injection 3: missing artifact</h3>
+<p>Branch from the restored capstone feature tip and open a separate MR for this test. In a clean checkout without any cached or tracked <code>dist/</code>, replace only the <code>needs</code> block inside <code>verify</code> with this fragment, indented under the job.</p>
+<pre class="yaml" tabindex="0"><code>needs:
+  - job: package
+    artifacts: false</code></pre>
+<p>Expected: <code>verify</code> fails because <code>dist/</code> is unavailable in the downstream job. Restore <code>artifacts: true</code> and verify recovery. Close the experiment MR without merging. Return to the clean capstone branch.</p>
+<h3 id="step-f--failure-injection-4-runner-unavailability">Step F — Failure injection 4: runner unavailability</h3>
+<p><strong>Do not disable shared or production runners.</strong> Use a disposable training runner, or branch again from the clean capstone tip, open a test MR and add this fragment under <code>unit_tests</code> only. First confirm no runner accepts this tag.</p>
+<pre class="yaml" tabindex="0"><code>tags:
+  - training-runner-tag-that-does-not-exist</code></pre>
+<p>Expected: that job remains pending if no eligible runner has the tag. Record the observed pending interval and eligibility message. Cancel the pending pipeline promptly. Remove the tag, push again and verify the replacement job starts. Close the test MR without merging.</p>
+<h3 id="step-g--variable-safety-review">Step G — Variable safety review</h3>
+<p>On the original feature branch add a temporary validation job. Set the synthetic project variable <code>LAB_OVERRIDE=project-level</code> with scope <code>*</code>, protection off and no competing higher-priority overrides. Use no credentials.</p>
+<pre class="yaml" tabindex="0"><code>scope_check:
+  stage: validate
+  variables:
+    LAB_OVERRIDE: "job-level"
+  script:
+    - test "$LAB_OVERRIDE" = "project-level"
+
+cache_check:
+  stage: validate
+  cache:
+    key: "capstone-training-v1"
+    paths: [.cache/training/]
+    policy: pull-push
+  script:
+    - mkdir -p .cache/training
+    - |
+      if test -f .cache/training/marker; then
+        echo "Marker present"
+      else
+        echo "Marker absent"
+      fi
+      printf '%s\n' training &gt; .cache/training/marker</code></pre>
+<p>Run two MR pipelines, using a harmless README edit for the second. Check the runner logs for restore and upload evidence. The marker alone cannot prove a cache hit. Change the key to a fresh value and verify a miss leaves the five core jobs working. The marker is synthetic and the jobs never execute its contents. The scope check tests a project value overriding a job value. These temporary jobs sit outside the package dependency graph. Verify the entire pipeline result separately.</p>
+<p>Remove both jobs in a reviewed edit before deleting the project variable. Confirm the original five-job pipeline passes again.</p>
+<p>Review:</p>
+<ul>
+<li>Protected-variable eligibility on MR vs protected refs.</li>
+<li>Runner trust tier and whether privileged tokens are accessible.</li>
+<li>Artifact, JUnit and job-log access.</li>
+<li>Cache settings (if enabled).</li>
+<li>Pipeline variable override permissions.</li>
+</ul>
+<p>Do not add real secrets to the lab.</p>
+<h3 id="step-h--governance-and-recovery">Step H — Governance and recovery</h3>
+<p>Merge the restored five-job pipeline through review. Record the resulting main commit and confirm its pipeline passes. Pause other lab merges. From a clean working tree, create a separate documentation change so the revert leaves CI intact.</p>
+<pre class="bash" tabindex="0"><code>git switch main
+git pull --ff-only origin main
+baseline=$(git rev-parse HEAD)
+git switch -c docs/ch015-recovery
+printf '\nTemporary recovery exercise.\n' &gt;&gt; README.md
+git add README.md
+git commit -m "docs: exercise capstone recovery"
+git push -u origin docs/ch015-recovery</code></pre>
+<p>Open a documentation MR. Review it and merge after CI passes. Verify the merged diff contains only the intended README edit. Create a revert MR using GitLab’s Revert action when available. For the local alternative below use a regular two-parent merge commit, with squashing disabled. Verify the first parent is the baseline and the second is the documentation tip. Stop if the check fails.</p>
+<pre class="bash" tabindex="0"><code>git switch main
+git pull --ff-only origin main
+target=$(git rev-parse HEAD)
+test "$(git show -s --format=%P "$target")" = "$baseline $(git rev-parse docs/ch015-recovery)"
+git diff "$baseline" "$target"</code></pre>
+<p>Only for the verified two-parent case, run the following. Stop on conflicts or a nonempty diff.</p>
+<pre class="bash" tabindex="0"><code>(
+  set -eu
+  git switch -c revert/ch015-recovery
+  git revert --no-edit -m 1 "$target"
+  git diff --exit-code "$baseline" HEAD
+  git push -u origin revert/ch015-recovery
+)</code></pre>
+<p>Review the revert MR, confirm all checks, merge and verify the main pipeline. In the same session, compare the final tree with the original baseline.</p>
+<pre class="bash" tabindex="0"><code>git switch main
+git pull --ff-only origin main
+git diff --exit-code "$baseline" HEAD</code></pre>
+<p>Preserve the MR and pipeline IDs. Remove only disposable branches after confirming recovery.</p>
+<h2 id="12-reliability-measurements-and-slos">12. Reliability measurements and SLOs</h2>
+<p>Record a baseline from multiple real pipeline executions before setting operational thresholds.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Metric</th>
+<th>Measurement method</th>
+<th>Initial policy</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pipeline success rate</td>
+<td>Successful required pipelines / total required pipelines</td>
+<td>Define baseline and target</td>
+</tr>
+<tr class="even">
+<td>Queue wait p95</td>
+<td>Jobs API <code>queued_duration</code> in seconds for started jobs</td>
+<td>Alert on sustained growth</td>
+</tr>
+<tr class="odd">
+<td>Pipeline duration p95</td>
+<td>Elapsed seconds from pipeline <code>created_at</code> to <code>finished_at</code></td>
+<td>Compare against baseline</td>
+</tr>
+<tr class="even">
+<td>Runner saturation</td>
+<td>Active jobs / effective capacity</td>
+<td>Scale or rebalance responsibly</td>
+</tr>
+<tr class="odd">
+<td>Infrastructure retry rate</td>
+<td>Retries due to runner/system failures</td>
+<td>Investigate rising trend</td>
+</tr>
+<tr class="even">
+<td>Artifact failure rate</td>
+<td>Missing/corrupt artifact failures</td>
+<td>Target near zero</td>
+</tr>
+<tr class="odd">
+<td>MR gate bypasses</td>
+<td>Unauthorized merges or missing checks</td>
+<td>Zero tolerated</td>
+</tr>
+<tr class="even">
+<td>Time to recover CI</td>
+<td>Detection to verified pipeline recovery</td>
+<td>Set team-specific objective</td>
+</tr>
+</tbody>
+</table>
+</div><p>Use a fixed window and group by pipeline source and runner pool. Record sample size and exclusions. For nearest-rank p95, sort the seconds and select the one-based position rounded up from 0.95 × count. For 20 observations use the 19th. Report still-pending job age separately. Job creation to start can include waiting for upstream gates, which inflates runner queue time.</p>
+<p>For example, propose that 99% of eligible completed pipelines over 30 days avoid an infrastructure failure. Count application test failures separately from runner or infrastructure faults. Document how retries and cancellations are handled, and exclude labelled failure drills from the baseline. This is a proposed objective. Record actual values only after measurement.</p>
+<h2 id="13-troubleshooting-and-incident-response">13. Troubleshooting and incident response</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pipeline absent</td>
+<td>Workflow excluded event</td>
+<td>Verify <code>CI_PIPELINE_SOURCE</code>, CI Lint and MR settings</td>
+</tr>
+<tr class="even">
+<td>Pending job</td>
+<td>Runner unavailable or tag mismatch</td>
+<td>Check runner scope, tags, concurrency and health</td>
+</tr>
+<tr class="odd">
+<td>Tests fail</td>
+<td>Code regression or flaky test</td>
+<td>Reproduce; do not mask with broad retries</td>
+</tr>
+<tr class="even">
+<td>Policy bypass</td>
+<td>Missing <code>needs</code> edge or misconfigured approvals</td>
+<td>Block merge and restore required gate</td>
+</tr>
+<tr class="odd">
+<td>Missing artifact</td>
+<td>Wrong <code>needs: artifacts</code> or expiry</td>
+<td>Verify producer, paths and retention</td>
+</tr>
+<tr class="even">
+<td>JUnit report missing</td>
+<td>XML/path/report parsing issue</td>
+<td>Inspect report artifact and test runner exit</td>
+</tr>
+<tr class="odd">
+<td>Variable missing</td>
+<td>Protection, scope or precedence</td>
+<td>Inspect settings without logging values</td>
+</tr>
+<tr class="even">
+<td>Runner compromise suspected</td>
+<td>Untrusted code on privileged executor</td>
+<td>Quarantine runner, revoke credentials, investigate</td>
+</tr>
+<tr class="odd">
+<td>Repeated long pipelines</td>
+<td>Queue saturation or slow critical path</td>
+<td>Measure first, optimize DAG and capacity</td>
+</tr>
+<tr class="even">
+<td>Production sync unexpectedly triggered</td>
+<td>CI has excessive deployment authority</td>
+<td>Disable/revoke, investigate GitOps/Argo CD access</td>
+</tr>
+</tbody>
+</table>
+</div><h3 id="incident-triage-sequence">Incident triage sequence</h3>
+<ol type="1">
+<li>Identify affected pipelines, users, repositories and time window.</li>
+<li>Check GitLab availability and runner fleet health.</li>
+<li>Distinguish code/test failure from infrastructure or policy failure.</li>
+<li>Preserve nonsecret logs, pipeline IDs, MR approvals and relevant audit events.</li>
+<li>Contain privileged exposure if suspected.</li>
+<li>Apply the smallest safe fix through a reviewed MR.</li>
+<li>Rerun validation, monitor recovery and document preventive action.</li>
+</ol>
+<h2 id="14-evidence-and-assessment-worksheet">14. Evidence and assessment worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 015 — PIPELINE RELIABILITY CAPSTONE
+GitLab version/tier:
+Training project:
+MR URL:
+Merge SHA:
+MR pipeline ID:
+Default-branch pipeline ID:
+Runner identity/trust tier:
+Lint result:
+Policy result:
+Unit tests + JUnit result:
+Package artifact checksum:
+Verify result:
+Test failure blocked package: PASS / FAIL / NOT VERIFIED
+Policy failure blocked package: PASS / FAIL / NOT VERIFIED
+Missing artifact test: PASS / FAIL / NOT VERIFIED
+Runner pending/recovery test: PASS / FAIL / NOT VERIFIED
+Variable precedence and cache evidence:
+Revert MR and restored tree comparison:
+Measurement window, sample count and exclusions:
+Protected variable review:
+Artifact retention/access:
+Observed queue p95:
+Observed pipeline duration p95:
+Reviewer:
+Open risks / remediation owners:</code></pre>
+<h2 id="15-final-acceptance-checklist">15. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Pipeline YAML validates and clean MR jobs pass.</label></li>
+<li><label><input type="checkbox">MR and protected-main pipeline sources behave as intended.</label></li>
+<li><label><input type="checkbox">Required gates cannot be bypassed by DAG scheduling.</label></li>
+<li><label><input type="checkbox">Real failing tests generate failing JUnit reports and block packaging.</label></li>
+<li><label><input type="checkbox">Synthetic policy failure blocks packaging.</label></li>
+<li><label><input type="checkbox">Artifact checksum verified through explicit dependency.</label></li>
+<li><label><input type="checkbox">Runner pending scenario diagnosed without impacting shared services.</label></li>
+<li><label><input type="checkbox">Variable and secret boundaries reviewed.</label></li>
+<li><label><input type="checkbox">No production credentials or deployment operations in MR jobs.</label></li>
+<li><label><input type="checkbox">Actual reliability measurements captured and SLO proposals documented.</label></li>
+<li><label><input type="checkbox">Recovery and reviewed revert process validated.</label></li>
+<li><label><input type="checkbox">MR, pipeline and audit evidence retained according to policy.</label></li>
+</ul>
+<p><strong>Capstone pass condition:</strong> All mandatory controls are observed and documented. Any failed or unavailable control must be recorded as a gap with an owner; do not claim enterprise readiness based solely on a green pipeline.</p>
+<h2 id="16-part-03-completion-and-next-chapter">16. Part 03 completion and next chapter</h2>
+<p>Keep Part 03 open until the live controls and recovery evidence are verified. Later modules extend it with runner infrastructure, secure container builds, Helm, Argo CD and multi-cloud platform operations.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.gitlab.com/ci/yaml/">CI/CD YAML reference</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/needs/">Job dependencies</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/workflow/">Workflow rules</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/lint/">CI Lint</a></li>
+<li><a href="https://docs.gitlab.com/ci/testing/unit_test_reports/">JUnit reports</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_artifacts/">Job artifacts</a></li>
+<li><a href="https://docs.gitlab.com/ci/caching/">Caching</a></li>
+<li><a href="https://docs.gitlab.com/ci/runners/configure_runners/">Runner tags and eligibility</a></li>
+<li><a href="https://docs.gitlab.com/ci/variables/">Variable precedence</a></li>
+<li><a href="https://docs.gitlab.com/api/jobs/">Jobs API</a></li>
+<li><a href="https://docs.gitlab.com/api/pipelines/">Pipelines API</a></li>
+<li><a href="https://docs.gitlab.com/user/project/merge_requests/revert_changes/">GitLab revert options</a></li>
+<li><a href="https://docs.python.org/3.12/library/unittest.html">Python unittest</a></li>
+<li><a href="https://docs.python.org/3.12/library/tarfile.html">Python tarfile</a></li>
+<li><a href="https://docs.python.org/3.12/library/hashlib.html">Python hashlib</a></li>
+<li><a href="https://git-scm.com/docs/git-revert">Git revert</a></li>
+</ul>
+<hr>
+<p><a href="014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.html">← Previous · 014</a> · <a href="../index.html">GitOps index</a> · <a href="../04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.html">Next · 016 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md">Markdown source</a></footer></main></div></body></html>

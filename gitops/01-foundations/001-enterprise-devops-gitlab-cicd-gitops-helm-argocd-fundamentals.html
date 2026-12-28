@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 001 — Enterprise DevOps, GitLab CI/CD, GitOps, Helm and Argo CD Fundamentals</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#learning-objectives">Learning objectives</a><a href="#1-key-concepts">1. Key concepts</a><a href="#2-production-reference-architecture">2. Production reference architecture</a><a href="#3-environment-model">3. Environment model</a><a href="#4-repository-responsibilities">4. Repository responsibilities</a><a href="#5-release-lifecycle">5. Release lifecycle</a><a href="#6-hands-on-lab--inspect-and-establish-namespace-baseline">6. Hands-on lab — inspect and establish namespace baseline</a><a href="#7-production-acceptance-checklist">7. Production acceptance checklist</a><a href="#8-troubleshooting-primer">8. Troubleshooting primer</a><a href="#9-knowledge-checks">9. Knowledge checks</a><a href="#10-completion-criteria">10. Completion criteria</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-001--enterprise-devops-gitlab-cicd-gitops-helm-and-argo-cd-fundamentals">Chapter 001 — Enterprise DevOps, GitLab CI/CD, GitOps, Helm and Argo CD Fundamentals</h1>
+<p><strong>Part 01 — Foundations and Enterprise Architecture</strong><br>
+<strong>Level:</strong> Foundation → Production Operations<br>
+<strong>Reference platforms:</strong> Amazon EKS, Azure AKS, Google GKE<br>
+<strong>Reference environments:</strong> Dev, Test, Staging, Production</p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>After completing this chapter, you will be able to:</p>
+<ol type="1">
+<li>Distinguish DevOps, CI, CD, GitOps, Helm and Argo CD.</li>
+<li>Trace a release from a GitLab merge request to Kubernetes reconciliation.</li>
+<li>Explain why CI builds artifacts but Argo CD manages declared deployment state.</li>
+<li>Describe a shared-cluster, multi-namespace reference topology and its limitations.</li>
+<li>Validate a Kubernetes namespace baseline safely.</li>
+<li>Identify approval, security, monitoring and recovery controls required for production.</li>
+</ol>
+<h2 id="1-key-concepts">1. Key concepts</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Concept</th>
+<th>Responsibility</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>DevOps</td>
+<td>Engineering culture and delivery practices</td>
+<td>Collaboration, automation, operational ownership</td>
+</tr>
+<tr class="even">
+<td>GitLab</td>
+<td>Git repository and development workflow</td>
+<td>Merge requests, protected branches, CODEOWNERS</td>
+</tr>
+<tr class="odd">
+<td>GitLab CI/CD</td>
+<td>Build, test, scan and publish release artifacts</td>
+<td>Container build and signed image digest</td>
+</tr>
+<tr class="even">
+<td>Helm</td>
+<td>Package and template Kubernetes resources</td>
+<td>Versioned chart with environment-specific values</td>
+</tr>
+<tr class="odd">
+<td>GitOps</td>
+<td>Git-controlled desired state and reconciliation</td>
+<td>Approved change to production image digest</td>
+</tr>
+<tr class="even">
+<td>Argo CD</td>
+<td>GitOps reconciliation controller</td>
+<td>Detect drift, compare and synchronize applications</td>
+</tr>
+<tr class="odd">
+<td>Kubernetes</td>
+<td>Runtime orchestration</td>
+<td>Deployments, Services, namespaces, scheduling</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Continuous integration (CI)</strong> tests changes as developers integrate them. <strong>Continuous delivery</strong> keeps a tested release ready for deployment, which may require manual approval. <strong>Continuous deployment</strong> automatically releases passing changes to production.</p>
+<p><strong>GitOps</strong> describes how the system is managed. Desired state is declarative, versioned with immutable history, pulled automatically by an agent and continuously reconciled. Here GitLab hosts the history and runs CI. Argo CD uses Helm to render manifests and compares them with live resources. A difference can appear as <code>OutOfSync</code> while the application remains healthy.</p>
+<p>For example, Git declares three replicas and someone manually changes the live count to two. With manual sync, an operator can review and apply the change back to three. Automated sync handles eligible revision changes. Enable <code>selfHeal</code> with automated sync to correct live-only drift automatically. Automatic deletion of resources removed from Git requires separate pruning configuration. Review diffs and ownership before enabling either option.</p>
+<h2 id="2-production-reference-architecture">2. Production reference architecture</h2>
+<pre class="text" tabindex="0"><code>Developer -&gt; GitLab Merge Request
+                 |
+                 v
+          GitLab CI pipeline
+      lint -&gt; unit test -&gt; SAST -&gt; build
+        -&gt; scan -&gt; SBOM -&gt; sign
+                 |
+                 v
+       Immutable OCI image digest
+          + versioned Helm chart
+                 |
+                 v
+       GitOps configuration change
+         (reviewed and approved)
+                 |
+                 v
+           Argo CD Application
+          (per cluster/environment)
+                 |
+                 v
+         EKS / AKS / GKE cluster
+           |     |       |      |
+          dev   test   staging  prod
+        namespaces with separate RBAC,
+        policies, quotas and identities</code></pre>
+<p>In this design, GitLab CI must not deploy production workloads directly with privileged <code>kubectl apply</code> or <code>helm upgrade</code>. It should publish immutable artifacts and propose an audited GitOps change. Enforce merge approvals in GitLab before updating the tracked revision. Argo CD can compare state continuously. Restrict who can sync production or change the Application and its sources.</p>
+<h3 id="cloud-specific-considerations">Cloud-specific considerations</h3>
+<ul>
+<li><strong>EKS:</strong> IAM Roles for Service Accounts or EKS Pod Identity, ECR, VPC CNI, AWS load balancing and CSI drivers.</li>
+<li><strong>AKS:</strong> Microsoft Entra Workload ID, ACR, Azure CNI, Azure load balancing and CSI drivers.</li>
+<li><strong>GKE:</strong> Workload Identity Federation for GKE, Artifact Registry, GKE networking, load balancing and CSI drivers.</li>
+</ul>
+<p>The architecture is portable, but cloud identity, networking, registry and storage integrations are not interchangeable.</p>
+<h2 id="3-environment-model">3. Environment model</h2>
+<p>Our learning baseline uses <strong>one Kubernetes cluster with four namespaces</strong>, not four clusters:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Environment</th>
+<th>Namespace</th>
+<th>Sync policy</th>
+<th>Control</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Dev</td>
+<td><code>demo-dev</code></td>
+<td>Automated after CI gates</td>
+<td>Developer access scoped to namespace</td>
+</tr>
+<tr class="even">
+<td>Test</td>
+<td><code>demo-test</code></td>
+<td>Automated after integration gates</td>
+<td>Restricted service accounts</td>
+</tr>
+<tr class="odd">
+<td>Staging</td>
+<td><code>demo-staging</code></td>
+<td>Controlled promotion</td>
+<td>Production-like testing and observability</td>
+</tr>
+<tr class="even">
+<td>Production</td>
+<td><code>demo-prod</code></td>
+<td>Approved, controlled sync</td>
+<td>Least privilege, policy enforcement, monitoring and rollback</td>
+</tr>
+</tbody>
+</table>
+</div><p>Separate Argo CD Applications target each namespace. Use the <strong>same immutable image digest</strong> as the release is promoted, with reviewed Helm values for each environment.</p>
+<p><strong>Isolation warning:</strong> Namespaces do not provide complete fault or security isolation. Shared cluster control plane, add-ons, cluster-scoped resources and nodes can affect production. Evaluate dedicated production node pools and ultimately separate production clusters for critical or regulated workloads.</p>
+<h2 id="4-repository-responsibilities">4. Repository responsibilities</h2>
+<p>A production platform usually has three logical repositories, even when the tutorials themselves are stored together:</p>
+<pre class="text" tabindex="0"><code>application-source/
+  .gitlab-ci.yml
+  src/
+  tests/
+  Dockerfile
+
+helm-charts/
+  demo-app/
+    Chart.yaml
+    values.yaml
+    templates/
+
+platform-gitops/
+  clusters/
+    eks/
+    aks/
+    gke/
+  environments/
+    dev/
+    test/
+    staging/
+    prod/
+  argocd/
+    projects/
+    applications/
+    applicationsets/
+  policies/</code></pre>
+<p>Use Argo CD multi-source Applications when charts and environment values live in separate repositories. Pin chart versions and image digests. Pin the values revision too. For external Helm values, set <code>ref: values</code> on the Git source and start the value file path with <code>$values/</code> relative to that repository’s root. Protect the target branch, block direct pushes and require Code Owner approval where your GitLab tier supports it. A CODEOWNERS file alone does not enforce review.</p>
+<h2 id="5-release-lifecycle">5. Release lifecycle</h2>
+<ol type="1">
+<li>Developer submits a GitLab merge request.</li>
+<li>CI runs lint, unit tests, SAST and dependency checks.</li>
+<li>CI builds a container image, scans it, and generates a software bill of materials (SBOM).</li>
+<li>CI pushes the image, signs its registry digest and publishes the versioned chart. Verify the signature and expected signer before deployment.</li>
+<li>Automation proposes an environment-specific GitOps merge request.</li>
+<li>Required reviewers approve the change; the merge proceeds only after promotion checks pass.</li>
+<li>Argo CD detects the desired-state update and syncs according to the environment policy.</li>
+<li>Smoke tests, health checks and SLO signals validate the rollout.</li>
+<li>On failure, halt promotion. Review a revert to the last known good configuration, merge it, sync and verify recovery. Check database compatibility first. A Git revert cannot restore lost data. Argo CD’s rollback operation requires automated sync to be disabled.</li>
+</ol>
+<p>Production releases should support progressive delivery, explicit abort criteria, incident escalation and traceability from deployed digest to source commit.</p>
+<h2 id="6-hands-on-lab--inspect-and-establish-namespace-baseline">6. Hands-on lab — inspect and establish namespace baseline</h2>
+<h3 id="prerequisites">Prerequisites</h3>
+<p>Use Bash and kubectl with a dedicated, disposable training cluster. You need permission to list namespaces and the resources inspected below. Creation is optional. If you only have read access, use a prepared lab with the four namespaces. Stop if you cannot independently verify the lab API endpoint.</p>
+<h3 id="step-a--verify-the-target-before-connecting">Step A — Verify the target before connecting</h3>
+<pre class="bash" tabindex="0"><code>kubectl config current-context
+kubectl config get-contexts</code></pre>
+<p>Compare the selected context and server with your lab inventory. Replace the placeholder below with the verified lab context. Keep the same shell open. Every cluster request uses this explicit context even if your default changes.</p>
+<pre class="bash" tabindex="0"><code>LAB_CONTEXT='REPLACE_WITH_LAB_CONTEXT'
+kubectl --context="$LAB_CONTEXT" config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'</code></pre>
+<p>Only after confirming the displayed server, continue.</p>
+<pre class="bash" tabindex="0"><code>labctl() { kubectl --context="${LAB_CONTEXT:?Set the verified lab context}" "$@"; }
+labctl get namespaces</code></pre>
+<h3 id="step-b--create-namespaces-only-on-a-fresh-lab-cluster">Step B — Create namespaces only on a fresh lab cluster</h3>
+<p>Skip this step for a prepared lab. If any demo name already exists on a fresh cluster, stop and investigate. The following subshell stops on denial or the first failed creation. Earlier successful creations remain.</p>
+<pre class="bash" tabindex="0"><code>(
+  set -e
+  labctl auth can-i create namespaces
+  for ns in demo-dev demo-test demo-staging demo-prod; do
+    labctl create namespace "$ns"
+  done
+)</code></pre>
+<h3 id="step-c--inspect-workloads">Step C — Inspect workloads</h3>
+<pre class="bash" tabindex="0"><code>for ns in demo-dev demo-test demo-staging demo-prod; do
+  labctl get namespace "$ns"
+  labctl get deployments,statefulsets,daemonsets,pods,services -n "$ns"
+done</code></pre>
+<p>Expect four Active namespaces. An empty workload list is normal on a new lab. A Forbidden response means access is missing. Neither this selection nor <code>kubectl get all</code> inventories every resource.</p>
+<h3 id="step-d--check-policy-and-access">Step D — Check policy and access</h3>
+<pre class="bash" tabindex="0"><code>labctl get resourcequota,limitrange,networkpolicy -n demo-prod
+labctl get role,rolebinding -n demo-prod
+labctl auth can-i create deployments.apps -n demo-prod</code></pre>
+<p>The authorization check applies to your current identity. A <strong>no</strong> can be correct for a read-only learner. ClusterRoleBindings can grant access even when local bindings are absent. Investigate missing policies and test allowed and denied traffic with a network plugin that enforces NetworkPolicy. Listing objects cannot establish isolation.</p>
+<h3 id="step-e--finish-safely">Step E — Finish safely</h3>
+<p>Read-only learners have nothing to remove. For a disposable cluster, use the lab provider’s teardown procedure after confirming the cluster identity and ownership. Never bulk-delete namespaces by example name. Deleting a namespace can remove workloads and storage claims, including resources created by others.</p>
+<h2 id="7-production-acceptance-checklist">7. Production acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">CI runner permissions are isolated and ephemeral where feasible.</label></li>
+<li><label><input type="checkbox">Merge requests and protected branches enforce review and auditability.</label></li>
+<li><label><input type="checkbox">Artifacts are immutable, scanned, signed and traceable to source.</label></li>
+<li><label><input type="checkbox">Helm charts are versioned, linted and tested.</label></li>
+<li><label><input type="checkbox">Argo CD Projects restrict source repositories and deployment destinations.</label></li>
+<li><label><input type="checkbox">Each environment has distinct Kubernetes identities and permissions.</label></li>
+<li><label><input type="checkbox">Namespace quotas, pod security and network policies are enforced and tested.</label></li>
+<li><label><input type="checkbox">Production sync is controlled by an explicit release policy.</label></li>
+<li><label><input type="checkbox">Metrics, logs, traces, alerts and deployment health gates exist.</label></li>
+<li><label><input type="checkbox">Rollback, backup, restore and disaster recovery have been tested.</label></li>
+</ul>
+<h2 id="8-troubleshooting-primer">8. Troubleshooting primer</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>First checks</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>CI build fails</td>
+<td>GitLab job logs, runner health, credentials, build context</td>
+</tr>
+<tr class="even">
+<td>Helm render fails</td>
+<td><code>helm lint</code>, <code>helm template</code>, chart dependencies</td>
+</tr>
+<tr class="odd">
+<td>Argo CD OutOfSync</td>
+<td>Desired vs live diff, revision, sync policy</td>
+</tr>
+<tr class="even">
+<td>Argo CD Degraded</td>
+<td>Kubernetes events, probes, pod status</td>
+</tr>
+<tr class="odd">
+<td>Workload Pending</td>
+<td>Quotas, requests, node capacity, scheduling constraints</td>
+</tr>
+<tr class="even">
+<td>ImagePullBackOff</td>
+<td>Pod events, image reference, node registry credentials or imagePullSecrets</td>
+</tr>
+<tr class="odd">
+<td>Promotion blocked</td>
+<td>Required approvals, security gates, environment protection</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-knowledge-checks">9. Knowledge checks</h2>
+<ol type="1">
+<li>Why is GitLab CI/CD not equivalent to GitOps?</li>
+<li>Which component builds the image, and which reconciles Kubernetes resources?</li>
+<li>Why must production promotion reuse the same immutable image digest?</li>
+<li>Why do namespaces not fully isolate production workloads?</li>
+<li>Which steps are necessary before enabling automated production synchronization?</li>
+</ol>
+<h2 id="10-completion-criteria">10. Completion criteria</h2>
+<p>You can explain the complete delivery chain, verify a Kubernetes context, inspect the four environment namespaces, describe the required security boundaries, and identify the GitOps promotion and rollback process.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://opengitops.dev/">OpenGitOps principles</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync, pruning and self-healing</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/">Argo CD multiple sources</a></li>
+<li><a href="https://docs.gitlab.com/user/project/codeowners/">GitLab Code Owners</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_delete/">kubectl delete</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes images and registry authentication</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">Kubernetes multi-tenancy</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">kubectl auth can-i</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD and Helm</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/namespaces/">Kubernetes namespace walkthrough</a></li>
+<li><a href="https://docs.gitlab.com/ci/">GitLab CI/CD</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_namespace/">kubectl create namespace</a></li>
+</ul>
+<hr>
+<p><a href="../index.html">GitOps index</a> · <a href="002-git-gitlab-repositories-branching-merge-request-governance.html">Next · 002 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/01-foundations/001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.md">Markdown source</a></footer></main></div></body></html>

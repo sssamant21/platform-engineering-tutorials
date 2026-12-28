@@ -1,0 +1,1067 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 068 — EKS Networking, AWS Load Balancer Controller and Storage Integration for GitOps</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-production-architecture">2. Production architecture</a><a href="#3-design-decisions">3. Design decisions</a><a href="#4-prerequisites">4. Prerequisites</a><a href="#5-network-packet-path">5. Network packet path</a><a href="#6-subnet-and-pod-ip-capacity">6. Subnet and Pod IP capacity</a><a href="#7-prefix-delegation-and-custom-networking">7. Prefix delegation and custom networking</a><a href="#8-security-groups-and-networkpolicies">8. Security groups and NetworkPolicies</a><a href="#9-coredns-and-service-discovery">9. CoreDNS and service discovery</a><a href="#10-networkpolicy-example">10. NetworkPolicy example</a><a href="#11-load-balancer-controller-architecture">11. Load balancer controller architecture</a><a href="#12-alb-ingress-example">12. ALB ingress example</a><a href="#13-nlb-service-example">13. NLB Service example</a><a href="#14-alb-versus-nlb">14. ALB versus NLB</a><a href="#15-ingress-and-certificate-governance">15. Ingress and certificate governance</a><a href="#16-storage-ebs-csi">16. Storage: EBS CSI</a><a href="#17-ebs-storageclass-example">17. EBS StorageClass example</a><a href="#18-ebs-pvc-and-single-writer-test-deployment">18. EBS PVC and single-writer test Deployment</a><a href="#19-ebs-topology-and-multi-az-reliability">19. EBS topology and multi-AZ reliability</a><a href="#20-ebs-snapshots-and-recovery">20. EBS snapshots and recovery</a><a href="#21-efs-csi-and-shared-filesystem">21. EFS CSI and shared filesystem</a><a href="#22-ebs-versus-efs-selection">22. EBS versus EFS selection</a><a href="#23-gitops-repository-and-ownership">23. GitOps repository and ownership</a><a href="#24-gitlab-validation-pipeline">24. GitLab validation pipeline</a><a href="#25-observability-baseline">25. Observability baseline</a><a href="#26-lab-a--vpc-subnet-and-pod-ip-inventory">26. Lab A — VPC subnet and Pod IP inventory</a><a href="#27-lab-b--coredns-and-service-discovery">27. Lab B — CoreDNS and Service discovery</a><a href="#28-lab-c--networkpolicy-isolation">28. Lab C — NetworkPolicy isolation</a><a href="#29-lab-d--alb-ingress-provisioning">29. Lab D — ALB ingress provisioning</a><a href="#30-lab-e--alb-target-type-comparison">30. Lab E — ALB target-type comparison</a><a href="#31-lab-f--nlb-tcp-service">31. Lab F — NLB TCP Service</a><a href="#32-lab-g--tls-and-dns-readiness">32. Lab G — TLS and DNS readiness</a><a href="#33-lab-h--ebs-csi-dynamic-provisioning">33. Lab H — EBS CSI dynamic provisioning</a><a href="#34-lab-i--ebs-az-mismatch">34. Lab I — EBS AZ mismatch</a><a href="#35-lab-j--ebs-snapshot-restore">35. Lab J — EBS snapshot restore</a><a href="#36-lab-k--efs-shared-access">36. Lab K — EFS shared access</a><a href="#37-lab-l--csi-iam-denial">37. Lab L — CSI IAM denial</a><a href="#38-lab-m--gitops-ingress-and-storage-policy">38. Lab M — GitOps ingress and storage policy</a><a href="#39-lab-n--network-and-storage-incident-drill">39. Lab N — Network and storage incident drill</a><a href="#40-lab-o--finops-and-disaster-recovery-acceptance">40. Lab O — FinOps and disaster-recovery acceptance</a><a href="#41-troubleshooting--eighteen-scenarios">41. Troubleshooting — eighteen scenarios</a><a href="#42-production-runbook--pod-networking-failure">42. Production runbook — Pod networking failure</a><a href="#43-production-runbook--albnlb-outage">43. Production runbook — ALB/NLB outage</a><a href="#44-production-runbook--ebs-provisioningattach-failure">44. Production runbook — EBS provisioning/attach failure</a><a href="#45-production-runbook--efs-mount-incident">45. Production runbook — EFS mount incident</a><a href="#46-production-runbook--storage-recovery">46. Production runbook — storage recovery</a><a href="#47-evidence-template">47. Evidence template</a><a href="#48-scored-enterprise-assessment">48. Scored enterprise assessment</a><a href="#49-final-acceptance-checklist">49. Final acceptance checklist</a><a href="#50-knowledge-check">50. Knowledge check</a><a href="#51-references">51. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-068--eks-networking-aws-load-balancer-controller-and-storage-integration-for-gitops">Chapter 068 — EKS Networking, AWS Load Balancer Controller and Storage Integration for GitOps</h1>
+<p><strong>Track:</strong> GitLab CI/CD, Helm, GitOps &amp; Argo CD — Enterprise Tutorial Series<br>
+<strong>Part 14:</strong> Amazon EKS<br>
+<strong>Chapter:</strong> 068 / 100<br>
+<strong>Audience:</strong> Platform Engineers, SREs, Cloud Architects, Kubernetes Administrators and DBREs</p>
+<blockquote>
+<p><strong>Safety:</strong> Execute labs only in an isolated, approved staging cluster. Load balancers, NAT gateways, EBS/EFS volumes and cross-AZ traffic incur costs. Do not modify shared CNI, CoreDNS, production ingress, network routes or live persistent volumes during failure injection. Protect data with verified backups before storage changes.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After this chapter, you can:</p>
+<ol type="1">
+<li>Trace EKS Pod networking through Amazon VPC CNI, subnets, ENIs and routing.</li>
+<li>Diagnose Pod IP exhaustion, DNS failures and service connectivity.</li>
+<li>Configure AWS Load Balancer Controller for ALB and NLB workloads.</li>
+<li>Explain Ingress, Service, target types, TLS and load-balancer security.</li>
+<li>Configure EBS CSI and EFS CSI storage through declarative GitOps.</li>
+<li>Design multi-AZ storage placement, snapshots and application recovery.</li>
+<li>Enforce network isolation and least-privilege AWS workload identity.</li>
+<li>Operate networking and storage changes through GitLab and Argo CD.</li>
+<li>Perform hands-on troubleshooting and disaster-recovery acceptance.</li>
+</ol>
+<h2 id="2-production-architecture">2. Production architecture</h2>
+<p>Argo CD reconciles approved controller and workload manifests. The AWS Load Balancer Controller translates Ingress and Service intent into AWS resources. It does not proxy application traffic. The scheduler and CSI controllers coordinate storage placement independently. Section 5 distinguishes DNS, forwarding and target registration.</p>
+<p><strong>Ownership:</strong> AWS manages the EKS control plane. Platform teams own VPC/subnets, CNI configuration, controller IAM, ingress rules, storage classes, PVC lifecycle, application availability and disaster recovery.</p>
+<h2 id="3-design-decisions">3. Design decisions</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th>Staging baseline</th>
+<th>Production review</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pod networking</td>
+<td>Amazon VPC CNI</td>
+<td>Prefix delegation, IP planning</td>
+</tr>
+<tr class="even">
+<td>DNS</td>
+<td>CoreDNS</td>
+<td>Replicas, upstream, NodeLocal DNSCache if used</td>
+</tr>
+<tr class="odd">
+<td>Service routing</td>
+<td>kube-proxy or supported dataplane</td>
+<td>Version-specific networking</td>
+</tr>
+<tr class="even">
+<td>Ingress</td>
+<td>AWS Load Balancer Controller</td>
+<td>ALB/NLB, TLS, WAF, access controls</td>
+</tr>
+<tr class="odd">
+<td>NetworkPolicy</td>
+<td>Compatible enforcing implementation</td>
+<td>Test default-deny and exceptions</td>
+</tr>
+<tr class="even">
+<td>Block storage</td>
+<td>EBS CSI</td>
+<td>AZ affinity, snapshots, KMS</td>
+</tr>
+<tr class="odd">
+<td>Shared filesystem</td>
+<td>EFS CSI</td>
+<td>Access points, performance, IAM</td>
+</tr>
+<tr class="even">
+<td>GitOps</td>
+<td>Argo CD platform/application separation</td>
+<td>Safe prune and CRD ordering</td>
+</tr>
+<tr class="odd">
+<td>IAM</td>
+<td>IRSA or EKS Pod Identity</td>
+<td>Least privilege and trust</td>
+</tr>
+<tr class="even">
+<td>Recovery</td>
+<td>Backups plus restore drills</td>
+<td>Defined RPO/RTO</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="4-prerequisites">4. Prerequisites</h2>
+<ul>
+<li>EKS cluster and managed node group from <a href="066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.html">Chapter 066</a>.</li>
+<li>Karpenter/managed capacity model from <a href="067-eks-managed-node-groups-karpenter-production-capacity-automation.html">Chapter 067</a>.</li>
+<li>Approved AWS region, profile and network access.</li>
+<li>EKS VPC CNI, CoreDNS and kube-proxy in healthy state.</li>
+<li>EBS CSI add-on and approved AWS Load Balancer Controller release.</li>
+<li>Optional EFS CSI driver and staging EFS filesystem.</li>
+<li>Argo CD platform AppProject and protected GitLab repository.</li>
+<li>Approved KMS, ACM, DNS and IAM resources.</li>
+</ul>
+<p>Use standard EKS Linux EC2 workers and the open-source AWS Load Balancer Controller for these examples. Auto Mode uses different classes and provisioners. Repeat the read-only identity and temporary kubeconfig setup in <a href="066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.html">Chapter 066</a> and load the check67 function from <a href="067-eks-managed-node-groups-karpenter-production-capacity-automation.html">Chapter 067</a> in the same Bash session. Use a scoped operator and a private shell with tracing disabled. Stop on a failed check. Redact sensitive logs.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+check67 || exit 1
+k66 -n kube-system get daemonsets,deployments,pods
+k66 get storageclasses,ingressclasses,csidrivers</code></pre>
+<p>Replace all example addresses, identities, digests and certificate values before syncing. Verify rendered resources against the installed releases.</p>
+<h2 id="5-network-packet-path">5. Network packet path</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Flow</th>
+<th>Path</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Name lookup</td>
+<td>A client resolves a private record to load balancer addresses. Cluster Pods typically query CoreDNS for Service names. Upstream forwarding depends on the DNS configuration.</td>
+</tr>
+<tr class="even">
+<td>IP target</td>
+<td>Client → listener → target group → Pod IP and target port. The Service and EndpointSlices identify backends. Traffic bypasses the ClusterIP.</td>
+</tr>
+<tr class="odd">
+<td>Instance target</td>
+<td>Client → listener → target group → node IP and NodePort → Service dataplane → eligible Pod. Use a NodePort or LoadBalancer Service with node ports allocated.</td>
+</tr>
+<tr class="even">
+<td>In-cluster Service</td>
+<td>Pod → ClusterIP and Service port → dataplane → selected endpoint. Headless Services return endpoint addresses instead.</td>
+</tr>
+<tr class="odd">
+<td>Egress</td>
+<td>Pod → ENI and VPC routing → destination, endpoint or NAT according to routes and address family.</td>
+</tr>
+</tbody>
+</table>
+</div><p>DNS resolution precedes the connection. Inspect actual target registrations, security groups and health-check ports before troubleshooting.</p>
+<h2 id="6-subnet-and-pod-ip-capacity">6. Subnet and Pod IP capacity</h2>
+<p>Plan IPs for nodes, Pods, ENIs, load balancers, control-plane networking and scale bursts. AWS VPC CNI normally assigns VPC IPs to Pods; custom networking and prefix delegation alter allocation behavior.</p>
+<pre class="bash" tabindex="0"><code>check67 || exit 1
+vpc=$(aws66 eks describe-cluster --name "$cluster" --output json |
+  jq -er '.cluster.resourcesVpcConfig.vpcId | select(test("^vpc-[0-9a-f]+$"))')
+aws66 ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" \
+  --query 'Subnets[*].{Id:SubnetId,Available:AvailableIpAddressCount,AZ:AvailabilityZone}'
+k66 -n kube-system get daemonset aws-node
+k66 -n kube-system get pods -l k8s-app=aws-node -o wide
+k66 -n kube-system logs "${CNI_POD:?select aws-node on the affected node}" -c aws-node --tail=100</code></pre>
+<p>Match each returned subnet to its actual purpose. A Pod may already be scheduled when IP allocation fails during sandbox creation. Check FailedCreatePodSandBox events and node-side IPAM logs if container output is incomplete. Do not infer healthy IP capacity solely from node CPU utilization. A cluster can have spare CPU but fail to schedule networked Pods because ENI/IP limits or subnet addresses are exhausted.</p>
+<h2 id="7-prefix-delegation-and-custom-networking">7. Prefix delegation and custom networking</h2>
+<p>VPC CNI prefix delegation can improve Pod IP density and allocation efficiency, but requires suitable subnet free contiguous address blocks, supported instance types and version compatibility. Custom networking can assign Pod addresses from alternate subnets and security-group designs.</p>
+<p>On supported Linux IPv4 workers each delegated /28 needs 16 contiguous addresses. Three new nodes each needing 19 Pod addresses require at least six prefixes (96 addresses) before warm capacity, primary ENI IPs and surge. Count per node and subnet. A fragmented subnet with 100 free addresses might supply no usable /28.</p>
+<p><strong>Change safety:</strong> review node maxPods settings, CNI environment variables, subnet fragmentation, existing Pods and rollback. Apply to staging first; do not toggle CNI allocation mode blindly during a production incident.</p>
+<h2 id="8-security-groups-and-networkpolicies">8. Security groups and NetworkPolicies</h2>
+<p>AWS security groups operate at VPC network boundaries; Kubernetes NetworkPolicies operate on Pod traffic when enforced by a compatible dataplane. Security Groups for Pods provide additional AWS-level controls where supported.</p>
+<p>Do not assume a NetworkPolicy is enforced simply because Kubernetes accepted its YAML. Verify the installed CNI's network policy mode and test allowed/denied connections.</p>
+<h2 id="9-coredns-and-service-discovery">9. CoreDNS and service discovery</h2>
+<pre class="bash" tabindex="0"><code>check67 || exit 1
+k66 -n kube-system get deploy coredns
+k66 -n kube-system get pods -l k8s-app=kube-dns
+k66 -n kube-system get configmap coredns -o yaml
+k66 get svc kubernetes -n default</code></pre>
+<p>CoreDNS failures can be caused by insufficient capacity, node pressure, upstream DNS failure, network policies or CNI problems. Avoid indiscriminate restarts without capturing diagnostic evidence.</p>
+<h2 id="10-networkpolicy-example">10. NetworkPolicy example</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: isolated-web-ingress
+  namespace: demo-staging
+spec:
+  podSelector:
+    matchLabels:
+      app: isolated-web
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              access: frontend
+      ports:
+        - protocol: TCP
+          port: 8080</code></pre>
+<p>For Lab C copy only the section 12 Deployment. Rename it isolated-web and change both the selector and Pod template labels to app=isolated-web. The allowed client must carry access=frontend in the same namespace. Test new TCP connections from allowed and unlabelled Pods against a known healthy endpoint. Restrict who can set the client label. Policies are additive, so review all selectors and source egress rules. This example leaves egress unchanged. Do not select the ALB backend with this rule. The load balancer is not a frontend Pod. Validate effective source IPs, existing default-deny rules, probes and monitoring separately.</p>
+<h2 id="11-load-balancer-controller-architecture">11. Load balancer controller architecture</h2>
+<p>AWS Load Balancer Controller watches Kubernetes Ingress and Service resources and reconciles AWS load balancers, listeners, target groups and security groups.</p>
+<p>Use a dedicated ServiceAccount with IRSA or EKS Pod Identity and the documented least-privilege IAM policy. Verify subnet tags, cluster identity, AWS API access, controller webhook certificates and release compatibility.</p>
+<pre class="bash" tabindex="0"><code>check67 || exit 1
+k66 -n kube-system get deployment aws-load-balancer-controller
+k66 -n kube-system logs deployment/aws-load-balancer-controller --tail=100
+k66 get ingressclasses</code></pre>
+<h2 id="12-alb-ingress-example">12. ALB ingress example</h2>
+<p>Use a synthetic non-root HTTP server listening on 8080 that returns 200 on /readyz without a particular Host header. Confirm the alb IngressClass has controller ingress.k8s.aws/alb and discover at least two eligible subnets in distinct AZs. Check free addresses, private subnet tags and target security group rules. The client CIDR below is documentation space. Replace it with a narrowly approved range. This example assumes controller-managed security groups.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-web
+  namespace: demo-staging
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: demo-web}
+  template:
+    metadata:
+      labels: {app: demo-web}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: registry.example.internal/demo/web@sha256:REPLACE_WITH_APPROVED_DIGEST
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-web
+  namespace: demo-staging
+spec:
+  type: ClusterIP
+  selector: {app: demo-web}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-web-internal
+  namespace: demo-staging
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /readyz
+    alb.ingress.kubernetes.io/inbound-cidrs: "192.0.2.0/24"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: REPLACE_WITH_REGIONAL_ACM_CERTIFICATE_ARN
+spec:
+  ingressClassName: alb
+  rules:
+    - host: demo-web.staging.example.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: demo-web
+                port:
+                  number: 80</code></pre>
+<p>Verify the regional ACM certificate covers the host, configure an approved listener security policy and publish the approved private DNS alias after verifying the ALB. TLS terminates at the ALB. Backend HTTP is cleartext in this lab. For required backend encryption configure and test HTTPS targets and health checks. Custom frontend security groups require separate inbound controls. Test both approved and denied sources. Internal addressing alone does not authorize clients.</p>
+<pre class="bash" tabindex="0"><code>check67 || exit 1
+k66 -n demo-staging get endpointslices -l kubernetes.io/service-name=demo-web -o wide
+k66 -n demo-staging describe ingress demo-web-internal
+aws66 elbv2 describe-target-health --target-group-arn "${TG_ARN:?verify staging target group ARN first}"</code></pre>
+<h2 id="13-nlb-service-example">13. NLB Service example</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Service
+metadata:
+  name: demo-tcp-internal
+  namespace: demo-staging
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+spec:
+  type: LoadBalancer
+  loadBalancerClass: service.k8s.aws/nlb
+  loadBalancerSourceRanges: ["192.0.2.0/24"]
+  selector:
+    app: demo-tcp
+  ports:
+    - name: tcp
+      port: 9000
+      targetPort: 9000
+      protocol: TCP</code></pre>
+<p>Use only a synthetic app=demo-tcp listener on TCP/9000. Replace the client range and verify effective NLB security groups, client IP preservation and blocked-source tests before sending synthetic data. Plain TCP has no TLS here. This illustrates a TCP Service and must <strong>not</strong> be used to expose a real database without security review. Annotation and loadBalancerClass behavior depend on the installed controller and EKS mode. Check for conflicts with EKS Auto Mode or legacy in-tree controllers.</p>
+<h2 id="14-alb-versus-nlb">14. ALB versus NLB</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>ALB</th>
+<th>NLB</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Layer</td>
+<td>HTTP/HTTPS (L7)</td>
+<td>TCP/UDP/TLS (L4)</td>
+</tr>
+<tr class="even">
+<td>Routing</td>
+<td>Host/path rules</td>
+<td>Port/protocol targeting</td>
+</tr>
+<tr class="odd">
+<td>Common use</td>
+<td>Web APIs</td>
+<td>TCP services</td>
+</tr>
+<tr class="even">
+<td>Health</td>
+<td>HTTP/HTTPS target checks</td>
+<td>TCP/HTTP/HTTPS checks</td>
+</tr>
+<tr class="odd">
+<td>TLS</td>
+<td>ACM integration</td>
+<td>TLS listeners where configured</td>
+</tr>
+<tr class="even">
+<td>WAF</td>
+<td>Supported ALB integration</td>
+<td>Different controls</td>
+</tr>
+<tr class="odd">
+<td>Source IP</td>
+<td>Depends on target and headers</td>
+<td>Depends on target mode/settings</td>
+</tr>
+</tbody>
+</table>
+</div><p>Choose based on actual protocol and security needs, not solely perceived performance.</p>
+<h2 id="15-ingress-and-certificate-governance">15. Ingress and certificate governance</h2>
+<ul>
+<li>Restrict kinds and destinations through AppProjects. Enforce annotation values, source ranges, IngressGroup membership and exposure with admission policy and CI.</li>
+<li>Prefer internal ALBs for private applications.</li>
+<li>Require HTTPS with approved ACM certificates for user-facing applications.</li>
+<li>Manage DNS through approved Route 53/external-dns workflow.</li>
+<li>Restrict wildcard hosts and broad security group CIDRs.</li>
+<li>Use WAF where appropriate for public HTTP applications.</li>
+<li>Monitor certificate expiry, target health and access logs.</li>
+<li>Avoid GitOps prune of critical load balancers without change approval.</li>
+</ul>
+<h2 id="16-storage-ebs-csi">16. Storage: EBS CSI</h2>
+<p>EBS CSI provisions Amazon EBS volumes for Kubernetes PersistentVolumes. EBS is AZ-scoped and generally ReadWriteOnce-style block storage; shared multi-node filesystem access requires a different design.</p>
+<pre class="bash" tabindex="0"><code>check67 || exit 1
+aws66 eks list-addons --cluster-name "$cluster"
+k66 get csidriver ebs.csi.aws.com
+k66 -n kube-system get pods | grep ebs</code></pre>
+<p>Controller IAM must permit only necessary EBS operations, with KMS permissions where encryption uses a customer-managed key.</p>
+<h2 id="17-ebs-storageclass-example">17. EBS StorageClass example</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3-encrypted-staging
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain
+allowVolumeExpansion: true</code></pre>
+<p><strong>Operational note:</strong> Retain reduces accidental data loss but can leave chargeable orphaned volumes. Use inventory and approved cleanup. WaitForFirstConsumer aligns volume provisioning with the selected Pod's AZ.</p>
+<h2 id="18-ebs-pvc-and-single-writer-test-deployment">18. EBS PVC and single-writer test Deployment</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-data
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+  namespace: demo-staging
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: gp3-encrypted-staging
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: volume-check
+  namespace: demo-staging
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: volume-check}
+  template:
+    metadata:
+      labels: {app: volume-check}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: reader
+          image: registry.example.internal/demo/tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+          command: ["sleep", "3600"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: demo-data</code></pre>
+<p>Use an image with sleep, a shell and checksum tools. Stop and remove the consumer through Git after testing. A Deployment restarts an exited container. ReadWriteOnce permits multiple Pods on one node. Recreate limits overlap during upgrades but does not fence writers. Keep one test replica and use application fencing for real data. A StatefulSet with volumeClaimTemplates can give each ordinal an independent claim.</p>
+<p>A Pending claim before its consumer is expected with WaitForFirstConsumer. Avoid spec.nodeName because it bypasses scheduling. Verify the bound PV node affinity against the node zone and confirm encryption and key ID on the EC2 volume. Mount this PVC only to a disposable test workload with compatible scheduling. A PVC alone does not demonstrate application-consistent backup, durability or cross-AZ failover.</p>
+<h2 id="19-ebs-topology-and-multi-az-reliability">19. EBS topology and multi-AZ reliability</h2>
+<p>A Pod with an EBS volume is constrained by that volume's AZ. Multi-AZ replicas need independent volumes plus application replication, quorum and recovery design.</p>
+<p>For PostgreSQL, Elasticsearch, MongoDB and other stateful systems, storage-level snapshots should complement database-native backup/restore and transaction consistency procedures. Do not assume copying a block snapshot alone guarantees logical consistency.</p>
+<h2 id="20-ebs-snapshots-and-recovery">20. EBS snapshots and recovery</h2>
+<p>Install the common CSI snapshot controller, an EBS CSI driver with snapshot support and matching snapshot CRDs. Snapshot operations require correct IAM, driver, snapshot class and volume topology.</p>
+<pre class="bash" tabindex="0"><code>check67 || exit 1
+k66 get volumesnapshotclasses
+k66 get crd volumesnapshots.snapshot.storage.k8s.io
+k66 -n demo-staging get pvc,volumesnapshots
+k66 get pv</code></pre>
+<p>Use three separate sync steps. First deploy the platform class. Then write a unique synthetic marker, save its checksum outside the volume, stop writes, flush and unmount the source before syncing the snapshot. Verify status.readyToUse is true, bound content, restore size and no error. Only then sync the new claim with a separate consumer.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: ebs-staging-retain
+driver: ebs.csi.aws.com
+deletionPolicy: Retain
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  name: demo-checkpoint
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  volumeSnapshotClassName: ebs-staging-retain
+  source:
+    persistentVolumeClaimName: demo-data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-restored
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: gp3-encrypted-staging
+  dataSource:
+    name: demo-checkpoint
+    kind: VolumeSnapshot
+    apiGroup: snapshot.storage.k8s.io
+  resources:
+    requests: {storage: 20Gi}</code></pre>
+<p>Keep the snapshot and restored claim in the same namespace. Request at least the reported restore size. Copy the section 18 Deployment with a distinct name, selector and template label (volume-restore), set claimName to demo-restored and mount it read-only for comparison. Verify distinct volume IDs and the saved checksum. Measure recovered data age and elapsed time to usable service against RPO and RTO. Inventory retained snapshots and volumes for approved cleanup. Never overwrite the source.</p>
+<h2 id="21-efs-csi-and-shared-filesystem">21. EFS CSI and shared filesystem</h2>
+<p>Choose Regional EFS for this lab. One Zone has a different failure boundary. Regional EFS supports regional multi-AZ shared filesystem access, subject to mount targets, network rules, access points and performance configuration. It can be appropriate for workloads needing ReadWriteMany, but it is not a drop-in replacement for low-latency database block storage.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: efs-staging
+provisioner: efs.csi.aws.com
+parameters:
+  provisioningMode: efs-ap
+  fileSystemId: fs-REPLACE
+  directoryPerms: "750"
+reclaimPolicy: Retain
+volumeBindingMode: Immediate
+mountOptions: ["tls"]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-shared
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  storageClassName: efs-staging
+  accessModes: ["ReadWriteMany"]
+  resources:
+    requests: {storage: 5Gi}</code></pre>
+<p>The request is Kubernetes metadata and does not enforce a 5 GiB EFS quota. Dynamic provisioning creates an access point on an existing filesystem. Verify encryption at rest separately from transport TLS. The EFS filesystem ID is a placeholder. Verify EFS mount targets in required AZs, security groups allowing NFS TCP/2049, encryption, access point policy and driver IAM.</p>
+<h2 id="22-ebs-versus-efs-selection">22. EBS versus EFS selection</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Requirement</th>
+<th>EBS CSI</th>
+<th>EFS CSI</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Typical access</td>
+<td>Single-node block</td>
+<td>Shared POSIX filesystem</td>
+</tr>
+<tr class="even">
+<td>AZ model</td>
+<td>Zonal</td>
+<td>Regional mount targets</td>
+</tr>
+<tr class="odd">
+<td>Kubernetes modes</td>
+<td>Commonly RWO</td>
+<td>RWX supported</td>
+</tr>
+<tr class="even">
+<td>Database block I/O</td>
+<td>Often appropriate</td>
+<td>Requires careful validation</td>
+</tr>
+<tr class="odd">
+<td>Scaling</td>
+<td>Volume performance/capacity</td>
+<td>Throughput mode and file operations</td>
+</tr>
+<tr class="even">
+<td>Backup</td>
+<td>EBS snapshots + app backups</td>
+<td>EFS backups + app backups</td>
+</tr>
+<tr class="odd">
+<td>Cost</td>
+<td>Provisioned GB, IOPS/throughput</td>
+<td>Stored GB, throughput/access</td>
+</tr>
+</tbody>
+</table>
+</div><p>Validate performance with actual application I/O profiles and consider cross-AZ data transfer charges.</p>
+<h2 id="23-gitops-repository-and-ownership">23. GitOps repository and ownership</h2>
+<pre class="text" tabindex="0"><code>gitops/
+  clusters/eks-staging/
+    platform/
+      vpc-cni/
+      core-dns/
+      aws-load-balancer-controller/
+      ebs-csi/
+      efs-csi/
+      storageclasses/
+      networkpolicies/
+    apps/
+      demo-web/
+        deployment.yaml
+        service.yaml
+        ingress.yaml
+        kustomization.yaml
+      storage-lab/
+        kustomization.yaml
+        pvc.yaml
+        consumer.yaml
+  policies/
+    ingress-security/
+    storage-retention/
+  tests/
+    dns/
+    ingress/
+    storage/</code></pre>
+<p>Platform controllers and CRDs should be managed by a privileged platform AppProject. Application AppProjects should have narrow destination namespaces and permitted resource kinds. Avoid overlapping Terraform and Argo CD ownership of the same add-on.</p>
+<p>Use separate stages for platform dependencies, workload consumers and restores. Require explicit approval for pruning and Application deletion of retained resources. These Argo CD options do not protect against direct API deletion or namespace removal. Restrict those paths separately.</p>
+<h2 id="24-gitlab-validation-pipeline">24. GitLab validation pipeline</h2>
+<p>Build a reviewed staging overlay at gitops/clusters/eks-staging with its own kustomization.yaml referencing platform, demo-web and active storage-lab resources. Keep credentials and Secret objects out of this example artifact. Validate each staged restore overlay before promotion. Provide a trusted schema mirror for pinned CRDs using the CI variable below and set KUBE_VERSION to the approved target version.</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+stages: [render, validate, policy]
+
+render:
+  stage: render
+  image: registry.example.internal/ci/kustomize@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - kustomize build gitops/clusters/eks-staging &gt; rendered.yaml
+  artifacts:
+    access: maintainer
+    paths: [rendered.yaml]
+    expire_in: 1 day
+
+validate:
+  stage: validate
+  image: registry.example.internal/ci/kubeconform@sha256:REPLACE_WITH_APPROVED_DIGEST
+  needs: [render]
+  script:
+    - test -s rendered.yaml
+    - kubeconform -strict -summary -kubernetes-version "${KUBE_VERSION:?}" -schema-location default -schema-location "${CRD_SCHEMA_TEMPLATE:?}" rendered.yaml
+
+policy:
+  stage: policy
+  image: registry.example.internal/ci/policy-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  needs: [render]
+  script:
+    - ./ci/check-ingress-exposure.sh rendered.yaml
+    - ./ci/check-storage-retention.sh rendered.yaml</code></pre>
+<p>Use shell-capable runner images with the required tools and a compatible entrypoint. The internal scripts and image references are illustrative. Implement them in the repository. CRDs require matching schemas, and a schema-valid manifest can still be insecure.</p>
+<h2 id="25-observability-baseline">25. Observability baseline</h2>
+<p>Monitor VPC CNI IP allocation, subnet free addresses, CoreDNS error rate/latency, service endpoint readiness, ALB/NLB target health, controller reconcile errors, 4xx/5xx rates, connection resets, EBS attach/detach time, PVC Pending duration, EFS mount failures, volume capacity, storage IOPS/latency and cross-AZ transfer cost.</p>
+<p>Metric names differ by version and provider. Validate actual telemetry before writing alerts.</p>
+<p>Before each lab, record the target, time and cost limits, rollback owner and baseline. Stop on unexpected exposure, shared impact or data risk. Restore reviewed Git state, verify controller reconciliation and inventory retained AWS resources. Missing evidence stays pending.</p>
+<h2 id="26-lab-a--vpc-subnet-and-pod-ip-inventory">26. Lab A — VPC subnet and Pod IP inventory</h2>
+<ol type="1">
+<li>Identify VPC, node subnets and AZs.</li>
+<li>Record free subnet IPs and EC2 ENI limits.</li>
+<li>Inspect VPC CNI version and Pod allocation.</li>
+<li>Estimate IP demand for planned scale-up.</li>
+<li>Identify bottlenecks and remediation options.</li>
+<li>Save redacted evidence.</li>
+</ol>
+<p><strong>Pass:</strong> capacity forecast includes Pod IPs, not only CPU/memory.</p>
+<h2 id="27-lab-b--coredns-and-service-discovery">27. Lab B — CoreDNS and Service discovery</h2>
+<ol type="1">
+<li>Verify CoreDNS replicas and health.</li>
+<li>Deploy disposable DNS test Pod.</li>
+<li>Resolve Kubernetes Service names.</li>
+<li>Resolve approved external DNS names.</li>
+<li>Simulate a namespace-local DNS policy error rather than restarting shared CoreDNS.</li>
+<li>Restore connectivity and document failure path.</li>
+</ol>
+<p><strong>Pass:</strong> service discovery works and failure cause is isolated.</p>
+<h2 id="28-lab-c--networkpolicy-isolation">28. Lab C — NetworkPolicy isolation</h2>
+<ol type="1">
+<li>Confirm policy enforcement is enabled.</li>
+<li>Deploy client, server and unauthorized test Pods.</li>
+<li>Confirm both clients reach the server before applying the scoped ingress policy.</li>
+<li>Verify authorized client connects.</li>
+<li>Verify the unauthorized client loses access while the allowed client still succeeds. Check policy logs and rule out DNS and egress failures.</li>
+<li>Test DNS and monitoring exceptions.</li>
+</ol>
+<p><strong>Pass:</strong> intended allow/deny behavior is enforced, not merely accepted by API.</p>
+<h2 id="29-lab-d--alb-ingress-provisioning">29. Lab D — ALB ingress provisioning</h2>
+<ol type="1">
+<li>Deploy synthetic HTTP application and ClusterIP Service.</li>
+<li>Apply internal ALB Ingress.</li>
+<li>Verify controller IAM and subnet discovery.</li>
+<li>Inspect ALB, listeners and target groups.</li>
+<li>Test private DNS and target health.</li>
+<li>Remove test resources and confirm cleanup.</li>
+</ol>
+<p><strong>Pass:</strong> only approved private ingress is created.</p>
+<h2 id="30-lab-e--alb-target-type-comparison">30. Lab E — ALB target-type comparison</h2>
+<ol type="1">
+<li>Review ip and instance target modes.</li>
+<li>Create an isolated ip-mode test Ingress.</li>
+<li>Inspect registered target IPs and ports.</li>
+<li>Compare with approved instance-mode configuration in documentation or staging.</li>
+<li>Test readiness failures and recovery.</li>
+<li>Record security group and health-check behavior.</li>
+</ol>
+<p><strong>Pass:</strong> operators can trace target registration and diagnose unhealthy targets.</p>
+<h2 id="31-lab-f--nlb-tcp-service">31. Lab F — NLB TCP Service</h2>
+<ol type="1">
+<li>Deploy a synthetic TCP echo application, not a real database.</li>
+<li>Create internal NLB Service.</li>
+<li>Verify target type and listener.</li>
+<li>Test private TCP connectivity.</li>
+<li>Simulate target unavailability.</li>
+<li>Restore and delete test NLB.</li>
+</ol>
+<p><strong>Pass:</strong> L4 routing and recovery are verified without public exposure.</p>
+<h2 id="32-lab-g--tls-and-dns-readiness">32. Lab G — TLS and DNS readiness</h2>
+<ol type="1">
+<li>Request or select approved staging ACM certificate.</li>
+<li>Configure private/public DNS only as approved.</li>
+<li>Validate HTTPS listener and certificate chain.</li>
+<li>Test incorrect host and expired-certificate alerting using a test harness.</li>
+<li>Confirm redirect and TLS policy.</li>
+<li>Record renewal ownership.</li>
+</ol>
+<p><strong>Pass:</strong> intended hostname uses valid TLS and controlled DNS.</p>
+<h2 id="33-lab-h--ebs-csi-dynamic-provisioning">33. Lab H — EBS CSI dynamic provisioning</h2>
+<ol type="1">
+<li>Verify EBS CSI driver and IAM.</li>
+<li>Apply encrypted gp3 StorageClass.</li>
+<li>Create disposable PVC and workload.</li>
+<li>Confirm PV bound in correct AZ.</li>
+<li>Perform basic read/write test with synthetic data.</li>
+<li>Review reclaim policy and cleanup.</li>
+</ol>
+<p><strong>Pass:</strong> encrypted EBS volume mounts successfully.</p>
+<h2 id="34-lab-i--ebs-az-mismatch">34. Lab I — EBS AZ mismatch</h2>
+<ol type="1">
+<li>Create a disposable EBS-backed PVC.</li>
+<li>Bind it using the section 18 consumer, record PV affinity, then stop the consumer and verify detachment before trying another zone.</li>
+<li>Attempt incompatible Pod AZ scheduling in staging.</li>
+<li>Observe scheduler events.</li>
+<li>Restore compatible node placement.</li>
+<li>Document multi-AZ implications.</li>
+</ol>
+<p><strong>Pass:</strong> AZ binding failures are diagnosed without data loss.</p>
+<h2 id="35-lab-j--ebs-snapshot-restore">35. Lab J — EBS snapshot restore</h2>
+<ol type="1">
+<li>Write synthetic data to disposable volume.</li>
+<li>Create approved VolumeSnapshot.</li>
+<li>Wait for snapshot readiness.</li>
+<li>Restore to a new PVC.</li>
+<li>Validate restored synthetic content.</li>
+<li>Record RPO/RTO and retention.</li>
+</ol>
+<p><strong>Pass:</strong> independent restore succeeds; original PVC remains unchanged.</p>
+<h2 id="36-lab-k--efs-shared-access">36. Lab K — EFS shared access</h2>
+<ol type="1">
+<li>Configure approved EFS filesystem and mount targets.</li>
+<li>Validate NFS security group access.</li>
+<li>Install EFS CSI driver and StorageClass.</li>
+<li>Mount shared PVC into two disposable Pods.</li>
+<li>Verify shared file visibility and permissions.</li>
+<li>Review performance and cleanup.</li>
+</ol>
+<p><strong>Pass:</strong> ReadWriteMany access functions with scoped permissions.</p>
+<h2 id="37-lab-l--csi-iam-denial">37. Lab L — CSI IAM denial</h2>
+<ol type="1">
+<li>Use an isolated cluster with a dedicated CSI role, independent recovery credentials and a timed rollback. Deny only the test provisioning action. If unavailable, simulate the policy and leave live recovery pending.</li>
+<li>Create a disposable PVC and a schedulable consumer to trigger delayed provisioning.</li>
+<li>Observe provisioning failure and AWS AccessDenied.</li>
+<li>Inspect driver logs and CloudTrail.</li>
+<li>Restore only required permission.</li>
+<li>Verify successful provisioning.</li>
+</ol>
+<p><strong>Pass:</strong> IAM failure is diagnosable without administrator privileges.</p>
+<h2 id="38-lab-m--gitops-ingress-and-storage-policy">38. Lab M — GitOps ingress and storage policy</h2>
+<ol type="1">
+<li>Propose ingress/storage changes through protected MR.</li>
+<li>Run schema and security policy checks.</li>
+<li>Reject an unapproved internet-facing ingress.</li>
+<li>Reject unsafe storage reclaim changes without approval.</li>
+<li>Merge compliant manifests.</li>
+<li>Verify Argo CD sync and resource ownership.</li>
+</ol>
+<p><strong>Pass:</strong> risky exposure and data deletion changes are blocked before deployment.</p>
+<h2 id="39-lab-n--network-and-storage-incident-drill">39. Lab N — Network and storage incident drill</h2>
+<ol type="1">
+<li>Simulate a staging ALB target failure.</li>
+<li>Simulate a separate disposable PVC attach failure.</li>
+<li>Observe dashboards and alerts.</li>
+<li>Diagnose independently using events, controller logs and AWS APIs.</li>
+<li>Restore healthy configuration.</li>
+<li>Record timeline and recovery evidence.</li>
+</ol>
+<p><strong>Pass:</strong> both incidents recover without broad security bypass.</p>
+<h2 id="40-lab-o--finops-and-disaster-recovery-acceptance">40. Lab O — FinOps and disaster-recovery acceptance</h2>
+<ol type="1">
+<li>Inventory ALB/NLB, NAT, EBS, EFS and cross-AZ costs.</li>
+<li>Confirm encrypted backup and snapshot retention.</li>
+<li>Restore a disposable workload from backup.</li>
+<li>Review orphaned load balancers and volumes.</li>
+<li>Measure storage performance and restore time.</li>
+<li>Document production-ready improvements.</li>
+</ol>
+<p><strong>Pass:</strong> recovery and cost controls are validated together.</p>
+<h2 id="41-troubleshooting--eighteen-scenarios">41. Troubleshooting — eighteen scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Pods cannot get IP</td>
+<td>Subnet/ENI exhaustion</td>
+<td>Restore IP capacity</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>CNI DaemonSet unhealthy</td>
+<td>IAM, network or version mismatch</td>
+<td>Inspect aws-node</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>DNS resolution times out</td>
+<td>CoreDNS/upstream/network</td>
+<td>Check Pods and policy</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>ClusterIP Service unreachable</td>
+<td>Endpoint or dataplane issue</td>
+<td>Inspect EndpointSlices</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>NetworkPolicy has no effect</td>
+<td>Enforcement disabled</td>
+<td>Validate CNI capability</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>NetworkPolicy blocks DNS</td>
+<td>Missing egress allowance</td>
+<td>Add scoped DNS rule</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>ALB not created</td>
+<td>IAM/subnet tags/controller</td>
+<td>Inspect controller events</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>ALB unhealthy targets</td>
+<td>Readiness/SG/health path</td>
+<td>Fix target reachability</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Wrong ALB scheme</td>
+<td>Ingress annotation/subnet</td>
+<td>Correct reviewed config</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>TLS handshake fails</td>
+<td>ACM/hostname/listener</td>
+<td>Verify certificate chain</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>NLB stuck Pending</td>
+<td>Controller/class/subnet</td>
+<td>Verify Service ownership</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>PVC Pending</td>
+<td>CSI IAM/StorageClass/topology</td>
+<td>Inspect provisioning</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>EBS volume cannot attach</td>
+<td>AZ mismatch/attachment limits</td>
+<td>Restore compatible placement</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>EBS latency spikes</td>
+<td>IOPS/throughput pressure</td>
+<td>Measure and rightsize</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Snapshot never Ready</td>
+<td>CRDs/controller/IAM</td>
+<td>Repair snapshot stack</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>EFS mount timeout</td>
+<td>NFS SG/mount targets/DNS</td>
+<td>Restore port 2049 path</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>EFS permission denied</td>
+<td>Access point/POSIX/IAM</td>
+<td>Correct scoped permissions</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>GitOps prunes storage</td>
+<td>Unsafe prune/ownership</td>
+<td>Recover from backup and policy</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="42-production-runbook--pod-networking-failure">42. Production runbook — Pod networking failure</h2>
+<ol type="1">
+<li>Identify impacted namespaces, nodes and AZs.</li>
+<li>Inspect Pod events, aws-node and subnet IP capacity.</li>
+<li>Check CNI version, ENI allocation, security groups and routes.</li>
+<li>Determine whether issue is IP exhaustion, IAM or dataplane.</li>
+<li>Restore capacity or roll back approved CNI change.</li>
+<li>Verify Pod IP allocation, DNS and application health.</li>
+<li>Record blast radius and remediation.</li>
+</ol>
+<h2 id="43-production-runbook--albnlb-outage">43. Production runbook — ALB/NLB outage</h2>
+<ol type="1">
+<li>Identify load balancer ARN, target group and affected Service/Ingress.</li>
+<li>Inspect controller health and Kubernetes events.</li>
+<li>Validate AWS target health, security groups, listeners and DNS.</li>
+<li>Check Pod readiness, endpoints and network reachability.</li>
+<li>Restore reviewed GitOps config or target capacity.</li>
+<li>Verify TLS, traffic and application SLOs.</li>
+<li>Preserve logs and incident timeline.</li>
+</ol>
+<h2 id="44-production-runbook--ebs-provisioningattach-failure">44. Production runbook — EBS provisioning/attach failure</h2>
+<ol type="1">
+<li>Identify PVC/PV, StorageClass, CSI driver and selected AZ.</li>
+<li>Inspect CSI controller/node logs and Kubernetes events.</li>
+<li>Check IAM, KMS, quotas, volume state and node attachment limits.</li>
+<li>Confirm volume topology matches Pod scheduling.</li>
+<li>Restore compatible capacity or correct configuration.</li>
+<li>Avoid deleting PV/PVC until reclaim policy and backups are reviewed.</li>
+<li>Validate data integrity and application recovery.</li>
+</ol>
+<h2 id="45-production-runbook--efs-mount-incident">45. Production runbook — EFS mount incident</h2>
+<ol type="1">
+<li>Identify EFS filesystem, access point and affected Pods.</li>
+<li>Check CSI driver, mount targets and NFS TCP/2049.</li>
+<li>Validate DNS, security groups, POSIX permissions and IAM.</li>
+<li>Restore connectivity or access policy through approved change.</li>
+<li>Validate shared file consistency and application readiness.</li>
+<li>Record latency, throughput and recovery evidence.</li>
+</ol>
+<h2 id="46-production-runbook--storage-recovery">46. Production runbook — storage recovery</h2>
+<ol type="1">
+<li>Freeze destructive GitOps or storage changes.</li>
+<li>Confirm latest valid application-consistent backup and snapshot.</li>
+<li>Restore into a new isolated PVC in the snapshot namespace. For another namespace use an approved backup import or snapshot transfer procedure.</li>
+<li>Validate data and application semantics before cutover.</li>
+<li>Execute controlled workload recovery.</li>
+<li>Measure RPO/RTO and reconcile GitOps state.</li>
+<li>Audit orphaned volumes and retention.</li>
+</ol>
+<h2 id="47-evidence-template">47. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Change / incident ID:
+AWS account, region, cluster and VPC:
+CNI version, IP mode and subnet capacity:
+CoreDNS health and Service reachability:
+ALB/NLB ARN, target mode and TLS:
+Controller IAM and workload identity:
+NetworkPolicy enforcement test:
+EBS CSI and EFS CSI versions:
+StorageClass, PVC/PV and AZ:
+Encryption, snapshot and backup evidence:
+GitOps revision and approvals:
+Observed application SLO:
+RPO/RTO and recovery duration:
+Cost and orphan resource inventory:
+Evidence archive and owner:</code></pre>
+<h2 id="48-scored-enterprise-assessment">48. Scored enterprise assessment</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>VPC CNI, IP planning and DNS</td>
+<td style="text-align: right;">20</td>
+<td>Pod connectivity and capacity</td>
+</tr>
+<tr class="even">
+<td>Load balancer security and reliability</td>
+<td style="text-align: right;">20</td>
+<td>ALB/NLB and TLS validation</td>
+</tr>
+<tr class="odd">
+<td>EBS/EFS storage operations</td>
+<td style="text-align: right;">20</td>
+<td>PVC and performance tests</td>
+</tr>
+<tr class="even">
+<td>Network isolation and IAM</td>
+<td style="text-align: right;">15</td>
+<td>Denial and scoped access tests</td>
+</tr>
+<tr class="odd">
+<td>GitOps governance and observability</td>
+<td style="text-align: right;">15</td>
+<td>Reviewed changes and alerts</td>
+</tr>
+<tr class="even">
+<td>Backup, recovery and FinOps</td>
+<td style="text-align: right;">10</td>
+<td>Restore drill and cost review</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 85/100 and no critical failures: unapproved public ingress, unencrypted sensitive storage, inability to restore data, unrestricted controller IAM, or uncontrolled destructive GitOps pruning.</p>
+<h2 id="49-final-acceptance-checklist">49. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Pod IP and ENI capacity are forecasted.</label></li>
+<li><label><input type="checkbox">VPC CNI and CoreDNS are healthy and monitored.</label></li>
+<li><label><input type="checkbox">Service and EndpointSlice connectivity verified.</label></li>
+<li><label><input type="checkbox">NetworkPolicy enforcement proven by tests.</label></li>
+<li><label><input type="checkbox">AWS Load Balancer Controller IAM restricted.</label></li>
+<li><label><input type="checkbox">ALB/NLB target modes, subnet tags and health checks validated.</label></li>
+<li><label><input type="checkbox">TLS, DNS and public exposure controls reviewed.</label></li>
+<li><label><input type="checkbox">EBS CSI provisioning, AZ affinity and encryption tested.</label></li>
+<li><label><input type="checkbox">EFS CSI shared access and NFS security verified.</label></li>
+<li><label><input type="checkbox">Snapshot and application-consistent restore tested.</label></li>
+<li><label><input type="checkbox">Storage reclaim and GitOps prune policies approved.</label></li>
+<li><label><input type="checkbox">Fifteen hands-on labs have evidence.</label></li>
+<li><label><input type="checkbox">Five production recovery runbooks reviewed.</label></li>
+<li><label><input type="checkbox">Operational SLO, RPO/RTO and cost acceptance complete.</label></li>
+</ul>
+<h2 id="50-knowledge-check">50. Knowledge check</h2>
+<ol type="1">
+<li>Why can Pod IP exhaustion occur with spare node CPU?</li>
+<li>What is the difference between ALB ip and instance target modes?</li>
+<li>Why must NetworkPolicy enforcement be tested rather than assumed?</li>
+<li>What causes CoreDNS failures besides CoreDNS itself?</li>
+<li>When should ALB versus NLB be used?</li>
+<li>Why does EBS constrain Pods to an Availability Zone?</li>
+<li>How does WaitForFirstConsumer help zonal storage scheduling?</li>
+<li>When is EFS preferable to EBS?</li>
+<li>Why are EBS snapshots insufficient for some database recovery objectives?</li>
+<li>What GitOps controls prevent accidental storage deletion?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol type="1">
+<li>CPU and ENI slots, available prefixes and address space are independent limits.</li>
+<li>IP mode sends traffic to Pod addresses. Instance mode sends it to node ports.</li>
+<li>Admission can succeed without a policy engine enforcing the resource.</li>
+<li>Check resource pressure, routes, CNI, DNS egress and upstream resolvers.</li>
+<li>Choose ALB for HTTP routing and NLB for transport-level listeners.</li>
+<li>An EBS volume attaches within its AZ. Replicate or restore for another zone.</li>
+<li>Delayed binding lets the scheduler consider the consumer before provisioning.</li>
+<li>Choose EFS when multiple nodes need shared files and performance is adequate.</li>
+<li>A block snapshot alone may lack transaction consistency or point-in-time recovery.</li>
+<li>Combine protected reviews, admission, scoped RBAC, prune and deletion confirmations, retained resources and tested backups.</li>
+</ol>
+<h2 id="51-references">51. References</h2>
+<ul>
+<li><p><a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/">ALB Ingress annotations</a></p></li>
+<li><p><a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/service/annotations/">NLB Service annotations</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/csi-snapshot-controller.html">EKS CSI snapshot prerequisites</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html">VPC CNI Linux prefix mode</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">PersistentVolume access modes</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">Argo CD sync options</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">Amazon VPC CNI</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html">EKS Networking</a></p></li>
+<li><p><a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/">AWS Load Balancer Controller</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">EBS CSI Driver</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/efs-csi.html">EFS CSI Driver</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes Services</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes NetworkPolicy</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">Kubernetes StorageClasses</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">Kubernetes Volume Snapshots</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/">Argo CD</a></p></li>
+</ul>
+<hr>
+<p><a href="067-eks-managed-node-groups-karpenter-production-capacity-automation.html">← Previous · 067</a> · <a href="../index.html">GitOps index</a> · <a href="069-eks-security-workload-identity-observability-upgrade-operations.html">Next · 069 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/14-amazon-eks/068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md">Markdown source</a></footer></main></div></body></html>

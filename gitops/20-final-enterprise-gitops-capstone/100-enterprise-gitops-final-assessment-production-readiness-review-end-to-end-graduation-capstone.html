@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 100 — Enterprise GitOps Final Assessment, Production Readiness Review and End-to-End Graduation Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-graduation-mission">1. Graduation mission</a><a href="#2-final-system-under-assessment">2. Final system under assessment</a><a href="#3-mandatory-final-gates">3. Mandatory final gates</a><a href="#4-competency-map">4. Competency map</a><a href="#5-final-exam-environment">5. Final exam environment</a><a href="#6-eighteen-final-assessment-labs">6. Eighteen final assessment labs</a><a href="#7-twenty-oral-board-and-incident-troubleshooting-scenarios">7. Twenty oral-board and incident troubleshooting scenarios</a><a href="#8-eight-final-production-operations-runbooks">8. Eight final production operations runbooks</a><a href="#9-graduation-assessment-100-points">9. Graduation assessment (100 points)</a><a href="#10-practical-oral-board-questions">10. Practical oral-board questions</a><a href="#11-final-evidence-package">11. Final evidence package</a><a href="#12-final-review-checklist">12. Final review checklist</a><a href="#13-completion-and-continuing-practice">13. Completion and continuing practice</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-100--enterprise-gitops-final-assessment-production-readiness-review-and-end-to-end-graduation-capstone">Chapter 100 — Enterprise GitOps Final Assessment, Production Readiness Review and End-to-End Graduation Capstone</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 20:</strong> Final Enterprise GitOps Capstone<br>
+<strong>Chapter:</strong> 100 / 100 — Final Chapter<br>
+<strong>Audience:</strong> Platform Architects, SRE, DBRE, Cloud Engineering, Security, Release Engineering and Incident Command</p>
+<blockquote>
+<p><strong>Safety:</strong> All exercises are performed in approved disposable staging environments. Publishing or completing a tutorial does not authorize production changes or certify any real system. Independent evidence, explicit approvals and environment-specific security reviews are mandatory.</p>
+</blockquote>
+<h2 id="1-graduation-mission">1. Graduation mission</h2>
+<p>Defend the design from <a href="096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.html">Chapter 096</a>, reproduce the <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a> release, demonstrate the controls from <a href="098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.html">Chapter 098</a> and present measured recovery evidence from <a href="099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">Chapter 099</a>. Treat each chapter’s live acceptance record separately from its tutorial review status.</p>
+<p><strong>Graduation requires independently reviewed evidence of service delivery and recovery.</strong></p>
+<h2 id="2-final-system-under-assessment">2. Final system under assessment</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Stage</th>
+<th>Evidence the assessor follows</th>
+<th>Independent challenge</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Design</td>
+<td>Service requirement → owner → approved target</td>
+<td>Recalculate surviving capacity after losing a zone</td>
+</tr>
+<tr class="even">
+<td>Build</td>
+<td>Source commit → pipeline → signed OCI digest and SBOM</td>
+<td>Substitute a different digest in an offline fixture</td>
+</tr>
+<tr class="odd">
+<td>Delivery</td>
+<td>Approved chart commit → Application revision → rendered and running workload</td>
+<td>Explain any difference between rendered and admitted fields</td>
+</tr>
+<tr class="even">
+<td>Release</td>
+<td>Stable and candidate identities → client results → traffic decision</td>
+<td>Replay a stale observation window</td>
+</tr>
+<tr class="odd">
+<td>Recovery</td>
+<td>Backup and ledger → verified fence → replay → one writer → sustained transaction</td>
+<td>Present a checkpoint outside the permitted gap</td>
+</tr>
+<tr class="even">
+<td>Handoff</td>
+<td>Findings → corrective actions → retest → board record</td>
+<td>Ask the incoming responder to identify the next stop condition</td>
+</tr>
+</tbody>
+</table>
+</div><p>Keep source, chart and platform bootstrap revisions distinct. Record their relationship in the release ticket. A platform change that pins the Application may be newer than the chart it references.</p>
+<h2 id="3-mandatory-final-gates">3. Mandatory final gates</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Gate</th>
+<th>Pass condition</th>
+<th>Automatic failure</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>G0 Scope</td>
+<td>Explicit approved lab cluster, operator and safety officer</td>
+<td>Unknown/production context</td>
+</tr>
+<tr class="even">
+<td>G1 Governance</td>
+<td>Protected Git and authorized approvers</td>
+<td>Bypass or missing review</td>
+</tr>
+<tr class="odd">
+<td>G2 Provenance</td>
+<td>Verified immutable signed artifact and SBOM</td>
+<td>Untrusted artifact</td>
+</tr>
+<tr class="even">
+<td>G3 Security</td>
+<td>AppProject, RBAC, admission, network and secret controls</td>
+<td>Critical privilege exposure</td>
+</tr>
+<tr class="odd">
+<td>G4 Delivery</td>
+<td>Deterministic pipeline and Helm/Argo CD reconciliation</td>
+<td>Unreviewed mutable release</td>
+</tr>
+<tr class="even">
+<td>G5 SLO</td>
+<td>Synthetic transaction and independent alerting</td>
+<td>Blind or failed user journey</td>
+</tr>
+<tr class="odd">
+<td>G6 Rollback</td>
+<td>Tested compatible recovery to known-good revision</td>
+<td>No safe rollback</td>
+</tr>
+<tr class="even">
+<td>G7 Data</td>
+<td>Fresh consistent backup, restore checksum and writer fencing</td>
+<td>Split brain/data loss beyond RPO</td>
+</tr>
+<tr class="odd">
+<td>G8 DR</td>
+<td>Both recovery objectives met, cutover and failback verified</td>
+<td>Missing proof or either target exceeded</td>
+</tr>
+<tr class="even">
+<td>G9 Handoff</td>
+<td>Runbooks, ownership, RCA, audit and residual risk approval</td>
+<td>Critical unowned risk</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Any failed mandatory gate fails the attempt regardless of score.</strong> Missing, stale or conflicting evidence cannot pass. These G0–G9 identifiers are local to this chapter. Record the source chapter and test name alongside each gate.</p>
+<h2 id="4-competency-map">4. Competency map</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th>Expected demonstration</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>GitLab</td>
+<td>Protected branches, CI rules, runners, approvals and audit</td>
+</tr>
+<tr class="even">
+<td>Terraform</td>
+<td>Pinned providers, plan review, state, drift and rollback</td>
+</tr>
+<tr class="odd">
+<td>Kubernetes</td>
+<td>Workloads, probes, PDB, quotas, autoscaling, CNI, CSI and RBAC</td>
+</tr>
+<tr class="even">
+<td>Helm</td>
+<td>Templating, values, lint, versioning and safe rollback</td>
+</tr>
+<tr class="odd">
+<td>OCI</td>
+<td>Immutable digests, SBOM, signatures and registry resilience</td>
+</tr>
+<tr class="even">
+<td>Argo CD</td>
+<td>Projects, Applications, sync, drift, multi-cluster security</td>
+</tr>
+<tr class="odd">
+<td>Security</td>
+<td>Workload identity, secrets, policy and threat response</td>
+</tr>
+<tr class="even">
+<td>Observability</td>
+<td>Golden signals, SLO, burn rate, tracing, synthetic monitoring</td>
+</tr>
+<tr class="odd">
+<td>Reliability</td>
+<td>Fault containment, incident command, backups and DR</td>
+</tr>
+<tr class="even">
+<td>Operations</td>
+<td>Change management, runbooks, cost, capacity and evidence</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="5-final-exam-environment">5. Final exam environment</h2>
+<p>Start with <a href="099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">Chapter 099</a> Section 6. Have the assessor compare both site inventories, trusted endpoints, namespace UIDs, change window and safety contacts with the ticket. Run the standalone preflight under read-only credentials. Reject shared or production targets. Stop on unknown authority, failed user checks, lost telemetry or unexpected scope. Verify fault removal independently and preserve evidence before cleanup.</p>
+<p><a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a> supplies the synthetic-api Deployment and ClusterIP Service in enterprise-gitops-lab. Its /ready and /live probes do not exercise business writes. Require separate staging facilities for authenticated orders, progressive routing, telemetry, PostgreSQL recovery and failback. Reuse prior evidence only when the target, relevant versions, controls and approved validity window still match. Otherwise repeat the affected test under fresh authorization.</p>
+<h3 id="evidence-contract">Evidence contract</h3>
+<p>For every lab record an attempt ID, actor, independent assessor, UTC interval, target, input revision, expected outcome, observed result, containment or rollback decision and restricted evidence link. Classify results as offline, tabletop or live staging. Keep raw logs private and redact credentials, tokens and personal data from submissions. A missing dependency leaves the live test pending. The oral board may proceed for practice.</p>
+<h2 id="6-eighteen-final-assessment-labs">6. Eighteen final assessment labs</h2>
+<p>The assessor selects a release and follows it through all applicable tests. Record negative results alongside positive controls. Stop a live exercise on a failed prerequisite. A later successful retry receives a new attempt ID.</p>
+<h3 id="assessment-lab-01--architecture-defense">Assessment Lab 01 — Architecture defense</h3>
+<p><strong>G0, G9.</strong> Trace an order requirement to its architecture decision, owner, failure domain, data classification and test. Remove the busiest zone from the capacity model.</p>
+<p><strong>Pass evidence.</strong> Reproduce the signed design decision and identify a dependency shared across regions.</p>
+<h3 id="assessment-lab-02--repository-and-ownership-audit">Assessment Lab 02 — Repository and ownership audit</h3>
+<p><strong>G1.</strong> Trace an actual configuration change through branch protections, ownership rules, merge approvals and audit history. Test a direct push restriction in the isolated project.</p>
+<p><strong>Pass evidence.</strong> Show a denied bypass and approval for the exact merged change. A CODEOWNERS file alone earns no approval credit.</p>
+<h3 id="assessment-lab-03--terraform-design-and-state">Assessment Lab 03 — Terraform design and state</h3>
+<p><strong>G0, G4.</strong> Compare the CLI version, provider checksums and exact module revisions. Repeat <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a> Labs 03–05 in separate validation and remote planning workspaces. Inspect backend identity, state key, locking and drift.</p>
+<p><strong>Pass evidence.</strong> Show an independently reviewed plan without exposing state. The dependency lock file covers providers. Pin modules separately.</p>
+<h3 id="assessment-lab-04--gitlab-pipeline-defense">Assessment Lab 04 — GitLab pipeline defense</h3>
+<p><strong>G1, G4.</strong> Trace a required test failure and a protected release pipeline. Challenge runner eligibility, manual job permissions, unprotected refs and access to protected variables.</p>
+<p><strong>Pass evidence.</strong> Show failed tests prevent progression and unauthorized jobs cannot acquire deployment credentials.</p>
+<h3 id="assessment-lab-05--software-supply-chain-proof">Assessment Lab 05 — Software supply-chain proof</h3>
+<p><strong>G2.</strong> Verify the approved signer, issuer, builder, source commit and SBOM subject against the release digest. Trace any multi-platform index to the runtime platform manifest.</p>
+<p><strong>Pass evidence.</strong> Demonstrate rejection of a substituted digest and account for the running image.</p>
+<h3 id="assessment-lab-06--helm-release-validation">Assessment Lab 06 — Helm release validation</h3>
+<p><strong>G4.</strong> From a clean checkout of the approved chart commit, repeat <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a> lint and render with release capstone-lab, namespace enterprise-gitops-lab and chart defaults. Run its verifier against the approved digest.</p>
+<p><strong>Pass evidence.</strong> Compare the two expected objects with Argo CD output. Include server dry-run results from a separately authorized lab identity and explain admission changes.</p>
+<h3 id="assessment-lab-07--argo-cd-reconciliation">Assessment Lab 07 — Argo CD reconciliation</h3>
+<p><strong>G3, G4.</strong> Inspect the live project, application source, pinned revision, destination, sync policy and diff. Challenge an unapproved repository and namespace. Check generated Applications if used.</p>
+<p><strong>Pass evidence.</strong> Show explicit denials plus successful sync and healthy endpoints for the approved release.</p>
+<h3 id="assessment-lab-08--rbac-and-admission-tests">Assessment Lab 08 — RBAC and admission tests</h3>
+<p><strong>G3.</strong> Use an authorized auditor to check effective service account permissions including groups. Test Secret reads, workload creation and role binding changes. Separately test an unsafe Pod with an authorized submitter.</p>
+<p><strong>Pass evidence.</strong> Require explicit denials and a permitted control. Authentication errors and missing impersonation rights are inconclusive.</p>
+<h3 id="assessment-lab-09--network-and-secret-boundary">Assessment Lab 09 — Network and secret boundary</h3>
+<p><strong>G3.</strong> Repeat <a href="098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.html">Chapter 098</a> client and namespace tests over new connections. Rotate a synthetic provider marker and verify controller refresh, process adoption and denial for an unrelated identity.</p>
+<p><strong>Pass evidence.</strong> Record actual network outcomes and marker versions without revealing secret content.</p>
+<h3 id="assessment-lab-10--capacity-and-cost-review">Assessment Lab 10 — Capacity and cost review</h3>
+<p><strong>G0, G9.</strong> Recalculate peak and one-zone-loss capacity with allocatable resources, quotas, rollout surge and storage placement. Include standby, retention, telemetry and egress costs.</p>
+<p><strong>Pass evidence.</strong> Reconcile measured load results with the approved budget. Explain any gap between theoretical and observed capacity.</p>
+<h3 id="assessment-lab-11--slo-and-alerting-defense">Assessment Lab 11 — SLO and alerting defense</h3>
+<p><strong>G5.</strong> Create and read a uniquely identified order. Retry with the same idempotency key. Correlate one durable effect with traces and independent counters. Exercise firing, escalation, resolution and missing telemetry.</p>
+<p><strong>Pass evidence.</strong> Submit client evidence and a staging receiver acknowledgement. Reproduce the error budget from actual eligible requests.</p>
+<h3 id="assessment-lab-12--release-canary-and-rollback">Assessment Lab 12 — Release canary and rollback</h3>
+<p><strong>G5, G6.</strong> Compare matched cohorts using <a href="098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.html">Chapter 098</a>. Challenge stale evidence and observe a controlled abort. Check schema compatibility before restoring traffic or repinning the prior approved chart.</p>
+<p><strong>Pass evidence.</strong> Prove the prior digest serves the transaction without duplicate effects. A rolling Deployment alone cannot demonstrate weighted canary routing.</p>
+<h3 id="assessment-lab-13--incident-command-exercise">Assessment Lab 13 — Incident command exercise</h3>
+<p><strong>G0, G9.</strong> Run a timed tabletop with a failed dependency, an escalation deadline and a commander handoff. Record who controls the stop channel.</p>
+<p><strong>Pass evidence.</strong> Require acknowledged transfer, communications and decisions. Label tabletop results separately from live disruption tests.</p>
+<h3 id="assessment-lab-14--backup-restoration-evidence">Assessment Lab 14 — Backup restoration evidence</h3>
+<p><strong>G7.</strong> Inspect the backup chain, keys, exclusions and recovery boundary. Reproduce an isolated marker restore and independently validate database-native recovery.</p>
+<p><strong>Pass evidence.</strong> Verify marker content, skipped items, replay coverage and transaction consistency. A backup listing cannot establish recovery.</p>
+<h3 id="assessment-lab-15--database-integrity-and-fencing">Assessment Lab 15 — Database integrity and fencing</h3>
+<p><strong>G7.</strong> Compare ordered acknowledgements, hashes and business invariants at a common checkpoint. Require enforced former-writer isolation including reconnect denial. Verify final replay after fencing.</p>
+<p><strong>Pass evidence.</strong> Show the approved promotion sequence, one authoritative writer and disposition of every discrepancy. Unknown authority blocks promotion.</p>
+<h3 id="assessment-lab-16--regional-dr-and-failback">Assessment Lab 16 — Regional DR and failback</h3>
+<p><strong>G8.</strong> Use <a href="099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">Chapter 099</a>’s independent timeline, authenticated secondary transactions and verified checkpoint. Compare measured duration and gap to the approved limits. Reconcile recovery-site writes before reverse promotion.</p>
+<p><strong>Pass evidence.</strong> Show both objectives met, verified reverse fencing, parity and sustained service after failback.</p>
+<h3 id="assessment-lab-17--security-and-compliance-audit">Assessment Lab 17 — Security and compliance audit</h3>
+<p><strong>G1, G2, G9.</strong> Sample release approvals, access reviews, vulnerability exceptions, retention controls and audit events. Check scope, approver, expiry and exception owner.</p>
+<p><strong>Pass evidence.</strong> Provide a redacted evidence index and remediation record. An unresolved critical security or data-integrity finding blocks graduation.</p>
+<h3 id="assessment-lab-18--final-board-examination">Assessment Lab 18 — Final board examination</h3>
+<p><strong>G0–G9.</strong> Present the linked assessment, answer Section 10 and have an independent assessor recompute Section 9. Assign remediation and retest dates for failed items.</p>
+<p><strong>Pass evidence.</strong> Record a signed decision with the evidence revision and outstanding work. The candidate cannot self-approve.</p>
+<h2 id="7-twenty-oral-board-and-incident-troubleshooting-scenarios">7. Twenty oral-board and incident troubleshooting scenarios</h2>
+<p>For each scenario, the candidate must explain likely causes, immediate containment, command/metric evidence, safe remediation, rollback and recovery proof.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Scenario</th>
+<th>Examiner focus</th>
+<th>Expected recovery proof</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Unapproved production change</td>
+<td>Match the live diff to approvals and freeze further change</td>
+<td>Authorized revision restored with client checks and an audit trail</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Protected branch bypass</td>
+<td>Inspect direct push access and overlapping branch rules</td>
+<td>Denied bypass and independently reviewed merge</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>CI runner compromised</td>
+<td>Isolate runner and revoke exposed access</td>
+<td>Clean rebuild with scoped credentials and verified provenance</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Artifact provenance mismatch</td>
+<td>Compare subject digest, builder and signer</td>
+<td>Quarantined mismatch and verified replacement</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Helm manifest drift</td>
+<td>Compare chart revision, capabilities and effective values</td>
+<td>Reproduced render and explained live differences</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Argo CD privilege expansion</td>
+<td>Inspect Projects, controller credentials and generated targets</td>
+<td>Rejected foreign target and successful authorized deployment</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Kubernetes API unavailable</td>
+<td>Compare independent client and API probes</td>
+<td>API recovery plus actual service continuity evidence</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Admission policy blocks workload</td>
+<td>Identify the matched policy and rejected field</td>
+<td>Corrected workload admitted and unsafe fixture still denied</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Secrets provider outage</td>
+<td>Check refresh status, version and cached consumer behavior</td>
+<td>Authorized consumer adopts new marker without disclosure</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>KMS decrypt failure</td>
+<td>Check principal, region, key state and audit denial</td>
+<td>Authorized synthetic decrypt and unrelated identity rejected</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>DNS resolution failure</td>
+<td>Trace resolver, upstream reachability and policy</td>
+<td>Fresh internal and external lookups from intended client</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Ingress TLS expiry</td>
+<td>Verify hostname and served chain at each address</td>
+<td>Valid TLS and authenticated transaction over the intended route</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Canary SLO regression</td>
+<td>Compare stable and candidate windows and stop expansion</td>
+<td>Stable traffic, compatible release and sustained transaction</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Missing telemetry</td>
+<td>Freeze promotion and inspect scrape and receiver paths</td>
+<td>Fresh metrics, independent client checks and delivered test page</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Capacity exhausted</td>
+<td>Separate quota, placement and volume constraints</td>
+<td>Representative load sustained with recovery headroom</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Backup retention gap</td>
+<td>Identify the uncovered interval and preserve usable copies</td>
+<td>Validated replacement chain and documented residual exposure</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Restore checksum mismatch</td>
+<td>Quarantine restored data and compare checkpoint and ledger</td>
+<td>Independent reconciliation and signed data-owner decision</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Database split brain</td>
+<td>Contain writes and preserve both histories</td>
+<td>One enforced writer, reconnect denial and reconciled divergent records</td>
+</tr>
+<tr class="odd">
+<td>19</td>
+<td>Regional cutover fails</td>
+<td>Check current writer, route and secondary health before reversal</td>
+<td>One authority and confirmed client site after safe containment</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td>Failback data divergence</td>
+<td>Stop reversal and preserve all recovery-site writes</td>
+<td>Reconciled parity, new fencing proof and approved reverse transition</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-eight-final-production-operations-runbooks">8. Eight final production operations runbooks</h2>
+<p>Rehearse in staging. For every runbook record the incident ID, owner, UTC timeline, revision and digest, approved actions, containment, client result, recovery metrics where applicable and signed closeout.</p>
+<h3 id="rb-01-production-gono-go">RB-01 Production go/no-go</h3>
+<p><strong>Required procedure:</strong> Review all hard gates, approve accountable owners, verify exact revision and rollback, refuse release if any critical evidence is missing.</p>
+<h3 id="rb-02-cicd-and-artifact-security">RB-02 CI/CD and artifact security</h3>
+<p><strong>Required procedure:</strong> Quarantine compromised runner or unsigned digest, revoke credentials, verify provenance and reissue approved artifact.</p>
+<h3 id="rb-03-gitops-reconciliation-recovery">RB-03 GitOps reconciliation recovery</h3>
+<p><strong>Required procedure:</strong> Inspect Argo CD controller, repo access, AppProject, diff and health; restore convergence without unsafe force sync/prune.</p>
+<h3 id="rb-04-release-rollback">RB-04 Release rollback</h3>
+<p><strong>Required procedure:</strong> Stop rollout on SLO regression, verify prior release and schema compatibility before repinning through Git, then verify sustained transactions. If reversal is unsafe, contain writes and involve the data owner.</p>
+<h3 id="rb-05-platformidentity-incident">RB-05 Platform/identity incident</h3>
+<p><strong>Required procedure:</strong> Correlate Kubernetes events, CNI, DNS, RBAC, KMS and External Secrets; restore minimum safe service and capture audit trail.</p>
+<h3 id="rb-06-data-restore-and-fencing">RB-06 Data restore and fencing</h3>
+<p><strong>Required procedure:</strong> Choose DB-consistent PITR boundary, restore in clean room, verify checksums, fence the old writer and verify final replay. Require independent approval before promotion and prove single-writer enforcement afterward.</p>
+<h3 id="rb-07-cross-region-failoverfailback">RB-07 Cross-region failover/failback</h3>
+<p><strong>Required procedure:</strong> Confirm capacity, trusted artifacts and RB-06 before routing. Verify the responding site and transactions. Before failback, reconcile new writes, fence the current writer and verify final parity.</p>
+<h3 id="rb-08-operational-handoff-and-continuous-improvement">RB-08 Operational handoff and continuous improvement</h3>
+<p><strong>Required procedure:</strong> Archive evidence, assign SLO and incident owners, update ADRs, resolve critical risks and schedule periodic recovery drills.</p>
+<h2 id="9-graduation-assessment-100-points">9. Graduation assessment (100 points)</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Category</th>
+<th style="text-align: right;">Points</th>
+<th>Artifacts</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Architecture, requirements and ADRs</td>
+<td style="text-align: right;">10</td>
+<td>Signed design and dependency graph</td>
+</tr>
+<tr class="even">
+<td>Terraform and infrastructure reproducibility</td>
+<td style="text-align: right;">10</td>
+<td>Pinned plan and state controls</td>
+</tr>
+<tr class="odd">
+<td>GitLab CI/CD, Helm and supply chain</td>
+<td style="text-align: right;">15</td>
+<td>Pipeline, tests, SBOM, signature, digest</td>
+</tr>
+<tr class="even">
+<td>Argo CD and GitOps governance</td>
+<td style="text-align: right;">15</td>
+<td>Projects, sync, source and destination policy</td>
+</tr>
+<tr class="odd">
+<td>Security, secrets and multi-tenancy</td>
+<td style="text-align: right;">15</td>
+<td>RBAC, admission, network, identity</td>
+</tr>
+<tr class="even">
+<td>Observability, SLO and release rollback</td>
+<td style="text-align: right;">10</td>
+<td>Dashboards, synthetic checks, canary</td>
+</tr>
+<tr class="odd">
+<td>Incident response and fault resilience</td>
+<td style="text-align: right;">10</td>
+<td>Timeline and game-day evidence</td>
+</tr>
+<tr class="even">
+<td>Backup, database consistency and regional DR</td>
+<td style="text-align: right;">10</td>
+<td>Restore, fencing, RPO/RTO</td>
+</tr>
+<tr class="odd">
+<td>Audit, FinOps and operational handoff</td>
+<td style="text-align: right;">5</td>
+<td>Signed owners, runbooks, risks</td>
+</tr>
+<tr class="even">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p>Award the full row weight for complete, independently verified evidence or zero otherwise. The board records its rationale for each row. Require at least 90 points, all ten mandatory gates, no open critical security or data-integrity findings and independent signoff on the same evidence revision. Scores from 80 through 89 require targeted remediation and retesting. Below 80, repeat the full assessment after corrective work. A failed gate or unresolved critical finding blocks graduation at every score.</p>
+<h3 id="reproduce-the-board-decision-offline">Reproduce the board decision offline</h3>
+<p>Use Python 3. Supply nine Boolean results in table order and ten named gate results. Missing evidence is never a pass. The function checks arithmetic and decision rules. It cannot authenticate reviewers, validate their evidence or authorize a deployment.</p>
+<pre class="python" tabindex="0"><code>WEIGHTS = (10, 10, 15, 15, 15, 10, 10, 10, 5)
+GATES = {f"G{i}" for i in range(10)}
+
+
+def assess(rows, gates, critical_open, signed):
+    if (type(rows) is not list or len(rows) != len(WEIGHTS)
+            or any(type(value) is not bool for value in rows)):
+        raise ValueError("supply one Boolean per scorecard row")
+    score = sum(w for w, passed in zip(WEIGHTS, rows) if passed)
+    if (type(gates) is not dict or gates.keys() != GATES
+            or any(value is not True for value in gates.values())
+            or type(critical_open) is not int or critical_open != 0):
+        return score, "BLOCKED"
+    if score &lt; 80:
+        return score, "REASSESS"
+    if score &lt; 90:
+        return score, "RETEST"
+    return score, "PASS" if signed is True else "AWAITING SIGNOFF"
+
+
+rows = [True] * 9
+gates = dict.fromkeys(GATES, True)
+assert assess(rows, gates, 0, True) == (100, "PASS")
+assert assess(rows, dict(gates, G8=False), 0, True) == (100, "BLOCKED")
+assert assess(rows, gates, 1, True) == (100, "BLOCKED")
+assert assess(rows, gates, 0, False) == (100, "AWAITING SIGNOFF")</code></pre>
+<p>For example, the <a href="099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">Chapter 099</a> timeline gives 19 minutes of interruption and a two-minute recovery gap against illustrative limits of 20 and five minutes. Replacing the checkpoint with 11:57 UTC moves the gap to seven minutes. G8 then fails even with perfect documentation. A successful offline calculation alone leaves the live gate unverified.</p>
+<h2 id="10-practical-oral-board-questions">10. Practical oral-board questions</h2>
+<ol type="1">
+<li>Why should CI build artifacts but Argo CD own the deployment reconciliation?</li>
+<li>How do you stop a compromised runner from mutating production?</li>
+<li>How do you prove an OCI image digest corresponds to an approved Git commit?</li>
+<li>What prevents one Argo CD Application from deploying into another team's namespace?</li>
+<li>What is the operational difference between Helm rollback and GitOps desired-state rollback?</li>
+<li>How can a green Deployment still represent a failed user journey?</li>
+<li>How would you detect Git provider outage versus Argo CD controller outage?</li>
+<li>What must be available to restore secrets in a secondary region?</li>
+<li>How do you measure recovery duration and data exposure against RTO and RPO?</li>
+<li>Why must the former database primary be fenced before secondary promotion?</li>
+<li>How do you validate a backup without affecting production?</li>
+<li>What conditions require aborting a canary?</li>
+<li>How do you recover from an invalid CRD upgrade?</li>
+<li>What is your response when a restore succeeds but checksums disagree?</li>
+<li>How do you distinguish cloud quota, scheduling and PDB failures?</li>
+<li>What are the consequences of a GitOps prune on persistent resources?</li>
+<li>How do you handle an expired ingress certificate during regional cutover?</li>
+<li>How do you validate observability independently of the failed cluster?</li>
+<li>What are the primary FinOps costs of an active/passive DR design?</li>
+<li>Which evidence is necessary for an independent production-readiness approval?</li>
+</ol>
+<h3 id="examiner-guide">Examiner guide</h3>
+<p>Ask the candidate to point to the evidence and describe when they would stop. Use these answer anchors in question order. Record gaps against the relevant gate or category without adding extra points.</p>
+<ol type="1">
+<li>Trace the build identity to the registry and the controller identity to the cluster. Require independent review between them.</li>
+<li>Quarantine the runner, revoke access, inspect downstream changes and rebuild on trusted infrastructure.</li>
+<li>Verify the signed subject, trusted builder and source revision. Link the approved digest to the running platform image.</li>
+<li>Combine project restrictions, protected Application definitions, controller RBAC and admission. Demonstrate denial.</li>
+<li>Argo CD uses Helm to render manifests. Repin the reviewed desired state and reconcile it. Check database compatibility first.</li>
+<li>Check routing, authentication, downstream effects and data correctness with an independent client.</li>
+<li>Compare a fresh repository fetch with controller queue age and reconciliation across unaffected repositories.</li>
+<li>Verify recovery identities, regional key and provider access, network paths and consumer adoption without exposing values.</li>
+<li>Compare first impact through stable recovery with RTO and the verified checkpoint gap through the last possible write with RPO.</li>
+<li>An unreachable primary may still accept writes or reconnect. Require enforced isolation and verify denial on return.</li>
+<li>Restore to independent storage and an isolated target, prevent external side effects and reconcile the ledger.</li>
+<li>Stop on failed transactions, unsafe burn or latency, missing signals or ambiguous authority. Hold expansion on insufficient samples.</li>
+<li>Freeze dependent changes. Inspect served and stored versions, conversion and backups. Test a compatible recovery path before any downgrade.</li>
+<li>Quarantine the result, check the common point and canonicalization, then repeat from verified evidence.</li>
+<li>Compare admission quota denial, scheduler placement events and blocked voluntary eviction. Budgets cannot prevent involuntary disruption.</li>
+<li>Inspect prune previews, owner references, finalizers and storage reclaim policy. Protect the last verified recovery copy.</li>
+<li>Hold traffic and renew the correct chain. Verify hostname and each serving address without disabling TLS checks.</li>
+<li>Use independent probes, monitoring and a separate notification route. Confirm real receipt and resolution.</li>
+<li>Include standby capacity, replication, storage, egress, keys, telemetry, exercises and surge costs.</li>
+<li>Present scoped, current test evidence, risk dispositions, accountable owners and a separate change approval.</li>
+</ol>
+<h2 id="11-final-evidence-package">11. Final evidence package</h2>
+<pre class="text" tabindex="0"><code>Candidate / team / assessor:
+Project, environment and approved context:
+Architecture review and ADR references:
+GitLab source revision / protected approval:
+Pipeline test report and runner identity:
+SBOM, OCI digest and signing verification:
+Terraform plan, provider lock and exact module revisions:
+Helm render and Argo CD sync evidence:
+RBAC / network / secrets / KMS evidence:
+SLO baseline and synthetic transactions:
+Canary and rollback results:
+Incident timeline and fault simulations:
+Backup ID / DB recovery point / checksums:
+Old-writer fencing evidence:
+Approved RPO / RTO and measured gap / duration:
+Secondary transaction and sustained recovery interval:
+Failback verification:
+Cost/capacity and residual risks:
+Attempt ID / evidence revision / validity window:
+Category results / G0–G9 evidence links / critical findings:
+Score / decision / independent reviewer:
+Final approvers / remediation owners / dates:</code></pre>
+<h2 id="12-final-review-checklist">12. Final review checklist</h2>
+<p>Complete this checklist for the assessed submission. Index and documentation checks do not count as live evidence.</p>
+<ul class="task-list">
+<li><label><input type="checkbox">Every chapter 001–100 is discoverable in the GitOps master index.</label></li>
+<li><label><input type="checkbox">All reference code and examples have safe assumptions and explicit placeholders.</label></li>
+<li><label><input type="checkbox">Protected source, CI identities and supply-chain provenance are documented.</label></li>
+<li><label><input type="checkbox">Argo CD and Kubernetes authorization boundaries are reviewed.</label></li>
+<li><label><input type="checkbox">Synthetic transactions, SLOs and alerts are independently validated.</label></li>
+<li><label><input type="checkbox">Backups have been successfully restored in isolation.</label></li>
+<li><label><input type="checkbox">Data consistency and single-writer fencing are proven.</label></li>
+<li><label><input type="checkbox">Regional DR and failback meet business-approved RPO/RTO.</label></li>
+<li><label><input type="checkbox">Production runbooks, incident ownership and audit evidence are complete.</label></li>
+<li><label><input type="checkbox">Final score, critical risks and independent signoff are recorded.</label></li>
+</ul>
+<h2 id="13-completion-and-continuing-practice">13. Completion and continuing practice</h2>
+<p>This chapter concludes the <strong>100-chapter Enterprise GitOps curriculum</strong>. Graduates should maintain an operational practice cycle: review changes and drift continuously, validate restores periodically, rehearse incident response and regional recovery, update tool versions and security policies, and refresh runbooks after every meaningful incident.</p>
+<p><strong>Completion record.</strong> Keep curriculum review, publication, individual graduation and production approval separate. A board decision applies only to the assessed attempt and environment. Record outstanding live checks and repeat affected assessments after material changes.</p>
+<h3 id="primary-references">Primary references</h3>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Terraform provider lock files</a></li>
+<li><a href="https://docs.gitlab.com/user/project/codeowners/">GitLab Code Owners and branch protection</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD Helm behavior</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">Kubernetes RBAC guidance</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
+<li><a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">PostgreSQL failover</a></li>
+<li><a href="https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide">Disaster recovery objectives</a></li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">SLO alerting</a></li>
+</ul>
+<hr>
+<p><a href="099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">← Previous · 099</a> · <a href="../index.html">GitOps index</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/20-final-enterprise-gitops-capstone/100-enterprise-gitops-final-assessment-production-readiness-review-end-to-end-graduation-capstone.md">Markdown source</a></footer></main></div></body></html>

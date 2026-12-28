@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 039 — Argo CD Application Creation, Synchronization, Health and Drift Detection</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-outcomes">1. Learning outcomes</a><a href="#2-architecture-desired-state-versus-live-state">2. Architecture: desired state versus live state</a><a href="#3-one-cluster-four-applications">3. One cluster, four Applications</a><a href="#4-repository-layout">4. Repository layout</a><a href="#5-appproject-policy-boundary">5. AppProject: policy boundary</a><a href="#6-define-a-dev-application">6. Define a Dev Application</a><a href="#7-lab-a--preflight-and-offline-validation">7. Lab A — Preflight and offline validation</a><a href="#8-lab-b--create-or-inspect-the-application">8. Lab B — Create or inspect the Application</a><a href="#9-lab-c--review-the-desiredlive-diff">9. Lab C — Review the desired/live diff</a><a href="#10-lab-d--manual-synchronization">10. Lab D — Manual synchronization</a><a href="#11-understanding-sync-status">11. Understanding sync status</a><a href="#12-understanding-health-status">12. Understanding health status</a><a href="#13-lab-e--observe-a-reviewed-git-change">13. Lab E — Observe a reviewed Git change</a><a href="#14-drift-detection">14. Drift detection</a><a href="#15-lab-f--detect-and-reverse-a-metadata-change">15. Lab F — Detect and reverse a metadata change</a><a href="#16-manual-sync-versus-automated-sync">16. Manual sync versus automated sync</a><a href="#17-sync-options-hooks-and-ordering">17. Sync options, hooks and ordering</a><a href="#18-history-revisions-and-rollback">18. History, revisions and rollback</a><a href="#19-troubleshooting-matrix">19. Troubleshooting matrix</a><a href="#20-sre-incident-runbook--synced-but-degraded">20. SRE incident runbook — Synced but Degraded</a><a href="#21-observability-and-alerting">21. Observability and alerting</a><a href="#22-cloud-considerations">22. Cloud considerations</a><a href="#23-acceptance-checklist">23. Acceptance checklist</a><a href="#24-evidence-worksheet">24. Evidence worksheet</a><a href="#25-knowledge-checks">25. Knowledge checks</a><a href="#26-completion">26. Completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-039--argo-cd-application-creation-synchronization-health-and-drift-detection">Chapter 039 — Argo CD Application Creation, Synchronization, Health and Drift Detection</h1>
+<p><strong>Part 08 — Argo CD Fundamentals and Installation</strong> | <strong>Chapter 039 of 100</strong><br>
+<strong>Audience:</strong> SREs, platform engineers and Kubernetes administrators<br>
+<strong>Prerequisites:</strong> Chapters 036–038; a reviewed Helm chart from Part 07; authorized access to an existing Argo CD instance<br>
+<strong>Reference architecture:</strong> One Kubernetes cluster, Argo CD control plane in <code>argocd</code>, and four application namespaces: <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code>, <code>demo-prod</code>.</p>
+<blockquote>
+<p><strong>Safety:</strong> Start with manual sync, pruning disabled and self-heal disabled. Do not create or modify production Applications as part of the lab. All write exercises require an approved disposable application and namespace. Git is the desired-state authority for Argo CD-managed workloads; do not use independent <code>helm upgrade</code> or <code>kubectl rollout undo</code> as routine recovery methods.</p>
+</blockquote>
+<h2 id="1-learning-outcomes">1. Learning outcomes</h2>
+<p>You will be able to:</p>
+<ol type="1">
+<li>Define an Argo CD Application with a Git source, Helm rendering and Kubernetes destination.</li>
+<li>Explain Application, AppProject and namespace authorization boundaries.</li>
+<li>Compare manual and automated synchronization.</li>
+<li>Interpret <code>Synced</code>, <code>OutOfSync</code>, <code>Unknown</code>, <code>Healthy</code>, <code>Progressing</code>, <code>Degraded</code> and <code>Missing</code>.</li>
+<li>Inspect resource trees, revision history, diff and sync operations.</li>
+<li>Detect live drift and distinguish it from an intentional Git change.</li>
+<li>Understand self-heal, prune, sync waves, hooks and ownership risks.</li>
+<li>Diagnose render, authorization, admission and runtime failures.</li>
+<li>Recover through an approved GitOps revert.</li>
+<li>Capture operational evidence and SLO-based acceptance.</li>
+</ol>
+<h2 id="2-architecture-desired-state-versus-live-state">2. Architecture: desired state versus live state</h2>
+<pre class="text" tabindex="0"><code>GitLab CI: build, test, scan, sign
+              |
+    Approved image@sha256:&lt;digest&gt;
+              |
+       GitLab GitOps MR
+              |
+       Reviewed Git commit
+              |
+      Argo CD repo-server
+       Helm template render
+              |
+      Application controller
+          compare/diff
+              |
+      Kubernetes live state
+              |
+       Sync if authorized
+              |
+       Pods / Services / SLIs</code></pre>
+<p>An Argo CD Application declares <strong>what should run</strong>. The application controller continuously compares rendered desired manifests with live Kubernetes resources and, depending on policy, can reconcile differences.</p>
+<p><strong>Critical distinction:</strong> <code>Synced</code> means desired/live state agrees under Argo CD comparison rules. <code>Healthy</code> means resource health assessments pass. Neither independently guarantees user-facing latency or error-rate objectives.</p>
+<h2 id="3-one-cluster-four-applications">3. One cluster, four Applications</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Application</th>
+<th>Namespace</th>
+<th>Values overlay</th>
+<th>Promotion gate</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>demo-app-dev</code></td>
+<td><code>demo-dev</code></td>
+<td><code>../../environments/dev/values.yaml</code></td>
+<td>Reviewed change and smoke test</td>
+</tr>
+<tr class="even">
+<td><code>demo-app-test</code></td>
+<td><code>demo-test</code></td>
+<td><code>../../environments/test/values.yaml</code></td>
+<td>Integration tests</td>
+</tr>
+<tr class="odd">
+<td><code>demo-app-staging</code></td>
+<td><code>demo-staging</code></td>
+<td><code>../../environments/staging/values.yaml</code></td>
+<td>SLO and operational checks</td>
+</tr>
+<tr class="even">
+<td><code>demo-app-prod</code></td>
+<td><code>demo-prod</code></td>
+<td><code>../../environments/prod/values.yaml</code></td>
+<td>Protected approval and change record</td>
+</tr>
+</tbody>
+</table>
+</div><p>Each Application has its own source configuration and destination namespace. All four run in the <strong>same training cluster</strong>. For high-criticality production, namespace separation may be insufficient; use independent clusters if required by risk assessment.</p>
+<p>The application image digest is immutable. A single promotion wave advances the same verified digest through the environments; different environments can temporarily remain at different approved revisions while gates are pending.</p>
+<h2 id="4-repository-layout">4. Repository layout</h2>
+<p>Use the same Git checkout as Chapters 036–038. The values paths in the table start at <code>charts/demo-app</code>. Each resolves inside the repository.</p>
+<pre class="text" tabindex="0"><code>demo-gitops/
+├── charts/
+│   ├── demo-app/          # Chart.yaml, Chart.lock, values, schema and templates
+│   └── platform-common/   # reviewed library dependency
+├── environments/          # dev, test, staging and prod each have values.yaml
+├── projects/demo-platform.yaml
+├── apps/demo-app-dev.yaml
+└── tests/trace-apps.py</code></pre>
+<p>The <a href="036-argocd-architecture-gitops-reconciliation-core-components.html">Chapter 036</a> trace derives the other three Applications in memory. This lab only creates a Dev Application if one does not already exist.</p>
+<h2 id="5-appproject-policy-boundary">5. AppProject: policy boundary</h2>
+<p>Compare the existing Project with the Chapter 036 training baseline in <code>projects/demo-platform.yaml</code>. The example URL must match the approved repository registration exactly.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: demo-platform
+  namespace: argocd
+spec:
+  description: Approved demo applications in a single training cluster
+  sourceRepos:
+    - https://gitlab.example.com/platform/demo-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: demo-dev
+    - server: https://kubernetes.default.svc
+      namespace: demo-test
+    - server: https://kubernetes.default.svc
+      namespace: demo-staging
+    - server: https://kubernetes.default.svc
+      namespace: demo-prod
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: Service}
+    - {group: "", kind: ServiceAccount}
+    - {group: "", kind: ConfigMap}
+    - {group: apps, kind: Deployment}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}</code></pre>
+<p>The Project allows four destinations. Review the exact pairing of Application, values file and namespace separately. NetworkPolicy is outside this baseline. AppProjects are an Argo CD authorization boundary, not a substitute for Kubernetes RBAC, admission policy or cluster isolation. Protect who can modify Projects and the controller's underlying Kubernetes permissions.</p>
+<h2 id="6-define-a-dev-application">6. Define a Dev Application</h2>
+<p><code>apps/demo-app-dev.yaml</code></p>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-app-dev
+  namespace: argocd
+spec:
+  project: demo-platform
+  source:
+    repoURL: https://gitlab.example.com/platform/demo-gitops.git
+    targetRevision: main
+    path: charts/demo-app
+    helm:
+      valueFiles:
+        - ../../environments/dev/values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-dev</code></pre>
+<p>The namespace must exist. The default Helm release name is <code>demo-app-dev</code>, which produces Deployment and Service <code>demo-app-dev-demo-app</code>. This is a <strong>manual-sync</strong> Application. It does not set <code>automated</code>, <code>prune</code> or <code>selfHeal</code>. Confirm the repository, chart and values files exist before using it.</p>
+<p><strong>Helm ownership:</strong> Argo CD renders the Helm chart but does not normally create Helm CLI release history. Use Argo CD and Git revision history, not <code>helm rollback</code>, to manage this application.</p>
+<h2 id="7-lab-a--preflight-and-offline-validation">7. Lab A — Preflight and offline validation</h2>
+<p>Use Bash, Helm 3.22 or 4, Python 3.10+ and PyYAML. Work in an isolated copy of the reviewed checkout. Run the <a href="036-argocd-architecture-gitops-reconciliation-core-components.html">Chapter 036</a> trace with the training fixtures before adapting the URLs. Use the same shell for the offline drift exercise in section 15.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+umask 077
+lab=$(mktemp -d)
+app=demo-app-dev
+ns=demo-dev
+workload=demo-app-dev-demo-app
+test -s charts/demo-app/Chart.lock
+helm dependency build charts/demo-app --skip-refresh
+helm lint charts/demo-app --strict -f environments/dev/values.yaml --namespace "$ns"
+helm template "$app" charts/demo-app --namespace "$ns" --include-crds \
+  -f environments/dev/values.yaml &gt; "$lab/dev.yaml"
+python tests/trace-apps.py</code></pre>
+<p>Inspect the exact candidate for unexpected resources, selectors, service ports, resource budgets, probes and the configuration checksum. Synthetic digests are for offline use only. Ready endpoints require running Pods.</p>
+<h2 id="8-lab-b--create-or-inspect-the-application">8. Lab B — Create or inspect the Application</h2>
+<p>For live sections, use the verified Bash helpers <code>lab_kube</code> and <code>lab_argo</code> from Chapter 038 in the same shell, plus jq. Keep output in a private terminal. Verify that the Argo CD endpoint and Kubernetes context belong to the same approved training environment. The source repository must contain a real verified image reference. Match the approved repository URL in the registration, Project and Application. Confirm the Dev namespace and object ownership first.</p>
+<pre class="bash" tabindex="0"><code>lab_kube get namespace argocd "$ns"
+lab_kube get appprojects.argoproj.io demo-platform -n argocd
+lab_kube get applications.argoproj.io "$app" -n argocd --ignore-not-found -o name
+lab_argo account can-i get applications "demo-platform/$app"
+lab_argo account can-i sync applications "demo-platform/$app"</code></pre>
+<p>Kubernetes reads require their own permissions. Stop on any unexpected denial. If <a href="037-argocd-installation-namespaces-rbac-initial-configuration.html">Chapter 037</a> already created this Application, skip creation and confirm its configuration and owner. If another controller generates it, work through the owner. Only the authorized bootstrap operator may run the next block for a new object. The Dev role in <a href="037-argocd-installation-namespaces-rbac-initial-configuration.html">Chapter 037</a> grants no creation privilege.</p>
+<pre class="bash" tabindex="0"><code>lab_kube create --dry-run=server --validate=strict -n argocd -f apps/demo-app-dev.yaml
+# After reviewing the dry run and confirming creation approval
+lab_kube create -n argocd -f apps/demo-app-dev.yaml</code></pre>
+<p>Before the first sync, missing resources can explain an OutOfSync Application. Diagnose comparison errors before attempting a sync.</p>
+<h2 id="9-lab-c--review-the-desiredlive-diff">9. Lab C — Review the desired/live diff</h2>
+<p>These commands target Argo CD v3.6.7, a single Git source and a full 40-character Git SHA from the approved change record. Use the protected training branch and no parameter overrides. Set the repository URL from the reviewed record, independently of the live Application. Inspect rendered configuration privately. Avoid recording raw diffs or manifests in logs.</p>
+<pre class="bash" tabindex="0"><code>read -r -p "Approved repository URL: " repo
+read -r -p "Reviewed Git commit: " revision
+[[ "$revision" =~ ^[0-9a-f]{40}$ &amp;&amp; -n "$repo" ]] || exit 1
+verify_target() {
+  lab_argo app get "$app" --app-namespace argocd --refresh -o json |
+    jq -e --arg repo "$repo" --arg rev "$revision" '
+      .metadata.name == "demo-app-dev" and .metadata.namespace == "argocd" and
+      .spec.project == "demo-platform" and
+      .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-dev"} and
+      .spec.source == {repoURL:$repo,targetRevision:"main",path:"charts/demo-app",
+        helm:{valueFiles:["../../environments/dev/values.yaml"]}} and
+      (.spec.sources // [] | length) == 0 and
+      (.spec.syncPolicy // {}) == {} and
+      (.spec.ignoreDifferences // [] | length) == 0 and
+      .operation == null and .status.sync.revision == $rev and
+      (.status.sync.status == "Synced" or .status.sync.status == "OutOfSync") and
+      ([.status.conditions[]? | select(.type | endswith("Error"))] | length) == 0
+    ' &gt;/dev/null
+}
+review_diff() {
+  local rc=0
+  verify_target || return 1
+  lab_argo app diff "$app" --app-namespace argocd --revision "$revision" \
+    --diff-exit-code 42 || rc=$?
+  case "$rc" in
+    0) echo "No reported differences" ;;
+    42) echo "Review differences before deciding whether to sync" ;;
+    *) echo "Comparison failed ($rc)" &gt;&amp;2; return "$rc" ;;
+  esac
+}
+lab_argo app get "$app" --app-namespace argocd
+lab_argo app resources "$app" --app-namespace argocd
+review_diff</code></pre>
+<p>This deliberately strict check stops on extra source or sync settings. Investigate any failure, including defaults added by your installation. A successful return permits review only. If no change is needed, skip the sync. Check image provenance, chart version, selectors, hooks, resource ownership and deletion candidates. Reject any unexpected namespace, Secret, RBAC, cluster-scoped or destructive change. A refreshed comparison does not lock the Application against concurrent edits.</p>
+<h2 id="10-lab-d--manual-synchronization">10. Lab D — Manual synchronization</h2>
+<p>Only after the diff and exact commit have been approved, run the following block. A site enforcing <code>application.sync.requireOverridePrivilegeForRevisionSync</code> can require an additional privilege for explicit revisions. The Chapter 037 Dev role lacks override permission. If denied, stop and use the authorized release workflow. Do not broaden the role or fall back to syncing a moving branch.</p>
+<pre class="bash" tabindex="0"><code>read -r -p "Retype approved commit to sync Dev: " confirm_sha
+[[ "$confirm_sha" == "$revision" ]] || exit 1
+verify_target || exit 1
+lab_argo app sync "$app" --app-namespace argocd --revision "$revision" --timeout 300
+lab_argo app wait "$app" --app-namespace argocd --operation --sync --health --timeout 300
+verify_target || exit 1
+lab_argo app get "$app" --app-namespace argocd -o json |
+  jq -e --arg rev "$revision" '
+    .status.operationState.phase == "Succeeded" and
+    .status.operationState.syncResult.revision == $rev and
+    .status.sync.revision == $rev and .status.sync.status == "Synced" and
+    .status.health.status == "Healthy"
+  '</code></pre>
+<p>If the operation fails, times out or the branch advances, inspect operation state and history before retrying. A client timeout can leave work running. Recheck the latest approved desired state.</p>
+<pre class="bash" tabindex="0"><code>lab_kube rollout status "deployment/$workload" -n "$ns" --timeout=300s
+lab_kube get deployment,pods,svc -n "$ns" -l "app.kubernetes.io/instance=$app"
+lab_kube get endpointslices.discovery.k8s.io -n "$ns" \
+  -l "kubernetes.io/service-name=$workload" -o yaml
+lab_kube get events -n "$ns" --sort-by=.metadata.creationTimestamp</code></pre>
+<p>Confirm two ready replicas, endpoint addresses and target Pod UIDs. Check HTTP health, errors and latency through an approved route.</p>
+<h2 id="11-understanding-sync-status">11. Understanding sync status</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Status</th>
+<th>Meaning</th>
+<th>SRE action</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Synced</code></td>
+<td>Desired/live resources agree</td>
+<td>Still check health and SLOs</td>
+</tr>
+<tr class="even">
+<td><code>OutOfSync</code></td>
+<td>Desired/live difference detected</td>
+<td>Review diff and source revision</td>
+</tr>
+<tr class="odd">
+<td><code>Unknown</code></td>
+<td>Comparison unavailable or inconclusive</td>
+<td>Investigate repo/controller/API errors</td>
+</tr>
+</tbody>
+</table>
+</div><p>Sync status is a <strong>comparison result</strong>, not an approval, deployment or business-health guarantee.</p>
+<h2 id="12-understanding-health-status">12. Understanding health status</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Health</th>
+<th>Typical interpretation</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Healthy</code></td>
+<td>Supported resource health checks pass</td>
+<td>Validate application SLIs</td>
+</tr>
+<tr class="even">
+<td><code>Progressing</code></td>
+<td>Rollout or reconciliation in progress</td>
+<td>Pods, rollout and timeout</td>
+</tr>
+<tr class="odd">
+<td><code>Degraded</code></td>
+<td>Resource health assessment failed</td>
+<td>Logs, probes, events, dependencies</td>
+</tr>
+<tr class="even">
+<td><code>Missing</code></td>
+<td>Desired resource absent</td>
+<td>Initial sync, deletion or ownership</td>
+</tr>
+<tr class="odd">
+<td><code>Unknown</code></td>
+<td>Health cannot be determined</td>
+<td>Controller/resource health checks</td>
+</tr>
+<tr class="even">
+<td><code>Suspended</code></td>
+<td>Resource intentionally suspended where supported</td>
+<td>Confirm expected maintenance state</td>
+</tr>
+</tbody>
+</table>
+</div><p>An Application can be <strong>Synced + Degraded</strong> when the desired Deployment exists but Pods cannot become ready. An Application can be <strong>OutOfSync + Healthy</strong> when a live manual change still serves traffic.</p>
+<h2 id="13-lab-e--observe-a-reviewed-git-change">13. Lab E — Observe a reviewed Git change</h2>
+<p>Create a GitLab MR that changes only a safe, nonsecret Dev setting (for example, an application feature flag), with the chart's ConfigMap checksum triggering a new Pod template.</p>
+<ol type="1">
+<li>Capture current Git commit, Argo CD status and Deployment image digest.</li>
+<li>Submit the GitLab MR for independent review and approval.</li>
+<li>Merge it to the GitOps branch.</li>
+<li>Observe Argo CD detecting the new desired revision.</li>
+<li>Repeat sections 9–10 with the newly approved SHA. Check the ConfigMap and Pod-template checksum changes.</li>
+<li>Confirm the new Deployment revision and updated application configuration.</li>
+<li>Record SLOs and the change timeline.</li>
+</ol>
+<p>Do <strong>not</strong> rebuild the application image merely to promote the configuration change.</p>
+<h2 id="14-drift-detection">14. Drift detection</h2>
+<p>Drift occurs when live Kubernetes resources differ from GitOps desired state. Causes include:</p>
+<ul>
+<li>Direct <code>kubectl edit</code> or <code>kubectl scale</code>.</li>
+<li>Admission controller mutation.</li>
+<li>HPA adjusting replicas.</li>
+<li>Another controller updating managed fields.</li>
+<li>Manual emergency hotfix.</li>
+<li>A resource deleted outside GitOps.</li>
+<li>A newly merged Git commit awaiting sync. This is pending delivery. Compare the last successfully applied revision with the current desired commit before attributing the difference to a live edit.</li>
+</ul>
+<p>Some differences are expected and should be handled with narrowly scoped comparison rules, such as known HPA-managed fields. The chart already omits replicas when HPA is enabled. Investigate ownership before ignoring any field. An ignored difference is excluded from comparison. Sync can still apply it unless the applicable sync options also respect the ignore rule.</p>
+<h2 id="15-lab-f--detect-and-reverse-a-metadata-change">15. Lab F — Detect and reverse a metadata change</h2>
+<p>Start offline with the section 7 output. The Chapter 033 helper adds <code>app.kubernetes.io/part-of: platform-training</code> to Deployment metadata. It is outside the Pod template and workload selectors. This exercise requires kubectl and jq. It uses local files and makes no API calls.</p>
+<pre class="bash" tabindex="0"><code>python - "$lab/dev.yaml" &gt; "$lab/baseline.json" &lt;&lt;'PY'
+import json, sys, yaml
+with open(sys.argv[1]) as stream:
+    dep, = [o for o in yaml.safe_load_all(stream) if o and o["kind"] == "Deployment"]
+if dep["metadata"]["name"] != "demo-app-dev-demo-app" or dep["metadata"]["namespace"] != "demo-dev":
+    raise SystemExit("unexpected Deployment")
+json.dump(dep, sys.stdout)
+PY
+key=app.kubernetes.io/part-of
+kubectl label --local -f "$lab/baseline.json" "$key=drift-lab" --overwrite \
+  -o json &gt; "$lab/changed.json"
+kubectl label --local -f "$lab/changed.json" "$key=platform-training" --overwrite \
+  -o json &gt; "$lab/restored.json"
+jq -e -s --arg key "$key" '
+  .[0].metadata.labels[$key] == "platform-training" and
+  .[1].metadata.labels[$key] == "drift-lab" and
+  .[0].spec == .[1].spec and
+  (.[0] | .metadata.labels[$key] = "drift-lab") == .[1] and
+  .[0] == .[2]
+' "$lab/baseline.json" "$lab/changed.json" "$lab/restored.json"</code></pre>
+<p>A true result proves a reversible local difference. It cannot establish how a live controller compares that difference.</p>
+<p><strong>Optional live observation.</strong> Use only a disposable Dev workload with explicit permission for both mutation and recovery. Check the label is not used by policies, automation or billing, verify Argo CD ownership and confirm no other changes are in flight. Start Synced and Healthy at the approved SHA. Keep the branch stable. Retain the pre-change Deployment UID and a protected record of its Pod template before continuing. If any prerequisite is uncertain, stop after the offline exercise.</p>
+<pre class="bash" tabindex="0"><code>verify_target || exit 1
+lab_argo app get "$app" --app-namespace argocd -o json |
+  jq -e '.status.sync.status == "Synced" and .status.health.status == "Healthy"'
+identity=$(lab_kube get deployment "$workload" -n "$ns" -o json |
+  jq -er --arg key "$key" --arg app "$app" '
+    select(.metadata.labels[$key] == "platform-training" and
+           .metadata.labels["app.kubernetes.io/instance"] == $app) |
+    [.metadata.uid, .metadata.resourceVersion] | @tsv')
+IFS=$'\t' read -r deployment_uid rv &lt;&lt;&lt; "$identity"
+[[ -n "$deployment_uid" &amp;&amp; -n "$rv" ]] || exit 1
+printf 'Retain Deployment UID for recovery: %s\n' "$deployment_uid"
+lab_kube label deployment "$workload" -n "$ns" "$key=drift-lab" \
+  --overwrite --resource-version="$rv"</code></pre>
+<p>Run <code>review_diff</code> separately. Record sync status, health, label and revision. OutOfSync with Healthy is possible. If the comparison hides the change, inspect tracking and normalization rules. A version conflict requires a fresh review.</p>
+<p><strong>Recovery is required even if comparison fails.</strong> If the only difference is the label and the commit is unchanged, use the approved sync in section 10. If sync cannot restore it, have the authorized lab owner restore the original label on the same Deployment after verifying its UID, current label and fresh resource version. Recheck the actual label, unchanged Pod template, ready endpoints, sync status and SLIs. Escalate unresolved changes. Never inject faults into Test, Staging or Production.</p>
+<h2 id="16-manual-sync-versus-automated-sync">16. Manual sync versus automated sync</h2>
+<p>Manual sync requires an authorized action to apply changes. Comparison continues without a sync.</p>
+<p>Optional example under <code>spec</code> for v3.6.7. Keep this out of the manual lab.</p>
+<pre class="yaml" tabindex="0"><code>syncPolicy:
+  automated:
+    enabled: true
+    allowEmpty: false
+    prune: false
+    selfHeal: false</code></pre>
+<p>With automated sync enabled, Argo CD can synchronize eligible OutOfSync Applications when source revisions change. <code>selfHeal: true</code> also allows automatic correction of certain live drift. <code>prune: true</code> permits deletion of resources removed from desired state.</p>
+<p><strong>Do not enable auto-prune in this lab.</strong> In production, review deletion blast radius, namespace ownership, PVC retention, finalizers, change windows and break-glass procedures.</p>
+<h2 id="17-sync-options-hooks-and-ordering">17. Sync options, hooks and ordering</h2>
+<p>Argo CD supports sync options and resource ordering mechanisms such as sync phases, hooks and waves. Operational concerns:</p>
+<ul>
+<li>PreSync hooks can block deployments.</li>
+<li>Hook Jobs may require cleanup policies.</li>
+<li>Phase comes before wave. Within a phase, lower waves normally run first during creation. Health can block later waves. Pruning uses reverse wave order. Selective sync skips hooks.</li>
+<li>Namespace and CRD prerequisites must be established before dependent resources.</li>
+<li>A failing hook can leave the Application operation failed even when some workloads run.</li>
+<li>Repeated hooks can have non-idempotent side effects.</li>
+</ul>
+<p>Avoid introducing complex hooks without tested retry, cleanup and rollback behavior. Detailed orchestration is covered in later chapters.</p>
+<h2 id="18-history-revisions-and-rollback">18. History, revisions and rollback</h2>
+<p>Inspect:</p>
+<pre class="bash" tabindex="0"><code>lab_argo app history "$app" --app-namespace argocd
+lab_argo app get "$app" --app-namespace argocd</code></pre>
+<p><strong>Preferred GitOps recovery:</strong> Revert the reviewed GitOps commit that introduced the regression, then synchronize to the restored desired state and verify application SLIs.</p>
+<p>Argo CD blocks history rollback while automated sync is enabled. A history rollback does not update Git. Repeat sections 9–10 for the approved revert commit. Verify the previous image and configuration are available and assess data migration compatibility separately.</p>
+<h2 id="19-troubleshooting-matrix">19. Troubleshooting matrix</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Layer</th>
+<th>First action</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>ComparisonError</code></td>
+<td>Desired-state generation or live-state comparison</td>
+<td>Repo-server logs, path, values</td>
+</tr>
+<tr class="even">
+<td><code>OutOfSync</code> after merge</td>
+<td>Desired/live diff</td>
+<td>Review Git revision and diff</td>
+</tr>
+<tr class="odd">
+<td>Operation <code>Failed</code> or <code>Error</code></td>
+<td>API/admission/hook</td>
+<td>Application operation, events</td>
+</tr>
+<tr class="even">
+<td><code>Synced + Degraded</code></td>
+<td>Kubernetes/runtime</td>
+<td>Pods, probes, image and Service</td>
+</tr>
+<tr class="odd">
+<td><code>Progressing</code> indefinitely</td>
+<td>Rollout or controller</td>
+<td>Deployment conditions, events</td>
+</tr>
+<tr class="even">
+<td><code>Missing</code> resource</td>
+<td>Initial deploy, prune or deletion</td>
+<td>Desired manifest and resource tree</td>
+</tr>
+<tr class="odd">
+<td>HPA replica drift</td>
+<td>Controller-managed field</td>
+<td>Review ignoreDifferences carefully</td>
+</tr>
+<tr class="even">
+<td>Manual hotfix reverted</td>
+<td>Self-heal enabled</td>
+<td>Restore Git desired state</td>
+</tr>
+<tr class="odd">
+<td>Unexpected deletion candidate</td>
+<td>Prune policy</td>
+<td>Stop sync and inspect diff</td>
+</tr>
+<tr class="even">
+<td>Permission denied</td>
+<td>Project/Kubernetes RBAC</td>
+<td>Project and ServiceAccount permissions</td>
+</tr>
+</tbody>
+</table>
+</div><p>Do not resolve errors by granting cluster-admin or disabling admission controls.</p>
+<h2 id="20-sre-incident-runbook--synced-but-degraded">20. SRE incident runbook — Synced but Degraded</h2>
+<p><strong>Scenario:</strong> A reviewed Dev promotion reports <code>Synced</code> but <code>Degraded</code>, with increased HTTP 5xx.</p>
+<ol type="1">
+<li>Confirm the Application, cluster context, namespace and Git revision.</li>
+<li>Stop promotion to Test, Staging and Production.</li>
+<li>Inspect Application resource tree, health and operation history.</li>
+<li>Inspect Pods, Deployment conditions, events, logs and EndpointSlices.</li>
+<li>Check image digest, registry access, probes, resource pressure and dependencies.</li>
+<li>Compare 5xx, p95/p99 latency and traffic to pre-change baselines.</li>
+<li>Revert the faulty GitOps change if the release is responsible.</li>
+<li>Reconcile and verify both <code>Synced</code> and <code>Healthy</code>.</li>
+<li>Confirm user-facing SLIs recover and record recovery time.</li>
+<li>Create a follow-up to strengthen CI/policy/health gates.</li>
+</ol>
+<p><strong>Key rule:</strong> A successful Argo CD sync does not prove a successful release.</p>
+<h2 id="21-observability-and-alerting">21. Observability and alerting</h2>
+<p>Monitor:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Signal</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Application OutOfSync duration</td>
+<td>Unexpected drift or stalled promotion</td>
+</tr>
+<tr class="even">
+<td>Application Degraded duration</td>
+<td>Runtime release failure</td>
+</tr>
+<tr class="odd">
+<td>Reconciliation errors</td>
+<td>Controller/repo problems</td>
+</tr>
+<tr class="even">
+<td>Manifest-generation failures</td>
+<td>Helm/path/dependency issues</td>
+</tr>
+<tr class="odd">
+<td>Sync failures and retries</td>
+<td>API/admission/hooks</td>
+</tr>
+<tr class="even">
+<td>Unexpected prune candidates</td>
+<td>Destructive change risk</td>
+</tr>
+<tr class="odd">
+<td>Deployment available replicas</td>
+<td>Workload availability</td>
+</tr>
+<tr class="even">
+<td>Pod restarts/OOMKills</td>
+<td>Runtime instability</td>
+</tr>
+<tr class="odd">
+<td>Service EndpointSlices</td>
+<td>Backend readiness</td>
+</tr>
+<tr class="even">
+<td>HTTP error rate and p95/p99</td>
+<td>User-facing SLO</td>
+</tr>
+</tbody>
+</table>
+</div><p>Alert on persistent or meaningful conditions using real service baselines; brief OutOfSync during a manual approval gate can be expected.</p>
+<h2 id="22-cloud-considerations">22. Cloud considerations</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Concern</th>
+<th>Amazon EKS</th>
+<th>Azure AKS</th>
+<th>Google GKE</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Identity</td>
+<td>EKS Pod Identity/IRSA</td>
+<td>Entra Workload ID</td>
+<td>Workload Identity Federation</td>
+</tr>
+<tr class="even">
+<td>Image registry</td>
+<td>ECR</td>
+<td>ACR</td>
+<td>Artifact Registry</td>
+</tr>
+<tr class="odd">
+<td>Network</td>
+<td>VPC/CNI/ingress</td>
+<td>VNet/CNI/ingress</td>
+<td>VPC/CNI/ingress</td>
+</tr>
+<tr class="even">
+<td>Audit</td>
+<td>CloudTrail/Kubernetes</td>
+<td>Azure Monitor/Kubernetes</td>
+<td>Cloud Audit/Kubernetes</td>
+</tr>
+</tbody>
+</table>
+</div><p>The Argo CD Application model remains consistent, but network, registry authentication, admission and workload identity are cloud-specific.</p>
+<h2 id="23-acceptance-checklist">23. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Application source and destination are approved.</label></li>
+<li><label><input type="checkbox">AppProject restricts source repositories and namespaces.</label></li>
+<li><label><input type="checkbox">Chart renders with correct environment values.</label></li>
+<li><label><input type="checkbox">Immutable verified image digest is present.</label></li>
+<li><label><input type="checkbox">Manual-sync Application created in approved Dev scope.</label></li>
+<li><label><input type="checkbox">Desired/live diff reviewed before synchronization.</label></li>
+<li><label><input type="checkbox">Sync status and health status recorded independently.</label></li>
+<li><label><input type="checkbox">Runtime Pods, Service and SLOs verified after sync.</label></li>
+<li><label><input type="checkbox">Reviewed Git change detected and synchronized.</label></li>
+<li><label><input type="checkbox">Drift scenario observed or documented safely.</label></li>
+<li><label><input type="checkbox">Auto-prune and self-heal risk assessed.</label></li>
+<li><label><input type="checkbox">Git revert rollback procedure documented.</label></li>
+<li><label><input type="checkbox">Incident runbook and evidence completed.</label></li>
+</ul>
+<h2 id="24-evidence-worksheet">24. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 039 — APPLICATION SYNC, HEALTH AND DRIFT
+Date:
+Reviewer:
+Cluster/context:
+Application/Project:
+GitLab repository:
+Source commit:
+Helm chart/version:
+Values file:
+Verified image digest:
+Destination namespace:
+Initial sync/health:
+Reviewed diff:
+Manual sync result:
+Deployment availability:
+Service EndpointSlices:
+HTTP health response:
+SLO baseline/after:
+Git change revision:
+Drift test and diff:
+Automated sync/prune/self-heal policy:
+Rollback Git commit:
+Recovery evidence:
+Open risks:
+Decision: PASS / NOT READY / NOT TESTED</code></pre>
+<h2 id="25-knowledge-checks">25. Knowledge checks</h2>
+<ol type="1">
+<li>What is the difference between <code>Synced</code> and <code>Healthy</code>?</li>
+<li>Why can an Application be Synced but Degraded?</li>
+<li>What is the role of the AppProject?</li>
+<li>Why are Helm CLI release commands not authoritative for Argo CD-managed resources?</li>
+<li>What causes live drift?</li>
+<li>When might HPA create an expected difference?</li>
+<li>What is the risk of enabling prune?</li>
+<li>How does self-heal affect emergency live changes?</li>
+<li>Why is Git revert the preferred release recovery path?</li>
+<li>What runtime signals must pass after a successful sync?</li>
+</ol>
+<h2 id="26-completion">26. Completion</h2>
+<p><strong>Pass:</strong> You can create and inspect a manually synchronized Application, review desired/live differences, diagnose sync versus health failures, observe drift safely, and recover through GitOps with SLO evidence.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_sync/">Application sync</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_wait/">Application wait</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/">Application diff</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Automated sync</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/">Diff customization</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/">Sync phases and waves</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/health/">Resource health</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Helm integration</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/">Argo CD RBAC</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Projects</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_label/">kubectl label</a></li>
+</ul>
+<hr>
+<p><a href="038-argocd-cli-ui-authentication-repository-connectivity.html">← Previous · 038</a> · <a href="../index.html">GitOps index</a> · <a href="040-argocd-installation-application-operations-recovery-capstone.html">Next · 040 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md">Markdown source</a></footer></main></div></body></html>

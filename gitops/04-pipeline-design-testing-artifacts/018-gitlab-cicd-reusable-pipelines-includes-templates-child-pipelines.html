@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 018 — GitLab CI/CD Reusable Pipelines, Includes, Templates and Child Pipelines</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture">2. Architecture</a><a href="#3-reuse-mechanisms-compared">3. Reuse mechanisms compared</a><a href="#4-merge-semantics-and-template-inheritance">4. Merge semantics and template inheritance</a><a href="#5-parent-child-and-multi-project-pipelines">5. Parent-child and multi-project pipelines</a><a href="#6-hands-on-lab--modular-parent-and-child-pipelines">6. Hands-on lab — modular parent and child pipelines</a><a href="#7-negative-tests-and-recovery">7. Negative tests and recovery</a><a href="#8-shared-templates-in-a-central-repository">8. Shared templates in a central repository</a><a href="#9-advanced-pipeline-design-considerations">9. Advanced pipeline design considerations</a><a href="#10-troubleshooting-runbook">10. Troubleshooting runbook</a><a href="#11-production-acceptance-checklist">11. Production acceptance checklist</a><a href="#12-evidence-template">12. Evidence template</a><a href="#13-knowledge-checks">13. Knowledge checks</a><a href="#14-completion-criteria">14. Completion criteria</a><a href="#official-gitlab-references">Official GitLab references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-018--gitlab-cicd-reusable-pipelines-includes-templates-and-child-pipelines">Chapter 018 — GitLab CI/CD Reusable Pipelines, Includes, Templates and Child Pipelines</h1>
+<p><strong>Part 04 — Pipeline Design, Testing and Artifacts</strong> | <strong>Chapter 018 / 100</strong><br>
+<strong>Audience:</strong> SRE, infrastructure, platform and DevSecOps engineers<br>
+<strong>Lab:</strong> Disposable private GitLab project, nonprivileged runner, Python standard library<br>
+<strong>Enterprise workflow:</strong> GitLab CI builds and validates; approved GitOps changes promote immutable image digests through Dev → Test → Staging → Prod namespaces in a shared Kubernetes cluster.</p>
+<blockquote>
+<p><strong>Safety:</strong> All examples use generic training names. No real credentials, deployment permissions, internal project identifiers or production resources are required. Treat reusable CI configuration as executable code with the same review requirements as application code.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After completing this chapter, you can:</p>
+<ol type="1">
+<li>Explain <code>include:local</code>, <code>include:project</code>, <code>include:remote</code>, and <code>include:template</code>.</li>
+<li>Use <code>extends</code>, hidden jobs, YAML anchors and <code>!reference</code> appropriately.</li>
+<li>Design reusable CI components without hiding mandatory quality gates.</li>
+<li>Build a parent-child pipeline using <code>trigger: include</code>.</li>
+<li>Distinguish parent-child pipelines from multi-project pipelines.</li>
+<li>Understand include resolution, variable inheritance, artifact passing and downstream status propagation.</li>
+<li>Troubleshoot missing includes, duplicate jobs, invalid DAG dependencies and child-pipeline failures.</li>
+<li>Apply version pinning, CODEOWNERS, protected refs and governance to shared templates.</li>
+</ol>
+<h2 id="2-architecture">2. Architecture</h2>
+<pre class="text" tabindex="0"><code>demo-app/.gitlab-ci.yml
+       |
+       +--&gt; include:local ci/common.yml
+       |       |
+       |       +--&gt; .python_base (hidden template)
+       |       +--&gt; .validation_rules (shared rules)
+       |
+       +--&gt; include:local ci/validation.yml
+       |       |
+       |       +--&gt; lint
+       |       +--&gt; policy
+       |
+       +--&gt; parent pipeline
+               |
+               +--&gt; unit_tests
+               +--&gt; trigger child pipeline
+                        |
+                        v
+                  ci/child.yml
+                        |
+                        +--&gt; child_contract
+                        +--&gt; child_package
+                        +--&gt; child_verify</code></pre>
+<p><strong>Key rule:</strong> A child pipeline has its own jobs, status and configuration. The parent trigger job can mirror downstream status, but ordinary parent job artifacts are not automatically available inside child jobs.</p>
+<h2 id="3-reuse-mechanisms-compared">3. Reuse mechanisms compared</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Mechanism</th>
+<th>Best use</th>
+<th>Risks</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>include:local</code></td>
+<td>Templates in same repository/ref</td>
+<td>File path or branch drift</td>
+</tr>
+<tr class="even">
+<td><code>include:project</code></td>
+<td>Central CI template repository</td>
+<td>Cross-project permissions, ref mutability</td>
+</tr>
+<tr class="odd">
+<td><code>include:remote</code></td>
+<td>Externally hosted YAML</td>
+<td>Supply-chain trust and availability</td>
+</tr>
+<tr class="even">
+<td><code>include:template</code></td>
+<td>GitLab-provided templates</td>
+<td>Version-dependent behavior</td>
+</tr>
+<tr class="odd">
+<td><code>extends</code></td>
+<td>Job inheritance and overrides</td>
+<td>Merge behavior not always intuitive</td>
+</tr>
+<tr class="even">
+<td>YAML anchors</td>
+<td>Reuse within a YAML file</td>
+<td>Anchors do not cross file boundaries</td>
+</tr>
+<tr class="odd">
+<td><code>!reference</code></td>
+<td>Reuse selected GitLab config sections</td>
+<td>Version/keyword limitations</td>
+</tr>
+<tr class="even">
+<td>Child pipeline</td>
+<td>Split complex workflows into downstream pipeline</td>
+<td>Status, variables, artifact transfer complexity</td>
+</tr>
+<tr class="odd">
+<td>Multi-project pipeline</td>
+<td>Orchestrate another GitLab project</td>
+<td>Separate permissions and provenance</td>
+</tr>
+</tbody>
+</table>
+</div><h3 id="includes-are-evaluated-before-execution">Includes are evaluated before execution</h3>
+<p>GitLab resolves included configuration when a pipeline is created. Changing an included template later does not retroactively rewrite an existing pipeline's configuration. A newly created pipeline may resolve a newer template if the include uses a mutable branch ref.</p>
+<p><strong>Production recommendation:</strong> Prefer a reviewed full commit SHA for shared <code>include:project</code> content. Protected tags can still be replaced by authorized maintainers. GitLab merges nested includes first, then listed files in order, then the root configuration. A later definition can override a gate with the same job name. Govern changes to shared templates through CODEOWNERS and approvals.</p>
+<h2 id="4-merge-semantics-and-template-inheritance">4. Merge semantics and template inheritance</h2>
+<p>A hidden job begins with a dot:</p>
+<pre class="yaml" tabindex="0"><code>.python_base:
+  image: python:3.12-slim
+  before_script:
+    - python --version
+
+lint:
+  extends: .python_base
+  script:
+    - python -m compileall -q src tests scripts</code></pre>
+<p>GitLab <code>extends</code> uses reverse deep merging for map keys; arrays such as <code>script</code> and <code>rules</code> are generally replaced rather than concatenated. Test the final merged YAML using CI Lint rather than assuming inheritance behavior.</p>
+<p>For a same-file anchor, set <code>before_script: &amp;setup [ "python --version" ]</code> on the hidden job and use <code>before_script: *setup</code> in another job in that file. Use <code>extends</code> across included files.</p>
+<h3 id="shared-rules-with-reference">Shared rules with <code>!reference</code></h3>
+<pre class="yaml" tabindex="0"><code>.validation_rules:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+lint:
+  rules:
+    - !reference [.validation_rules, rules]
+  script:
+    - echo "lint"</code></pre>
+<p><code>!reference</code> is a GitLab CI configuration feature, not standard YAML. For broad portability, prefer a simple <code>extends</code> hierarchy or directly declared rules when the abstraction is not justified.</p>
+<h2 id="5-parent-child-and-multi-project-pipelines">5. Parent-child and multi-project pipelines</h2>
+<p>A parent-child pipeline runs in the <strong>same project</strong>, on the same ref and commit SHA, but has a separate pipeline identity. A multi-project downstream pipeline runs in another project and may use a different ref, permissions and source code.</p>
+<pre class="yaml" tabindex="0"><code>stages: [downstream]
+child_pipeline:
+  stage: downstream
+  trigger:
+    include:
+      - local: ci/child.yml
+    strategy: mirror</code></pre>
+<p><code>strategy: mirror</code> makes the trigger job reflect the downstream pipeline's status on GitLab 18.2 and later. Without a strategy the trigger normally succeeds once the downstream pipeline is created. Legacy <code>depend</code> waits but has different status semantics.</p>
+<p><strong>Important:</strong> A child pipeline must not be accidentally excluded by workflow rules that only allow merge request or push sources. Child jobs run with <code>CI_PIPELINE_SOURCE=parent_pipeline</code>; account for that in child <code>workflow: rules</code>.</p>
+<h2 id="6-hands-on-lab--modular-parent-and-child-pipelines">6. Hands-on lab — modular parent and child pipelines</h2>
+<h3 id="prerequisites">Prerequisites</h3>
+<ul>
+<li>Disposable private project: <code>https://gitlab.example.com/training/demo-app</code>.</li>
+<li>An isolated, unprivileged runner eligible for untagged MR and default-branch jobs with <code>python:3.12-slim</code> support. If using the tagged runner from Chapter 017, add its tag to <code>.python_base</code> and to <code>default: tags</code> in the child file. Use a reviewed image digest outside the lab.</li>
+<li>Permission to create MRs and run downstream pipelines.</li>
+<li>No production variables or deployment credentials.</li>
+<li>GitLab 18.2 or newer for <code>mirror</code>, a local Python 3.12 installation and an initialized training project with <code>main</code> as its default branch. Use a fresh project without previous CI files.</li>
+</ul>
+<h3 id="step-a--repository-layout">Step A — Repository layout</h3>
+<p>Replace the example URL with your training project. Run the remaining steps from its root.</p>
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git
+cd demo-app
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch018-reusable-pipelines
+mkdir -p ci src tests scripts
+touch src/__init__.py</code></pre>
+<pre class="text" tabindex="0"><code>demo-app/
+├── .gitlab-ci.yml
+├── README.md
+├── ci/
+│   ├── common.yml
+│   ├── validation.yml
+│   └── child.yml
+├── src/
+│   ├── __init__.py
+│   └── calculator.py
+├── tests/
+│   └── test_calculator.py
+└── scripts/
+    ├── policy.py
+    ├── package.py
+    └── verify.py</code></pre>
+<p>Keep <code>src/__init__.py</code> empty. Save each example under the indicated path.</p>
+<p><code>src/calculator.py</code>:</p>
+<pre class="python" tabindex="0"><code>def add(a: int, b: int) -&gt; int:
+    return a + b
+
+
+def divide(a: int, b: int) -&gt; float:
+    if b == 0:
+        raise ZeroDivisionError("division by zero")
+    return a / b</code></pre>
+<p><code>tests/test_calculator.py</code>:</p>
+<pre class="python" tabindex="0"><code>import unittest
+from src.calculator import add, divide
+
+
+class CalculatorTests(unittest.TestCase):
+    def test_add(self):
+        self.assertEqual(add(2, 3), 5)
+
+    def test_divide(self):
+        self.assertEqual(divide(8, 2), 4.0)
+
+    def test_zero_division(self):
+        with self.assertRaises(ZeroDivisionError):
+            divide(1, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()</code></pre>
+<p><code>README.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># demo-app
+
+Disposable GitLab CI reusable templates and child pipeline lab.</code></pre>
+<h3 id="step-b--reusable-configuration">Step B — Reusable configuration</h3>
+<p><code>ci/common.yml</code>:</p>
+<pre class="yaml" tabindex="0"><code>.validation_rules:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+.python_base:
+  extends: .validation_rules
+  image: python:3.12-slim
+  variables:
+    PYTHONDONTWRITEBYTECODE: "1"
+  before_script:
+    - python --version</code></pre>
+<p><code>ci/validation.yml</code>:</p>
+<pre class="yaml" tabindex="0"><code>lint:
+  extends: .python_base
+  stage: validate
+  script:
+    - python -m compileall -q src tests scripts
+
+policy:
+  extends: .python_base
+  stage: validate
+  script:
+    - python scripts/policy.py</code></pre>
+<p><code>scripts/policy.py</code>:</p>
+<pre class="python" tabindex="0"><code>from pathlib import Path
+
+required = [
+    Path(".gitlab-ci.yml"),
+    Path("src/__init__.py"),
+    Path("src/calculator.py"),
+    Path("tests/test_calculator.py"),
+    Path("scripts/package.py"),
+    Path("scripts/verify.py"),
+    Path("README.md"),
+    Path("ci/common.yml"),
+    Path("ci/validation.yml"),
+    Path("ci/child.yml"),
+]
+for path in required:
+    if not path.is_file():
+        raise SystemExit(f"FAIL: missing {path}")
+
+marker = "DEMO_FORBIDDEN_" + "MARKER_123"
+for folder in ("src", "tests", "scripts"):
+    for path in Path(folder).rglob("*.py"):
+        if marker in path.read_text(encoding="utf-8"):
+            raise SystemExit(f"FAIL: synthetic policy violation in {path}")
+print("PASS: required files and synthetic policy")</code></pre>
+<h3 id="step-c--packaging-and-verification-scripts">Step C — Packaging and verification scripts</h3>
+<p><code>scripts/package.py</code>:</p>
+<pre class="python" tabindex="0"><code>import hashlib
+import json
+import os
+from pathlib import Path
+import tarfile
+
+out = Path("dist")
+out.mkdir(exist_ok=True)
+archive = out / "demo-app.tar.gz"
+with tarfile.open(archive, "w:gz") as tar:
+    for name in ("src/__init__.py", "src/calculator.py"):
+        path = Path(name)
+        if path.is_symlink() or not path.is_file():
+            raise SystemExit(f"Invalid source: {name}")
+        tar.add(path, arcname=name, recursive=False)
+
+digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+(out / "SHA256SUMS").write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
+(out / "manifest.json").write_text(json.dumps({
+    "application": "demo-app",
+    "commit": os.environ.get("CI_COMMIT_SHA", "local"),
+    "sha256": digest,
+}, indent=2) + "\n", encoding="utf-8")
+print("PASS: package created")</code></pre>
+<p><code>scripts/verify.py</code>:</p>
+<pre class="python" tabindex="0"><code>import hashlib
+import json
+import os
+from pathlib import Path
+
+out = Path("dist")
+manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+archive = out / "demo-app.tar.gz"
+digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+if manifest.get("application") != "demo-app":
+    raise SystemExit("wrong application")
+if manifest.get("commit") != os.environ.get("CI_COMMIT_SHA", "local"):
+    raise SystemExit("wrong commit")
+if digest != manifest.get("sha256"):
+    raise SystemExit("archive checksum mismatch")
+if (out / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
+    raise SystemExit("checksum file mismatch")
+print("PASS: artifact integrity verified")</code></pre>
+<p>These checks detect inconsistent files and a mismatched commit. A compromised packaging job could replace all three files together. Independent provenance verification is required before trusting a release.</p>
+<h3 id="step-d--parent-pipeline">Step D — Parent pipeline</h3>
+<p><code>.gitlab-ci.yml</code>:</p>
+<pre class="yaml" tabindex="0"><code>include:
+  - local: ci/common.yml
+  - local: ci/validation.yml
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+stages:
+  - validate
+  - test
+  - downstream
+
+unit_tests:
+  extends: .python_base
+  stage: test
+  needs:
+    - job: lint
+      artifacts: false
+  script:
+    - python -m unittest discover -s tests -v
+
+child_pipeline:
+  extends: .validation_rules
+  stage: downstream
+  needs:
+    - job: lint
+      artifacts: false
+    - job: policy
+      artifacts: false
+    - job: unit_tests
+      artifacts: false
+  trigger:
+    include:
+      - local: ci/child.yml
+    strategy: mirror</code></pre>
+<p>The root workflow admits MR pipelines and default-branch pushes. The four parent jobs inherit matching rules from <code>ci/common.yml</code> because jobs without rules can be omitted from MR pipelines. Keep the root MR rule in <code>.gitlab-ci.yml</code> itself. Unit tests can start after lint while policy is still running.</p>
+<p><strong>Gate logic:</strong> The child pipeline is not created until <code>lint</code>, <code>policy</code> and <code>unit_tests</code> all succeed. If any mandatory check fails, the trigger job cannot proceed.</p>
+<h3 id="step-e--child-pipeline">Step E — Child pipeline</h3>
+<p><code>ci/child.yml</code>:</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "parent_pipeline"'
+    - when: never
+
+stages:
+  - contract
+  - package
+  - verify
+
+child_contract:
+  image: python:3.12-slim
+  stage: contract
+  script:
+    - |
+      python - &lt;&lt;'PY'
+      from src.calculator import add
+      if add(2, 3) != 5:
+          raise SystemExit("child contract failed")
+      print("PASS: child contract")
+      PY
+
+child_package:
+  image: python:3.12-slim
+  stage: package
+  needs:
+    - job: child_contract
+      artifacts: false
+  script:
+    - python scripts/package.py
+  artifacts:
+    paths:
+      - dist/demo-app.tar.gz
+      - dist/SHA256SUMS
+      - dist/manifest.json
+    expire_in: 7 days
+
+child_verify:
+  image: python:3.12-slim
+  stage: verify
+  needs:
+    - job: child_package
+      artifacts: true
+  script:
+    - python scripts/verify.py</code></pre>
+<p><strong>Data flow:</strong> The child creates and consumes <strong>its own</strong> package artifacts. This avoids assuming parent artifacts automatically transfer across pipeline boundaries.</p>
+<h3 id="step-f--local-validation">Step F — Local validation</h3>
+<pre class="bash" tabindex="0"><code>(
+set -e
+python -m compileall -q src tests scripts
+python scripts/policy.py
+python -m unittest discover -s tests -v
+python scripts/package.py
+python scripts/verify.py
+)</code></pre>
+<p>Expected:</p>
+<pre class="text" tabindex="0"><code>PASS: required files and synthetic policy
+Ran 3 tests
+OK
+PASS: package created
+PASS: artifact integrity verified</code></pre>
+<h3 id="step-g--gitlab-mr-validation">Step G — GitLab MR validation</h3>
+<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md ci/*.yml src/*.py tests/*.py scripts/*.py
+git diff --cached --stat
+# Stop if any unexpected files are staged.
+git commit -m "ci: modularize validation and child pipeline"
+git push -u origin feature/ch018-reusable-pipelines</code></pre>
+<p>Open an MR into <code>main</code> to create the first pipeline. A feature push alone is excluded. Validate the parent with CI Lint in the project, inspect the expanded configuration at the feature ref and check the child YAML separately. Default-branch push simulation cannot prove MR or child behavior. Confirm the actual graphs and the shared commit SHA in GitLab.</p>
+<p>Expected parent jobs:</p>
+<pre class="text" tabindex="0"><code>lint             passed
+policy           passed
+unit_tests       passed
+child_pipeline   passed</code></pre>
+<p>Expected child jobs:</p>
+<pre class="text" tabindex="0"><code>child_contract   passed
+child_package    passed
+child_verify     passed</code></pre>
+<p>Record parent and child pipeline IDs separately. Confirm that the trigger job reflects the downstream result.</p>
+<h2 id="7-negative-tests-and-recovery">7. Negative tests and recovery</h2>
+<p>Use the same disposable MR. For runtime tests, push one change at a time, record the result, then push the restoration and confirm a green run before continuing.</p>
+<h3 id="test-1--missing-local-include">Test 1 — Missing local include</h3>
+<p>Temporarily change <code>ci/validation.yml</code> to <code>ci/missing.yml</code> in the parent <code>include</code>. Run CI Lint.</p>
+<p>Expected: pipeline configuration fails to resolve the missing file. Restore the correct path.</p>
+<h3 id="test-2--parent-policy-failure">Test 2 — Parent policy failure</h3>
+<p>Insert a harmless <code>DEMO_FORBIDDEN_MARKER_123</code> comment into <code>src/calculator.py</code>, commit and push.</p>
+<p>Expected: <code>policy</code> fails; <code>child_pipeline</code> is not triggered. Remove marker and confirm recovery.</p>
+<h3 id="test-3--child-failure-propagation">Test 3 — Child failure propagation</h3>
+<p>Temporarily change the child contract condition to <code>if add(2, 3) != 6:</code>, commit and push.</p>
+<p>Expected: <code>child_contract</code> fails, child package/verify do not execute, and the parent <code>child_pipeline</code> trigger job reflects failure when <code>strategy: mirror</code> is supported. Restore the expected value to <code>5</code>.</p>
+<h3 id="test-4--missing-child-artifact">Test 4 — Missing child artifact</h3>
+<p>Use clean job workspaces with no tracked or cached <code>dist/</code> files. Temporarily change <code>child_verify.needs</code> to <code>artifacts: false</code>.</p>
+<p>Expected: child verification fails because the package files were not downloaded. Restore <code>artifacts: true</code>.</p>
+<h3 id="test-5--child-workflow-exclusion">Test 5 — Child workflow exclusion</h3>
+<p>Temporarily remove the <code>parent_pipeline</code> source rule from child <code>workflow</code> and replace it with a rule allowing only <code>merge_request_event</code>.</p>
+<p>Expected: the downstream child cannot be created as intended. Restore the parent-pipeline rule. Validate against the installed GitLab version; exact error wording varies.</p>
+<h2 id="8-shared-templates-in-a-central-repository">8. Shared templates in a central repository</h2>
+<p>For an approved, protected central CI library:</p>
+<pre class="yaml" tabindex="0"><code>include:
+  - project: 'training/platform-ci-templates'
+    ref: 'v1.2.0'
+    file: '/python/validation.yml'</code></pre>
+<p>This is illustrative: the project must exist and be accessible to the pipeline's identity. In higher-assurance workflows, pin to a reviewed immutable commit SHA. Protect tags against reassignment and require CODEOWNERS approvals on shared template changes.</p>
+<h3 id="governance-requirements">Governance requirements</h3>
+<ul>
+<li>Review shared templates as privileged infrastructure code.</li>
+<li>Define version compatibility and deprecation policies.</li>
+<li>Pin refs and maintain release notes.</li>
+<li>Test templates in disposable projects before broad rollout.</li>
+<li>Restrict who can modify included repositories.</li>
+<li>Inspect merged pipeline YAML to detect overridden gates.</li>
+<li>Avoid unaudited remote includes or mutable external endpoints.</li>
+</ul>
+<h2 id="9-advanced-pipeline-design-considerations">9. Advanced pipeline design considerations</h2>
+<h3 id="variable-inheritance">Variable inheritance</h3>
+<p>Parent and child pipelines have different variable contexts. By default <code>trigger:forward</code> enables <code>yaml_variables</code> (including inherited YAML defaults) and disables <code>pipeline_variables</code>. The child has its own predefined context. Forwarded values have high precedence. Disabling forwarding does not remove access to eligible same-project variables. Review <code>trigger: forward</code>, <code>inherit: variables</code>, and project policy before relying on inherited values. <strong>Never forward privileged secrets to untrusted downstream jobs.</strong></p>
+<h3 id="artifact-passing-across-pipeline-boundaries">Artifact passing across pipeline boundaries</h3>
+<p>Passing artifacts from parent to child requires supported cross-pipeline mechanisms, appropriate job identifiers and access permissions; it is not the same as same-pipeline <code>needs: artifacts</code>. For example, pass <code>PARENT_PIPELINE_ID: $CI_PIPELINE_ID</code> as a trigger job variable and use <code>needs: [{pipeline: "$PARENT_PIPELINE_ID", job: build}]</code> in a child job on a supported tier. The parent <code>build</code> must succeed and upload artifacts before the trigger runs. This lab keeps production and consumption inside the child.</p>
+<h3 id="dynamic-child-pipelines">Dynamic child pipelines</h3>
+<p>GitLab supports generating child configuration as an artifact in supported versions. This is powerful but high-risk: untrusted code that generates CI configuration can introduce new jobs or permissions. Restrict generation inputs and review trust boundaries.</p>
+<h3 id="pipeline-complexity">Pipeline complexity</h3>
+<p>Too many child pipelines create debugging and observability overhead. Split by meaningful ownership, trust or lifecycle boundaries.</p>
+<h2 id="10-troubleshooting-runbook">10. Troubleshooting runbook</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Include not found</td>
+<td>Wrong path/ref/permissions</td>
+<td>Validate path and protected ref</td>
+</tr>
+<tr class="even">
+<td>Unexpected merged job</td>
+<td>Deep-merge or override behavior</td>
+<td>Inspect merged CI configuration</td>
+</tr>
+<tr class="odd">
+<td>Parent passes but child fails</td>
+<td>Trigger strategy or child rules</td>
+<td>Review downstream graph/status</td>
+</tr>
+<tr class="even">
+<td>Child not created</td>
+<td><code>workflow</code> excludes <code>parent_pipeline</code></td>
+<td>Correct source rules</td>
+</tr>
+<tr class="odd">
+<td>Artifact missing in child</td>
+<td>Assumed implicit parent transfer</td>
+<td>Use explicit supported transfer or rebuild</td>
+</tr>
+<tr class="even">
+<td>Job skipped unexpectedly</td>
+<td>Rules differ across include files</td>
+<td>Trace effective rules</td>
+</tr>
+<tr class="odd">
+<td>Template changes break many projects</td>
+<td>Mutable ref or unreviewed shared change</td>
+<td>Pin/ref rollback and govern releases</td>
+</tr>
+<tr class="even">
+<td>Secret leaked downstream</td>
+<td>Unsafe variable forwarding</td>
+<td>Revoke, rotate and restrict forwarding</td>
+</tr>
+<tr class="odd">
+<td>Child job pending</td>
+<td>Runner tags/protection/capacity</td>
+<td>Inspect runner eligibility and queue</td>
+</tr>
+<tr class="even">
+<td>Excessive pipeline duration</td>
+<td>Unnecessary stage barriers or child overhead</td>
+<td>Measure critical path and optimize</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-production-acceptance-checklist">11. Production acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Parent and child pipeline sources and statuses understood.</label></li>
+<li><label><input type="checkbox">Shared templates are reviewed and version-pinned.</label></li>
+<li><label><input type="checkbox">CI Lint validates merged configuration.</label></li>
+<li><label><input type="checkbox">Parent mandatory gates block child creation on failure.</label></li>
+<li><label><input type="checkbox">Child failure propagates to parent trigger status.</label></li>
+<li><label><input type="checkbox">Child artifact transfer is explicit and verified.</label></li>
+<li><label><input type="checkbox">Variables are not forwarded across trust boundaries without approval.</label></li>
+<li><label><input type="checkbox">Runner permissions remain minimal and isolated.</label></li>
+<li><label><input type="checkbox">No production deployment occurs automatically from an MR pipeline.</label></li>
+<li><label><input type="checkbox">GitOps promotion remains reviewed and digest-based.</label></li>
+<li><label><input type="checkbox">Actual pipeline IDs, test evidence and failure recovery recorded.</label></li>
+</ul>
+<h2 id="12-evidence-template">12. Evidence template</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 018 — REUSABLE PIPELINES LAB
+GitLab version/tier:
+Project:
+MR URL:
+Parent pipeline ID:
+Child pipeline ID:
+Runner identity:
+Merged CI Lint:
+Parent mandatory gates:
+Child contract:
+Child package:
+Child verify:
+Missing include negative test:
+Parent policy failure negative test:
+Child failure propagation:
+Missing artifact negative test:
+Child workflow exclusion:
+Shared template pinning review:
+Secret forwarding review:
+Reviewer:
+Open issues and owners:</code></pre>
+<h2 id="13-knowledge-checks">13. Knowledge checks</h2>
+<ol type="1">
+<li>Why should shared includes be pinned to protected refs?</li>
+<li>What is the difference between <code>extends</code> and YAML anchors?</li>
+<li>Why does a child pipeline need to allow the <code>parent_pipeline</code> source?</li>
+<li>What does <code>strategy: mirror</code> change?</li>
+<li>Why are parent artifacts not automatically available in child jobs?</li>
+<li>What are the security risks of dynamic child configuration?</li>
+<li>How can a template override accidentally bypass mandatory security gates?</li>
+</ol>
+<h2 id="14-completion-criteria">14. Completion criteria</h2>
+<p><strong>Pass:</strong> A reusable, modular parent pipeline runs all mandatory gates, triggers a child pipeline, verifies child-produced artifacts and correctly reports downstream failures. Negative tests and security reviews are documented.</p>
+<h2 id="official-gitlab-references">Official GitLab references</h2>
+<ul>
+<li><a href="https://docs.gitlab.com/ci/yaml/">CI/CD YAML syntax and trigger settings</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/includes/">Include order and overrides</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/yaml_optimization/">YAML reuse</a></li>
+<li><a href="https://docs.gitlab.com/ci/pipelines/downstream_pipelines/">Downstream pipelines and artifacts</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_rules/">Job rules</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/lint/">CI Lint and simulation</a></li>
+<li><a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">Merge request pipelines</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_artifacts/">Job artifacts</a></li>
+</ul>
+<hr>
+<p><a href="017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.html">← Previous · 017</a> · <a href="../index.html">GitOps index</a> · <a href="019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.html">Next · 019 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md">Markdown source</a></footer></main></div></body></html>

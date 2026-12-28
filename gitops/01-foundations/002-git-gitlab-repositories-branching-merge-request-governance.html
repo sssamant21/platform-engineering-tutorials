@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 002 — Git, GitLab Repositories, Branching and Enterprise Merge Request Governance</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture-and-ownership-boundaries">2. Architecture and ownership boundaries</a><a href="#3-git-fundamentals-for-platform-engineers">3. Git fundamentals for platform engineers</a><a href="#4-recommended-gitlab-project-governance">4. Recommended GitLab project governance</a><a href="#5-reference-repository-layout">5. Reference repository layout</a><a href="#6-hands-on-lab--branch-merge-request-review-and-recovery">6. Hands-on lab — branch, merge request, review and recovery</a><a href="#7-production-release-and-environment-policy">7. Production release and environment policy</a><a href="#8-operational-troubleshooting">8. Operational troubleshooting</a><a href="#9-enterprise-acceptance-criteria">9. Enterprise acceptance criteria</a><a href="#10-knowledge-checks">10. Knowledge checks</a><a href="#11-chapter-completion">11. Chapter completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-002--git-gitlab-repositories-branching-and-enterprise-merge-request-governance">Chapter 002 — Git, GitLab Repositories, Branching and Enterprise Merge Request Governance</h1>
+<p><strong>Part 01 — Foundations and Enterprise Architecture</strong><br>
+<strong>Platform:</strong> GitLab source control + GitLab CI/CD; GitHub hosts this tutorial<br>
+<strong>Lab application:</strong> <code>demo-app</code> (generic example)<br>
+<strong>Difficulty:</strong> Foundation to production operations<br>
+<strong>Prerequisites:</strong> Git 2.23 or newer, Bash (Git Bash on Windows), a disposable GitLab project, a reviewer and a compatible runner</p>
+<blockquote>
+<p><strong>Scope:</strong> This chapter governs the <strong>application source repository</strong>. Production GitOps configuration is maintained separately, and deployments are reconciled by Argo CD rather than CI jobs directly changing Kubernetes resources.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>By the end of this chapter, you can:</p>
+<ol type="1">
+<li>Explain Git history, commits, branches, merge requests and protected branches.</li>
+<li>Implement a trunk-based GitLab workflow with short-lived feature branches.</li>
+<li>Protect <code>main</code>, require review and passing pipelines, and define CODEOWNERS.</li>
+<li>Distinguish application source approvals from production GitOps promotion approvals.</li>
+<li>Perform a safe local lab, validate branch protection, and recover from mistakes.</li>
+<li>Identify governance gaps and operational troubleshooting steps.</li>
+</ol>
+<h2 id="2-architecture-and-ownership-boundaries">2. Architecture and ownership boundaries</h2>
+<ol type="1">
+<li>A developer proposes a source change in the application project. The merge request (MR) runs tests and scans.</li>
+<li>After review and merge, a trusted pipeline builds and scans the release, pushes the image and signs its digest.</li>
+<li>Automation opens a separate MR in the GitOps project to promote that digest. Approval of the application MR does not authorize this change.</li>
+<li>Argo CD reads the merged desired state and syncs the target namespace according to the environment policy.</li>
+</ol>
+<p><strong>Separation of duties:</strong> CI can propose a GitOps merge request, but production deployment configuration must not be silently rewritten without the required approval. Production Argo CD sync requires an explicitly chosen control policy.</p>
+<p><strong>Shared cluster caveat:</strong> Namespaces are logical boundaries; they do not protect against cluster-wide outages or misconfiguration. Apply namespace RBAC, quotas, policy, and appropriate node isolation, and evaluate separate production clusters for critical workloads.</p>
+<h2 id="3-git-fundamentals-for-platform-engineers">3. Git fundamentals for platform engineers</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Term</th>
+<th>Meaning</th>
+<th>Operational relevance</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Repository</td>
+<td>Versioned files and history</td>
+<td>Auditability and recovery</td>
+</tr>
+<tr class="even">
+<td>Commit</td>
+<td>Immutable history object identified by SHA</td>
+<td>Trace releases to exact source</td>
+</tr>
+<tr class="odd">
+<td>Branch</td>
+<td>Movable reference to commits</td>
+<td>Isolate proposed changes</td>
+</tr>
+<tr class="even">
+<td>Merge request (MR)</td>
+<td>Proposal to integrate changes</td>
+<td>Policy and human approval gate</td>
+</tr>
+<tr class="odd">
+<td>Protected branch</td>
+<td>Restricted branch updates and merges</td>
+<td>Prevent bypass of required checks</td>
+</tr>
+<tr class="even">
+<td>CODEOWNERS</td>
+<td>Path-based review ownership</td>
+<td>Require platform/security review for sensitive files</td>
+</tr>
+<tr class="odd">
+<td>Tag</td>
+<td>Named revision, ideally protected for releases</td>
+<td>Can move unless updates are restricted</td>
+</tr>
+<tr class="even">
+<td>Revert</td>
+<td>New commit undoing an earlier change</td>
+<td>Auditable rollback without rewriting history</td>
+</tr>
+</tbody>
+</table>
+</div><p>Prefer short-lived branches and frequent integration to <code>main</code>. Avoid using long-lived <code>dev</code>, <code>test</code>, <code>staging</code>, and <code>prod</code> branches to represent deployment environments. <strong>Use GitOps environment directories and reviewed promotion commits instead.</strong> Branches describe code development; environment paths describe deployment state.</p>
+<h2 id="4-recommended-gitlab-project-governance">4. Recommended GitLab project governance</h2>
+<h3 id="application-repository">Application repository</h3>
+<ul>
+<li>Protect <code>main</code>: disable direct pushes for developers; require merge requests.</li>
+<li>Require successful CI pipelines before merging.</li>
+<li>Require at least one independent reviewer; add security/platform owners for high-risk changes.</li>
+<li>Use CODEOWNERS for <code>.gitlab-ci.yml</code>, Dockerfiles, dependency manifests, and infrastructure code.</li>
+<li>Restrict force-push and deletion on protected branches and protected release tags.</li>
+<li>Prefer squash merge for short-lived feature branches when the team's audit policy permits it.</li>
+<li>Enforce signed commits/tags if required by organizational policy.</li>
+<li>Use least-privilege GitLab project/group membership; audit bot tokens and runner permissions.</li>
+<li>Configure approval settings so authors cannot approve their own changes where supported.</li>
+<li>Prevent approval bypass by pipeline configuration changes; validate the effective project settings.</li>
+</ul>
+<h3 id="gitops-repository">GitOps repository</h3>
+<ul>
+<li>Restrict changes to <code>environments/prod/**</code> and Argo CD Projects/ApplicationSets.</li>
+<li>Require production platform or release-owner approval for production paths.</li>
+<li>Block image tags such as <code>latest</code>; promote pinned image digests.</li>
+<li>Verify Helm chart version, image provenance, policy validation, and deployment plan before merging.</li>
+<li>Do not let an untrusted CI job push directly to protected production branches.</li>
+<li>Use Argo CD Project restrictions for repositories, clusters, namespaces, and resource types.</li>
+</ul>
+<p><strong>GitLab tiers.</strong> On Free, MR approvals are optional. Premium and Ultimate support required approvals and Code Owner enforcement. Assigning a reviewer alone never proves that merging is blocked. On Free, document manual review separately and mark the enforced approval exercise unavailable.</p>
+<h2 id="5-reference-repository-layout">5. Reference repository layout</h2>
+<pre class="text" tabindex="0"><code>demo-app/
+├── .gitlab-ci.yml
+├── .gitignore
+├── CODEOWNERS
+├── README.md
+├── Dockerfile
+├── src/
+│   └── app.py
+├── tests/
+│   └── test_app.py
+└── docs/
+    ├── health-checks.md
+    └── operations.md</code></pre>
+<p><code>CODEOWNERS</code> example:</p>
+<pre class="text" tabindex="0"><code># Replace example groups with actual GitLab groups before use
+/CODEOWNERS        @platform-reviewers
+/docs/health-checks.md @platform-reviewers
+/.gitlab-ci.yml    @platform-reviewers
+/Dockerfile        @platform-reviewers
+/docs/operations.md @platform-reviewers</code></pre>
+<p>The group references are placeholders. Check that groups exist, have project access, and are configured as required approvers.</p>
+<h2 id="6-hands-on-lab--branch-merge-request-review-and-recovery">6. Hands-on lab — branch, merge request, review and recovery</h2>
+<h3 id="prepare-a-passing-baseline">Prepare a passing baseline</h3>
+<p>Use an isolated training project without deployment credentials. Ask the lab maintainer to initialize <code>main</code> with a README, the root CODEOWNERS example above with a real eligible group where supported, and the following two files. Use the existing review process for setup. If you cannot edit CI settings, use a project prepared by the instructor.</p>
+<p>Start <code>docs/health-checks.md</code> with this content so that the original revision and the reverted revision both pass the same test.</p>
+<pre class="markdown" tabindex="0"><code># Health checks
+
+Record probe behavior here.</code></pre>
+<p>Use this root <code>.gitlab-ci.yml</code> with a Linux container runner and an approved image. The floating Alpine tag is for training. Pin a verified digest for a reproducible pipeline.</p>
+<pre class="yaml" tabindex="0"><code>stages: [validate]
+
+validate_docs:
+  stage: validate
+  image: alpine:3.23
+  script:
+    - test -s docs/health-checks.md
+    - grep -Fxq '# Health checks' docs/health-checks.md
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'</code></pre>
+<p>Use GitLab CI Lint and confirm a successful default-branch pipeline. The job checks for an exact heading line, not the accuracy of the text. The first rule includes MR pipelines and the second includes default-branch pipelines. A standard MR pipeline tests the source revision. Use merged results pipelines where available to test integration with the target.</p>
+<h3 id="step-1--configure-the-gates">Step 1 — Configure the gates</h3>
+<p>Have a maintainer check these settings before the exercise.</p>
+<ol type="1">
+<li>Under <strong>Settings → Repository → Branch rules</strong>, protect <code>main</code>. Set <strong>Allowed to push and merge</strong> explicitly to <strong>No one</strong>, <strong>Allowed to merge</strong> to <strong>Maintainers</strong>, and disable force pushes. Inspect overlapping wildcard and group rules because the most permissive permission can apply. Configure protected release tags separately.</li>
+<li>Under <strong>Settings → Merge requests</strong>, enable <strong>Pipelines must succeed</strong>. Leave the option allowing skipped pipelines to count as successful disabled. An absent pipeline also blocks merging under this gate.</li>
+<li>On Premium or Ultimate, require Code Owner approval for the protected branch, verify eligible reviewers and prevent author approval. Check the target branch’s CODEOWNERS file. For this lab use a squash merge with fast-forward or a normal merge commit. Record the method.</li>
+</ol>
+<h3 id="step-2--clone-and-inspect">Step 2 — Clone and inspect</h3>
+<p>Replace the URL with the disposable project URL. Run each block in order in one Bash session in a fresh directory. Stop at any error or unexpected output. Configure your Git author name and email locally if needed. Never put a token in the URL.</p>
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git demo-app
+cd demo-app
+git remote -v
+git status
+git branch -a
+git log --oneline -5
+git switch main
+git pull --ff-only origin main
+cat docs/health-checks.md</code></pre>
+<p>Confirm the project URL, a clean worktree, the expected baseline and an up-to-date main branch. A failed fast-forward requires investigation.</p>
+<h3 id="step-3--propose-a-documentation-change">Step 3 — Propose a documentation change</h3>
+<pre class="bash" tabindex="0"><code>git switch -c feature/add-health-documentation
+printf '\nReadiness controls traffic eligibility. Repeated liveness failures can trigger a container restart.\n' &gt;&gt; docs/health-checks.md
+git add docs/health-checks.md
+git diff --cached --check
+git diff --cached</code></pre>
+<p>Confirm that only the intended paragraph changed.</p>
+<pre class="bash" tabindex="0"><code>git commit -m "docs: explain readiness and liveness"
+git push -u origin feature/add-health-documentation</code></pre>
+<h3 id="step-4--open-and-review-the-mr">Step 4 — Open and review the MR</h3>
+<p>Under <strong>Code → Merge requests</strong>, open an MR from <code>feature/add-health-documentation</code> to <code>main</code>. Describe purpose, impact, validation and recovery. Assign an independent reviewer. Confirm that the pipeline for the latest MR commit contains <code>validate_docs</code> and that the expected owner appears where supported.</p>
+<h3 id="step-5--verify-protection">Step 5 — Verify protection</h3>
+<p>Inspect effective permissions for a Developer account without pushing to main. Check that the MR is blocked while the pipeline is pending and, where enforced, while the required owner approval is missing. If you cannot observe a gate, record it as unverified. A green pipeline alone does not demonstrate review enforcement.</p>
+<h3 id="step-6--merge-and-verify">Step 6 — Merge and verify</h3>
+<p>After review and successful CI, have an authorized maintainer merge. Record the MR URL, pipeline, approvals, resulting commit ID and branch settings. Pause other merges until the recovery exercise ends.</p>
+<pre class="bash" tabindex="0"><code>git switch main
+git pull --ff-only origin main
+git log --oneline -5
+git show --stat --oneline HEAD
+git show -s --format='%H %P' HEAD</code></pre>
+<p>The last line shows the commit followed by its parents. Compare the first ID with the merged result in GitLab. Stop if another change has landed.</p>
+<h3 id="step-7--recover-through-a-new-mr">Step 7 — Recover through a new MR</h3>
+<p>Start with a clean worktree. For this single-change exercise, verify the target again and confirm the first parent is the previous main revision.</p>
+<pre class="bash" tabindex="0"><code>git status --short
+git switch -c revert/health-documentation
+target=$(git rev-parse HEAD)
+git diff "$target^1" "$target" -- docs/health-checks.md</code></pre>
+<p>Run <strong>exactly one</strong> of the next two commands. For a one-parent squash or ordinary commit, use</p>
+<pre class="bash" tabindex="0"><code>git revert --no-edit "$target"</code></pre>
+<p>For a two-parent merge commit, only after verifying parent 1 was main, use</p>
+<pre class="bash" tabindex="0"><code>git revert --no-edit -m 1 "$target"</code></pre>
+<p>If conflicts occur, stop. Use <code>git revert --abort</code> to cancel an in-progress revert. Reverting a merge affects what later merges can reintroduce. Review the Git documentation before reusing the original branch.</p>
+<pre class="bash" tabindex="0"><code>git diff --exit-code "$target^1" HEAD
+git push -u origin revert/health-documentation</code></pre>
+<p>The diff must be empty in this isolated exercise. Open a new MR to main, obtain the same reviews and passing pipeline, merge and verify the restored file on main. Never force-push shared history.</p>
+<h3 id="step-8--cleanup">Step 8 — Cleanup</h3>
+<p>After both MRs have merged, remove their source branches in GitLab if needed. Refresh local main and check the restored tree.</p>
+<pre class="bash" tabindex="0"><code>git switch main
+git pull --ff-only origin main
+git diff --exit-code "$target^1" HEAD
+git branch --merged main</code></pre>
+<p>Only for branches listed as merged into main, use <code>git branch -d</code> with the individual branch name. Squash merges can leave original commits outside main’s ancestry. Preserve those local branches for inspection. The deletion command can check an upstream other than main, so it is insufficient evidence of integration.</p>
+<h2 id="7-production-release-and-environment-policy">7. Production release and environment policy</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Change</th>
+<th>Approval</th>
+<th>Deployment behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Feature MR</td>
+<td>Code owner + passing CI</td>
+<td>Build artifact; no direct production deploy</td>
+</tr>
+<tr class="even">
+<td>Dev GitOps update</td>
+<td>Automated after policy checks</td>
+<td>Argo CD automated sync</td>
+</tr>
+<tr class="odd">
+<td>Test GitOps update</td>
+<td>Integration test gate</td>
+<td>Argo CD automated/controlled sync</td>
+</tr>
+<tr class="even">
+<td>Staging GitOps update</td>
+<td>Release gate</td>
+<td>Controlled sync</td>
+</tr>
+<tr class="odd">
+<td>Prod GitOps update</td>
+<td>Authorized production approval</td>
+<td>Controlled Argo CD sync with health monitoring</td>
+</tr>
+</tbody>
+</table>
+</div><p>Use <strong>one immutable image digest</strong> throughout promotion. Only configuration explicitly intended to vary by environment should differ. Treat secret values as external secret references rather than plaintext committed to Git.</p>
+<h2 id="8-operational-troubleshooting">8. Operational troubleshooting</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Problem</th>
+<th>Diagnosis</th>
+<th>Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Push rejected</td>
+<td>Protected branch policy</td>
+<td>Push a feature branch and open an MR</td>
+</tr>
+<tr class="even">
+<td>MR cannot merge</td>
+<td>Failed pipeline, missing approval or conflicts</td>
+<td>Inspect MR checks; address failures</td>
+</tr>
+<tr class="odd">
+<td>CODEOWNERS ignored</td>
+<td>File location, group permissions or tier</td>
+<td>Verify path patterns and enforced rules</td>
+</tr>
+<tr class="even">
+<td>Pipeline missing</td>
+<td>Workflow or job rules exclude the event</td>
+<td>Check CI Lint and MR rules</td>
+</tr>
+<tr class="odd">
+<td>Job pending</td>
+<td>No matching available runner</td>
+<td>Check tags, protected status and runner capacity</td>
+</tr>
+<tr class="even">
+<td>Diverged local branch</td>
+<td>Remote changes</td>
+<td>Fetch and rebase/merge carefully; avoid force-push</td>
+</tr>
+<tr class="odd">
+<td>GitOps update not deployed</td>
+<td>Argo CD sync/health and policy gates</td>
+<td>Check desired revision, project restrictions, app events</td>
+</tr>
+<tr class="even">
+<td>Secret leaked into Git</td>
+<td>Credential exposure</td>
+<td>Revoke/rotate immediately; follow incident process</td>
+</tr>
+</tbody>
+</table>
+</div><p>Inspect local state with the commands below. If needed, run <code>git fetch origin</code> first to refresh remote-tracking refs. Fetch updates local repository state. Redact remote URLs before sharing output.</p>
+<pre class="bash" tabindex="0"><code>git status
+git remote -v
+git log --oneline --decorate --graph -15
+git diff origin/main...HEAD</code></pre>
+<h2 id="9-enterprise-acceptance-criteria">9. Enterprise acceptance criteria</h2>
+<ul class="task-list">
+<li><label><input type="checkbox"><code>main</code> is protected; direct push and force-push are restricted.</label></li>
+<li><label><input type="checkbox">MRs require passing pipelines and appropriate independent review.</label></li>
+<li><label><input type="checkbox">CODEOWNERS rules are effective for CI and deployment-sensitive paths.</label></li>
+<li><label><input type="checkbox">Build artifacts can be traced to a source commit and pipeline.</label></li>
+<li><label><input type="checkbox">GitOps production paths require release authorization.</label></li>
+<li><label><input type="checkbox">GitLab CI cannot silently deploy or alter production desired state.</label></li>
+<li><label><input type="checkbox">Argo CD deployment permissions are constrained by Project and Kubernetes RBAC.</label></li>
+<li><label><input type="checkbox">A revert MR has been tested in a disposable environment.</label></li>
+<li><label><input type="checkbox">Audit evidence is retained according to policy.</label></li>
+</ul>
+<h2 id="10-knowledge-checks">10. Knowledge checks</h2>
+<ol type="1">
+<li>Why do we use short-lived feature branches instead of a branch per environment?</li>
+<li>How is a merge request approval different from Argo CD synchronization?</li>
+<li>Why must CODEOWNERS enforcement be verified rather than assumed?</li>
+<li>How can an organization prevent CI jobs from bypassing production release approval?</li>
+<li>Why is <code>git revert</code> generally safer than rewriting shared branch history?</li>
+</ol>
+<h2 id="11-chapter-completion">11. Chapter completion</h2>
+<p>Record the evidence for each gate, including any tier limitations. Claim an enforced review only after observing the block and subsequent approval. A local Git test alone cannot verify GitLab controls.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">GitLab branch rules</a></li>
+<li><a href="https://docs.gitlab.com/user/project/codeowners/">Code Owners</a></li>
+<li><a href="https://docs.gitlab.com/user/project/merge_requests/approvals/">Merge request approvals</a></li>
+<li><a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">Merge request pipelines</a></li>
+<li><a href="https://docs.gitlab.com/user/project/merge_requests/auto_merge/">Pipeline merge checks</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/lint/">CI Lint</a></li>
+<li><a href="https://git-scm.com/docs/git-revert">Git revert and merge parent selection</a></li>
+<li><a href="https://git-scm.com/docs/git-branch">Git branch deletion</a></li>
+<li><a href="https://git-scm.com/docs/git-fetch">Git fetch</a></li>
+<li><a href="https://git-scm.com/docs/git-pull">Git pull</a></li>
+<li><a href="https://docs.gitlab.com/user/project/merge_requests/revert_changes/">GitLab revert options</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Argo CD Projects</a></li>
+</ul>
+<hr>
+<p><a href="001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.html">← Previous · 001</a> · <a href="../index.html">GitOps index</a> · <a href="003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.html">Next · 003 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/01-foundations/002-git-gitlab-repositories-branching-merge-request-governance.md">Markdown source</a></footer></main></div></body></html>

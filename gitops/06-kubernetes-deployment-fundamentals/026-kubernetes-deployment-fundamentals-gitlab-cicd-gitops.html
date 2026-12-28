@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 026 — Kubernetes Deployment Fundamentals for GitLab CI/CD and GitOps</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-platform-architecture">2. Platform architecture</a><a href="#3-core-objects-and-operational-roles">3. Core objects and operational roles</a><a href="#4-reconciliation-and-deployment-lifecycle">4. Reconciliation and deployment lifecycle</a><a href="#5-hands-on-lab-prerequisites">5. Hands-on lab prerequisites</a><a href="#6-namespace-and-guardrails">6. Namespace and guardrails</a><a href="#7-deployment-manifest">7. Deployment manifest</a><a href="#8-service-manifest">8. Service manifest</a><a href="#9-apply-and-validate">9. Apply and validate</a><a href="#10-inspect-kubernetes-operational-state">10. Inspect Kubernetes operational state</a><a href="#11-failure-injection--safe-lab-scenarios">11. Failure injection — safe lab scenarios</a><a href="#12-kubernetes-rollout-vs-gitops-reconciliation">12. Kubernetes rollout vs GitOps reconciliation</a><a href="#13-gitlab-cicd-integration-boundary">13. GitLab CI/CD integration boundary</a><a href="#14-helm-and-argo-cd-preview">14. Helm and Argo CD preview</a><a href="#15-troubleshooting-runbook">15. Troubleshooting runbook</a><a href="#16-sre-monitoring-and-operational-readiness">16. SRE monitoring and operational readiness</a><a href="#17-cleanup-and-rollback">17. Cleanup and rollback</a><a href="#18-acceptance-checklist">18. Acceptance checklist</a><a href="#19-evidence-worksheet">19. Evidence worksheet</a><a href="#20-knowledge-checks">20. Knowledge checks</a><a href="#21-completion">21. Completion</a><a href="#references">References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-026--kubernetes-deployment-fundamentals-for-gitlab-cicd-and-gitops">Chapter 026 — Kubernetes Deployment Fundamentals for GitLab CI/CD and GitOps</h1>
+<p><strong>Part 06 — Kubernetes Deployment Fundamentals</strong> | <strong>Chapter 026 / 100</strong><br>
+<strong>Audience:</strong> Kubernetes administrators, SREs, infrastructure/platform engineers<br>
+<strong>Toolchain:</strong> kubectl, GitLab CI, Helm (later chapters), Argo CD (later chapters)<br>
+<strong>Reference architecture:</strong> One Kubernetes cluster with four namespaces: <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code>, <code>demo-prod</code>.</p>
+<blockquote>
+<p><strong>Scope and safety:</strong> All resources are generic training examples. Run commands in a disposable cluster or explicitly approved <code>demo-dev</code> namespace. Do not apply to production. Namespaces provide logical isolation, not a separate control plane or complete security boundary. For critical production workloads, evaluate separate clusters and cloud-account boundaries.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After this chapter, you can:</p>
+<ol type="1">
+<li>Describe Kubernetes desired state, API server, controllers and reconciliation.</li>
+<li>Explain Pods, Deployments, ReplicaSets, Services, ConfigMaps, Secrets and namespaces.</li>
+<li>Deploy a non-root sample workload using an <strong>immutable image digest</strong>.</li>
+<li>Inspect rollouts, health probes, events, logs, resource requests and limits.</li>
+<li>Distinguish <code>kubectl apply</code>, Helm release management and Argo CD GitOps reconciliation.</li>
+<li>Design GitLab CI as the artifact producer, not an uncontrolled production deployer.</li>
+<li>Troubleshoot image pulls, scheduling, crash loops, readiness and service connectivity.</li>
+<li>Recover through a reviewed GitOps revert and validate application SLOs.</li>
+</ol>
+<h2 id="2-platform-architecture">2. Platform architecture</h2>
+<figure><img src="../flow-026-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+    A["Protected GitLab build"] --&gt; B["Verified image digest and evidence"]
+    B --&gt; C["Reviewed GitOps change"]
+    C --&gt; D["Argo CD Application per namespace"]
+    D --&gt; E["Kubernetes API"]
+    E --&gt; F["Deployment controller"]
+    F --&gt; G["ReplicaSet controller"]
+    G --&gt; H["Pods"]
+    E --&gt; I["Service selector"]
+    I --&gt; J["EndpointSlice controller"]
+    H --&gt; J
+    J --&gt; K["EndpointSlices used for routing"]</code></pre>
+</details></figure><p><strong>Separation of duties:</strong> GitLab CI builds and validates a single immutable artifact. Approved GitOps changes promote the same digest. Argo CD reconciles the desired state. A green CI job is not itself production release authorization.</p>
+<h2 id="3-core-objects-and-operational-roles">3. Core objects and operational roles</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Object</th>
+<th>Responsibility</th>
+<th>SRE checks</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Namespace</td>
+<td>Groups resources and policies</td>
+<td>Quotas, RBAC, isolation</td>
+</tr>
+<tr class="even">
+<td>Pod</td>
+<td>Smallest scheduled workload unit</td>
+<td>Phase, restarts, probes</td>
+</tr>
+<tr class="odd">
+<td>Deployment</td>
+<td>Manages stateless replicas and rolling updates</td>
+<td>Available replicas, conditions</td>
+</tr>
+<tr class="even">
+<td>ReplicaSet</td>
+<td>Maintains Pod count for Deployment revision</td>
+<td>Desired/current/ready</td>
+</tr>
+<tr class="odd">
+<td>Service</td>
+<td>Stable access to matching Pods</td>
+<td>Selectors, EndpointSlices</td>
+</tr>
+<tr class="even">
+<td>ConfigMap</td>
+<td>Nonsecret configuration</td>
+<td>Correct keys and rollout strategy</td>
+</tr>
+<tr class="odd">
+<td>Secret</td>
+<td>Sensitive values stored via Kubernetes API</td>
+<td>RBAC, encryption, external management</td>
+</tr>
+<tr class="even">
+<td>ServiceAccount</td>
+<td>Workload API identity</td>
+<td>Least privilege</td>
+</tr>
+<tr class="odd">
+<td>NetworkPolicy</td>
+<td>Pod network traffic rules</td>
+<td>CNI enforcement and required flows</td>
+</tr>
+<tr class="even">
+<td>ResourceQuota</td>
+<td>Namespace resource budget</td>
+<td>Usage, hard limits</td>
+</tr>
+<tr class="odd">
+<td>LimitRange</td>
+<td>Default/min/max per-object resources</td>
+<td>Admission and scheduling</td>
+</tr>
+</tbody>
+</table>
+</div><p>For this selector-based Service the EndpointSlice controller tracks matching Pods. A non-ready Pod can remain listed with <code>ready: false</code>. Check endpoint conditions before counting usable backends. The Service itself creates no Pods.</p>
+<h2 id="4-reconciliation-and-deployment-lifecycle">4. Reconciliation and deployment lifecycle</h2>
+<ol type="1">
+<li>A manifest is submitted to the Kubernetes API.</li>
+<li>The API server authenticates and authorizes the caller before admission. Admission can mutate or reject the request. Validation and admission must succeed before persistence.</li>
+<li>The Deployment controller creates or scales ReplicaSets. The ReplicaSet controller submits separate Pod creation requests, which face their own admission checks.</li>
+<li>The scheduler selects nodes for pending Pods.</li>
+<li>The kubelet directs the container runtime to use a cached image or pull it according to the pull policy, then start the containers.</li>
+<li>Startup/readiness/liveness probes influence lifecycle and traffic.</li>
+<li>EndpointSlices reflect backend addresses and readiness conditions.</li>
+<li>Controllers continue reconciling actual state toward desired state.</li>
+</ol>
+<p>A Pod in <code>Running</code> phase is not necessarily <code>Ready</code>. Deployment rollout status measures controller progress. Service routing and application health require separate checks.</p>
+<h2 id="5-hands-on-lab-prerequisites">5. Hands-on lab prerequisites</h2>
+<ul>
+<li>Kubernetes cluster with authorized access to create resources in a disposable namespace.</li>
+<li><code>kubectl</code> configured with the <strong>correct</strong> context.</li>
+<li>An OCI image from <a href="../05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.html">Chapter 021</a>/025 with an actual digest, reachable by the cluster.</li>
+<li>The sample image listens on port 8080 and responds to <code>GET /healthz</code>.</li>
+<li>Namespace policies permitting the chosen workload.</li>
+<li>Bash, curl and Python 3.12. Use a fresh <code>k8s/</code> directory and a dedicated unmanaged lab namespace. Do not run manual writes or failure injections on GitOps-managed objects.</li>
+</ul>
+<p>Use one Bash session. Compare the displayed API endpoint with your approved training inventory. A context name alone is insufficient. Keep the kubeconfig unchanged during the lab.</p>
+<pre class="bash" tabindex="0"><code>kubectl config get-contexts
+read -r -p "Approved training context: " LAB_CONTEXT
+kubectl --context="${LAB_CONTEXT:?missing context}" config view --minify \
+  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+read -r -p "Retype context after checking the endpoint: " confirmed
+lab() {
+  [[ -n "${LAB_CONTEXT:-}" &amp;&amp; "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  kubectl --context="$LAB_CONTEXT" --namespace=demo-dev "$@"
+}
+lab auth can-i create deployments.apps
+lab auth can-i create services
+lab auth can-i create pods --subresource=portforward
+lab auth can-i get pods --subresource=log
+lab auth can-i list endpointslices.discovery.k8s.io</code></pre>
+<p>Stop on an unexpected context or missing required permission. Check get, list, watch, patch and delete permissions for the operations you will perform. Use a dedicated namespace without other workloads matching the sample labels. If provisioned by an administrator, skip the writes in section 6.</p>
+<p>Do not assume you can create namespaces; ask a cluster administrator to provision <code>demo-dev</code> with approved controls when necessary.</p>
+<h2 id="6-namespace-and-guardrails">6. Namespace and guardrails</h2>
+<p>The following is a <strong>reference</strong> manifest for an authorized administrator. Do not apply it without permission:</p>
+<p><code>k8s/namespace.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-dev
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted</code></pre>
+<p>Administrator only, for a new namespace. Stop if it already exists. The labels use the cluster’s current policy version by default. Review policy changes before upgrades.</p>
+<pre class="bash" tabindex="0"><code>lab create -f k8s/namespace.yaml
+lab get namespace demo-dev --show-labels</code></pre>
+<p><code>k8s/quota.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: demo-dev-quota
+  namespace: demo-dev
+spec:
+  hard:
+    requests.cpu: "2"
+    requests.memory: 2Gi
+    limits.cpu: "4"
+    limits.memory: 4Gi
+    pods: "10"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: demo-dev-defaults
+  namespace: demo-dev
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 100m
+        memory: 64Mi
+      default:
+        cpu: 500m
+        memory: 256Mi</code></pre>
+<p>Apply only if authorized:</p>
+<pre class="bash" tabindex="0"><code>lab create -f k8s/quota.yaml
+lab describe quota
+lab describe limitrange</code></pre>
+<p>These namespace-wide defaults affect other workloads too. With two replicas plus one surge Pod, the sample requests 300m CPU and 192Mi memory with aggregate limits of 1500m CPU and 768Mi memory. Terminating Pods, additional containers and other workloads can increase actual usage. Check quota headroom and schedulable capacity separately.</p>
+<h2 id="7-deployment-manifest">7. Deployment manifest</h2>
+<p>Create <code>k8s/deployment.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app
+  namespace: demo-dev
+  labels:
+    app.kubernetes.io/name: demo-app
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 180
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo-app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: demo-app
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: demo-app
+          image: registry.example.com/training/demo-app@sha256:REPLACE_WITH_ACTUAL_DIGEST
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: 12
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL</code></pre>
+<p><strong>Before applying:</strong> Replace <code>registry.example.com/training/demo-app@sha256:REPLACE_WITH_ACTUAL_DIGEST</code> with your <strong>actual verified</strong> registry image reference. The placeholder is deliberately invalid. If the registry is private, configure an authorized read-only image pull identity. Confirm the image supports your node architecture.</p>
+<h3 id="why-these-settings">Why these settings?</h3>
+<ul>
+<li>Two ready replicas can preserve service when one fails if the survivor can handle the load. Both may run on one node without placement constraints.</li>
+<li><code>maxUnavailable: 0</code> attempts to preserve existing capacity during rollout; quota and available cluster resources must support surge Pods.</li>
+<li>Startup allows roughly 60 seconds (12 attempts at five-second intervals). Until it succeeds, readiness and liveness are suppressed. Readiness failure removes a backend from normal traffic. Repeated startup or liveness failure causes the kubelet to restart this container.</li>
+<li><code>runAsNonRoot</code>, seccomp, dropped capabilities and read-only root filesystem support restricted workload operation.</li>
+<li>Resource requests influence scheduling; limits constrain resource usage.</li>
+<li><code>automountServiceAccountToken: false</code> avoids an unnecessary API token for this simple application.</li>
+</ul>
+<h2 id="8-service-manifest">8. Service manifest</h2>
+<p>Create <code>k8s/service.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app
+  namespace: demo-dev
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: demo-app
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP</code></pre>
+<p>A ClusterIP Service is internal to the cluster by default. Exposing it externally requires separately reviewed ingress or load-balancer configuration.</p>
+<h2 id="9-apply-and-validate">9. Apply and validate</h2>
+<p>Keep the files unchanged during validation and application. Inspect the approved reference and reserve the object names first. Stop on any error. Creation in this step deliberately refuses to overwrite existing objects.</p>
+<pre class="bash" tabindex="0"><code>preflight() (
+  set -e
+  for file in k8s/deployment.yaml k8s/service.yaml; do
+    lab create --dry-run=client --validate=strict -f "$file"
+    lab create --dry-run=server --validate=strict -f "$file"
+  done
+  image=$(lab create --dry-run=client -f k8s/deployment.yaml \
+    -o jsonpath='{.spec.template.spec.containers[0].image}')
+  [[ "$image" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
+  read -r -p "Paste the independently approved repository@digest: " approved
+  [[ "$image" == "$approved" ]]
+)
+preflight</code></pre>
+<p>Proceed only on exit 0. The next block repeats preflight immediately before creation. Client dry runs can still use API discovery. Server dry runs exercise admission for the submitted resources without persistence. Neither creates the future Pods or confirms pulls, scheduling, probes or Service routing.</p>
+<pre class="bash" tabindex="0"><code>(
+  set -e
+  preflight
+  lab create --save-config -f k8s/deployment.yaml -o jsonpath='{.kind}{" "}{.metadata.uid}{"\n"}'
+  lab create --save-config -f k8s/service.yaml -o jsonpath='{.kind}{" "}{.metadata.uid}{"\n"}'
+  lab rollout status deployment/demo-app --timeout=240s
+  lab get deployments,replicasets,pods,services -o wide
+  lab get endpointslices -l kubernetes.io/service-name=demo-app -o yaml
+)</code></pre>
+<p>Record each successfully created object and UID even if the next operation fails. Expect 2/2 available replicas and two distinct ready Pod backends. Inspect EndpointSlice addresses, target references, ports and conditions. Dual-stack clusters can list a Pod in multiple address families. The 180-second progress deadline reports lack of progress. It does not trigger automatic rollback. The 240-second client wait is independent.</p>
+<h3 id="verify-from-your-workstation">Verify from your workstation</h3>
+<pre class="bash" tabindex="0"><code>lab port-forward --address 127.0.0.1 service/demo-app 8080:80</code></pre>
+<p>In a <strong>second</strong> terminal:</p>
+<pre class="bash" tabindex="0"><code>curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/healthz</code></pre>
+<p>Expected:</p>
+<pre class="json" tabindex="0"><code>{"status":"ok"}</code></pre>
+<p>Stop port-forward with Ctrl+C. For PowerShell, use <code>Invoke-RestMethod http://127.0.0.1:8080/healthz</code>.</p>
+<p>Port-forwarding to a Service selects a backing Pod and tunnels to its target port. It does not exercise cluster DNS, the Service virtual IP or normal client network policy.</p>
+<h3 id="verify-the-service-path">Verify the Service path</h3>
+<p>From an existing authorized client Pod in <code>demo-dev</code> with curl, use the following commands in the first terminal. Confirm the Pod identity, container selection and permission to create <code>pods/exec</code> requests. Use a designated client only. If none is available, mark this check pending.</p>
+<pre class="bash" tabindex="0"><code>read -r -p "Approved client Pod name: " client
+lab exec "pod/${client:?missing client}" -- curl --noproxy '*' --fail --silent \
+  --show-error --max-time 5 http://demo-app:80/healthz</code></pre>
+<p>Expect the same JSON response. If resolution fails, inspect the cluster DNS configuration. Compare with a request to the Service ClusterIP from the same client to distinguish name resolution from routing or policy failures.</p>
+<h2 id="10-inspect-kubernetes-operational-state">10. Inspect Kubernetes operational state</h2>
+<pre class="bash" tabindex="0"><code>lab describe deployment demo-app
+lab get pods -l app.kubernetes.io/name=demo-app
+lab describe pods -l app.kubernetes.io/name=demo-app
+lab logs -l app.kubernetes.io/name=demo-app -c demo-app --prefix --tail=100
+lab get events --sort-by=.metadata.creationTimestamp
+lab rollout history deployment/demo-app
+lab top pods</code></pre>
+<p><code>kubectl top</code> requires Metrics Server or a compatible metrics API. Missing metrics do not prove the workload is unhealthy.</p>
+<p>Inspect actual deployed image references:</p>
+<pre class="bash" tabindex="0"><code>lab get deployment demo-app \
+  -o jsonpath='{.spec.template.spec.containers[0].image}'</code></pre>
+<p>Check that the reference matches the approved registry digest. Inspect running Pod specifications and runtime image IDs too.</p>
+<pre class="bash" tabindex="0"><code>lab get pods -l app.kubernetes.io/name=demo-app \
+  -o custom-columns='POD:.metadata.name,IMAGE:.spec.containers[*].image,ID:.status.containerStatuses[*].imageID'</code></pre>
+<p>An image ID may represent a runtime or platform-specific identity. For a multi-platform index verify the selected platform manifest separately. Event creation order is not the last occurrence time of aggregated events.</p>
+<h2 id="11-failure-injection--safe-lab-scenarios">11. Failure injection — safe lab scenarios</h2>
+<p>Run one experiment at a time on the objects you created in the disposable <code>demo-dev</code> namespace. Save the known-good files first. Change only the specified field, use <code>lab apply -f k8s/deployment.yaml</code> for Deployment changes or <code>lab apply -f k8s/service.yaml</code> for selector changes. Restore the saved file, apply it and repeat section 9’s rollout and network checks before proceeding. Do not repeat the initial create commands.</p>
+<h3 id="scenario-a--unavailable-image-digest">Scenario A — Unavailable image digest</h3>
+<p>Change the Deployment image to a syntactically valid but confirmed absent digest in your training repository. Apply the manifest and observe:</p>
+<pre class="bash" tabindex="0"><code>lab get pods -l app.kubernetes.io/name=demo-app
+lab describe pods -l app.kubernetes.io/name=demo-app
+lab rollout status deployment/demo-app --timeout=60s</code></pre>
+<p>If admission permits the update, expect pull failures. Admission rejection is a different outcome. A 60-second client timeout alone does not establish cause. With <code>maxUnavailable: 0</code>, old ready replicas may remain available, provided capacity and policies permit.</p>
+<p><strong>Recovery:</strong> Restore the last verified digest in the manifest and apply it; confirm full rollout and health.</p>
+<h3 id="scenario-b--readiness-failure">Scenario B — Readiness failure</h3>
+<p>Temporarily set readiness probe path to <code>/missing</code>.</p>
+<p>Expected: new Pods do not become Ready and are excluded from normal Service endpoints. Liveness still uses <code>/healthz</code>, so readiness failure alone should not force restarts.</p>
+<p><strong>Recovery:</strong> Restore <code>/healthz</code>; verify ready replicas and EndpointSlices.</p>
+<h3 id="scenario-c--resource-pressure">Scenario C — Resource pressure</h3>
+<p>For the example quota, set both CPU request and limit to <code>2100m</code> for the new Pod. This exceeds the 2 CPU request quota while keeping request equal to limit. Use only where that quota is active. Inspect <code>lab describe replicasets -l app.kubernetes.io/name=demo-app</code> and namespace events.</p>
+<p>The Deployment update can succeed while the ReplicaSet reports <code>FailedCreate</code> and no new Pod exists. For a separate scheduling test, restore the normal resources and add a Pod <code>nodeSelector</code> for a confirmed absent training label such as <code>training.example.com/pool: unavailable</code>. With admission permitted and no matching nodes or autoscaler pool, expect Pending Pods with <code>FailedScheduling</code> events.</p>
+<p><strong>Recovery:</strong> Restore both CPU values and remove the temporary selector. Confirm the rollout and ready backends.</p>
+<h3 id="scenario-d--service-selector-mismatch">Scenario D — Service selector mismatch</h3>
+<p>Change the Service selector to a nonexistent label.</p>
+<p>Expected: EndpointSlices have no matching ready endpoints and Service requests fail.</p>
+<p><strong>Recovery:</strong> Restore selector <code>app.kubernetes.io/name: demo-app</code>.</p>
+<h3 id="scenario-e--unhealthy-application">Scenario E — Unhealthy application</h3>
+<p>Use a separately built disposable image whose <code>/healthz</code> returns a failure response.</p>
+<p>An endpoint failing from the first request keeps startup failing and prevents readiness and liveness from starting. To observe liveness separately, the application must first pass startup and then fail repeatedly. Do not infer root cause solely from Pod phase.</p>
+<p><strong>Recovery:</strong> Restore the previously approved image digest.</p>
+<h2 id="12-kubernetes-rollout-vs-gitops-reconciliation">12. Kubernetes rollout vs GitOps reconciliation</h2>
+<h3 id="imperativemanual-operations">Imperative/manual operations</h3>
+<pre class="bash" tabindex="0"><code>lab rollout status deployment/demo-app --timeout=240s
+lab rollout history deployment/demo-app
+read -r -p "Reviewed known-good revision: " revision
+if [[ "$revision" =~ ^[1-9][0-9]*$ ]]; then
+  lab rollout history deployment/demo-app --revision="$revision"
+  lab rollout undo deployment/demo-app --to-revision="$revision" --dry-run=server -o yaml
+fi</code></pre>
+<p>This is a preview only. For an authorized unmanaged lab rollback, verify the retained revision and digest, then repeat the undo command without <code>--dry-run=server</code>. Check rollout status and both network paths. Undo restores the Pod template, not the Service, configuration data or registry contents. If Argo CD owns the Deployment, it may subsequently reconcile back to the Git-declared version.</p>
+<h3 id="gitops-managed-operations">GitOps-managed operations</h3>
+<p>The durable recovery procedure is:</p>
+<ol type="1">
+<li>Identify the last known-good image digest.</li>
+<li>Open a reviewed GitOps revert/update MR.</li>
+<li>Update the Helm values or manifest in the correct environment path.</li>
+<li>Sync the approved revision according to application policy. Automated sync with self-heal can reverse manual changes. Direct Argo CD rollback is unavailable with automated sync enabled.</li>
+<li>Verify Deployment rollout, application health and SLOs.</li>
+<li>Preserve the incident timeline and audit evidence.</li>
+</ol>
+<p>For emergency response, follow the organization's approved break-glass procedure; reconcile Git desired state promptly afterward.</p>
+<h2 id="13-gitlab-cicd-integration-boundary">13. GitLab CI/CD integration boundary</h2>
+<p>GitLab CI is responsible for:</p>
+<ul>
+<li>Linting Kubernetes manifests and Helm templates.</li>
+<li>Running unit, integration, policy and security checks.</li>
+<li>Building a trusted image once and publishing by digest.</li>
+<li>Producing verified SBOM, signature and provenance evidence.</li>
+<li>Proposing reviewed GitOps digest updates.</li>
+</ul>
+<p>Argo CD is responsible for reconciling Kubernetes resources from the GitOps repository.</p>
+<p><strong>Do not</strong> place broad production <code>kubectl apply</code> credentials in general MR pipelines. CI runners should not hold cluster-admin credentials merely to release applications.</p>
+<p>Illustrative offline GitLab validation job using kubeconform and locally bundled schemas. Align the schema version with the target cluster. The example uses Kubernetes 1.34.0.</p>
+<pre class="yaml" tabindex="0"><code>stages: [validate]
+manifest_validation:
+  stage: validate
+  image:
+    name: "registry.example.com/platform/kubeconform@sha256:&lt;APPROVED_TOOL_HEX&gt;"
+    entrypoint: [""]
+  tags: [mr-validation]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+  script:
+    - |
+      set -eu
+      kubeconform -strict -summary -kubernetes-version 1.34.0 \
+        -schema-location '/schemas/{{.NormalizedKubernetesVersion}}-standalone-strict/{{.ResourceKind}}{{.KindSuffix}}.json' \
+        k8s/namespace.yaml k8s/quota.yaml k8s/deployment.yaml k8s/service.yaml</code></pre>
+<p>Replace the tool reference with a real approved digest. The image must contain a shell, kubeconform and the reviewed strict schemas under <code>/schemas/v1.34.0-standalone-strict/</code>. Supply all four files and ensure five resources are validated without skips. Schema validation alone may accept placeholder image strings. Check the exact approved digest separately and use trusted server-side validation for the actual target. No cluster credential is needed in this MR job.</p>
+<h2 id="14-helm-and-argo-cd-preview">14. Helm and Argo CD preview</h2>
+<p>Later chapters will implement full Helm chart engineering and Argo CD Applications. The desired architecture is:</p>
+<pre class="text" tabindex="0"><code>gitops/
+  charts/demo-app/
+  environments/dev/values.yaml
+  environments/test/values.yaml
+  environments/staging/values.yaml
+  environments/prod/values.yaml
+  argocd/demo-dev.yaml
+  argocd/demo-test.yaml
+  argocd/demo-staging.yaml
+  argocd/demo-prod.yaml</code></pre>
+<p>The shared Helm chart uses environment-specific values, but every approved promotion preserves the same application image digest. Each Argo CD Application targets the corresponding namespace. Namespace-specific RBAC, NetworkPolicy, quotas, admission controls and workload identities remain necessary.</p>
+<h2 id="15-troubleshooting-runbook">15. Troubleshooting runbook</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Deployment unavailable</td>
+<td>Image, probe, scheduling or crash</td>
+<td>Describe Deployment and Pods</td>
+</tr>
+<tr class="even">
+<td><code>ImagePullBackOff</code></td>
+<td>Invalid digest, auth, DNS or architecture</td>
+<td>Pod events, registry pull</td>
+</tr>
+<tr class="odd">
+<td><code>CrashLoopBackOff</code></td>
+<td>App exits, config or permissions</td>
+<td>Logs, exit code, previous logs</td>
+</tr>
+<tr class="even">
+<td><code>Pending</code> Pods</td>
+<td>CPU/memory, affinity, taints or image pull</td>
+<td>Pod conditions, events and node capacity</td>
+</tr>
+<tr class="odd">
+<td>ReplicaSet cannot create Pods</td>
+<td>ResourceQuota, LimitRange or Pod admission</td>
+<td>ReplicaSet <code>FailedCreate</code> events</td>
+</tr>
+<tr class="even">
+<td><code>Running</code> but not Ready</td>
+<td>Readiness probe or dependency</td>
+<td>Probe status and endpoint data</td>
+</tr>
+<tr class="odd">
+<td>Service returns no response</td>
+<td>Selector, port, endpoints, NetworkPolicy</td>
+<td>Service and EndpointSlices</td>
+</tr>
+<tr class="even">
+<td>403 from Kubernetes API</td>
+<td>RBAC or admission policy</td>
+<td><code>kubectl auth can-i</code>, events</td>
+</tr>
+<tr class="odd">
+<td>OOMKilled</td>
+<td>Memory limit or workload spike</td>
+<td>Container last state, metrics</td>
+</tr>
+<tr class="even">
+<td>Rollout stalled</td>
+<td>Probe failure or insufficient surge capacity</td>
+<td>Deployment conditions/events</td>
+</tr>
+<tr class="odd">
+<td>Argo CD OutOfSync</td>
+<td>Desired/live drift or sync failure</td>
+<td>Application conditions and Git diff</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="16-sre-monitoring-and-operational-readiness">16. SRE monitoring and operational readiness</h2>
+<p>Track:</p>
+<ul>
+<li>Deployment available/desired replica ratio.</li>
+<li>Pod restart rate and OOMKilled events.</li>
+<li>Rollout success/failure and duration.</li>
+<li>Readiness and liveness probe failure rates.</li>
+<li>Service error rate, latency and availability SLIs.</li>
+<li>CPU/memory requests, limits and actual usage.</li>
+<li>Image pull failures and registry latency.</li>
+<li>Argo CD sync/health state and reconciliation failures.</li>
+<li>Namespace quota utilization and cluster scheduling pressure.</li>
+</ul>
+<p>Use real observation windows to define SLOs. Do not treat a green rollout as proof that the application meets user-facing availability or latency objectives.</p>
+<h2 id="17-cleanup-and-rollback">17. Cleanup and rollback</h2>
+<p>Only clean up resources <strong>you created</strong> in the disposable namespace:</p>
+<pre class="bash" tabindex="0"><code>lab get service/demo-app deployment/demo-app -o custom-columns='KIND:.kind,NAME:.metadata.name,UID:.metadata.uid'
+# Compare with the recorded UIDs first. Skip missing or replaced objects.
+</code></pre>
+<p>After checking ownership, run <code>lab delete service/demo-app</code> and <code>lab delete deployment/demo-app</code> separately for the matching objects. Skip both if ownership is unclear. Delete quota, LimitRange or namespace <strong>only if</strong> you created them for an isolated lab and have explicit authorization. Never delete a shared environment namespace or another team's resources.</p>
+<p>If Argo CD manages these resources, remove them through the approved GitOps change rather than repeatedly deleting live objects.</p>
+<h2 id="18-acceptance-checklist">18. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Correct cluster context and namespace verified.</label></li>
+<li><label><input type="checkbox">Namespace security and quota controls reviewed.</label></li>
+<li><label><input type="checkbox">Deployment image pinned to an actual verified digest.</label></li>
+<li><label><input type="checkbox">Non-root runtime and restricted security context validated.</label></li>
+<li><label><input type="checkbox">Two replicas become available.</label></li>
+<li><label><input type="checkbox">Startup, readiness and liveness probes function.</label></li>
+<li><label><input type="checkbox">Service routes to ready endpoints.</label></li>
+<li><label><input type="checkbox">Resource requests and limits are present.</label></li>
+<li><label><input type="checkbox">Invalid digest failure is diagnosed and recovered.</label></li>
+<li><label><input type="checkbox">Readiness failure is diagnosed and recovered.</label></li>
+<li><label><input type="checkbox">Service selector failure is diagnosed and recovered.</label></li>
+<li><label><input type="checkbox">GitLab CI vs Argo CD responsibilities explained.</label></li>
+<li><label><input type="checkbox">GitOps rollback path documented.</label></li>
+<li><label><input type="checkbox">No production namespace or credentials changed.</label></li>
+</ul>
+<h2 id="19-evidence-worksheet">19. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 026 — KUBERNETES DEPLOYMENT FUNDAMENTALS
+Date:
+Cluster/context:
+Namespace:
+Approved image repository and digest:
+Deployment and Service UIDs:
+Deployment replicas desired/available:
+Pod UID / node placement:
+Runtime UID and security controls:
+Startup/readiness/liveness status:
+Service and EndpointSlices:
+Health endpoint response:
+Resource requests and limits:
+Quota utilization:
+Rollout duration:
+Failure injection A / recovery:
+Failure injection B / recovery:
+Failure injection C / recovery:
+Failure injection D / recovery:
+Failure injection E / recovery:
+In-cluster client and Service response:
+GitOps desired-state review:
+Reviewer:
+Open risks and owners:</code></pre>
+<h2 id="20-knowledge-checks">20. Knowledge checks</h2>
+<ol type="1">
+<li>What is the difference between a Pod, ReplicaSet and Deployment?</li>
+<li>Why can a Pod be Running but not Ready?</li>
+<li>How does a Service determine which Pods receive traffic?</li>
+<li>Why does an immutable image digest matter for GitOps rollback?</li>
+<li>What does <code>maxUnavailable: 0</code> require from cluster capacity?</li>
+<li>Why can manual <code>kubectl rollout undo</code> conflict with Argo CD reconciliation?</li>
+<li>Why do four namespaces in one cluster share important failure domains?</li>
+<li>What should GitLab CI do before proposing a GitOps promotion?</li>
+</ol>
+<h2 id="21-completion">21. Completion</h2>
+<p><strong>Pass:</strong> An approved disposable workload is deployed by digest, is healthy behind a ClusterIP Service, and the operator demonstrates safe diagnosis and recovery from image, readiness, scheduling and Service configuration failures.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployment behavior</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Services</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlices</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Resource requests and limits</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">ResourceQuota</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/controlling-access/">Kubernetes API access</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">Startup, readiness and liveness probes</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/">Port forwarding</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_apply/">kubectl apply</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_undo/">Rollout undo</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/containers/images/">Container images</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD auto-sync</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab job rules</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/">Service debugging</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">Authorization checks</a></li>
+<li><a href="https://github.com/yannh/kubeconform">Kubeconform schema locations</a></li>
+<li><a href="https://github.com/yannh/kubernetes-json-schema/tree/master/v1.34.0-standalone-strict">Kubernetes JSON schemas for offline validation</a></li>
+</ul>
+<hr>
+<p><a href="../05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.html">← Previous · 025</a> · <a href="../index.html">GitOps index</a> · <a href="027-kubernetes-configuration-management-secrets-environment-isolation-gitops.html">Next · 027 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md">Markdown source</a></footer></main></div></body></html>

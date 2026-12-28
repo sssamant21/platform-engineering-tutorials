@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 093 — Enterprise GitOps Business Continuity, Chaos Engineering and Disaster Recovery Game Days</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-business-continuity-versus-disaster-recovery">2. Business continuity versus disaster recovery</a><a href="#3-architecture-and-failure-domain-model">3. Architecture and failure-domain model</a><a href="#4-game-day-operating-model">4. Game-day operating model</a><a href="#5-scenario-selection-and-maturity-ladder">5. Scenario selection and maturity ladder</a><a href="#6-preflight-for-hands-on-labs">6. Preflight for hands-on labs</a><a href="#7-hands-on-labs-18">7. Hands-on labs (18)</a><a href="#8-twenty-troubleshooting-scenarios">8. Twenty troubleshooting scenarios</a><a href="#9-eight-recovery-runbooks">9. Eight recovery runbooks</a><a href="#10-incident-communications-and-roles">10. Incident communications and roles</a><a href="#11-recovery-metrics">11. Recovery metrics</a><a href="#12-acceptance-scorecard-100-points">12. Acceptance scorecard (100 points)</a><a href="#13-game-day-evidence-template">13. Game-day evidence template</a><a href="#14-cleanup-and-definition-of-done">14. Cleanup and definition of done</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-093--enterprise-gitops-business-continuity-chaos-engineering-and-disaster-recovery-game-days">Chapter 093 — Enterprise GitOps Business Continuity, Chaos Engineering and Disaster Recovery Game Days</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 19:</strong> Enterprise Reliability, Disaster Recovery and Resilience<br>
+<strong>Chapter:</strong> 093 / 100<br>
+<strong>Audience:</strong> SRE, Platform Engineering, DBRE, Incident Command, Security and Release Engineering</p>
+<blockquote>
+<p><strong>Mandatory safety:</strong> All fault injection is restricted to an approved disposable staging environment. Do not disrupt production DNS, databases, identity, Argo CD, shared nodes or customer traffic. Game-day scenarios are educational examples; operator approval and tested rollback are required.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Design a business continuity plan (BCP) spanning people, processes, dependencies and technical recovery; apply hypothesis-driven chaos engineering; construct measurable game days; demonstrate incident coordination, safe fault containment, RTO/RPO evidence, recovery and failback; and score operational readiness.</p>
+<h2 id="2-business-continuity-versus-disaster-recovery">2. Business continuity versus disaster recovery</h2>
+<p>Business continuity includes alternative operational procedures, communications, staffing, vendors, customer commitments, release freezes and manual workarounds. Disaster recovery is the technical restoration of systems and data. High availability minimizes interruptions within a failure domain. Chaos engineering tests resilience hypotheses under controlled, bounded faults.</p>
+<p>A successful Argo CD sync does not prove business continuity: the app may still be unavailable, its data stale, or its users unable to authenticate. Test an actual business transaction.</p>
+<h3 id="worked-continuity-plan">Worked continuity plan</h3>
+<p>A synthetic order service loses access to its database. The business owner authorizes read-only order history only when its freshness is known and displayed. Otherwise show an unavailable status. Suspend confirmations until durable writes are verified.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Decision</th>
+<th>Owner</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Activate fallback</td>
+<td>Incident commander and business owner</td>
+<td>Impact start, affected functions and agreed maximum interruption</td>
+</tr>
+<tr class="even">
+<td>Record deferred requests</td>
+<td>Operations lead</td>
+<td>Approved independent queue, unique request IDs, expiry and capacity</td>
+</tr>
+<tr class="odd">
+<td>Stop intake</td>
+<td>Safety officer</td>
+<td>Queue full, ambiguous acknowledgement, compromised access or loss of monitoring</td>
+</tr>
+<tr class="even">
+<td>Resume processing</td>
+<td>Data lead</td>
+<td>One proven writer, deduplicated replay and reconciled request ledger</td>
+</tr>
+<tr class="odd">
+<td>Return to normal</td>
+<td>Business owner</td>
+<td>Verified client transaction, cleared backlog and accepted residual risk</td>
+</tr>
+</tbody>
+</table>
+</div><p>If a durable independent queue is unavailable, reject new requests explicitly. Never report an uncommitted order as accepted. Rehearse a responder handoff and a vendor outage using an offline copy of the contact list. Agree how long the fallback can operate before escalation.</p>
+<h2 id="3-architecture-and-failure-domain-model">3. Architecture and failure-domain model</h2>
+<pre class="text" tabindex="0"><code>Business service + user journeys + SLOs
+           |
+   Incident command / BCP
+           |
+  Git + CI + registry + identity
+           |
+  Argo CD / Kubernetes / network
+           |
+  Stateful DB + secrets + storage
+           |
+  Traffic routing + user verification
+           |
+  Independent telemetry and evidence</code></pre>
+<p>Model independent and correlated failure domains: process, pod, node, AZ, region, cloud account, Git provider, identity provider, secrets provider and external dependencies. Include shared services that can make a multi-region architecture fail together.</p>
+<h2 id="4-game-day-operating-model">4. Game-day operating model</h2>
+<p><strong>Hypothesis:</strong> a specific fault should not violate a defined business SLO, or should recover within an approved RTO.<br>
+<strong>Steady state:</strong> baseline error rate, latency, successful transactions, Argo CD reconciliation delay, replica lag and service availability.<br>
+<strong>Injection:</strong> a narrowly scoped, reversible fault with an owner, maximum duration and independent safety monitor.<br>
+<strong>Observation:</strong> compare steady state against fault-period and recovery metrics.<br>
+<strong>Recovery:</strong> execute the documented runbook and verify user-facing transactions, not merely healthy Pods.<br>
+<strong>Learning:</strong> publish evidence, corrective actions and next drill.</p>
+<h3 id="example-hypothesis-and-stop-conditions">Example hypothesis and stop conditions</h3>
+<p>For an isolated Git dependency drill, collect ten minutes of baseline data with one synthetic client transaction every ten seconds. Require all 60 checks to succeed. Test an uncached approved revision against an unavailable mock Git endpoint. Expect a comparison alert within 90 seconds and uninterrupted existing client traffic. Restore the endpoint as soon as the alert fires. Stop at 90 seconds if detection fails. Configure an independent 120-second maximum fault lifetime and test its expiry in advance.</p>
+<p>Abort immediately on a failed or missed client check, unexpected target, lost safety signal or uncertain data integrity. Confirm fault removal even if the injector exits. Require convergence to the approved revision within five minutes of removal and twelve consecutive successful ten-second checks. A missed detection deadline fails the drill even if recovery succeeds. These limits are illustrative and specific to this scenario.</p>
+<h3 id="safety-guardrails">Safety guardrails</h3>
+<ul>
+<li>Confirm cluster context, namespace, ownership, workload labels, approvals and rollback before touching resources.</li>
+<li>Prefer simulation and tabletop exercises before real injection; use disposable resources and synthetic data.</li>
+<li>Predefine stop thresholds for errors, latency, data loss, blast radius and unexpected dependencies.</li>
+<li>Keep a safety officer independent from the injector; stop immediately if observability is lost.</li>
+<li>Do not test database failover without fencing guarantees, or delete the only viable backup.</li>
+<li>Never use production secrets or tokens in captured evidence.</li>
+</ul>
+<h2 id="5-scenario-selection-and-maturity-ladder">5. Scenario selection and maturity ladder</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Level</th>
+<th>Exercise</th>
+<th>Required proof</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td>Tabletop and dependency mapping</td>
+<td>Owners, runbooks, communications</td>
+</tr>
+<tr class="even">
+<td>1</td>
+<td>Synthetic endpoint failure</td>
+<td>Alerting, containment, recovery</td>
+</tr>
+<tr class="odd">
+<td>2</td>
+<td>Disposable Pod/node failure</td>
+<td>Placement and SLO evidence</td>
+</tr>
+<tr class="even">
+<td>3</td>
+<td>Isolated dependency outage</td>
+<td>Graceful degradation and retry</td>
+</tr>
+<tr class="odd">
+<td>4</td>
+<td>Clean-room restore</td>
+<td>Verified data and GitOps bootstrap</td>
+</tr>
+<tr class="even">
+<td>5</td>
+<td>Staging regional recovery</td>
+<td>Fencing, cutover and failback</td>
+</tr>
+<tr class="odd">
+<td>6</td>
+<td>Coordinated staging exercise</td>
+<td>Independent stop, fallback operations and verified handoff</td>
+</tr>
+</tbody>
+</table>
+</div><p>Advance only when the prior level is demonstrably safe and repeatable.</p>
+<h2 id="6-preflight-for-hands-on-labs">6. Preflight for hands-on labs</h2>
+<p>Save this helper as game-context.sh in a trusted directory. Run each later Bash block separately from that directory. Use a single trusted kubeconfig and context names from approved inventory. Supply the kube-system UID of each cluster as MGMT_UID or LAB_UID and the workload namespace UID as LAB_NS_UID. Verify the cloud account, API endpoint, TLS trust and operator independently. Use read-only credentials. The examples assume a management namespace named argocd.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+LAB_NS=gitops-chaos-lab
+LAB_DEPLOY=synthetic-api
+game_context() {
+  local context expected actual
+  : "${LAB_CONFIG:?}"
+  case "$1" in
+    management) context=${MGMT_CONTEXT:?}; expected=${MGMT_UID:?} ;;
+    workload) context=${LAB_CONTEXT:?}; expected=${LAB_UID:?} ;;
+    *) return 2 ;;
+  esac
+  k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$context" --request-timeout=20s)
+  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
+  [[ "$actual" == "$expected" ]] || return 1
+  if [[ "$1" == workload ]]; then
+    actual=$("${k[@]}" get namespace "$LAB_NS" -o jsonpath='{.metadata.uid}') || return 1
+    [[ "$actual" == "${LAB_NS_UID:?}" ]] || return 1
+  fi
+}</code></pre>
+<p>Run the helper calls as standalone statements under the script's fail-fast settings. Any missing input, denial or mismatch stops the exercise. For another region use its separately verified inventory in a fresh session. Check fault-tool versions, permissions and namespace isolation before use. These commands inspect state only.</p>
+<h2 id="7-hands-on-labs-18">7. Hands-on labs (18)</h2>
+<p>For each lab, record the hypothesis, owner, expected baseline, scope, abort thresholds, rollback owner, evidence type and UTC timeline. Test one fault at a time. Use RB-02 for every stop. Restore and verify baseline before the next exercise. Keep test messages on exercise channels.</p>
+<h3 id="lab-01--establish-recovery-baseline">Lab 01 — Establish recovery baseline</h3>
+<p>Record independent client success, latency, revision, image digest, ready endpoints and reconciliation age. Confirm that the operator and safety observer see the same healthy baseline.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context management
+"${k[@]}" -n argocd get applications.argoproj.io,applicationsets.argoproj.io
+game_context workload
+"${k[@]}" -n "$LAB_NS" get deployments,pods,services -o wide</code></pre>
+<p><strong>Acceptance.</strong> Every signal has an owner, timestamp and approved target.</p>
+<h3 id="lab-02--dependency-graph-tabletop">Lab 02 — Dependency graph tabletop</h3>
+<p>Map Git, runner, registry, DNS, identity, backup, KMS, storage and traffic dependencies. Remove one shared identity provider on paper. Walk through fallback access and vendor escalation.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context management
+"${k[@]}" -n argocd get deployments,statefulsets
+game_context workload
+"${k[@]}" get storageclasses</code></pre>
+<p><strong>Acceptance.</strong> The team can locate independent recovery access and name the first blocked business function.</p>
+<h3 id="lab-03--game-day-roles">Lab 03 — Game-day roles</h3>
+<p>Assign the Section 10 roles. Have the primary responder hand off to a backup. Ask the incoming responder to repeat the next decision, deadline and stop signal.</p>
+<p><strong>Acceptance.</strong> Record explicit acceptance and UTC transfer time. Without acknowledgement, the outgoing responder retains ownership and escalates.</p>
+<h3 id="lab-04--synthetic-service-probe">Lab 04 — Synthetic service probe</h3>
+<p>Use a dedicated staging hostname whose synthetic read endpoint returns the literal body ready. The check below accepts only HTTP 200 with that body. It does not establish write safety.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+: "${APPROVED_LAB_HOST:?}"
+[[ "$APPROVED_LAB_HOST" =~ ^[a-z0-9][a-z0-9.-]+$ ]]
+reply=$(curl -q -fsS --connect-timeout 2 --max-time 5 \
+  --write-out '|%{http_code}' "https://$APPROVED_LAB_HOST/health")
+[[ "$reply" == 'ready|200' ]]</code></pre>
+<p><strong>Acceptance.</strong> Use the approved transaction harness separately to create a unique synthetic order, read it back and retry with the same idempotency key. Verify exactly one durable record. If a write times out, check its status before retrying.</p>
+<h3 id="lab-05--git-outage-simulation">Lab 05 — Git outage simulation</h3>
+<p>Use the Section 4 mock Git outage. Compare the last observed revision with a newly approved test commit. A cached render may mask the fault.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context management
+"${k[@]}" -n argocd get applications.argoproj.io,applicationsets.argoproj.io
+"${k[@]}" -n argocd get pods -o wide</code></pre>
+<p><strong>Acceptance.</strong> Measure alert latency and verify convergence after restoring access. Use independent transaction evidence throughout.</p>
+<h3 id="lab-06--registry-outage-simulation">Lab 06 — Registry outage simulation</h3>
+<p>Isolate a disposable registry endpoint and request a policy-approved image on a fresh lab node. Keep the healthy baseline serving. Distinguish a rejected admission request from an admitted Pod waiting on a pull.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" -n "$LAB_NS" get deployment "$LAB_DEPLOY"
+"${k[@]}" -n "$LAB_NS" get events --sort-by=.metadata.creationTimestamp -o custom-columns=OBJECT:.involvedObject.name,REASON:.reason</code></pre>
+<p><strong>Acceptance.</strong> Correlate the failure with the registry and confirm a cold pull of the verified digest after recovery. Event creation order may hide repeated occurrences.</p>
+<h3 id="lab-07--controller-pod-failure">Lab 07 — Controller pod failure</h3>
+<p>Record controller shard ownership before a bounded interruption of one disposable replica. Check an affected and an unaffected cluster. Do not assume a second replica immediately takes over the same shard.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context management
+"${k[@]}" -n argocd get pods,deployments,statefulsets,pdb -o wide</code></pre>
+<p><strong>Acceptance.</strong> Capture oldest pending change, queue recovery and convergence to the approved revision for each destination.</p>
+<h3 id="lab-08--dns-failure-tabletop">Lab 08 — DNS failure tabletop</h3>
+<p>Identify the configured resolver, cache and upstream DNS path. Compare a simulated resolution failure with a ClusterIP that resolves but has no usable backends.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" -n "$LAB_NS" get services,endpointslices.discovery.k8s.io</code></pre>
+<p><strong>Acceptance.</strong> Explain how to verify resolution, backend readiness and TLS separately without changing cluster DNS.</p>
+<h3 id="lab-09--network-partition-model">Lab 09 — Network partition model</h3>
+<p>Use a disposable non-host-network client and baseline new connections to the test API and a control endpoint. Model a single blocked path. Check every applicable allow rule because NetworkPolicy permissions combine additively.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" -n "$LAB_NS" get networkpolicies.networking.k8s.io
+"${k[@]}" -n "$LAB_NS" get pods -o wide</code></pre>
+<p><strong>Acceptance.</strong> For a live lab require dataplane evidence, continued control traffic and restored new connections after cleanup. A timeout alone is inconclusive.</p>
+<h3 id="lab-10--planned-node-maintenance-and-node-loss-limits">Lab 10 — Planned node maintenance and node-loss limits</h3>
+<p>Rehearse planned maintenance on an approved dedicated node. Check every resident workload, available capacity, volume topology and applicable eviction budgets. Stop if eviction is blocked. Never bypass the budget.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" get nodes -L topology.kubernetes.io/zone
+"${k[@]}" -n "$LAB_NS" get pdb,pods -o wide</code></pre>
+<p><strong>Acceptance.</strong> Verify replacement placement, client health and restoration of scheduling eligibility. A drain exercises voluntary eviction. Model abrupt node loss separately and do not claim zone-loss tolerance.</p>
+<h3 id="lab-11--admission-outage-tabletop">Lab 11 — Admission outage tabletop</h3>
+<p>Inspect matching rules, namespace scope, timeout and failurePolicy. Walk through both a transport timeout and an explicit denial. Fail rejects on webhook error. Ignore lets admission continue on that error. An explicit denial still rejects a matching request.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" get validatingwebhookconfigurations,mutatingwebhookconfigurations</code></pre>
+<p><strong>Acceptance.</strong> Identify an approved recovery path for the webhook itself. Do not weaken shared policies.</p>
+<h3 id="lab-12--secrets-dependency-outage">Lab 12 — Secrets dependency outage</h3>
+<p>Use an isolated mock secret provider. Compare the provider version, controller refresh, mounted version and actual process adoption using nonsecret markers. The command assumes External Secrets Operator is installed.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" -n "$LAB_NS" get externalsecrets.external-secrets.io -o name</code></pre>
+<p><strong>Acceptance.</strong> Verify stale-version detection, fresh access after restoration and denial for an unrelated identity. For environment-variable consumers recreate the disposable Pods under review.</p>
+<h3 id="lab-13--capacity-saturation">Lab 13 — Capacity saturation</h3>
+<p>Set a load ceiling, cost limit, duration and automatic stop. Increase synthetic demand in steps. Verify requests and HPA bounds first. The top command requires the resource metrics API.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" -n "$LAB_NS" top pods
+"${k[@]}" -n "$LAB_NS" get hpa,resourcequota</code></pre>
+<p><strong>Acceptance.</strong> Measure latency, errors, saturation, alert delivery and stabilization after stopping demand. Distinguish a quota rejection from a Pending Pod.</p>
+<h3 id="lab-14--backup-restore-game-day">Lab 14 — Backup restore game day</h3>
+<p>Use the <a href="092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.html">Chapter 092</a> namespace-mapping fixture with its original namespace checks. Restore to independent storage for the separate database exercise. Confirm the controller and backup location before reading results.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context workload
+"${k[@]}" -n velero get backups.velero.io,restores.velero.io</code></pre>
+<p><strong>Acceptance.</strong> Verify item-level status and marker contents. A ConfigMap restore cannot establish database recoverability. Compare the recovered transaction ledger and application invariants separately.</p>
+<h3 id="lab-15--database-writer-fencing-tabletop">Lab 15 — Database writer fencing tabletop</h3>
+<p>Present three simulated states to the data lead. The former primary is unreachable, the fence is confirmed but replay is incomplete, or the fence and final consistency checks are verified.</p>
+<p><strong>Acceptance.</strong> Keep the first two cases read-only. Only the third may proceed to an approved promotion decision. Record decision quality as tabletop evidence. Actual fencing needs a separate reconnect and write-denial test.</p>
+<h3 id="lab-16--regional-failover-dry-run">Lab 16 — Regional failover dry run</h3>
+<p>Rebuild a secondary sandbox using its verified context and approved Git revision. Test private routing and read-only operations without changing live DNS. Compare exact targets, roles, approved artifact digests and recovery point.</p>
+<pre class="bash" tabindex="0"><code>source ./game-context.sh || exit 1
+game_context management
+"${k[@]}" -n argocd get applications.argoproj.io,applicationsets.argoproj.io
+game_context workload
+"${k[@]}" -n "$LAB_NS" get deployments,pods,services -o wide</code></pre>
+<p><strong>Acceptance.</strong> Record rebuild time, verified point and unresolved dependencies. Without interruption and client cutover, end-to-end downtime is unmeasured.</p>
+<h3 id="lab-17--failback-rehearsal">Lab 17 — Failback rehearsal</h3>
+<p>For a tabletop, document the reverse path. For an approved live staging rehearsal, begin only with verified recovery-site authority. Replay recovery writes into the isolated original site. Quiesce and fence the current writer before final catch-up and reverse promotion.</p>
+<p><strong>Acceptance.</strong> Verify parity, former-writer denial, one successful client write/read and downstream processing. If authority is uncertain stop writes and use RB-07. A plan alone is not live evidence.</p>
+<h3 id="lab-18--blind-game-day-and-assessment">Lab 18 — Blind game day and assessment</h3>
+<p>The safety officer selects one previously tested scenario. Responders may be unaware of the fault, but the safety team must know the target, duration, stop procedure and expected impact. Observe detection, handoff, mitigation and recovery.</p>
+<p><strong>Acceptance.</strong> Compare timestamps and independent evidence with approved targets. Apply Section 12 and record incomplete tests without awarding operational acceptance.</p>
+<h2 id="8-twenty-troubleshooting-scenarios">8. Twenty troubleshooting scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Failure</th>
+<th>Initial evidence</th>
+<th>Response and recovery gate</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Git provider unreachable</td>
+<td>Resolver, TLS and fetch errors from repo-server</td>
+<td>Freeze releases and verify an uncached fetch of the approved commit after repair</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Git mirror lag</td>
+<td>Approved SHA versus mirror ref and object availability</td>
+<td>Hold promotion until history and required artifacts match</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>OCI registry unavailable</td>
+<td>Admission result, pull events and registry availability</td>
+<td>Restore access and verify cold pull by digest</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Image signature mismatch</td>
+<td>Digest, trusted signer and policy decision</td>
+<td>Quarantine artifact and require verified replacement under unchanged policy</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Argo CD repo-server OOM</td>
+<td>Termination reason and peak render memory</td>
+<td>Bound parallelism and verify representative renders under load</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Application controller backlog</td>
+<td>Oldest queued item and affected shard</td>
+<td>Repair bottleneck and verify convergence across destinations</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Redis unavailable</td>
+<td>Argo CD cache connectivity and authentication</td>
+<td>Restore approved cache service and check fresh comparisons</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Cluster API throttling</td>
+<td>Client limiter messages versus server 429s</td>
+<td>Reduce bursts and check request latency and queue drain</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>CoreDNS failure</td>
+<td>Resolver endpoints and upstream response codes</td>
+<td>Repair affected path and verify fresh internal and external lookups</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Ingress certificate expiry</td>
+<td>Served chain, hostname and validity by ingress address</td>
+<td>Renew via approved issuer and verify every endpoint with TLS checks enabled</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>External Secrets sync failure</td>
+<td>Provider version and refresh conditions</td>
+<td>Repair binding and verify process adoption by marker</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>KMS access denied</td>
+<td>Audit denial, principal, key location and state</td>
+<td>Restore minimal authorized access and test synthetic decryption</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Admission webhook timeout</td>
+<td>Matched request, webhook latency, endpoints and policy</td>
+<td>Recover webhook and retest allowed and denied fixtures</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Zone disruption</td>
+<td>Zone placement, node conditions and available replicas</td>
+<td>Restore capacity and verify topology and client health after rescheduling</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Storage volume attach failure</td>
+<td>Attach events, volume zone and previous attachment</td>
+<td>Prove old host isolation before provider recovery and check data integrity</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Database replication lag</td>
+<td>Durable replay position versus acknowledged ledger</td>
+<td>Hold promotion until replay and recovery target are verified</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Unfenced old primary</td>
+<td>Writer lease and storage access from former site</td>
+<td>Block writes and require confirmed fencing including reconnect denial</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Backup restore incomplete</td>
+<td>Skipped objects, volume status and restore errors</td>
+<td>Correct dependencies and repeat into clean isolation before validation</td>
+</tr>
+<tr class="odd">
+<td>19</td>
+<td>Telemetry outage</td>
+<td>Missing heartbeat and independent probe coverage</td>
+<td>Stop injection and verify end-to-end alert delivery before retry</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td>Secondary region capacity exhausted</td>
+<td>Quota, scheduling events and load headroom</td>
+<td>Hold traffic shift until capacity passes representative synthetic load</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-eight-recovery-runbooks">9. Eight recovery runbooks</h2>
+<p>For each runbook record the change ID, operator, timestamps, sanitized actions, stop decisions, measured impact and owner signoff in Section 13. If a gate fails, stop and escalate to incident command.</p>
+<h3 id="rb-01--game-day-authorization">RB-01 — Game-day authorization</h3>
+<p>Approve hypothesis, blast radius, fault owner, rollback, abort thresholds and evidence store and test independent expiry. Announce start and stop window.</p>
+<h3 id="rb-02--safety-stop">RB-02 — Safety stop</h3>
+<p>On unknown context, production impact, data inconsistency, SLO breach or missing owner: halt injection, verify fault removal independently, revert only approved isolated changes, confirm user impact and escalate.</p>
+<h3 id="rb-03--git-and-registry-failure">RB-03 — Git and registry failure</h3>
+<p>Check source reachability, pinned revision and digest; hold new releases, preserve running service, recover trusted mirror and validate provenance.</p>
+<h3 id="rb-04--argo-cd-degradation">RB-04 — Argo CD degradation</h3>
+<p>Inspect controller/repo-server metrics, queues and events; restore capacity or connectivity and verify convergence without mass pruning.</p>
+<h3 id="rb-05--cluster-and-network-impairment">RB-05 — Cluster and network impairment</h3>
+<p>Assess API, CNI, DNS, ingress and quotas; preserve control-plane evidence, use provider-supported recovery and run synthetic tests.</p>
+<h3 id="rb-06--secrets-and-identity-outage">RB-06 — Secrets and identity outage</h3>
+<p>Validate IdP, KMS, workload identity and external secrets; recover approved DR credentials without logging plaintext.</p>
+<h3 id="rb-07--data-recovery-and-fencing">RB-07 — Data recovery and fencing</h3>
+<p>Identify last consistent restore point, require old-writer isolation before promotion, confirm the former writer cannot write even after reconnect and verify transaction invariants against the independent ledger.</p>
+<h3 id="rb-08--region-failover-and-failback">RB-08 — Region failover and failback</h3>
+<p>Apply RB-07 before either promotion. Gate progressive traffic cutover on verified service and data health, monitor clients, re-seed the fenced old region and require Lab 17 before returning traffic.</p>
+<h2 id="10-incident-communications-and-roles">10. Incident communications and roles</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Role</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Incident commander</td>
+<td>Declares event, sets priority, authorizes recovery strategy</td>
+</tr>
+<tr class="even">
+<td>Safety officer</td>
+<td>Independently monitors stop conditions and can halt test</td>
+</tr>
+<tr class="odd">
+<td>Platform lead</td>
+<td>Kubernetes, Argo CD, CI and artifact recovery</td>
+</tr>
+<tr class="even">
+<td>Database lead</td>
+<td>Data integrity, restore point, fencing and single-writer proof</td>
+</tr>
+<tr class="odd">
+<td>Security lead</td>
+<td>Identity, secret recovery, approvals and audit</td>
+</tr>
+<tr class="even">
+<td>Communications lead</td>
+<td>Stakeholder updates, status timeline and external coordination</td>
+</tr>
+<tr class="odd">
+<td>Observer/scribe</td>
+<td>Evidence, metrics, timestamps and corrective actions</td>
+</tr>
+</tbody>
+</table>
+</div><p>At handoff, record impact, active mitigations, outstanding risks, decision owner and the incoming commander’s acknowledgement. Use a fixed update cadence agreed during the preflight. Do not report “recovered” until a synthetic business transaction passes and relevant data invariants are verified.</p>
+<h2 id="11-recovery-metrics">11. Recovery metrics</h2>
+<ul>
+<li><strong>Detection time:</strong> first fault to actionable alert.</li>
+<li><strong>Mitigation time:</strong> first actionable alert to contained customer impact.</li>
+<li><strong>Recovery duration:</strong> from first service impact to verified restoration of the agreed business function, including the required stability interval. Compare with the recovery time objective (RTO). Record declaration separately.</li>
+<li><strong>Recovery point gap:</strong> elapsed time from the latest consistent recovered checkpoint to the disruption boundary. Compare with the recovery point objective (RPO). Verify the complete transaction prefix against an independent durable ledger. A recent row can conceal earlier gaps. Without trustworthy timestamps or a verified checkpoint report unknown.</li>
+<li><strong>Reconciliation recovery:</strong> time from restoring source access to stable health at the approved revision.</li>
+<li><strong>Request error budget:</strong> divide bad eligible requests attributable to the exercise by the allowed bad requests for the entire SLO window. Use the same population and window for the denominator. With 100,000 eligible requests and a 99.9% target, 100 failures are allowed. Twenty exercise failures consume 20% of that budget. Report separately from previous consumption. Zero eligible requests or zero budget makes this ratio undefined. Keep synthetic staging traffic separate from production accounting.</li>
+</ul>
+<p>For example, impact begins at 10:00 UTC, declaration follows at 10:04 and verified stable recovery occurs at 10:17. A consistent checkpoint at 09:58 gives a two-minute gap. A five-minute RPO passes while a fifteen-minute RTO fails.</p>
+<h3 id="offline-ledger-exercise">Offline ledger exercise</h3>
+<p>Use synthetic committed IDs in commit order and an independent recovered snapshot taken before reopening writes. Each ID represents one durable order. This example assumes a single ordered stream, no deletes and no in-flight transactions. Only a missing suffix is a candidate for loss measurement. Investigate every discrepancy before replay. Check amounts, side effects and cross-table consistency separately.</p>
+<pre class="python" tabindex="0"><code>def missing_suffix(committed, recovered):
+    for stream in (committed, recovered):
+        if not isinstance(stream, list) or any(
+            not isinstance(key, str) or not key.strip() for key in stream
+        ):
+            raise ValueError("expected a list of nonblank order IDs")
+        if len(set(stream)) != len(stream):
+            raise ValueError("duplicate durable order")
+    if not committed or not recovered:
+        raise ValueError("insufficient checkpoint evidence")
+    if recovered != committed[:len(recovered)]:
+        raise ValueError("gap, unexpected order or divergent history")
+    return committed[len(recovered):]
+
+
+assert missing_suffix(["A", "B", "C"], ["A", "B"]) == ["C"]</code></pre>
+<h2 id="12-acceptance-scorecard-100-points">12. Acceptance scorecard (100 points)</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Category</th>
+<th style="text-align: right;">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>BCP scope, owners and dependency inventory</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Hypotheses, baselines and safe blast radius</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Detection, telemetry and synthetic checks</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Fault containment and recovery execution</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Backup, data integrity and writer fencing</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Regional failover/failback evidence</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>Incident command and communications</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr class="even">
+<td>RCA, remediation and retest plan</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>Require at least 90 points. Award each row in full only with evidence for every listed element, otherwise award zero. Mandatory gates override the score. Require approved isolation, tested stop and rollback, successful business transaction, protected secrets, continuous single-writer enforcement, verified integrity and both recovery objectives met. A breached gate fails the drill. Missing mandatory evidence leaves acceptance pending. A tabletop or dry run can meet its learning objectives while operational acceptance remains pending.</p>
+<h2 id="13-game-day-evidence-template">13. Game-day evidence template</h2>
+<pre class="text" tabindex="0"><code>Game-day ID / date / environment:
+Business service and SLO:
+Hypothesis and injected fault:
+Change approval / safety officer:
+Baseline and abort thresholds:
+Evidence type / fault expiry / removal verified:
+Injection UTC / impact UTC / declaration UTC / detection UTC / mitigation UTC / recovery UTC:
+Checkpoint UTC / ledger discrepancies:
+RPO target and measured gap / RTO target and measured duration:
+Mandatory gates and evidence links:
+Argo CD revision / application health:
+Synthetic transaction result:
+Database consistency / fencing proof:
+Rollback executed?:
+Communications timeline:
+Pass/fail and score:
+Corrective actions / owners / due dates:
+Next retest:</code></pre>
+<h2 id="14-cleanup-and-definition-of-done">14. Cleanup and definition of done</h2>
+<p>Remove only explicitly identified disposable chaos resources after verifying the test application's steady state, authoritative database writer, GitOps revision and user-facing health. Preserve the approved evidence packet and audit trail. A game day is complete only when findings are assigned owners and deadlines, the recovery playbook is updated, and a follow-up test is scheduled.</p>
+<h3 id="primary-references">Primary references</h3>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">Admission webhook failure policy</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">NetworkPolicy isolation</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/">Resource metrics prerequisites</a></li>
+<li><a href="https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide">Google Cloud disaster recovery planning</a></li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">SRE alerting and error budgets</a></li>
+<li><a href="https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html">AWS FIS stop conditions</a></li>
+<li><a href="https://sre.google/sre-book/managing-incidents/">Incident command and handoff</a></li>
+</ul>
+<hr>
+<p><a href="092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.html">← Previous · 092</a> · <a href="../index.html">GitOps index</a> · <a href="094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.html">Next · 094 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/19-enterprise-reliability-disaster-recovery/093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md">Markdown source</a></footer></main></div></body></html>

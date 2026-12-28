@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 016 — GitLab Runner Architecture, Executors, Registration and Lifecycle</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-gitlab-runner-architecture">2. GitLab Runner architecture</a><a href="#3-runner-types-and-scopes">3. Runner types and scopes</a><a href="#4-executor-comparison">4. Executor comparison</a><a href="#5-modern-runner-creation-and-authentication">5. Modern runner creation and authentication</a><a href="#6-hands-on-lab--isolated-docker-runner">6. Hands-on lab — isolated Docker runner</a><a href="#7-production-runner-pool-design">7. Production runner-pool design</a><a href="#8-runner-observability-and-capacity">8. Runner observability and capacity</a><a href="#9-troubleshooting-runbook">9. Troubleshooting runbook</a><a href="#10-acceptance-checklist">10. Acceptance checklist</a><a href="#11-evidence-template">11. Evidence template</a><a href="#12-knowledge-checks">12. Knowledge checks</a><a href="#13-completion-criteria">13. Completion criteria</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-016--gitlab-runner-architecture-executors-registration-and-lifecycle">Chapter 016 — GitLab Runner Architecture, Executors, Registration and Lifecycle</h1>
+<p><strong>Part 04 — Pipeline Design, Testing and Artifacts</strong> | <strong>Chapter 016 / 100</strong><br>
+<strong>Audience:</strong> Platform engineers, SREs, DevOps engineers and GitLab administrators<br>
+<strong>Lab:</strong> Disposable GitLab project and isolated Docker-based GitLab Runner<br>
+<strong>Cloud context:</strong> AWS EKS, Azure AKS and Google GKE; Dev/Test/Staging/Prod are namespaces in a shared cluster, not separate clusters.</p>
+<blockquote>
+<p><strong>Safety:</strong> Register only a runner you are authorized to manage. Use a disposable training machine or VM. Do not install a privileged runner on a production Kubernetes node, attach a host Docker socket to untrusted jobs, or place production credentials in runner configuration.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After this chapter, you should be able to:</p>
+<ol type="1">
+<li>Explain how GitLab schedules CI jobs onto runners.</li>
+<li>Compare shell, Docker, Kubernetes and other runner executors.</li>
+<li>Register a runner using a modern runner authentication token workflow.</li>
+<li>Configure runner tags, concurrency, protection and project/group scope.</li>
+<li>Run and troubleshoot a nonprivileged Docker executor job.</li>
+<li>Distinguish runner registration, token rotation, pause, retirement and cleanup.</li>
+<li>Plan secure runner pools for untrusted MR validation and trusted release automation.</li>
+<li>Collect operational evidence and define runner reliability indicators.</li>
+</ol>
+<h2 id="2-gitlab-runner-architecture">2. GitLab Runner architecture</h2>
+<ol type="1">
+<li>GitLab evaluates the pipeline and determines which jobs are ready. A runner manager requests work from GitLab.</li>
+<li>GitLab matches an eligible job to a runner using project availability, protection and tags. The runner must have every tag the job requests. Extra runner tags are permitted.</li>
+<li>The manager uses its configured executor to prepare the workspace and run the job. A tag such as <code>training-docker</code> is a label. GitLab does not infer Docker compatibility from the label.</li>
+<li>The runner reports status and sends logs and configured artifacts back to GitLab. A successful assignment can still fail during executor setup or image pull.</li>
+</ol>
+<p><strong>Runner and manager.</strong> The runner is the configuration in GitLab. A manager is the process on a host that requests jobs using the runner authentication token. Several managers can share a runner ID. Record the manager system ID when distinguishing hosts.</p>
+<p><strong>Trust boundary:</strong> A runner executes repository-controlled code. Treat jobs from unreviewed branches and external contributors as untrusted.</p>
+<h2 id="3-runner-types-and-scopes">3. Runner types and scopes</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Scope</th>
+<th>Typical ownership</th>
+<th>Considerations</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Instance runner</td>
+<td>Central platform team</td>
+<td>Broad blast radius; enforce trust boundaries</td>
+</tr>
+<tr class="even">
+<td>Group runner</td>
+<td>Team/platform group</td>
+<td>Inherited availability; review project access</td>
+</tr>
+<tr class="odd">
+<td>Project runner</td>
+<td>Project owner</td>
+<td>Smaller scope; easier isolation</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Protection</strong> is a setting on a runner. It restricts job eligibility to protected refs, with conditional MR access depending on project settings. A <strong>release pool</strong> is an operational grouping of runners assigned to trusted projects. Neither adds a fourth runner scope.</p>
+<p>Runner <em>scope</em> is not equivalent to isolation. A shared executor host can leak information through unsafe mounts, caches, privileged mode or poor tenant boundaries. Prefer separate runner infrastructure for materially different trust levels.</p>
+<h2 id="4-executor-comparison">4. Executor comparison</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Executor</th>
+<th>Isolation and operations</th>
+<th>Recommended use</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Shell</td>
+<td>Jobs run directly on runner host</td>
+<td>Only highly trusted, isolated workflows</td>
+</tr>
+<tr class="even">
+<td>Docker</td>
+<td>Jobs run in containers</td>
+<td>General CI with unprivileged configuration</td>
+</tr>
+<tr class="odd">
+<td>Kubernetes</td>
+<td>Jobs execute in cluster pods</td>
+<td>Scalable platform CI with hardened namespace and RBAC</td>
+</tr>
+<tr class="even">
+<td>SSH</td>
+<td>Remote execution</td>
+<td>Specialized legacy workflows; tightly restrict</td>
+</tr>
+<tr class="odd">
+<td>Docker Autoscaler</td>
+<td>Provisions instances for Docker jobs</td>
+<td>Elastic fleets with an approved autoscaler plugin</td>
+</tr>
+<tr class="even">
+<td>Instance</td>
+<td>Provisions instances for direct job execution</td>
+<td>Workloads requiring host access on dedicated capacity</td>
+</tr>
+<tr class="odd">
+<td>Custom</td>
+<td>Organization-defined executor</td>
+<td>Advanced use with operational ownership</td>
+</tr>
+</tbody>
+</table>
+</div><h3 id="docker-executor">Docker executor</h3>
+<p>Advantages: reproducible container environment, easy lab setup, straightforward resource controls.</p>
+<p>Risks: privileged mode, Docker socket mounting, shared host kernel, uncontrolled images and cache leakage. Container execution alone is not a strong hostile-tenant boundary.</p>
+<h3 id="kubernetes-executor">Kubernetes executor</h3>
+<p>Advantages: ephemeral job pods, scheduling, resource limits and namespace controls.</p>
+<p>Risks: runner service account privilege, pod admission, network access, node placement, secrets and cluster API permissions. <strong>Do not run untrusted CI on production workload nodes without deliberate hardening and isolation.</strong> For critical environments, dedicated CI clusters are preferable.</p>
+<h3 id="shell-executor">Shell executor</h3>
+<p>Shell jobs run on the host with the runner service identity. Avoid for untrusted merge requests and privileged shared hosts.</p>
+<h2 id="5-modern-runner-creation-and-authentication">5. Modern runner creation and authentication</h2>
+<p>Modern GitLab versions use a runner-creation workflow in the GitLab UI/API, which provides a runner authentication token, commonly beginning with <code>glrt-</code>. Legacy registration tokens and some old <code>gitlab-runner register</code> flags have been deprecated or restricted.</p>
+<p><strong>Use the workflow supported by your GitLab version.</strong> Create the runner in the authorized GitLab UI, set its description, tags, project/group scope and protection policy, and copy the authentication token securely. Never commit it or paste it into chat, screenshots or job logs.</p>
+<p>Use the interactive command in Section 6 once, after creating the project runner. Configure tags, untagged-job handling, scope and protection in GitLab. Supply the executor and fallback image during registration. The modern workflow stores an authentication token in the manager’s local configuration. Restrict access to that file and any backups. A CI job token has a separate purpose and lifetime.</p>
+<h3 id="rotation-and-incident-response">Rotation and incident response</h3>
+<p>When an administrator configures authentication token expiry, supported managers request a replacement before expiration. Check that the manager stays online and processes a known test job after rotation. If several managers share a token, verify each one independently. For suspected compromise isolate the host, revoke the affected credential through the approved reset or replacement process and rebuild from a trusted host. Pausing alone leaves the credential valid.</p>
+<h3 id="inspect-configuration">Inspect configuration</h3>
+<p>Typical location on a Linux service install: <code>/etc/gitlab-runner/config.toml</code>.</p>
+<pre class="toml" tabindex="0"><code>concurrent = 2
+check_interval = 3
+
+[[runners]]
+  name = "training-docker-runner"
+  url = "https://gitlab.example.com"
+  executor = "docker"
+  limit = 2
+  request_concurrency = 1
+  [runners.docker]
+    image = "python:3.12-slim"
+    privileged = false
+    disable_cache = true</code></pre>
+<p>This is an <strong>illustrative sanitized excerpt</strong>. A real configuration includes runner identity and token fields; never copy them into documentation. Preserve generated fields when editing the real file. Some runner settings may be managed centrally in GitLab rather than via <code>config.toml</code>.</p>
+<p>Here <code>concurrent</code> caps running jobs across the manager’s runner entries. The entry’s <code>limit</code> caps jobs for that entry. With one entry and two available slots, at most two jobs can run on this manager. <code>request_concurrency</code> limits concurrent requests for new jobs, not running jobs. The polling interval is in seconds and zero selects the default. Long polling also affects pickup latency. Docker’s <code>disable_cache</code> disables automatically created local cache volumes. Check distributed cache and explicit volumes independently.</p>
+<h2 id="6-hands-on-lab--isolated-docker-runner">6. Hands-on lab — isolated Docker runner</h2>
+<h3 id="prerequisites">Prerequisites</h3>
+<ul>
+<li>An authorized disposable GitLab project: <code>https://gitlab.example.com/training/demo-app</code>.</li>
+<li>Dedicated disposable Linux VM with Docker Engine and a system-mode GitLab Runner service. Use Bash and Git for the repository commands.</li>
+<li>Outbound HTTPS access to GitLab and a container registry.</li>
+<li>Maintainer or Owner access to create a project runner. Use a separate Developer account for the MR.</li>
+<li>A nonprivileged runner with no host Docker socket passed to jobs.</li>
+</ul>
+<p><strong>Install GitLab Runner using the vendor's supported package/repository procedure for your Linux distribution and version.</strong> Verify the installed binary before proceeding:</p>
+<pre class="bash" tabindex="0"><code>gitlab-runner --version
+docker version</code></pre>
+<p>Use the official Linux package instructions linked below. Confirm the runner service identity can reach the Docker daemon. A successful operator check alone does not establish service access. Docker daemon access is powerful. Keep it on the dedicated manager host and outside the job containers.</p>
+<h3 id="step-1--create-runner-in-gitlab">Step 1 — Create runner in GitLab</h3>
+<p>In the project, navigate to <strong>Settings → CI/CD → Runners</strong> (UI labels vary). Create a project runner with:</p>
+<ul>
+<li>Description: <code>training-docker-runner</code></li>
+<li>Tag: <code>training-docker</code></li>
+<li>Run untagged jobs: <strong>disabled</strong></li>
+<li>Protected: <strong>disabled</strong> for this disposable MR lab</li>
+<li>Lock to current project / restrict scope as supported</li>
+<li>No privileged credentials</li>
+</ul>
+<p>Record the numeric runner ID and settings. Keep authentication material out of evidence. Verify that no other eligible project, group or instance runner has the lab tag. If another does, choose a unique lab tag and substitute it consistently in the settings and YAML. Do not disable shared runners.</p>
+<h3 id="step-2--register-on-the-isolated-host">Step 2 — Register on the isolated host</h3>
+<p>On the isolated host, use a private terminal with recording and tracing disabled. Use the system-mode command once. Do not repeat registration to troubleshoot an existing entry.</p>
+<pre class="bash" tabindex="0"><code>sudo gitlab-runner register</code></pre>
+<p>Respond to the prompts for the GitLab instance URL (for example <code>https://gitlab.example.com</code>), runner authentication token, unique local name <code>training-docker-runner</code>, executor <code>docker</code> and default image <code>python:3.12-slim</code>. Follow your installed version’s prompt order. Keep the token out of shell arguments and history. Inspect the generated entry privately. Confirm privileged mode is off and no Docker socket or sensitive host directory is mounted into builds. Use the training tag only for lab work. Pin a reviewed image digest in production.</p>
+<h3 id="step-3--check-runner-health">Step 3 — Check runner health</h3>
+<pre class="bash" tabindex="0"><code>sudo gitlab-runner verify
+sudo gitlab-runner status
+sudo systemctl status gitlab-runner --no-pager</code></pre>
+<p>Commands depend on installation type; <code>systemctl</code> applies to service-managed Linux installations. <code>verify</code> checks whether registered managers can connect to GitLab. Confirm the service is using the intended configuration and the manager appears online in the project. Treat status output as potentially sensitive. Only a real job tests image pulls and execution.</p>
+<h3 id="step-4--create-sample-repository">Step 4 — Create sample repository</h3>
+<p>Initialize a fresh disposable project with a README on protected main. Replace the placeholder URL and check the remote before editing. Stop on unexpected errors.</p>
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git demo-app
+cd demo-app
+git remote -v
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch016-runner-lab
+mkdir -p tests
+touch tests/__init__.py</code></pre>
+<pre class="text" tabindex="0"><code>demo-app/
+├── .gitlab-ci.yml
+├── README.md
+└── tests/
+    ├── __init__.py
+    └── test_smoke.py</code></pre>
+<p><code>tests/test_smoke.py</code>:</p>
+<pre class="python" tabindex="0"><code>import unittest
+
+
+class SmokeTests(unittest.TestCase):
+    def test_runner(self):
+        self.assertEqual(2 + 2, 4)
+
+
+if __name__ == "__main__":
+    unittest.main()</code></pre>
+<p><code>README.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># demo-app
+
+Disposable GitLab Runner architecture and lifecycle lab.</code></pre>
+<p>In <code>.gitlab-ci.yml</code>, replace <code>12345</code> with the runner ID recorded in Step 1. Both jobs check the assignment. This is a diagnostic check. Job-controlled variables and scripts cannot enforce runner authorization.</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+stages:
+  - validate
+  - test
+
+default:
+  image: python:3.12-slim
+  tags:
+    - training-docker
+  before_script:
+    - test "${CI_RUNNER_ID:-}" = "12345"
+
+runner_environment:
+  stage: validate
+  script:
+    - python --version
+    - python -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)'
+
+smoke_tests:
+  stage: test
+  needs:
+    - runner_environment
+  script:
+    - python -B -m unittest -v tests.test_smoke.SmokeTests.test_runner</code></pre>
+<p>Expected: both jobs run on the eligible training runner.</p>
+<h3 id="step-5--push-and-open-an-mr">Step 5 — Push and open an MR</h3>
+<p>Validate the full configuration with CI Lint and review the staged changes.</p>
+<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md tests/__init__.py tests/test_smoke.py
+git diff --cached --check
+git diff --cached</code></pre>
+<pre class="bash" tabindex="0"><code>git commit -m "ci: validate isolated training runner"
+git push -u origin feature/ch016-runner-lab</code></pre>
+<p>Open a merge request (MR) targeting main. The workflow admits MR events and default-branch pushes. Keep the MR open during the exercises. Compare both job records with the registered runner ID and manager system ID. Inspect the executor and image in the job trace. Expect one passing smoke test.</p>
+<h3 id="step-6--negative-test-unmatched-tag">Step 6 — Negative test: unmatched tag</h3>
+<p>After confirming the test tag is unused, temporarily add the following inside <code>smoke_tests</code>, at the same indentation as <code>stage</code>. Job tags replace the default list. Do not add a top-level job named <code>tags</code>.</p>
+<pre class="yaml" tabindex="0"><code>  tags:
+    - training-runner-tag-not-configured</code></pre>
+<p>Commit and push. Expect the environment job to succeed and the smoke job to wait if no runner is eligible. Record the diagnostic message and elapsed time. Cancel the pending pipeline promptly. Remove the override and push a new commit to restore the default tag. Verify both jobs pass.</p>
+<h3 id="step-7--pause-and-resume">Step 7 — Pause and resume</h3>
+<p>Wait for active jobs to finish. Pause only the disposable runner in GitLab. Push a harmless README edit to the open MR. With no other eligible runner, expect the first job to wait and the dependent job to remain blocked. Resume promptly, even if the observation fails. Check both job results. Pausing prevents new assignments and does not cancel active jobs.</p>
+<h3 id="step-8--observe-concurrency">Step 8 — Observe concurrency</h3>
+<p>The original two jobs have a dependency and cannot demonstrate overlap. If the VM can safely support two concurrent jobs, append this temporary job and push a new commit. All three instances inherit the default tag and runner ID check.</p>
+<pre class="yaml" tabindex="0"><code>observe_slots:
+  stage: test
+  needs: [runner_environment]
+  parallel: 3
+  script:
+    - echo "Probe $CI_NODE_INDEX of $CI_NODE_TOTAL"
+    - sleep 10</code></pre>
+<p>Record each job’s runner and manager, start and finish timestamps and Jobs API <code>queued_duration</code>. Count all overlapping jobs including the smoke job. For the single manager in Section 5, two running jobs is the configured ceiling. Image pulls, other workloads and scheduling overhead may prevent reaching it. Multiple managers can raise the aggregate above that ceiling. Remove the probes and confirm the two-job baseline passes.</p>
+<h3 id="step-9--retirement-and-cleanup">Step 9 — Retirement and cleanup</h3>
+<ol type="1">
+<li>Close the training MR without merging if the project will outlive the runner. If testing the protected-main push, merge through review, confirm the main pipeline and retire or migrate its runner-specific configuration before removing capacity.</li>
+<li>Pause the dedicated project runner, drain active jobs and confirm no other project or manager relies on it. If compromise is suspected, follow the incident procedure immediately.</li>
+<li>Verify the local name is unique and matches the intended registration in the system configuration. Do not run the next command on a shared host or if the identity is uncertain. It changes the local configuration.</li>
+</ol>
+<pre class="bash" tabindex="0"><code>sudo gitlab-runner unregister --name training-docker-runner</code></pre>
+<ol start="4" type="1">
+<li>For a runner created through the UI or Runners API, unregistering removes the manager. Delete the remaining disposable runner object in GitLab after checking its numeric ID. Legacy registration can behave differently.</li>
+<li>Confirm both the local entry and server-side object are absent. Record sanitized evidence and retire the dedicated VM, credentials and lab caches using the approved process.</li>
+</ol>
+<h2 id="7-production-runner-pool-design">7. Production runner-pool design</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Pool</th>
+<th>Trust</th>
+<th>Executor</th>
+<th>Credential policy</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>mr-validation</code></td>
+<td>Untrusted</td>
+<td>Unprivileged Docker/Kubernetes</td>
+<td>No cloud release credentials</td>
+</tr>
+<tr class="even">
+<td><code>main-build</code></td>
+<td>Trusted protected refs</td>
+<td>Isolated Docker/Kubernetes</td>
+<td>Short-lived build/registry identity</td>
+</tr>
+<tr class="odd">
+<td><code>release-automation</code></td>
+<td>Restricted</td>
+<td>Dedicated runner</td>
+<td>Approved OIDC identity and minimal scope</td>
+</tr>
+</tbody>
+</table>
+</div><p>Use separate projects/groups and infrastructure when appropriate. Protected runners are useful but do not replace correct ref rules, project access controls, token scope and workload isolation.</p>
+<h3 id="eks--aks--gke-considerations">EKS / AKS / GKE considerations</h3>
+<ul>
+<li><strong>EKS:</strong> Kubernetes runner pods may use IRSA or EKS Pod Identity for narrowly scoped AWS access, with dedicated service accounts and node pools.</li>
+<li><strong>AKS:</strong> Prefer Microsoft Entra Workload ID with scoped service accounts and appropriate node isolation.</li>
+<li><strong>GKE:</strong> Prefer Workload Identity Federation for GKE with scoped Kubernetes service accounts and IAM permissions.</li>
+</ul>
+<p>These are architecture patterns, not turnkey instructions. Each requires cloud-side trust and permission configuration. Avoid giving untrusted MR runners identities capable of modifying production workloads.</p>
+<h3 id="shared-cluster-risk">Shared cluster risk</h3>
+<p>Because Dev, Test, Staging and Prod namespaces coexist in one cluster, CI job pods must not have broad cluster RBAC or unrestricted network access to production services. Consider a dedicated CI namespace and node pool, resource quotas, network policies, admission controls and, for high-assurance workloads, a separate CI cluster.</p>
+<h2 id="8-runner-observability-and-capacity">8. Runner observability and capacity</h2>
+<p>Track:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Metric</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Age of jobs still pending (p95/p99)</td>
+<td>Detect insufficient runner capacity</td>
+</tr>
+<tr class="even">
+<td>Completed queue waits</td>
+<td>Track <code>queued_duration</code> separately from pipeline creation-to-start delays</td>
+</tr>
+<tr class="odd">
+<td>Runner online/offline state</td>
+<td>Detect service outages</td>
+</tr>
+<tr class="even">
+<td>Job failure by cause</td>
+<td>Separate application failures from infrastructure failures</td>
+</tr>
+<tr class="odd">
+<td>Concurrent job utilization</td>
+<td>Right-size fleet</td>
+</tr>
+<tr class="even">
+<td>Executor startup failures</td>
+<td>Diagnose Docker/Kubernetes/image problems</td>
+</tr>
+<tr class="odd">
+<td>CPU/memory/disk/cache usage</td>
+<td>Prevent resource exhaustion</td>
+</tr>
+<tr class="even">
+<td>Authentication failures</td>
+<td>Detect token rotation or connectivity issues</td>
+</tr>
+</tbody>
+</table>
+</div><p>Runner metrics availability and endpoint configuration depend on deployment mode and version. Use supported Prometheus/Grafana integration and protect metrics endpoints from public exposure.</p>
+<h2 id="9-troubleshooting-runbook">9. Troubleshooting runbook</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Runner offline</td>
+<td>Service stopped, TLS/network issue, invalid token</td>
+<td>Check service, logs, connectivity and registration</td>
+</tr>
+<tr class="even">
+<td>Job stuck pending</td>
+<td>Tag mismatch, protection, scope, concurrency</td>
+<td>Inspect job tags and runner eligibility</td>
+</tr>
+<tr class="odd">
+<td>Docker job fails before script</td>
+<td>Image pull, Docker daemon, storage</td>
+<td>Inspect executor logs and registry access</td>
+</tr>
+<tr class="even">
+<td>Kubernetes job pending</td>
+<td>Quota, scheduling, RBAC, admission, image pull</td>
+<td>Inspect pod events and runner SA permissions</td>
+</tr>
+<tr class="odd">
+<td>Authentication errors</td>
+<td>Expired/rotated/revoked runner token</td>
+<td>Recreate/rotate using supported workflow</td>
+</tr>
+<tr class="even">
+<td>Runner overloaded</td>
+<td>Excess concurrency or undersized host</td>
+<td>Tune limits, scale capacity and monitor</td>
+</tr>
+<tr class="odd">
+<td>Untrusted job sees secret</td>
+<td>Incorrect runner/variable trust boundary</td>
+<td>Revoke credentials, quarantine runner, investigate</td>
+</tr>
+<tr class="even">
+<td>Runner deletion incomplete</td>
+<td>Local config and GitLab server object differ</td>
+<td>Verify both sides separately</td>
+</tr>
+<tr class="odd">
+<td>Runner picks unintended project</td>
+<td>Group/instance scope too broad</td>
+<td>Restrict availability and project permissions</td>
+</tr>
+</tbody>
+</table>
+</div><h3 id="incident-response">Incident response</h3>
+<ol type="1">
+<li>Identify runner ID, host, executor, affected projects and job window.</li>
+<li>If compromise suspected, pause/quarantine the runner and revoke affected credentials.</li>
+<li>Preserve authorized nonsecret evidence and relevant audit records.</li>
+<li>Restore capacity using a clean runner and supported authentication workflow.</li>
+<li>Validate with a disposable pipeline before re-enabling trusted jobs.</li>
+<li>Document root cause, blast radius and preventive controls.</li>
+</ol>
+<h2 id="10-acceptance-checklist">10. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Runner scope, tags, protection and executor documented.</label></li>
+<li><label><input type="checkbox">Modern registration workflow used for deployed GitLab version.</label></li>
+<li><label><input type="checkbox">Runner authentication token handled securely and never committed.</label></li>
+<li><label><input type="checkbox">Docker executor runs with <code>privileged = false</code>.</label></li>
+<li><label><input type="checkbox">MR lab pipeline succeeds on intended runner.</label></li>
+<li><label><input type="checkbox">Unmatched-tag negative test causes pending job and recovers.</label></li>
+<li><label><input type="checkbox">Disposable-runner pause/resume verified.</label></li>
+<li><label><input type="checkbox">Runner capacity and pending-time observations recorded.</label></li>
+<li><label><input type="checkbox">Runner lifecycle retirement steps validated.</label></li>
+<li><label><input type="checkbox">Production identities unavailable to untrusted MR jobs.</label></li>
+<li><label><input type="checkbox">EKS/AKS/GKE workload identity and isolation patterns understood.</label></li>
+<li><label><input type="checkbox">No production Kubernetes cluster changes performed.</label></li>
+</ul>
+<h2 id="11-evidence-template">11. Evidence template</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 016 — RUNNER LIFECYCLE LAB
+GitLab version/tier:
+Training project:
+Runner ID:
+Runner scope:
+Executor:
+Runner tags:
+Protected setting:
+Privileged mode:
+MR URL:
+Pipeline ID:
+Successful jobs:
+Unmatched-tag negative test:
+Pause/resume test:
+Observed pending time:
+Observed concurrency:
+Manager system ID and overlap evidence:
+Token rotation policy and last observed result:
+Local unregister and server deletion evidence:
+Reviewer:
+Risks and follow-up:</code></pre>
+<h2 id="12-knowledge-checks">12. Knowledge checks</h2>
+<ol type="1">
+<li>What is the difference between runner scope and executor isolation?</li>
+<li>Why are shell runners risky for untrusted MRs?</li>
+<li>Why does <code>gitlab-runner verify</code> not prove a job will execute successfully?</li>
+<li>Why should protected release runners be separate from MR runners?</li>
+<li>What are the risks of mounting the Docker socket into CI jobs?</li>
+<li>How do cloud workload identities differ across EKS, AKS and GKE?</li>
+<li>Why must local runner cleanup and GitLab-side deletion both be verified?</li>
+</ol>
+<h2 id="13-completion-criteria">13. Completion criteria</h2>
+<p><strong>Pass:</strong> You register an authorized disposable runner, execute a real MR pipeline, diagnose and recover from tag mismatch and runner pause, document security boundaries and retire the runner cleanly.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.gitlab.com/runner/register/">Register a runner</a></li>
+<li><a href="https://docs.gitlab.com/runner/commands/">Runner commands and unregister behavior</a></li>
+<li><a href="https://docs.gitlab.com/runner/configuration/advanced-configuration/">Advanced configuration</a></li>
+<li><a href="https://docs.gitlab.com/runner/executors/">Executor comparison</a></li>
+<li><a href="https://docs.gitlab.com/runner/executors/docker/">Docker executor</a></li>
+<li><a href="https://docs.gitlab.com/runner/executors/kubernetes/">Kubernetes executor</a></li>
+<li><a href="https://docs.gitlab.com/runner/security/">Self-managed runner security</a></li>
+<li><a href="https://docs.gitlab.com/runner/monitoring/">Runner monitoring</a></li>
+<li><a href="https://docs.gitlab.com/ci/runners/configure_runners/">Tags, protection and token rotation</a></li>
+<li><a href="https://docs.gitlab.com/ci/runners/runners_scope/">Runner management</a></li>
+<li><a href="https://docs.gitlab.com/ci/variables/predefined_variables/">Predefined variables</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/workflow/">Workflow rules</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/lint/">CI Lint</a></li>
+<li><a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">MR pipelines</a></li>
+<li><a href="https://docs.gitlab.com/runner/install/linux-repository/">Linux packages</a></li>
+<li><a href="https://docs.gitlab.com/api/jobs/">Jobs API</a></li>
+<li><a href="https://docs.gitlab.com/ci/runners/new_creation_workflow/">Runner creation workflow</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/service-accounts.html">EKS workload identity</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">AKS workload identity</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">GKE Workload Identity Federation</a></li>
+</ul>
+<hr>
+<p><a href="../03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.html">← Previous · 015</a> · <a href="../index.html">GitOps index</a> · <a href="017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.html">Next · 017 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md">Markdown source</a></footer></main></div></body></html>

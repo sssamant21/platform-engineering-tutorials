@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 030 — Kubernetes Deployment, Connectivity and Release Reliability Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-capstone-mission">1. Capstone mission</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-deliverables-and-acceptance-evidence">3. Deliverables and acceptance evidence</a><a href="#4-capstone-repository-structure">4. Capstone repository structure</a><a href="#5-build-the-sample-application">5. Build the sample application</a><a href="#6-configmap-and-deployment">6. ConfigMap and Deployment</a><a href="#7-clusterip-service">7. ClusterIP Service</a><a href="#8-autoscaling-and-disruption-control">8. Autoscaling and disruption control</a><a href="#9-networkpolicy-review-artifact">9. NetworkPolicy review artifact</a><a href="#10-deployment-and-validation-sequence">10. Deployment and validation sequence</a><a href="#11-http-and-configuration-verification">11. HTTP and configuration verification</a><a href="#12-configmap-change-acceptance">12. ConfigMap change acceptance</a><a href="#13-gitops-environment-promotion-design">13. GitOps environment promotion design</a><a href="#14-gitlab-ci-validation-design">14. GitLab CI validation design</a><a href="#15-failure-injection-matrix">15. Failure-injection matrix</a><a href="#16-troubleshooting-commands">16. Troubleshooting commands</a><a href="#17-incident-response-exercise">17. Incident response exercise</a><a href="#18-operations-runbook">18. Operations runbook</a><a href="#19-sre-observability-and-acceptance-metrics">19. SRE observability and acceptance metrics</a><a href="#20-acceptance-scoring">20. Acceptance scoring</a><a href="#21-acceptance-checklist">21. Acceptance checklist</a><a href="#22-evidence-worksheet">22. Evidence worksheet</a><a href="#23-knowledge-checks">23. Knowledge checks</a><a href="#24-cleanup">24. Cleanup</a><a href="#25-part-06-completion">25. Part 06 completion</a><a href="#references">References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-030--kubernetes-deployment-connectivity-and-release-reliability-capstone">Chapter 030 — Kubernetes Deployment, Connectivity and Release Reliability Capstone</h1>
+<p><strong>Part 06 — Final Capstone</strong> | <strong>Chapter 030 / 100</strong><br>
+<strong>Audience:</strong> Kubernetes administrators, SREs, platform and DevOps engineers<br>
+<strong>Clouds:</strong> Amazon EKS, Azure AKS and Google GKE<br>
+<strong>Reference architecture:</strong> One Kubernetes cluster with separate namespaces <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code>, <code>demo-prod</code>.<br>
+<strong>Prior chapters:</strong> 026 Deployments; 027 Configuration, Secrets and Isolation; 028 Services, Ingress and DNS; 029 Deployment Strategies, Autoscaling and Reliability.</p>
+<blockquote>
+<p><strong>Safety:</strong> Run hands-on changes only in an approved disposable namespace. Use a real, previously verified immutable OCI image digest; never deploy placeholders. This capstone does not require public ingress, cloud load balancers, production credentials or production cluster access. Namespace separation is not complete security isolation.</p>
+</blockquote>
+<h2 id="1-capstone-mission">1. Capstone mission</h2>
+<p>Deliver an operationally sound Kubernetes application platform and prove that the team can deploy, validate, troubleshoot and recover a release without bypassing GitOps governance.</p>
+<p>The exercise covers:</p>
+<ol type="1">
+<li>A secure digest-pinned Deployment with probes and resource budgets.</li>
+<li>Nonsecret ConfigMap-based configuration and controlled rollout.</li>
+<li>ClusterIP Service, ready EndpointSlices and DNS discovery.</li>
+<li>Optional authorized ingress/TLS and NetworkPolicy verification.</li>
+<li>Rolling updates, HPA, PDB and availability constraints.</li>
+<li>Negative tests and recovery for common application incidents.</li>
+<li>GitLab CI validation, reviewed GitOps promotion and Argo CD reconciliation design.</li>
+<li>SRE readiness scoring and operational evidence.</li>
+</ol>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<figure><img src="../flow-030-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+    A["Reviewed source and CI tests"] --&gt; B["Build once and verify registry digest"]
+    B --&gt; C["Reviewed GitOps promotion"]
+    C --&gt; D["Argo CD Application per namespace"]
+    D --&gt; E["Deployment and ConfigMap"]
+    E --&gt; F["Ready Pods"]
+    F --&gt; G["Service and EndpointSlices"]
+    G --&gt; H["Client health and latency checks"]
+    I["HPA and resource metrics"] --&gt; E
+    J["Disruption budget"] --&gt; K["Eviction decisions"]</code></pre>
+</details></figure><p>GitLab CI produces and verifies the artifact; Argo CD reconciles reviewed GitOps desired state. Promotion reuses the <strong>same image digest</strong>. Application configuration varies per namespace. Production-critical workloads may need stronger isolation than a shared cluster.</p>
+<h2 id="3-deliverables-and-acceptance-evidence">3. Deliverables and acceptance evidence</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Deliverable</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Verified OCI artifact</td>
+<td>Registry digest and approved source commit</td>
+</tr>
+<tr class="even">
+<td>Secure Deployment</td>
+<td>Non-root, probes, resources, immutable digest</td>
+</tr>
+<tr class="odd">
+<td>Configuration</td>
+<td>ConfigMap, environment readback and update procedure</td>
+</tr>
+<tr class="even">
+<td>Service discovery</td>
+<td>Ready EndpointSlices and HTTP health response</td>
+</tr>
+<tr class="odd">
+<td>DNS</td>
+<td>Approved in-cluster lookup</td>
+</tr>
+<tr class="even">
+<td>Rollout</td>
+<td>Deployment history, availability and duration</td>
+</tr>
+<tr class="odd">
+<td>Autoscaling</td>
+<td>HPA status and metrics prerequisites</td>
+</tr>
+<tr class="even">
+<td>Disruption control</td>
+<td>PDB status and allowed disruptions</td>
+</tr>
+<tr class="odd">
+<td>Isolation</td>
+<td>RBAC, Pod Security Admission, quota, NetworkPolicy review</td>
+</tr>
+<tr class="even">
+<td>GitOps workflow</td>
+<td>Environment-specific values and approval plan</td>
+</tr>
+<tr class="odd">
+<td>Failure recovery</td>
+<td>Negative-test results and restored health</td>
+</tr>
+<tr class="even">
+<td>SRE assessment</td>
+<td>Scoring, risk register and reviewer decision</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="4-capstone-repository-structure">4. Capstone repository structure</h2>
+<pre class="text" tabindex="0"><code>demo-k8s-capstone/
+├── .gitlab-ci.yml
+├── README.md
+├── src/
+│   ├── __init__.py
+│   └── server.py
+├── tests/
+│   └── test_server.py
+├── Dockerfile
+├── .dockerignore
+├── k8s/
+│   ├── serviceaccount.yaml
+│   ├── configmap.yaml
+│   ├── deployment.yaml
+│   ├── service.yaml
+│   ├── hpa.yaml
+│   ├── pdb.yaml
+│   └── networkpolicy-review.yaml
+├── gitops/
+│   └── environments/
+│       ├── dev/values.yaml
+│       ├── test/values.yaml
+│       ├── staging/values.yaml
+│       └── prod/values.yaml
+└── docs/
+    ├── OPERATIONS-RUNBOOK.md
+    └── ACCEPTANCE.md</code></pre>
+<p>Use Python 3.12 and Bash in a fresh training directory. Create the directories shown, an empty <code>src/__init__.py</code> and a README describing the lab scope. Save section 22 as <code>docs/ACCEPTANCE.md</code>. Sections 5 and 14 support offline checks. Run sections 10–12 and 15 only in an unmanaged, authorized sandbox. Keep all four environment overlays as design examples in this exercise.</p>
+<h2 id="5-build-the-sample-application">5. Build the sample application</h2>
+<p><code>src/server.py</code>:</p>
+<pre class="python" tabindex="0"><code>import json
+import os
+import signal
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class LabServer(ThreadingHTTPServer):
+    daemon_threads = False
+    block_on_close = True
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 5
+
+    def do_GET(self):
+        if self.path == "/healthz":
+            code, body = 200, {"status": "ok"}
+        elif self.path == "/config":
+            code, body = 200, {
+                "environment": os.getenv("APP_ENV", "unknown"),
+                "feature_enabled": os.getenv("FEATURE_ENABLED", "false").lower() == "true",
+            }
+        else:
+            code, body = 404, {"error": "not found"}
+        payload = json.dumps(body).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+def main(address=("0.0.0.0", 8080)):
+    stopping = False
+
+    def request_stop(signum, frame):
+        nonlocal stopping
+        stopping = True
+
+    with LabServer(address, Handler) as server:
+        server.timeout = 0.2
+        signal.signal(signal.SIGTERM, request_stop)
+        signal.signal(signal.SIGINT, request_stop)
+        while not stopping:
+            server.handle_request()
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<p>The signal handler sets a flag. The main loop checks it between requests and after idle polling. Closing the server waits for non-daemon request threads. Calling <code>shutdown()</code> inside the same thread as <code>serve_forever()</code> would deadlock. The five-second socket timeout limits inactivity, not total request duration. This training server cannot guarantee a drain deadline or lossless Kubernetes routing. Keep <code>/config</code> internal and limit it to nonsecret fields.</p>
+<p><code>tests/test_server.py</code>:</p>
+<pre class="python" tabindex="0"><code>import http.client
+import json
+import os
+import threading
+import unittest
+from unittest.mock import patch
+from src.server import Handler, LabServer
+
+
+class ApplicationTests(unittest.TestCase):
+    def check_response(self, path, code, expected, **env):
+        with patch.dict(os.environ, env, clear=True):
+            with LabServer(("127.0.0.1", 0), Handler) as server:
+                worker = threading.Thread(target=server.serve_forever, args=(0.05,))
+                worker.start()
+                conn = http.client.HTTPConnection(*server.server_address, timeout=3)
+                try:
+                    conn.request("GET", path)
+                    reply = conn.getresponse()
+                    raw = reply.read()
+                    self.assertEqual(reply.status, code)
+                    self.assertEqual(reply.getheader("Content-Type"), "application/json")
+                    self.assertEqual(int(reply.getheader("Content-Length")), len(raw))
+                    self.assertEqual(json.loads(raw), expected)
+                finally:
+                    conn.close()
+                    server.shutdown()
+                    worker.join()
+
+    def test_health(self):
+        self.check_response("/healthz", 200, {"status": "ok"})
+
+    def test_missing(self):
+        self.check_response("/missing", 404, {"error": "not found"})
+
+    def test_defaults(self):
+        self.check_response("/config", 200, {"environment": "unknown", "feature_enabled": False})
+
+    def test_config(self):
+        for flag, enabled in [("false", False), ("true", True)]:
+            with self.subTest(flag=flag):
+                self.check_response("/config", 200,
+                                    {"environment": "dev", "feature_enabled": enabled},
+                                    APP_ENV="dev", FEATURE_ENABLED=flag, API_TOKEN="synthetic")
+
+
+if __name__ == "__main__":
+    unittest.main()</code></pre>
+<p>These tests cover HTTP behavior on loopback. Validate SIGTERM separately by stopping the process with a request in flight and recording its response and exit time.</p>
+<p><code>Dockerfile</code>:</p>
+<pre class="dockerfile" tabindex="0"><code># syntax=docker/dockerfile:1
+# Training base tag; pin reviewed base digest for production.
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY src/__init__.py src/server.py /app/src/
+USER 65532:65532
+EXPOSE 8080
+CMD ["python", "-m", "src.server"]</code></pre>
+<p><code>.dockerignore</code>:</p>
+<pre class="dockerignore" tabindex="0"><code>**
+!Dockerfile
+!src/
+src/**
+!src/__init__.py
+!src/server.py</code></pre>
+<p>Run the four local tests. For the live track, follow the reviewed build, runtime, push, scan and signing workflow in Chapters 021–025 with this source. Use a clean commit and an approved disposable repository. Validate the read-only runtime, dropped capabilities, numeric UID/GID and health endpoint on the same build you publish. Record the verified registry digest independently of the local image ID. Never rebuild a candidate for each environment.</p>
+<pre class="bash" tabindex="0"><code>python -B -m unittest discover -s tests -v</code></pre>
+<h2 id="6-configmap-and-deployment">6. ConfigMap and Deployment</h2>
+<p><code>k8s/serviceaccount.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-app
+  namespace: demo-dev
+automountServiceAccountToken: false</code></pre>
+<p><code>k8s/configmap.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo-app-config
+  namespace: demo-dev
+data:
+  APP_ENV: dev
+  FEATURE_ENABLED: "false"</code></pre>
+<p><code>k8s/deployment.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app
+  namespace: demo-dev
+  labels:
+    app.kubernetes.io/name: demo-app
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  minReadySeconds: 5
+  progressDeadlineSeconds: 180
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo-app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: demo-app
+    spec:
+      serviceAccountName: demo-app
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: demo-app
+          image: registry.example.com/training/demo-app@sha256:REPLACE_WITH_REAL_DIGEST
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: demo-app-config
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: 12
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]</code></pre>
+<p><strong>Prerequisite:</strong> Replace the entire image value with the verified repository and digest, including one <code>sha256:</code> prefix. Check architecture support and pull access for the dedicated ServiceAccount. The deployment will not work with the placeholder. Ensure namespace quota accommodates 3 replicas plus one surge Pod.</p>
+<h2 id="7-clusterip-service">7. ClusterIP Service</h2>
+<p><code>k8s/service.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app
+  namespace: demo-dev
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: demo-app
+  ports:
+    - name: http
+      port: 80
+      targetPort: http</code></pre>
+<p>No external LoadBalancer or public ingress is required for the core lab.</p>
+<h2 id="8-autoscaling-and-disruption-control">8. Autoscaling and disruption control</h2>
+<p><code>k8s/hpa.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: demo-app
+  namespace: demo-dev
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: demo-app
+  minReplicas: 3
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300</code></pre>
+<p><code>k8s/pdb.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: demo-app
+  namespace: demo-dev
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo-app</code></pre>
+<p>At the 100m CPU request, 70% means 70m per single-container Pod. Six replicas plus one surge Pod require 700m CPU and 448Mi memory in requests, with limits totaling 3500m and 1792Mi. Allow extra room for terminating Pods, clients and injected containers. The five-minute downscale window considers recent recommendations. With three healthy Pods and no outstanding disruptions, the PDB normally allows one eviction. It cannot prevent node failure, direct deletion, scale-down or rolling updates. If the metrics API is absent, document the blocker and omit HPA from the live lab rather than bypassing admission policy.</p>
+<h2 id="9-networkpolicy-review-artifact">9. NetworkPolicy review artifact</h2>
+<p><code>k8s/networkpolicy-review.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: demo-app-ingress-review
+  namespace: demo-dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: demo-app
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: dns-check
+      ports:
+        - protocol: TCP
+          port: 8080</code></pre>
+<p><strong>Review-only by default:</strong> This permits ingress from matching same-namespace client Pods on TCP 8080 but may block ingress-controller traffic originating from other namespaces. Test your actual traffic topology and CNI enforcement before applying. Other matching policies can allow additional traffic. Verify client egress, DNS resolution and controller access independently. Keep this file out of bulk apply and GitOps sync paths.</p>
+<h2 id="10-deployment-and-validation-sequence">10. Deployment and validation sequence</h2>
+<p>Use a fresh disposable <code>demo-dev</code> namespace. Check for existing names and matching Pod labels. Compare the API endpoint to your approved inventory, keep kubeconfig unchanged and use one Bash session. Confirm get, list, watch and cleanup permissions. Stop on unexpected context or missing required access.</p>
+<pre class="bash" tabindex="0"><code>kubectl config get-contexts
+read -r -p "Approved lab context: " LAB_CONTEXT
+kubectl --context="${LAB_CONTEXT:?missing context}" config view --minify \
+  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+read -r -p "Retype the verified context: " confirmed
+lab() {
+  [[ -n "${LAB_CONTEXT:-}" &amp;&amp; "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  kubectl --context="$LAB_CONTEXT" --namespace=demo-dev "$@"
+}
+lab auth can-i create deployments.apps
+lab auth can-i create services
+lab auth can-i create serviceaccounts
+lab auth can-i create configmaps
+lab auth can-i patch configmaps
+lab auth can-i create pods --subresource=portforward
+lab auth can-i patch deployments.apps
+lab auth can-i create horizontalpodautoscalers.autoscaling
+lab auth can-i create poddisruptionbudgets.policy
+lab describe quota</code></pre>
+<p>Create only the core resources. Keep a record of each UID even if a later operation fails. Server dry runs do not guarantee Pod admission or scheduling.</p>
+<pre class="bash" tabindex="0"><code>valid_ref() {
+  [[ "$1" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
+}
+create_lab() {
+  lab create --save-config -f "$1" -o jsonpath='{.kind}{" "}{.metadata.uid}{"\n"}'
+}
+read -r -p "Approved original repository@digest: " original
+(
+  set -e
+  valid_ref "$original"
+  actual=$(lab create --dry-run=client -f k8s/deployment.yaml \
+    -o jsonpath='{.spec.template.spec.containers[0].image}')
+  [[ "$actual" == "$original" ]]
+  for file in k8s/serviceaccount.yaml k8s/configmap.yaml k8s/deployment.yaml k8s/service.yaml; do
+    lab create --dry-run=server --validate=strict -f "$file"
+  done
+  create_lab k8s/serviceaccount.yaml
+  create_lab k8s/configmap.yaml
+  create_lab k8s/deployment.yaml
+  create_lab k8s/service.yaml
+  lab rollout status deployment/demo-app --timeout=240s
+  lab get deployment,replicaset,pods,service -o wide
+  lab get endpointslices -l kubernetes.io/service-name=demo-app -o yaml
+)</code></pre>
+<p>Confirm three available replicas and distinct ready Pod targets on TCP 8080. Non-ready entries can remain in EndpointSlices. Dual-stack addresses can represent the same Pod twice.</p>
+<h3 id="optional-disruption-and-scaling-checks">Optional disruption and scaling checks</h3>
+<p>If authorized, inspect the PDB before rollout. This is a readout of permitted evictions, not a drain test.</p>
+<pre class="bash" tabindex="0"><code>(
+  set -e
+  lab create --dry-run=server --validate=strict -f k8s/pdb.yaml
+  create_lab k8s/pdb.yaml
+  lab get pdb demo-app
+  lab describe pdb demo-app
+)</code></pre>
+<p><strong>Defer HPA creation until after the fixed-replica exercises in sections 11, 12 and 15 A–H.</strong> Then check <code>lab top pods -l app.kubernetes.io/name=demo-app</code>. If metrics and capacity are available, run:</p>
+<pre class="bash" tabindex="0"><code>(
+  set -e
+  lab create --dry-run=server --validate=strict -f k8s/hpa.yaml
+  create_lab k8s/hpa.yaml
+  lab describe hpa demo-app
+  lab get hpa demo-app
+)</code></pre>
+<p>Verify current and desired replica counts, CPU targets and HPA conditions. Record scaling and recovery only if observed under approved bounded load. Avoid further applies of the static replica count while HPA controls scaling. In a chart, plan the transfer of replica ownership before enabling autoscaling.</p>
+<h2 id="11-http-and-configuration-verification">11. HTTP and configuration verification</h2>
+<pre class="bash" tabindex="0"><code>lab port-forward --address 127.0.0.1 service/demo-app 8080:80</code></pre>
+<p>From a second terminal:</p>
+<pre class="bash" tabindex="0"><code>curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/healthz
+curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/config</code></pre>
+<p>Expected:</p>
+<pre class="json" tabindex="0"><code>{"status":"ok"}</code></pre>
+<pre class="json" tabindex="0"><code>{"environment":"dev","feature_enabled":false}</code></pre>
+<p>PowerShell alternative:</p>
+<pre class="powershell" tabindex="0"><code>Invoke-RestMethod http://127.0.0.1:8080/healthz
+Invoke-RestMethod http://127.0.0.1:8080/config</code></pre>
+<p>Stop port-forward with Ctrl+C. The tunnel tests a single selected Pod. To check every replica, list the Pod names and repeat with <code>lab port-forward --address 127.0.0.1 pod/POD_NAME 8080:8080</code> for each one.</p>
+<h3 id="service-and-dns-acceptance">Service and DNS acceptance</h3>
+<p>Use the temporary <code>dns-check</code> Pod and <code>check_service.py</code> from <a href="./028-kubernetes-services-ingress-dns-application-connectivity-gitops.html">Chapter 028</a>, section 8. Define its section 6 <code>check_image</code> function and set <code>approved="$original"</code> before creating that client. Confirm permissions for Pod creation and exec. Use the same approved capstone image. Record the UID and test the ClusterIP, short DNS name and full Service name. The client expires after 15 minutes. Without in-cluster evidence, mark connectivity incomplete.</p>
+<h3 id="rolling-update-and-recovery">Rolling update and recovery</h3>
+<p>Before enabling HPA, run <a href="./029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.html">Chapter 029</a>, sections 7–8, starting with the traffic sampler. The section 10 shell already defines <code>lab</code>, <code>valid_ref</code> and <code>original</code>. Use a second approved compatible image digest. Record the revision, errors, latency and availability during both the forward change and restoration of the original digest. Recheck Service health. If there is no second approved digest, leave image rollback pending. A configuration restart does not establish image rollback.</p>
+<h2 id="12-configmap-change-acceptance">12. ConfigMap change acceptance</h2>
+<p>Edit <code>FEATURE_ENABLED</code> to <code>"true"</code> in <code>k8s/configmap.yaml</code>, then:</p>
+<pre class="bash" tabindex="0"><code>lab apply -f k8s/configmap.yaml
+lab get configmap demo-app-config -o jsonpath='{.data.FEATURE_ENABLED}{"\n"}'
+lab get pods -l app.kubernetes.io/name=demo-app -o wide</code></pre>
+<p>Confirm the ConfigMap shows true while unchanged running containers still return false. Check for replacements or restarts before interpreting the result.</p>
+<pre class="bash" tabindex="0"><code>lab rollout restart deployment/demo-app &amp;&amp;
+  lab rollout status deployment/demo-app --timeout=240s</code></pre>
+<p>Start fresh port-forwards and verify <code>feature_enabled: true</code> on each replacement Pod. Restore the original ConfigMap, repeat the restart and confirm false before the next drill.</p>
+<p><strong>GitOps caveat:</strong> Updating ConfigMap data does not refresh environment variables in existing Pods. In managed environments, use a versioned ConfigMap or a checksum annotation in the Pod template so a reviewed Git change triggers a Deployment revision. Manual restart is only for the disposable lab.</p>
+<h2 id="13-gitops-environment-promotion-design">13. GitOps environment promotion design</h2>
+<p>Suggested values layout:</p>
+<pre class="text" tabindex="0"><code>gitops/environments/
+  dev/values.yaml
+  test/values.yaml
+  staging/values.yaml
+  prod/values.yaml</code></pre>
+<p>Each file should contain nonsecret settings and a real immutable image digest:</p>
+<pre class="yaml" tabindex="0"><code>image:
+  repository: registry.example.com/training/demo-app
+  digest: sha256:REPLACE_WITH_REAL_DIGEST
+config:
+  appEnv: dev
+  featureEnabled: false</code></pre>
+<p>Promote the <strong>same verified digest</strong> through Dev → Test → Staging → Production using reviewed GitOps MRs and explicit production approval. Each environment is a namespace in the same cluster, managed by a distinct Argo CD Application.</p>
+<p>These are reference values for Dev. Change <code>appEnv</code> per environment and quote the feature flag when rendering ConfigMap string data. Compare the complete rendered image reference to the approved record. Keep this design exercise separate from actual promotion.</p>
+<h2 id="14-gitlab-ci-validation-design">14. GitLab CI validation design</h2>
+<p>GitLab CI should validate:</p>
+<ul>
+<li>YAML/Helm syntax and schema.</li>
+<li>Digest pinning and trusted supply-chain evidence.</li>
+<li>Resource requests, limits, probes and security context.</li>
+<li>ConfigMap and Secret references.</li>
+<li>Service selectors and ports.</li>
+<li>HPA/PDB compatibility.</li>
+<li>Environment-specific policy.</li>
+<li>Reviewed GitOps promotion.</li>
+</ul>
+<p>Do not put broad production Kubernetes credentials in untrusted MR pipelines.</p>
+<p>Illustrative GitLab job:</p>
+<pre class="yaml" tabindex="0"><code>stages: [validate]
+kubernetes_manifest_validation:
+  stage: validate
+  image:
+    name: "registry.example.com/platform/kubeconform@sha256:&lt;APPROVED_TOOL_HEX&gt;"
+    entrypoint: [""]
+  tags: [mr-validation]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+  script:
+    - |
+      set -eu
+      kubeconform -strict -summary -kubernetes-version 1.34.0 \
+        -schema-location '/schemas/{{.NormalizedKubernetesVersion}}-standalone-strict/{{.ResourceKind}}{{.KindSuffix}}.json' \
+        k8s/serviceaccount.yaml k8s/configmap.yaml k8s/deployment.yaml \
+        k8s/service.yaml k8s/hpa.yaml k8s/pdb.yaml k8s/networkpolicy-review.yaml
+
+http_tests:
+  stage: validate
+  image: python:3.12-slim
+  tags: [mr-validation]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+  script:
+    - python -B -m unittest discover -s tests -v</code></pre>
+<p>Supply an approved image with shell, kubeconform and matching bundled schemas. Expect seven objects and no skips. The review-only network policy is validated without applying it. Run the HTTP tests in a separate Python 3.12 job. Strict schema checking cannot verify actual image authorization, cross-object references or cluster behavior.</p>
+<h2 id="15-failure-injection-matrix">15. Failure-injection matrix</h2>
+<p>Perform A–H before HPA creation on the isolated baseline. Save the files, make one change, use <code>lab apply -f</code> with only the changed file and observe events. Restore and reapply the saved file before the next test. Confirm rollout status, healthy endpoints and in-cluster HTTP recovery. Use section 12 for G.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Test</th>
+<th>Fault</th>
+<th>Expected result</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A</td>
+<td>Confirmed absent well-formed digest</td>
+<td>Admission rejection or pull failure on new Pods</td>
+<td>Restore approved digest</td>
+</tr>
+<tr class="even">
+<td>B</td>
+<td>Wrong readiness path</td>
+<td>New Pods unready, old ready backends may keep serving</td>
+<td>Restore <code>/healthz</code></td>
+</tr>
+<tr class="odd">
+<td>C</td>
+<td>Wrong liveness path</td>
+<td>Restarts can begin after initial availability</td>
+<td>Restore <code>/healthz</code></td>
+</tr>
+<tr class="even">
+<td>D</td>
+<td>Wrong Service selector</td>
+<td>No matching endpoints</td>
+<td>Restore selector</td>
+</tr>
+<tr class="odd">
+<td>E</td>
+<td>Wrong Service targetPort</td>
+<td>HTTP requests fail</td>
+<td>Restore port</td>
+</tr>
+<tr class="even">
+<td>F</td>
+<td>Reference a missing ConfigMap</td>
+<td>New Pod configuration error</td>
+<td>Restore reference</td>
+</tr>
+<tr class="odd">
+<td>G</td>
+<td>ConfigMap updated without restart</td>
+<td>Old env var remains</td>
+<td>Reviewed rollout</td>
+</tr>
+<tr class="even">
+<td>H</td>
+<td>Insufficient CPU request headroom</td>
+<td>FailedScheduling on admitted Pods or ReplicaSet FailedCreate on quota denial</td>
+<td>Restore requests/capacity</td>
+</tr>
+<tr class="odd">
+<td>I</td>
+<td>HPA metrics unavailable</td>
+<td>Unknown CPU metrics / no reliable scaling</td>
+<td>Restore metrics</td>
+</tr>
+<tr class="even">
+<td>J</td>
+<td>PDB too strict for maintenance</td>
+<td>Voluntary eviction blocked</td>
+<td>Review availability requirements</td>
+</tr>
+</tbody>
+</table>
+</div><p>For each test, capture: injected change, observed symptom, diagnostic command, root cause, recovery action and restored health. Do not drain shared nodes or disable shared metrics services.</p>
+<h2 id="16-troubleshooting-commands">16. Troubleshooting commands</h2>
+<pre class="bash" tabindex="0"><code>lab get deployment,replicaset,pods,svc,hpa,pdb
+lab describe deployment demo-app
+lab describe service demo-app
+lab get endpointslices -l kubernetes.io/service-name=demo-app
+lab get events --sort-by=.metadata.creationTimestamp
+lab logs -l app.kubernetes.io/name=demo-app -c demo-app --prefix --tail=100
+lab rollout history deployment/demo-app
+lab rollout status deployment/demo-app --timeout=120s
+lab describe hpa demo-app
+lab describe pdb demo-app
+lab top pods</code></pre>
+<p>Not all commands succeed in clusters without metrics or optional HPA/PDB resources. Record prerequisites rather than misclassifying these as application failures.</p>
+<h2 id="17-incident-response-exercise">17. Incident response exercise</h2>
+<p><strong>Scenario:</strong> After a reviewed digest promotion, users see elevated HTTP 503 and p99 latency while Kubernetes reports a partially healthy rollout.</p>
+<h3 id="investigation">Investigation</h3>
+<ol type="1">
+<li>Identify the source commit, GitOps MR, digest and namespace.</li>
+<li>Compare error/latency SLIs before and after the release.</li>
+<li>Inspect Deployment conditions, ReplicaSets and Pod readiness.</li>
+<li>Check Service EndpointSlices and ingress/gateway health if applicable.</li>
+<li>Check ConfigMap revisions, missing references and application logs.</li>
+<li>Inspect CPU/memory pressure, quota, HPA and PDB status.</li>
+<li>Determine whether a rollout, network or application regression caused the incident.</li>
+</ol>
+<h3 id="recovery">Recovery</h3>
+<ol type="1">
+<li>Freeze further promotion.</li>
+<li>Restore the last known-good <strong>verified digest</strong> via an approved GitOps revert.</li>
+<li>Confirm Argo CD desired/live convergence.</li>
+<li>Verify ready replicas, healthy endpoints and HTTP SLIs.</li>
+<li>Record time to detect, time to recover, blast radius and corrective actions.</li>
+</ol>
+<p>A manual <code>kubectl rollout undo</code> may be used only under authorized break-glass policy; Git desired state must be reconciled promptly afterward.</p>
+<h2 id="18-operations-runbook">18. Operations runbook</h2>
+<p>Create <code>docs/OPERATIONS-RUNBOOK.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># Kubernetes Deployment and Connectivity Operations Runbook
+
+## First checks
+1. Verify cluster context and namespace.
+2. Identify the approved GitOps commit and image digest.
+3. Check Deployment, Pods, Service, EndpointSlices and events.
+4. Check probes, resource pressure and configuration references.
+5. Compare application SLIs with the pre-release baseline.
+
+## Containment
+- Pause further environment promotion.
+- Preserve nonsecret evidence and event timelines.
+- Do not bypass admission or security policy.
+- Avoid ad hoc live-state changes in Argo CD-managed environments.
+
+## Recovery
+1. Select the last known-good retained digest.
+2. Open an approved GitOps revert or emergency change.
+3. Verify Argo CD reconciliation.
+4. Validate ready replicas, service connectivity and error/latency SLIs.
+5. Document root cause, blast radius and follow-up owners.
+
+## Escalation
+Platform: scheduling, CNI, ingress, DNS, cluster-wide incidents.
+Security: secret exposure, admission bypass, compromised image.
+Application: crashes, probes, dependency and application regressions.
+Release owner: promotion and rollback decisions.</code></pre>
+<h2 id="19-sre-observability-and-acceptance-metrics">19. SRE observability and acceptance metrics</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Signal</th>
+<th>Acceptance intent</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Available/desired replicas</td>
+<td>Workload availability</td>
+</tr>
+<tr class="even">
+<td>Ready Service endpoints</td>
+<td>Correct backend routing</td>
+</tr>
+<tr class="odd">
+<td>Health endpoint success</td>
+<td>Basic application readiness</td>
+</tr>
+<tr class="even">
+<td>HTTP 5xx rate</td>
+<td>User-visible failure detection</td>
+</tr>
+<tr class="odd">
+<td>p95/p99 latency</td>
+<td>Performance regression detection</td>
+</tr>
+<tr class="even">
+<td>Pod restart and OOM rate</td>
+<td>Stability</td>
+</tr>
+<tr class="odd">
+<td>HPA desired/current replicas</td>
+<td>Scaling health</td>
+</tr>
+<tr class="even">
+<td>PDB disruptions allowed</td>
+<td>Maintenance readiness</td>
+</tr>
+<tr class="odd">
+<td>Config change propagation</td>
+<td>Configuration consistency</td>
+</tr>
+<tr class="even">
+<td>Argo CD sync/health</td>
+<td>GitOps convergence</td>
+</tr>
+<tr class="odd">
+<td>Rollback duration</td>
+<td>Recovery readiness</td>
+</tr>
+</tbody>
+</table>
+</div><p>Use measured baselines and service objectives; do not invent a universal error-rate or latency threshold.</p>
+<h2 id="20-acceptance-scoring">20. Acceptance scoring</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Category</th>
+<th style="text-align: right;">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Secure image, Deployment and probes</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>ConfigMap and secret governance</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>Service, EndpointSlices and DNS</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Rollout and graceful recovery</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>HPA/PDB and capacity controls</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Namespace security and isolation review</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>GitLab CI/GitOps promotion design</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Negative tests and incident runbook</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>Evidence and reviewer sign-off</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr class="even">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass threshold:</strong> At least <strong>85/100</strong> and every critical control must pass: correct context, immutable digest, restricted runtime, ready Service, verified rollback path, and no production security bypass. If an optional integration is unavailable, mark it <strong>Not Tested</strong>; do not award points for unexecuted checks.</p>
+<h2 id="21-acceptance-checklist">21. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Disposable namespace and context verified.</label></li>
+<li><label><input type="checkbox">Image built, scanned and referenced by real immutable digest.</label></li>
+<li><label><input type="checkbox">Non-root Deployment has requests, limits and probes.</label></li>
+<li><label><input type="checkbox">Three Pods ready behind a ClusterIP Service.</label></li>
+<li><label><input type="checkbox">EndpointSlices contain ready backends.</label></li>
+<li><label><input type="checkbox">Health and configuration endpoints verified.</label></li>
+<li><label><input type="checkbox">ConfigMap update and Pod restart semantics demonstrated.</label></li>
+<li><label><input type="checkbox">HPA/PDB inspected or prerequisite limitation recorded.</label></li>
+<li><label><input type="checkbox">DNS and ingress dependencies reviewed.</label></li>
+<li><label><input type="checkbox">Namespace security and NetworkPolicy reviewed.</label></li>
+<li><label><input type="checkbox">At least four negative tests completed and recovered.</label></li>
+<li><label><input type="checkbox">GitLab CI/GitOps ownership boundaries documented.</label></li>
+<li><label><input type="checkbox">Same-digest promotion model validated across four namespaces.</label></li>
+<li><label><input type="checkbox">SRE incident runbook and rollback reviewed.</label></li>
+<li><label><input type="checkbox">Reviewer signed off on risks and acceptance evidence.</label></li>
+</ul>
+<h2 id="22-evidence-worksheet">22. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 030 — KUBERNETES DEPLOYMENT AND RELEASE CAPSTONE
+Date:
+Reviewer:
+Cloud / cluster / context:
+Disposable namespace:
+GitLab source commit:
+Image repository / verified digest:
+Security scan / signature reference:
+Deployment replicas desired/available:
+Startup/readiness/liveness:
+Runtime UID / security context:
+Resource requests/limits:
+ConfigMap revision / config endpoint:
+Service ClusterIP / EndpointSlices:
+DNS result:
+Ingress/Gateway (if tested):
+NetworkPolicy review:
+HPA current/desired and metrics:
+PDB disruptions allowed:
+Negative tests performed:
+Failure root causes and recovery times:
+GitOps MR and Argo CD design:
+Last known-good rollback digest:
+Application 5xx / latency before and after:
+Score / 100:
+Critical controls pass/fail:
+Decision: PASS / NOT READY / INCOMPLETE
+Open risks / owners / due dates:</code></pre>
+<h2 id="23-knowledge-checks">23. Knowledge checks</h2>
+<ol type="1">
+<li>Why must the application image digest be unchanged across environment promotion?</li>
+<li>Why is Pod <code>Running</code> insufficient as a release success signal?</li>
+<li>What makes an EndpointSlice useful during Service troubleshooting?</li>
+<li>Why can changing a ConfigMap fail to update existing Pods?</li>
+<li>How do HPA, resource quota and rollout surge capacity interact?</li>
+<li>Which disruptions does a PDB not protect against?</li>
+<li>Why does GitOps rollback require changing Git desired state?</li>
+<li>Why do namespaces in one cluster share control-plane and node failure risks?</li>
+<li>What distinguishes a successful Kubernetes rollout from a successful user-facing release?</li>
+<li>Which evidence would an SRE require before approving production promotion?</li>
+</ol>
+<h2 id="24-cleanup">24. Cleanup</h2>
+<p>Compare each UID to your creation record. Skip missing or replaced objects.</p>
+<pre class="bash" tabindex="0"><code>lab get deployment,service,configmap,serviceaccount,hpa,pdb,pods \
+  -o custom-columns='KIND:.kind,NAME:.metadata.name,UID:.metadata.uid'</code></pre>
+<p>Only for matching lab resources, remove the optional HPA and PDB separately with <code>lab delete hpa/demo-app</code> and <code>lab delete pdb/demo-app</code>. Remove the temporary client with <code>lab delete pod/dns-check</code>. Delete <code>service/demo-app</code> with <code>lab delete service/demo-app</code>, then run <code>lab delete deployment/demo-app --cascade=foreground --wait=true --timeout=180s</code>. After confirming there are no remaining consumers, remove <code>configmap/demo-app-config</code> and <code>serviceaccount/demo-app</code> with separate <code>lab delete</code> commands.</p>
+<p>Do not delete shared namespaces, ingress controllers, DNS, cluster metrics or other teams' resources. For GitOps-managed objects, clean up via reviewed Git changes.</p>
+<h2 id="25-part-06-completion">25. Part 06 completion</h2>
+<p>Chapters 026–030 establish a practical Kubernetes deployment foundation: workloads, configuration and secrets, Service networking, health and scaling, and operational recovery.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod lifecycle</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">Probes</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">ConfigMaps</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">NetworkPolicy</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlices</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">DNS discovery</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></li>
+<li><a href="https://docs.python.org/3.12/library/socketserver.html">Python socketserver</a></li>
+<li><a href="https://docs.python.org/3.12/library/http.server.html">Python HTTP server</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automatic sync</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab job rules</a></li>
+<li><a href="https://docs.python.org/3.12/library/signal.html">Python signal handlers</a></li>
+<li><a href="https://github.com/yannh/kubernetes-json-schema/tree/master/v1.34.0-standalone-strict">Kubernetes 1.34 strict schemas</a></li>
+</ul>
+<hr>
+<p><a href="029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.html">← Previous · 029</a> · <a href="../index.html">GitOps index</a> · <a href="../07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.html">Next · 031 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.md">Markdown source</a></footer></main></div></body></html>

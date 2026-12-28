@@ -1,0 +1,1017 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 075 — AKS Enterprise GitOps Production Operations and Disaster Recovery Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-capstone-mission">1. Capstone mission</a><a href="#2-end-to-end-reference-architecture">2. End-to-end reference architecture</a><a href="#3-capstone-acceptance-contract">3. Capstone acceptance contract</a><a href="#4-recovery-objectives">4. Recovery objectives</a><a href="#5-prerequisites">5. Prerequisites</a><a href="#6-environment-preflight">6. Environment preflight</a><a href="#7-reference-repository">7. Reference repository</a><a href="#8-terraform-state-and-infrastructure-governance">8. Terraform state and infrastructure governance</a><a href="#9-aks-private-networking">9. AKS private networking</a><a href="#10-node-pools-and-capacity">10. Node pools and capacity</a><a href="#11-azure-disk-and-azure-files-recovery">11. Azure Disk and Azure Files recovery</a><a href="#12-microsoft-entra-and-workload-id">12. Microsoft Entra and Workload ID</a><a href="#13-gitlab-and-argo-cd-release-chain">13. GitLab and Argo CD release chain</a><a href="#14-illustrative-gitlab-pipeline">14. Illustrative GitLab pipeline</a><a href="#15-operational-observability">15. Operational observability</a><a href="#16-change-and-upgrade-readiness">16. Change and upgrade readiness</a><a href="#17-disaster-recovery-design">17. Disaster recovery design</a><a href="#18-incident-response-governance">18. Incident response governance</a><a href="#19-lab-a--azure-landing-zone-audit">19. Lab A — Azure landing zone audit</a><a href="#20-lab-b--terraform-reproducibility">20. Lab B — Terraform reproducibility</a><a href="#21-lab-c--entra-and-kubernetes-rbac">21. Lab C — Entra and Kubernetes RBAC</a><a href="#22-lab-d--workload-id-and-key-vault">22. Lab D — Workload ID and Key Vault</a><a href="#23-lab-e--systemuser-pool-resilience">23. Lab E — System/user pool resilience</a><a href="#24-lab-f--spot-and-batch-interruption">24. Lab F — Spot and batch interruption</a><a href="#25-lab-g--azure-cni-and-coredns">25. Lab G — Azure CNI and CoreDNS</a><a href="#26-lab-h--internal-ingress-and-tls">26. Lab H — Internal ingress and TLS</a><a href="#27-lab-i--azure-disk-csi-persistence">27. Lab I — Azure Disk CSI persistence</a><a href="#28-lab-j--azure-files-csi-shared-storage">28. Lab J — Azure Files CSI shared storage</a><a href="#29-lab-k--signed-image-gitops-promotion">29. Lab K — Signed image GitOps promotion</a><a href="#30-lab-l--gitops-rollback-and-admission">30. Lab L — GitOps rollback and admission</a><a href="#31-lab-m--audit-and-observability">31. Lab M — Audit and observability</a><a href="#32-lab-n--node-image-upgrade-rehearsal">32. Lab N — Node image upgrade rehearsal</a><a href="#33-lab-o--backup-and-isolated-restore">33. Lab O — Backup and isolated restore</a><a href="#34-lab-p--recovery-cluster-rebuild">34. Lab P — Recovery cluster rebuild</a><a href="#35-lab-q--incident-command-simulation">35. Lab Q — Incident command simulation</a><a href="#36-lab-r--finops-and-teardown">36. Lab R — FinOps and teardown</a><a href="#37-troubleshooting--twenty-integrated-scenarios">37. Troubleshooting — twenty integrated scenarios</a><a href="#38-runbook--aks-private-api-outage">38. Runbook — AKS private API outage</a><a href="#39-runbook--systemuser-pool-capacity-incident">39. Runbook — system/user pool capacity incident</a><a href="#40-runbook--workload-identity-or-key-vault-outage">40. Runbook — workload identity or Key Vault outage</a><a href="#41-runbook--ingress-cni-and-dns-outage">41. Runbook — ingress, CNI and DNS outage</a><a href="#42-runbook--persistent-volume-incident">42. Runbook — persistent volume incident</a><a href="#43-runbook--failed-gitops-release">43. Runbook — failed GitOps release</a><a href="#44-runbook--aks-upgrade-failure">44. Runbook — AKS upgrade failure</a><a href="#45-runbook--full-regional-disaster-recovery">45. Runbook — full regional disaster recovery</a><a href="#46-evidence-template">46. Evidence template</a><a href="#47-scored-enterprise-readiness-assessment">47. Scored enterprise readiness assessment</a><a href="#48-final-acceptance-checklist">48. Final acceptance checklist</a><a href="#49-knowledge-check">49. Knowledge check</a><a href="#50-references">50. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-075--aks-enterprise-gitops-production-operations-and-disaster-recovery-capstone">Chapter 075 — AKS Enterprise GitOps Production Operations and Disaster Recovery Capstone</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 15:</strong> Azure Kubernetes Service (AKS) — Final Capstone<br>
+<strong>Chapter:</strong> 075 / 100<br>
+<strong>Audience:</strong> Platform Engineers, SREs, DBREs, DevSecOps, Incident Commanders and Azure Architects</p>
+<blockquote>
+<p><strong>Safety:</strong> Execute destructive tests only in a disposable AKS staging cluster using synthetic data, dedicated Azure identities and approved budgets. Never remove production node pools, alter shared private DNS, delete live persistent volumes, force-drain production workloads or expose a private API endpoint to solve a connectivity issue. Backups and restores must be tested before any disaster exercise.</p>
+</blockquote>
+<h2 id="1-capstone-mission">1. Capstone mission</h2>
+<p>Build, secure, operate, troubleshoot and recover a production-oriented Azure Kubernetes Service platform managed with Terraform, GitLab CI/CD and Argo CD.</p>
+<p>This capstone integrates:</p>
+<ul>
+<li><a href="071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 071</a> — AKS architecture, Terraform provisioning and platform foundations.</li>
+<li><a href="072-aks-node-pools-autoscaling-scheduling-production-capacity-management.html">Chapter 072</a> — Node pools, autoscaling, scheduling and capacity.</li>
+<li><a href="073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.html">Chapter 073</a> — Networking, ingress, Azure Disk and Azure Files CSI.</li>
+<li><a href="074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.html">Chapter 074</a> — Microsoft Entra security, workload identity, observability and upgrades.</li>
+</ul>
+<p><strong>Required result:</strong> An independent reviewer can reproduce the AKS platform, deploy a signed immutable image through an approved GitOps workflow, verify least-privilege cloud access, restore a stateful workload from tested backups and confirm SLOs after simulated failures.</p>
+<h2 id="2-end-to-end-reference-architecture">2. End-to-end reference architecture</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Path</th>
+<th>Decision and dependencies</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Infrastructure</td>
+<td>Protected Terraform revision → separate environment state → network, managed identities, private AKS and node pools</td>
+</tr>
+<tr class="even">
+<td>Workload scaling</td>
+<td>HPA requests replicas → scheduler places Pods → unschedulable demand may cause node scaling</td>
+</tr>
+<tr class="odd">
+<td>Release</td>
+<td>GitLab verifies the built digest → independent GitOps review → Argo CD reconciliation and admission → kubelet pulls from ACR</td>
+</tr>
+<tr class="even">
+<td>Application access</td>
+<td>ServiceAccount federation → managed identity → permitted Key Vault or Storage operations</td>
+</tr>
+<tr class="odd">
+<td>Service traffic</td>
+<td>Private DNS → internal frontend → TLS listener → healthy backend → application transaction</td>
+</tr>
+<tr class="even">
+<td>Recovery</td>
+<td>Independently accessible data and release artifacts → isolated recovery environment → single-writer cutover → validation</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Ownership:</strong> Terraform manages Azure infrastructure, identities and foundational AKS configuration; Argo CD manages delegated Kubernetes workloads and controllers; AKS-managed control loops own node scaling and managed control-plane operations. Avoid overlapping ownership.</p>
+<h2 id="3-capstone-acceptance-contract">3. Capstone acceptance contract</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th>Minimum demonstration</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Azure landing zone</td>
+<td>Correct tenant, subscription, region and policies</td>
+<td>Azure inventory</td>
+</tr>
+<tr class="even">
+<td>Infrastructure</td>
+<td>Repeatable private AKS Terraform provisioning</td>
+<td>Plan and outputs</td>
+</tr>
+<tr class="odd">
+<td>Identity</td>
+<td>Scoped Entra, RBAC and Workload ID</td>
+<td>Positive/negative tests</td>
+</tr>
+<tr class="even">
+<td>Compute</td>
+<td>Resilient system/user pools and autoscaling</td>
+<td>Node and HPA events</td>
+</tr>
+<tr class="odd">
+<td>Networking</td>
+<td>DNS, CNI, internal ingress and TLS</td>
+<td>Connectivity tests</td>
+</tr>
+<tr class="even">
+<td>Storage</td>
+<td>Encrypted PVCs and verified restore</td>
+<td>Backup/checksum</td>
+</tr>
+<tr class="odd">
+<td>Delivery</td>
+<td>Signed digest via reviewed GitLab GitOps MR</td>
+<td>Pipeline and Argo CD</td>
+</tr>
+<tr class="even">
+<td>Security</td>
+<td>Admission, Key Vault and audit logs</td>
+<td>Denial/audit evidence</td>
+</tr>
+<tr class="odd">
+<td>Observability</td>
+<td>Alerts, dashboards and SLOs</td>
+<td>Synthetic incident</td>
+</tr>
+<tr class="even">
+<td>Disaster recovery</td>
+<td>Rebuild and data restoration</td>
+<td>RPO/RTO transcript</td>
+</tr>
+<tr class="odd">
+<td>FinOps</td>
+<td>Tagged resources, budgets and cleanup</td>
+<td>Cost report</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="4-recovery-objectives">4. Recovery objectives</h2>
+<p>Set workload-specific RPO/RTO and availability objectives before testing. Illustrative staging acceptance targets:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Indicator</th>
+<th>Exercise target</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Required workload replicas</td>
+<td>All Ready after recovery</td>
+</tr>
+<tr class="even">
+<td>Private API connectivity</td>
+<td>Available to approved operators</td>
+</tr>
+<tr class="odd">
+<td>Internal ingress</td>
+<td>Healthy TLS and backend targets</td>
+</tr>
+<tr class="even">
+<td>Backup integrity</td>
+<td>Checksum/application consistency pass</td>
+</tr>
+<tr class="odd">
+<td>RPO</td>
+<td>No more than 15 minutes in the selected design</td>
+</tr>
+<tr class="even">
+<td>RTO</td>
+<td>No more than 60 minutes in the selected design</td>
+</tr>
+<tr class="odd">
+<td>Unauthorized cloud access</td>
+<td>Denied</td>
+</tr>
+<tr class="even">
+<td>Untrusted image admission</td>
+<td>Denied in enforced scope</td>
+</tr>
+</tbody>
+</table>
+</div><p>Targets are examples, not claims of production suitability. If data replication, backup frequency or Azure resource provisioning cannot meet these values, revise the architecture or targets before approval.</p>
+<h3 id="can-the-backup-design-meet-15-minutes">Can the backup design meet 15 minutes?</h3>
+<p>The <a href="https://learn.microsoft.com/azure/backup/azure-kubernetes-service-cluster-backup-support-matrix">Azure Backup for AKS support matrix</a> documents a four-hour minimum scheduled interval for the Operational Tier. For eligible Azure Disk volumes, the Vault Tier transfers one scheduled recovery point per day and secondary-region data can be up to 36 hours behind. Neither schedule alone supports the 15-minute target.</p>
+<p>Use a tested application-level recovery path for that target. For example, ship ordered transaction logs to independent regional storage, monitor the last durable contiguous transaction and verify that a separate restore can replay through it. Include replication lag, backup availability and replay duration in the decision. If the design cannot meet the target, record a failed objective and review the design or obtain approval for a different target before another exercise.</p>
+<h3 id="measure-the-complete-outage">Measure the complete outage</h3>
+<p>Record UTC timestamps from synchronized clocks and keep an independent ledger of acknowledged synthetic writes. Use the latest contiguous transaction recovered at or before the interruption. A missing intermediate write fails integrity even if the latest timestamp looks recent. Record the count and IDs of lost writes. Use the oldest consistent recovery point across dependent stores.</p>
+<p>Start the downtime clock at interruption, including detection, declaration, bootstrap and DNS convergence. Stop when isolated test traffic reaches the recovered service and the agreed read/write, security and availability checks have held for the observation period. Confirm the original writer cannot commit before enabling the recovered writer. Record Lab O restore timing separately from the full Lab P outage.</p>
+<p>This Python 3 example evaluates the two time limits in seconds and three required verdicts. Invalid timelines raise an error. A reviewer must substantiate the verdicts independently.</p>
+<pre class="python" tabindex="0"><code>from datetime import datetime, timedelta, timezone
+import re
+
+def recovery_check(point, interruption, restored, *, integrity, service, fenced):
+    def utc(value):
+        if not isinstance(value, str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value
+        ):
+            raise ValueError("Expected UTC timestamp with seconds")
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+    last, start, end = map(utc, (point, interruption, restored))
+    if not last &lt;= start &lt;= end:
+        raise ValueError("Inconsistent recovery timeline")
+    age, outage = start - last, end - start
+    passed = (
+        age &lt;= timedelta(minutes=15)
+        and outage &lt;= timedelta(minutes=60)
+        and all(x is True for x in (integrity, service, fenced))
+    )
+    return int(age.total_seconds()), int(outage.total_seconds()), passed
+
+print(recovery_check("2026-12-28T11:48:00Z", "2026-12-28T12:00:00Z",
+                     "2026-12-28T12:52:00Z", integrity=True, service=True, fenced=True))
+# (720, 3120, True)</code></pre>
+<p>With the example timestamps the data age is 12 minutes and the outage lasts 52 minutes. This result covers one trial. It does not establish worst-case coverage or replace the section 47 acceptance review.</p>
+<h2 id="5-prerequisites">5. Prerequisites</h2>
+<ul>
+<li>Dedicated staging Azure subscription/resource group and cost budget.</li>
+<li>Azure CLI, kubelogin, Terraform, kubectl and Helm.</li>
+<li>Approved AKS region, Kubernetes version, VM SKUs and quotas.</li>
+<li>Private API access through approved network and DNS.</li>
+<li>Entra groups, Azure RBAC and workload identity federation.</li>
+<li>System and user node pools with availability and autoscaling plan.</li>
+<li>Azure CNI, CoreDNS, Azure Disk/Files CSI and ingress controller.</li>
+<li>Azure Container Registry with signed synthetic images.</li>
+<li>GitLab protected branches, CI identity and GitOps repository.</li>
+<li>Argo CD with restricted AppProjects and approved bootstrap method.</li>
+<li>Azure Monitor, Log Analytics, managed Prometheus/Grafana.</li>
+<li>Synthetic stateful data, backup target and recovery region plan.</li>
+<li>Security review, change approval, incident commander and teardown owner.</li>
+</ul>
+<h2 id="6-environment-preflight">6. Environment preflight</h2>
+<p>Use the <a href="071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 071</a> private operator session from sections 5 and 17, including jq, private71, k71 and the temporary kubeconfig. Start a separate session for each cluster. For the recovery environment replace the staging defaults before creating any context and verify the full resource ID against its own change record. The following read-only inventory assumes a healthy, already bootstrapped target.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+[[ "$rid" == "${APPROVED_AKS_RESOURCE_ID:?required}" ]] || exit 1
+live=$(private71)
+[[ -n "$live" &amp;&amp; "$live" == "$host71" ]] || exit 1
+az aks show --subscription "$sub" -g "$rg" -n "$cluster" \
+  --query '{id:id,region:location,version:currentKubernetesVersion,state:provisioningState,private:apiServerAccessProfile.enablePrivateCluster}' -o json
+az aks nodepool list --subscription "$sub" -g "$rg" --cluster-name "$cluster" -o table
+k71 get nodes -o wide
+k71 get pods -A
+k71 get storageclasses,csidrivers
+k71 -n argocd get applications.argoproj.io</code></pre>
+<p>For a new environment first validate the deployment identity, tenant, subscription, region, state and network design. Repeat the cluster checks after provisioning and the application inventory after bootstrap. During an outage use the independently verified Azure management path for operation status.</p>
+<p><strong>Stop conditions:</strong> wrong subscription, unexpected cluster context, missing backup, unknown Terraform state owner, inadequate budget, missing private connectivity or unresolved production impact.</p>
+<h2 id="7-reference-repository">7. Reference repository</h2>
+<pre class="text" tabindex="0"><code>aks-enterprise-capstone/
+  terraform/
+    backend.tf
+    versions.tf
+    providers.tf
+    networking.tf
+    identities.tf
+    aks.tf
+    nodepools.tf
+    diagnostics.tf
+    outputs.tf
+    environments/
+      staging.tfvars
+      staging.backend.hcl
+      recovery.tfvars
+      recovery.backend.hcl
+  gitops/
+    bootstrap/
+      argocd/
+    clusters/
+      aks-staging/
+        platform/
+          security/
+          networking/
+          ingress/
+          storage/
+          observability/
+        applications/
+          stateless-demo/
+          stateful-demo/
+    policies/
+  ci/
+    validate-terraform.sh
+    validate-manifests.sh
+    run-application-tests.sh
+    build-and-push.sh
+    scan-and-sign.sh
+    verify-image-signature.sh
+    propose-protected-gitops-mr.sh
+    check-aks-policy.sh
+    generate-evidence.sh
+  runbooks/
+    private-api-recovery.md
+    nodepool-capacity.md
+    workload-identity.md
+    ingress-dns.md
+    storage-restore.md
+    gitops-rollback.md
+    cluster-rebuild.md
+  evidence/
+    acceptance-report.md</code></pre>
+<p>Script names are illustrative and must be implemented and tested. Never commit Terraform state, plan artifacts containing sensitive data, kubeconfigs, credentials or Key Vault secret values.</p>
+<h2 id="8-terraform-state-and-infrastructure-governance">8. Terraform state and infrastructure governance</h2>
+<p>Use approved Azure remote backend with encryption, access control, versioning and state locking. Pin Terraform and AzureRM provider versions. Review every plan, including resource deletions and role assignment changes.</p>
+<p>Use a clean working directory for each environment. Pre-create the backend outside the deployment stack. Confirm the approved backend account, container, state key, provider tenant, subscription and identity separately from the operator session. The recovery key must differ from the source key. Never copy source state to instantiate a second cluster.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+umask 077
+env75=${APPROVED_ENVIRONMENT:?required}
+case "$env75" in
+  staging|recovery) ;;
+  *) exit 1 ;;
+esac
+plans=$(mktemp -d "${PRIVATE_PLAN_ROOT:?required}/aks-plan.XXXXXXXX")
+plans=$(cd "$plans" &amp;&amp; pwd -P)
+terraform -chdir=terraform fmt -check
+terraform -chdir=terraform init -lockfile=readonly \
+  -backend-config="environments/$env75.backend.hcl"
+terraform -chdir=terraform validate
+terraform -chdir=terraform plan -var-file="environments/$env75.tfvars" -out="$plans/aks.tfplan"
+terraform -chdir=terraform show "$plans/aks.tfplan"</code></pre>
+<p>Set PRIVATE_PLAN_ROOT to an encrypted private directory outside Git. Keep tracing and terminal recording off. Review the saved plan privately, bind approval to its source revision and state key, and discard stale plans. Use a reviewed provider lock file. Remove sensitive artifacts under the approved retention procedure.</p>
+<p>Apply only through protected change control. Plan files can contain sensitive information and should not be published as unrestricted CI artifacts.</p>
+<h2 id="9-aks-private-networking">9. AKS private networking</h2>
+<p>Validate Azure CNI mode, nonoverlapping VNet/Pod/Service CIDRs, NSGs, UDRs, egress, CoreDNS and private DNS. The private AKS API must remain reachable from approved operators and only those runners that need direct API access without broadening public exposure.</p>
+<p>Check actual network mode and policy dataplane before relying on NetworkPolicy manifests. Private endpoints for Key Vault, ACR or Storage introduce additional DNS and routing dependencies.</p>
+<h2 id="10-node-pools-and-capacity">10. Node pools and capacity</h2>
+<p>Keep a stable On-Demand system pool for critical add-ons and Argo CD. Use user pools for applications, with documented autoscaling bounds, VM-family quota, AZ spread, workload requests and Spot restrictions.</p>
+<p>Use HPA for Pod replicas and supported AKS Cluster Autoscaler or node auto-provisioning for node capacity. Keep the HPA-managed replica count out of the fixed GitOps desired state and ignore live autoscaled node count changes in Terraform while managing min/max bounds. Do not configure conflicting autoscaler ownership or assume NAP is compatible with every existing cluster configuration.</p>
+<h2 id="11-azure-disk-and-azure-files-recovery">11. Azure Disk and Azure Files recovery</h2>
+<p>Azure Disk CSI is suited to supported block-storage workloads with topology constraints; Azure Files CSI supports appropriate shared filesystem patterns. Neither replaces application-consistent backup.</p>
+<p>For disaster recovery, verify:</p>
+<ol type="1">
+<li>StorageClass and reclaim policy.</li>
+<li>Encryption/key availability in recovery environment.</li>
+<li>Backup retention and independent access.</li>
+<li>Snapshot and backup restore semantics.</li>
+<li>PVC topology and node placement.</li>
+<li>Database or application integrity.</li>
+<li>Traffic cutover and rollback criteria.</li>
+</ol>
+<h3 id="restore-paths-and-scope">Restore paths and scope</h3>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Path</th>
+<th>Check before relying on it</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>CSI snapshot in the staging cluster</td>
+<td>Follow <a href="073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.html">Chapter 073</a>. Wait for readyToUse, request sufficient capacity in a new claim in the snapshot namespace, attach a separate consumer and verify a distinct volume ID.</td>
+</tr>
+<tr class="even">
+<td>Azure Disk regional recovery</td>
+<td>Verify supported size, encryption and networking for every disk. Azure Backup cross-region restore requires eligible vaulted data, geo-redundant vault storage, Cross Region Restore and an Azure paired region. Test with the intended identity and target cluster.</td>
+</tr>
+<tr class="odd">
+<td>Azure Files</td>
+<td>Azure Backup for AKS supports eligible SMB shares in the Operational Tier only. It excludes NFS and private endpoint shares and cannot restore those share snapshots across regions or subscriptions. Preserve <a href="073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.html">Chapter 073</a> private networking and test an independent application export and import to a fresh share.</td>
+</tr>
+<tr class="even">
+<td>Application backup</td>
+<td>Restore a verified base copy, replay ordered changes, validate application invariants and compare the independent transaction ledger before traffic moves.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Reconcile the full PVC inventory with protected volume IDs and restore results. Unsupported resources can be skipped. Never weaken disk or file network restrictions to qualify for backup. Rebuild excluded platform components from approved sources. For a different namespace use a supported import or remapping operation. A namespace-local snapshot reference alone cannot transfer data to another cluster.</p>
+<h2 id="12-microsoft-entra-and-workload-id">12. Microsoft Entra and Workload ID</h2>
+<p>Use Microsoft Entra groups, Azure RBAC and Kubernetes authorization appropriately. Federated Workload ID trust must match the exact AKS OIDC issuer and ServiceAccount subject; the managed identity requires separately scoped Azure resource permissions.</p>
+<p>For the recovery cluster read its own issuer, preserve the exact URL and use audience api://AzureADTokenExchange. Configure the recovery credential for the intended namespace and ServiceAccount. Verify the client ID in the workload and grant resource access to the correct principal object ID. Test kubelet ACR access independently. Do not overwrite working source trust to perform a rehearsal.</p>
+<p>Never use long-lived client secrets when workload federation is supported. Test both permitted and denied operations, and confirm Key Vault access does not leak into Git or CI logs.</p>
+<h2 id="13-gitlab-and-argo-cd-release-chain">13. GitLab and Argo CD release chain</h2>
+<pre class="text" tabindex="0"><code>Source MR -&gt; unit/integration tests
+          -&gt; build and push immutable OCI image digest
+          -&gt; SBOM and vulnerability scan bound to digest
+          -&gt; signing/provenance verification
+          -&gt; protected GitOps MR
+          -&gt; CODEOWNERS/security approval
+          -&gt; Argo CD sync
+          -&gt; admission verification
+          -&gt; Pod imageID + readiness + SLO</code></pre>
+<p>CI should not hold persistent cluster-admin kubeconfig. Argo CD AppProjects should restrict repositories, destinations and privileged resource kinds. Rollback through reviewed Git history rather than untracked imperative mutation.</p>
+<h2 id="14-illustrative-gitlab-pipeline">14. Illustrative GitLab pipeline</h2>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+
+stages: [validate, test, build, verify, promote]
+
+.release:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+
+validate:
+  rules:
+    - when: on_success
+  stage: validate
+  image: registry.example.internal/ci/platform-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/validate-terraform.sh
+    - ./ci/validate-manifests.sh
+
+test:
+  rules:
+    - when: on_success
+  stage: test
+  image: registry.example.internal/ci/test-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/run-application-tests.sh
+
+build:
+  extends: .release
+  stage: build
+  image: registry.example.internal/ci/oci-builder@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/build-and-push.sh
+    - test -s image.ref
+  artifacts:
+    paths: [image.ref]
+    expire_in: 1 day
+
+verify:
+  extends: .release
+  needs: [build]
+  stage: verify
+  image: registry.example.internal/ci/security-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/scan-and-sign.sh image.ref
+    - ./ci/verify-image-signature.sh image.ref &gt; verified.ref
+    - test -s verified.ref
+    - cmp image.ref verified.ref
+    - ./ci/check-aks-policy.sh verified.ref
+  artifacts:
+    paths: [verified.ref]
+    expire_in: 1 day
+
+promote:
+  extends: .release
+  needs: [verify]
+  stage: promote
+  image: registry.example.internal/ci/gitlab-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - test -s verified.ref
+    - ./ci/propose-protected-gitops-mr.sh verified.ref</code></pre>
+<p>The images and scripts are interfaces to implement. Use shell-capable runners with cmp. Run merge request validation and tests in isolation without Azure, signing or promotion credentials. Enforce protected refs and trusted runner access outside the pipeline too. Scope short-lived federated credentials to each job.</p>
+<p>Require a single approved ACR repository@sha256 reference in image.ref. Bind the SBOM, scan, signature and provenance to this digest. Verification must check the trusted signer, issuer, expected source revision and attestations and emit only the verified reference on success. Fail closed on missing evidence. The byte comparison detects handoff errors. It cannot verify a signature. Independently enforce verification in the receiving project and at admission. The final job proposes an MR and cannot approve it.</p>
+<p>For a multi-platform image, retain the signed index and platform manifest mapping. Runtime imageID formats vary. Resolve the running artifact through registry metadata and prove that its platform manifest belongs to the approved index.</p>
+<h2 id="15-operational-observability">15. Operational observability</h2>
+<p>Capture Azure Activity Log, AKS Kubernetes audit logs, Azure Monitor Container Insights, managed Prometheus metrics, Grafana dashboards, Argo CD reconciliation and application traces.</p>
+<p>Critical signals include node Ready capacity, Pod Pending duration, Azure CNI/DNS failures, ingress target health, TLS expiry, CSI attach/mount failures, Workload ID token exchange, Key Vault errors, GitOps drift and application error/latency SLOs.</p>
+<p>Correlate role changes through Azure Activity Log, token exchange through Entra sign-in evidence, secret access through vault diagnostics and API requests through Kubernetes audit. Use kube-audit for read evidence because AKSAuditAdmin excludes get and list. Alert separately on missing telemetry and workload failure.</p>
+<h2 id="16-change-and-upgrade-readiness">16. Change and upgrade readiness</h2>
+<p>Before an AKS upgrade, inventory Kubernetes APIs, node images, CNI/CSI drivers, ingress, admission, Argo CD and autoscaling. Confirm surge capacity, PDBs, topology, backup and forward-repair procedures.</p>
+<p>Rehearse the node image change in Lab N and the control-plane upgrade in <a href="074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.html">Chapter 074</a> Lab N as separate operations. Use an offered upgrade path, advance the control plane before target-version pools and hold the next batch on SLO breach. Do not rely on control-plane downgrade. Test compatible forward repair or replacement-cluster recovery in staging.</p>
+<h2 id="17-disaster-recovery-design">17. Disaster recovery design</h2>
+<p>A second AKS cluster is not automatically a disaster recovery solution. Define whether the recovery region has preprovisioned network/identity dependencies, data replication, container registry availability, private DNS, Key Vault access and sufficient quota.</p>
+<p>Design warm standby, cold rebuild or active-active based on actual RPO/RTO and cost. Store infrastructure, GitOps and backup evidence in locations accessible during primary-region failure. Test dependencies explicitly.</p>
+<h3 id="cutover-and-failback">Cutover and failback</h3>
+<p>Labs O and P assume a single-writer service. Assign a cutover authority. Isolate rehearsal DNS, queues, payment or notification integrations and external side effects. Keep Argo CD workload sync and prune on hold while restoring storage. Check that a recovery deployment cannot accidentally point to source databases or shares.</p>
+<ol type="1">
+<li>Stop source writers and enforce exclusion at the data or lease layer. Prove the old writer cannot commit even if clients retain stale DNS. If this cannot be shown, keep the recovery service read-only and escalate.</li>
+<li>Restore into new storage. Verify the recovery point, release compatibility, identity denials, backups and integrity before enabling the recovered writer.</li>
+<li>Shift isolated test traffic progressively. Record DNS convergence, successful reads and writes, error rate and latency. Stop the trial if duplicate processing or inconsistent data appears.</li>
+<li>Before failback, reconcile every write accepted at the recovery site. Fence that writer before reopening the original site. A DNS reversal alone can lose data.</li>
+</ol>
+<h2 id="18-incident-response-governance">18. Incident response governance</h2>
+<p>Use a declared incident commander, platform lead, security lead, application owner and communications owner. Record event timestamps, change IDs, affected services, containment decisions, recovery steps, measured RTO and corrective actions.</p>
+<p>Do not perform unreviewed destructive commands merely to clear alerts. Prioritize data integrity and security boundaries.</p>
+<p>For each lab capture a baseline, test owner, spend and time limits, stop criteria, recovery revision and observed result. Stop on unexpected access, loss of isolation, data risk or service degradation beyond the agreed threshold. Keep tabletop, mocked and live results distinct.</p>
+<h2 id="19-lab-a--azure-landing-zone-audit">19. Lab A — Azure landing zone audit</h2>
+<ol type="1">
+<li>Verify tenant, subscription, region and AKS context.</li>
+<li>Review Terraform state, role assignments and Azure Policy.</li>
+<li>Inspect VNet, NSGs, UDRs and private DNS.</li>
+<li>Confirm Azure budget and required tags.</li>
+<li>Validate break-glass access procedure.</li>
+<li>Archive redacted evidence.</li>
+</ol>
+<p><strong>Pass:</strong> no unapproved subscription, network or identity ownership.</p>
+<h2 id="20-lab-b--terraform-reproducibility">20. Lab B — Terraform reproducibility</h2>
+<ol type="1">
+<li>Pin approved provider/module versions.</li>
+<li>Run fmt, validate and plan.</li>
+<li>Review plan for destructive changes.</li>
+<li>Apply to disposable staging environment.</li>
+<li>Verify Azure resources match desired state.</li>
+<li>Document rollback and state recovery.</li>
+</ol>
+<p><strong>Pass:</strong> infrastructure is reproducible through reviewed IaC.</p>
+<h2 id="21-lab-c--entra-and-kubernetes-rbac">21. Lab C — Entra and Kubernetes RBAC</h2>
+<ol type="1">
+<li>Create staging observer role assignment.</li>
+<li>Authenticate using kubelogin.</li>
+<li>Verify permitted namespace read.</li>
+<li>Use the <a href="074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.html">Chapter 074</a> authorization reviews for Secret and mutation denials without reading Secret values.</li>
+<li>Capture the role assignment in Activity Log. Request a harmless test ConfigMap outside the allowed namespace and verify an actual 403 in Kubernetes audit. Distinguish transport errors from denial.</li>
+<li>Revoke test access.</li>
+</ol>
+<p><strong>Pass:</strong> least privilege is demonstrated.</p>
+<h2 id="22-lab-d--workload-id-and-key-vault">22. Lab D — Workload ID and Key Vault</h2>
+<ol type="1">
+<li>Create user-assigned managed identity.</li>
+<li>Configure exact AKS OIDC federated credential.</li>
+<li>Annotate the ServiceAccount with the client ID, label the Pod template for workload identity and deploy a fresh test Pod.</li>
+<li>Read synthetic Key Vault secret with scoped access.</li>
+<li>Attempt unauthorized resource access.</li>
+<li>Rotate synthetic secret and verify reload.</li>
+</ol>
+<p><strong>Pass:</strong> no static Azure credentials and negative authorization test passes.</p>
+<h2 id="23-lab-e--systemuser-pool-resilience">23. Lab E — System/user pool resilience</h2>
+<ol type="1">
+<li>Inspect system pool and user pool AZ placement.</li>
+<li>Verify critical add-ons on stable system capacity.</li>
+<li>Increase synthetic workload requests.</li>
+<li>Observe user pool autoscaling.</li>
+<li>Verify spare capacity, PDB allowances and local data safety before an approved single-node drain. Stop on blocked evictions and restore schedulability afterward.</li>
+<li>Verify recovery and SLO impact.</li>
+</ol>
+<p><strong>Pass:</strong> platform controllers remain healthy during user capacity changes.</p>
+<h2 id="24-lab-f--spot-and-batch-interruption">24. Lab F — Spot and batch interruption</h2>
+<ol type="1">
+<li>Deploy retryable synthetic batch job on isolated Spot pool.</li>
+<li>Confirm taints, tolerations and node affinity.</li>
+<li>Simulate interruption using approved test mechanism.</li>
+<li>Verify retries/checkpoint handling.</li>
+<li>For a Spot-only selector, verify a separate approved regular-pool template can resume the checkpoint without duplicate commits. A retry alone cannot change the selector.</li>
+<li>Record cost and recovery evidence.</li>
+</ol>
+<p><strong>Pass:</strong> batch workload tolerates interruption.</p>
+<h2 id="25-lab-g--azure-cni-and-coredns">25. Lab G — Azure CNI and CoreDNS</h2>
+<ol type="1">
+<li>Record CNI mode and Pod/Service CIDRs.</li>
+<li>Deploy synthetic DNS client and API Service.</li>
+<li>Verify Service discovery and EndpointSlices.</li>
+<li>Simulate isolated DNS misconfiguration.</li>
+<li>Restore DNS without changing private API exposure.</li>
+<li>Validate connectivity.</li>
+</ol>
+<p><strong>Pass:</strong> DNS and Pod networking are diagnosable.</p>
+<h2 id="26-lab-h--internal-ingress-and-tls">26. Lab H — Internal ingress and TLS</h2>
+<ol type="1">
+<li>Deploy synthetic application.</li>
+<li>Configure approved internal ingress controller.</li>
+<li>Provision private DNS and test certificate.</li>
+<li>Verify HTTPS and backend health.</li>
+<li>Simulate backend readiness failure.</li>
+<li>Restore service and validate no public exposure.</li>
+</ol>
+<p><strong>Pass:</strong> ingress meets security and availability objectives.</p>
+<h2 id="27-lab-i--azure-disk-csi-persistence">27. Lab I — Azure Disk CSI persistence</h2>
+<ol type="1">
+<li>Create encrypted disposable Azure Disk PVC.</li>
+<li>Mount into synthetic StatefulSet.</li>
+<li>Write data with checksum.</li>
+<li>Restart Pod and verify persistence.</li>
+<li>Verify a zonal disk, stop the synthetic writer and confirm detachment before testing an incompatible zone. A supported ZRS disk may attach across zones.</li>
+<li>Restore scheduling and verify integrity.</li>
+</ol>
+<p><strong>Pass:</strong> storage topology and persistence are understood.</p>
+<h2 id="28-lab-j--azure-files-csi-shared-storage">28. Lab J — Azure Files CSI shared storage</h2>
+<ol type="1">
+<li>Provision approved Azure Files RWX PVC.</li>
+<li>Mount on two synthetic Pods on distinct nodes and verify placement.</li>
+<li>Test shared read/write behavior.</li>
+<li>Inspect SMB/NFS network dependencies.</li>
+<li>Simulate a blocked path only on an isolated worker and test endpoint. A Pod policy may not affect the CSI node mount.</li>
+<li>Restore access and verify consistency.</li>
+</ol>
+<p><strong>Pass:</strong> shared filesystem works without broad storage account access.</p>
+<h2 id="29-lab-k--signed-image-gitops-promotion">29. Lab K — Signed image GitOps promotion</h2>
+<ol type="1">
+<li>Build synthetic application and produce SBOM.</li>
+<li>Scan and sign image digest.</li>
+<li>Propose protected GitOps MR.</li>
+<li>Obtain independent approval.</li>
+<li>Merge and verify Argo CD reconciliation.</li>
+<li>Trace the running Pod artifact to the signed digest, including the selected platform manifest for an index.</li>
+</ol>
+<p><strong>Pass:</strong> release chain is traceable end-to-end.</p>
+<h2 id="30-lab-l--gitops-rollback-and-admission">30. Lab L — GitOps rollback and admission</h2>
+<ol type="1">
+<li>Deploy a reviewed healthy revision.</li>
+<li>Introduce synthetic application regression.</li>
+<li>Confirm alert and Argo CD health.</li>
+<li>Confirm the previous image supports the current schema and data before reverting through a reviewed GitOps MR. Otherwise use a verified forward fix.</li>
+<li>Validate admission policy remains enforced.</li>
+<li>Confirm service recovery.</li>
+</ol>
+<p><strong>Pass:</strong> rollback does not bypass security or erase stateful data.</p>
+<h2 id="31-lab-m--audit-and-observability">31. Lab M — Audit and observability</h2>
+<ol type="1">
+<li>Enable approved AKS diagnostics and Azure Activity Log export.</li>
+<li>Verify managed Prometheus targets and Grafana dashboards.</li>
+<li>Generate synthetic denied API request.</li>
+<li>Confirm log correlation and alert routing.</li>
+<li>Generate a synthetic workload availability alert.</li>
+<li>Measure detection latency.</li>
+</ol>
+<p><strong>Pass:</strong> security and reliability incidents are observable.</p>
+<h2 id="32-lab-n--node-image-upgrade-rehearsal">32. Lab N — Node image upgrade rehearsal</h2>
+<ol type="1">
+<li>Review node pool versions and supported images.</li>
+<li>Validate PDBs, surge capacity and AZ spread.</li>
+<li>Perform approved staging node image update.</li>
+<li>Observe cordon, drain and replacement.</li>
+<li>Verify storage mounts, DNS, ingress and workloads.</li>
+<li>Record disruption and forward-recovery plan.</li>
+</ol>
+<p><strong>Pass:</strong> node maintenance stays within SLO.</p>
+<h2 id="33-lab-o--backup-and-isolated-restore">33. Lab O — Backup and isolated restore</h2>
+<ol type="1">
+<li>Generate synthetic stateful dataset and checksum.</li>
+<li>Perform application-consistent backup and supported snapshot.</li>
+<li>Record backup ID, source volume IDs, UTC interruption time and the transaction ledger.</li>
+<li>Restore to a fresh PVC following section 11. Exercise a separate namespace only via a supported transfer path.</li>
+<li>Verify new storage IDs, recovered writes, application semantics and checksums before reopening a writer.</li>
+<li>Measure data age and component restoration time. Preserve the approved recovery point for Lab P.</li>
+</ol>
+<p><strong>Pass:</strong> every required store is independently restored and the data meets the agreed integrity and recovery-point criteria. End-to-end service recovery requires Lab P.</p>
+<h2 id="34-lab-p--recovery-cluster-rebuild">34. Lab P — Recovery cluster rebuild</h2>
+<ol type="1">
+<li>Declare the simulated interruption, begin timing and fence source writes. Record which standby dependencies already exist.</li>
+<li>Use reviewed recovery state and IaC to provision an isolated recovery VNet, private DNS, AKS and pools in the approved region. Verify that the source environment is unchanged.</li>
+<li>Recreate Entra roles, recovery-specific federation, Key Vault access and ACR pulls. Verify allowed and denied operations.</li>
+<li>Bootstrap admission, monitoring, CSI and Argo CD from pinned sources. Hold workload sync until storage is validated.</li>
+<li>Restore every required store from a recovery point available without the source region. Confirm the ledger and application consistency.</li>
+<li>Resume approved workloads, shift isolated traffic per section 17 and verify TLS, authorization, read/write health and alerts.</li>
+<li>Run the section 4 calculation and document cost, evidence and the failback decision.</li>
+</ol>
+<p><strong>Pass:</strong> the recovered service meets both approved objectives with single-writer safety and independent regional access. A same-region test alone leaves regional recovery pending.</p>
+<h2 id="35-lab-q--incident-command-simulation">35. Lab Q — Incident command simulation</h2>
+<ol type="1">
+<li>Simulate combined Pod Pending, ingress 5xx and CSI mount failure.</li>
+<li>Assign incident commander and technical leads.</li>
+<li>Correlate Azure Monitor, Kubernetes events and GitOps revisions.</li>
+<li>Identify independent failures versus shared dependency.</li>
+<li>Recover without destructive PVC operations.</li>
+<li>Produce incident timeline and corrective actions.</li>
+</ol>
+<p><strong>Pass:</strong> incident response is coordinated and auditable.</p>
+<h2 id="36-lab-r--finops-and-teardown">36. Lab R — FinOps and teardown</h2>
+<ol type="1">
+<li>Inventory AKS control-plane tier, VMs, disks, Files, ingress, NAT and monitoring costs.</li>
+<li>Review node pool utilization and autoscaling bounds.</li>
+<li>Verify cost tags and budget alerts.</li>
+<li>Identify orphaned load balancers and volumes.</li>
+<li>Preserve required recovery evidence.</li>
+<li>Remove test ingress and LoadBalancer Services while controllers still run. Check retained disks, file shares, snapshots, restore staging resources and DNS. Review a fresh plan for the disposable environment before retiring clusters and networking. Preserve required keys, backups and remote state.</li>
+</ol>
+<p><strong>Pass:</strong> no unintended chargeable test resources remain.</p>
+<h2 id="37-troubleshooting--twenty-integrated-scenarios">37. Troubleshooting — twenty integrated scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>AKS API unreachable</td>
+<td>Private DNS/routing</td>
+<td>Restore approved access path</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>kubectl Unauthorized</td>
+<td>Entra/kubelogin/tenant</td>
+<td>Verify caller identity</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>kubectl Forbidden</td>
+<td>Azure/Kubernetes RBAC</td>
+<td>Repair scoped authorization</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Terraform AKS create fails</td>
+<td>Quota/region/permissions</td>
+<td>Inspect Azure operations</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>System Pods Pending</td>
+<td>System pool capacity</td>
+<td>Restore stable nodes</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Autoscaler fails</td>
+<td>Max count/VM quota</td>
+<td>Repair capacity bounds</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Spot workload interrupted</td>
+<td>Azure capacity reclaim</td>
+<td>Retry/fallback</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Pod networking fails</td>
+<td>Azure CNI/subnet</td>
+<td>Inspect dataplane and IPs</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>DNS SERVFAIL</td>
+<td>CoreDNS/upstream/private DNS</td>
+<td>Restore DNS dependency</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Internal ingress unavailable</td>
+<td>LB/NSG/route</td>
+<td>Trace frontend/backend</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>TLS failure</td>
+<td>Certificate/hostname</td>
+<td>Restore approved certificate</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Azure Disk PVC Pending</td>
+<td>CSI/topology</td>
+<td>Inspect provisioner</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Azure Disk attach fails</td>
+<td>AZ mismatch/attachment</td>
+<td>Restore compatible node</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Azure Files mount fails</td>
+<td>SMB/NFS/private endpoint</td>
+<td>Repair network/access</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Workload ID token exchange fails</td>
+<td>Federation subject/issuer</td>
+<td>Repair exact trust</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Key Vault AccessDenied</td>
+<td>Resource RBAC</td>
+<td>Restore minimum permission</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>ACR ImagePullBackOff</td>
+<td>Kubelet pull access</td>
+<td>Restore registry authorization</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Argo CD sync denied</td>
+<td>AppProject/admission</td>
+<td>Correct GitOps policy</td>
+</tr>
+<tr class="odd">
+<td>19</td>
+<td>Node upgrade stalls</td>
+<td>PDB/surge capacity</td>
+<td>Restore headroom</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td>DR restore invalid</td>
+<td>Backup consistency/keys</td>
+<td>Use verified recovery point</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="38-runbook--aks-private-api-outage">38. Runbook — AKS private API outage</h2>
+<ol type="1">
+<li>Confirm Azure subscription and AKS provisioning state.</li>
+<li>Verify operator identity and kubelogin.</li>
+<li>Resolve private API FQDN from approved network.</li>
+<li>Check private DNS zone links, VPN/ExpressRoute and NSGs.</li>
+<li>Restore private connectivity without public exposure.</li>
+<li>Validate kubectl, Argo CD and critical workloads.</li>
+<li>Record incident evidence and preventive controls.</li>
+</ol>
+<h2 id="39-runbook--systemuser-pool-capacity-incident">39. Runbook — system/user pool capacity incident</h2>
+<ol type="1">
+<li>Identify Pending Pods, requests and scheduler events.</li>
+<li>Inspect system/user pool Ready nodes and AZ distribution.</li>
+<li>Check autoscaler bounds, Azure quota and VM SKU capacity.</li>
+<li>Restore approved system or user pool headroom.</li>
+<li>Verify Pod readiness and PDB/topology behavior.</li>
+<li>Measure application SLO and cost impact.</li>
+<li>Update capacity forecast.</li>
+</ol>
+<h2 id="40-runbook--workload-identity-or-key-vault-outage">40. Runbook — workload identity or Key Vault outage</h2>
+<ol type="1">
+<li>Identify ServiceAccount, managed identity and target Key Vault.</li>
+<li>Validate OIDC issuer, audience, federated subject and Pod label.</li>
+<li>Check Azure role scope and Key Vault network path.</li>
+<li>Restore least-privilege trust and authorization.</li>
+<li>Verify synthetic allowed and denied operations.</li>
+<li>Rotate exposed secrets if compromise is suspected.</li>
+<li>Preserve audit evidence.</li>
+</ol>
+<h2 id="41-runbook--ingress-cni-and-dns-outage">41. Runbook — ingress, CNI and DNS outage</h2>
+<ol type="1">
+<li>Identify affected hostnames, Services, namespaces and AZs.</li>
+<li>Inspect CoreDNS, EndpointSlices, Azure CNI and NetworkPolicy.</li>
+<li>Check ingress controller, LB frontend, NSGs, TLS and routes.</li>
+<li>Restore approved GitOps configuration or platform dependency.</li>
+<li>Verify internal/private exposure.</li>
+<li>Validate application SLO.</li>
+<li>Archive logs and timeline.</li>
+</ol>
+<h2 id="42-runbook--persistent-volume-incident">42. Runbook — persistent volume incident</h2>
+<ol type="1">
+<li>Identify PVC/PV, CSI driver, disk/share and encryption dependency.</li>
+<li>Inspect CSI logs, Azure operations and storage topology.</li>
+<li>Stop destructive changes and preserve backup evidence.</li>
+<li>Restore supported attachment/mount or recover to new PVC.</li>
+<li>Verify application-consistent data integrity.</li>
+<li>Confirm source fencing, conduct a controlled cutover and compare observed data age and downtime with objectives.</li>
+<li>Record corrective actions.</li>
+</ol>
+<h2 id="43-runbook--failed-gitops-release">43. Runbook — failed GitOps release</h2>
+<ol type="1">
+<li>Identify GitLab pipeline, source SHA, image digest and Argo CD revision.</li>
+<li>Distinguish admission, image pull, identity, storage and runtime failures.</li>
+<li>Pause unsafe promotions.</li>
+<li>Revert via reviewed GitOps MR or deploy verified forward fix.</li>
+<li>Protect persistent resources from unsafe pruning.</li>
+<li>Validate readiness, ingress and application SLO.</li>
+<li>Record RCA and regression checks.</li>
+</ol>
+<h2 id="44-runbook--aks-upgrade-failure">44. Runbook — AKS upgrade failure</h2>
+<ol type="1">
+<li>Freeze concurrent changes and inspect AKS operation status.</li>
+<li>Review version compatibility, deprecated APIs and webhooks.</li>
+<li>Check node pool surge, PDBs and Azure quota.</li>
+<li>Restore compatible CNI/CSI/ingress controllers and nodes.</li>
+<li>Validate identity, DNS, storage and GitOps.</li>
+<li>Plan supported forward repair or replacement-cluster migration.</li>
+<li>Do not assume control-plane downgrade.</li>
+<li>Document incident and approval.</li>
+</ol>
+<h2 id="45-runbook--full-regional-disaster-recovery">45. Runbook — full regional disaster recovery</h2>
+<ol type="1">
+<li>Declare disaster, record the interruption time and objectives, freeze conflicting reconciliation and confirm single-writer fencing.</li>
+<li>Establish recovery subscription/region/network and private DNS.</li>
+<li>Provision AKS and stable capacity using separate recovery state and reviewed Terraform. Verify tenant, region and endpoint.</li>
+<li>Restore Entra/Workload ID federation, Key Vault and ACR access.</li>
+<li>Bootstrap platform controllers and policy from pinned GitOps state. Hold workload reconciliation and prune until data checks pass.</li>
+<li>Restore application-consistent data to new storage.</li>
+<li>Verify signed digest, admission, TLS, ingress and application SLO.</li>
+<li>Follow section 17 for approved cutover and failback. Validate active traffic and preserve evidence before declaring recovery.</li>
+</ol>
+<h2 id="46-evidence-template">46. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Capstone / change ID:
+Azure tenant, subscription, region and AKS cluster:
+State key, version and restricted plan references:
+AKS version, private endpoint and DNS:
+System/user pools, VM SKUs, AZs and autoscaler bounds:
+Azure CNI, subnet, NSG and routing:
+Entra access, Kubernetes RBAC and Workload ID:
+Key Vault, ACR and admission evidence:
+Ingress controller, private DNS and TLS:
+Azure Disk/Files CSI, PVC/PV and encryption:
+GitLab pipeline, image digest and signature:
+GitOps MR, Argo CD revision and approval:
+Azure Monitor, Activity Log and AKS audit:
+Per-store backup ID, restored volume, checksum and ledger verification:
+Last contiguous commit, interruption and verified restoration UTC:
+Observed data age and downtime versus RPO/RTO:
+Source fencing, writer transfer and failback evidence:
+Failure simulations and incident timeline:
+Cost inventory and teardown:
+Independent reviewers and archive:</code></pre>
+<p>Do not store credentials, decoded Kubernetes Secrets, private keys or Terraform state secrets in evidence archives.</p>
+<h2 id="47-scored-enterprise-readiness-assessment">47. Scored enterprise readiness assessment</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Azure landing zone and Terraform</td>
+<td style="text-align: right;">15</td>
+<td>Approved infrastructure and private access</td>
+</tr>
+<tr class="even">
+<td>Identity, Workload ID and security</td>
+<td style="text-align: right;">15</td>
+<td>Allowed/denied access, admission</td>
+</tr>
+<tr class="odd">
+<td>Node pools and autoscaling resilience</td>
+<td style="text-align: right;">15</td>
+<td>Capacity and disruption labs</td>
+</tr>
+<tr class="even">
+<td>Networking, ingress and TLS</td>
+<td style="text-align: right;">10</td>
+<td>DNS, policy and endpoint tests</td>
+</tr>
+<tr class="odd">
+<td>Persistent storage and disaster recovery</td>
+<td style="text-align: right;">20</td>
+<td>Verified backup and restore</td>
+</tr>
+<tr class="even">
+<td>GitLab/Argo CD release governance</td>
+<td style="text-align: right;">10</td>
+<td>Signed digest, MR and rollback</td>
+</tr>
+<tr class="odd">
+<td>Monitoring and incident response</td>
+<td style="text-align: right;">10</td>
+<td>Alerts and runbooks</td>
+</tr>
+<tr class="even">
+<td>FinOps and evidence</td>
+<td style="text-align: right;">5</td>
+<td>Cost, ownership and audit</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 85/100 <strong>and</strong> all critical controls: no wrong-subscription changes, no unreviewed public API/ingress exposure, no unauthorized cloud or Kubernetes admin, no plaintext credentials, signed-image enforcement in required scope, and verified recovery meeting approved RPO/RTO.</p>
+<p>Missing live evidence or required independent approval leaves readiness pending. Do not average away a failed critical control or report the section 4 calculator as a readiness score.</p>
+<h2 id="48-final-acceptance-checklist">48. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Azure tenant, subscription, region and budget verified.</label></li>
+<li><label><input type="checkbox">Terraform state, plan and change governance approved.</label></li>
+<li><label><input type="checkbox">Private AKS API and DNS connectivity validated.</label></li>
+<li><label><input type="checkbox">System/user pool resilience and autoscaling tested.</label></li>
+<li><label><input type="checkbox">Azure CNI, CoreDNS and NetworkPolicy validated.</label></li>
+<li><label><input type="checkbox">Internal ingress, TLS and endpoint health verified.</label></li>
+<li><label><input type="checkbox">Azure Disk/Files CSI and reclaim policy reviewed.</label></li>
+<li><label><input type="checkbox">Application-consistent backup and isolated restore verified.</label></li>
+<li><label><input type="checkbox">Entra, Azure RBAC and Kubernetes authorization tested.</label></li>
+<li><label><input type="checkbox">Workload ID and Key Vault access least-privileged.</label></li>
+<li><label><input type="checkbox">ACR signed digest and admission policy validated.</label></li>
+<li><label><input type="checkbox">GitLab/Argo CD promotion and rollback demonstrated.</label></li>
+<li><label><input type="checkbox">Azure Monitor, Activity Log and AKS audit operational.</label></li>
+<li><label><input type="checkbox">Node image and control-plane upgrade rehearsed.</label></li>
+<li><label><input type="checkbox">Eighteen labs completed with evidence.</label></li>
+<li><label><input type="checkbox">Eight production runbooks reviewed.</label></li>
+<li><label><input type="checkbox">RPO/RTO, SLO and cost objectives accepted.</label></li>
+<li><label><input type="checkbox">Independent platform, security and SRE sign-off completed.</label></li>
+</ul>
+<h2 id="49-knowledge-check">49. Knowledge check</h2>
+<ol type="1">
+<li>Why is a private AKS API endpoint insufficient without private DNS and approved routing?</li>
+<li>How do Azure RBAC and Kubernetes RBAC interact?</li>
+<li>Why is Workload ID federation preferable to static client secrets?</li>
+<li>How do HPA and AKS Cluster Autoscaler coordinate?</li>
+<li>Why can strict topology constraints leave Pods Pending?</li>
+<li>When should Azure Disk or Azure Files be used?</li>
+<li>Why must CSI snapshots be paired with application-consistent backup?</li>
+<li>How can GitLab and Argo CD preserve separation of duties?</li>
+<li>Why is control-plane downgrade not a standard AKS upgrade rollback?</li>
+<li>What evidence proves an AKS platform can be recovered securely in another region?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol type="1">
+<li>A private client needs working name resolution, routing and permitted network access.</li>
+<li>Azure roles cover management operations and configured AKS authorization. Kubernetes bindings remain relevant for controllers and ServiceAccounts.</li>
+<li>Federation uses short-lived tokens without embedding a reusable client secret in the Pod.</li>
+<li>HPA changes replica demand. The node autoscaler evaluates Pods that cannot fit on current nodes.</li>
+<li>New capacity may still fail to supply an eligible zone, disk attachment or matching node.</li>
+<li>Use Disk for compatible block workloads and Files for tested shared filesystem semantics.</li>
+<li>Snapshot timing can miss transaction boundaries or related volumes. Recover to a verified consistent point.</li>
+<li>CI proposes a verified immutable artifact. Independent review authorizes the change and Argo CD reconciles it.</li>
+<li>Plan supported forward repair or a tested replacement. Reverting Git does not revert a managed control plane.</li>
+<li>Require independent recovery access, evidence for every store, signed release verification, source fencing, negative authorization tests, healthy traffic and measured recovery.</li>
+</ol>
+<h2 id="50-references">50. References</h2>
+<ul>
+<li><p><a href="https://learn.microsoft.com/azure/aks/">Azure Kubernetes Service</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/architecture/reference-architectures/containers/aks/baseline-aks">AKS baseline architecture</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/private-clusters">AKS private clusters</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/create-node-pools">AKS node pools</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/cluster-autoscaler">AKS Cluster Autoscaler</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/concepts-network">AKS networking</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/create-volume-azure-disk">AKS Azure Disk CSI</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/create-volume-azure-files">AKS Azure Files CSI</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/workload-identity-overview">AKS Workload Identity</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/csi-secrets-store-driver">AKS Key Vault CSI</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/monitor-aks">AKS monitoring</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/upgrade-aks-control-plane">AKS upgrades</a></p></li>
+<li><p><a href="https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs">Terraform AzureRM</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/">Argo CD</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/">GitLab CI/CD</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/backup/azure-kubernetes-service-cluster-backup-support-matrix">AKS backup support matrix</a></p></li>
+<li><p><a href="https://learn.microsoft.com/en-us/azure/backup/azure-kubernetes-service-cluster-restore">AKS restore options</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/jobs/job_artifacts/">GitLab job artifacts</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab rules</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">Kubernetes CSI snapshots</a></p></li>
+<li><p><a href="https://developer.hashicorp.com/terraform/language/backend/azurerm">Terraform Azure backend</a></p></li>
+<li><p><a href="https://docs.sigstore.dev/cosign/verifying/verify/">Cosign verification</a></p></li>
+<li><p><a href="https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/aksauditadmin">AKSAuditAdmin coverage</a></p></li>
+</ul>
+<hr>
+<p><a href="074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.html">← Previous · 074</a> · <a href="../index.html">GitOps index</a> · <a href="../16-google-gke/076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Next · 076 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>

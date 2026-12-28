@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 059 — Feature Flags, Experimentation and Progressive Release Observability</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-progressive-delivery-control-planes">2. Progressive delivery control planes</a><a href="#3-deployment-versus-feature-release">3. Deployment versus feature release</a><a href="#4-feature-flag-taxonomy-and-ownership">4. Feature flag taxonomy and ownership</a><a href="#5-flag-evaluation-contract">5. Flag evaluation contract</a><a href="#6-runnable-deterministic-cohort-assignment">6. Runnable deterministic cohort assignment</a><a href="#7-example-feature-configuration">7. Example feature configuration</a><a href="#8-feature-service-availability-and-fail-safe-defaults">8. Feature service availability and fail-safe defaults</a><a href="#9-instrumentation-and-experiment-telemetry">9. Instrumentation and experiment telemetry</a><a href="#10-core-promql-guardrails">10. Core PromQL guardrails</a><a href="#11-experiment-design">11. Experiment design</a><a href="#12-feature-flags-and-argo-rollouts">12. Feature flags and Argo Rollouts</a><a href="#13-gitlab-cicd-policy-checks">13. GitLab CI/CD policy checks</a><a href="#14-flag-lifecycle-governance">14. Flag lifecycle governance</a><a href="#15-lab-a--deterministic-cohort-assignment">15. Lab A — Deterministic cohort assignment</a><a href="#16-lab-b--feature-off-and-feature-on-tests">16. Lab B — Feature-off and feature-on tests</a><a href="#17-lab-c--progressive-cohort-activation">17. Lab C — Progressive cohort activation</a><a href="#18-lab-d--kill-switch-and-failure-recovery">18. Lab D — Kill switch and failure recovery</a><a href="#19-lab-e--provider-outage-and-stale-cache">19. Lab E — Provider outage and stale cache</a><a href="#20-lab-f--sample-ratio-mismatch">20. Lab F — Sample-ratio mismatch</a><a href="#21-lab-g--deploy-rollback-versus-flag-disable">21. Lab G — Deploy rollback versus flag disable</a><a href="#22-lab-h--experiment-evidence-and-cleanup">22. Lab H — Experiment evidence and cleanup</a><a href="#23-production-runbook--controlled-feature-activation">23. Production runbook — controlled feature activation</a><a href="#24-production-runbook--emergency-kill-switch">24. Production runbook — emergency kill switch</a><a href="#25-twelve-troubleshooting-scenarios">25. Twelve troubleshooting scenarios</a><a href="#26-observability-dashboard-requirements">26. Observability dashboard requirements</a><a href="#27-evidence-template">27. Evidence template</a><a href="#28-acceptance-criteria">28. Acceptance criteria</a><a href="#29-knowledge-check">29. Knowledge check</a><a href="#30-references">30. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-059--feature-flags-experimentation-and-progressive-release-observability">Chapter 059 — Feature Flags, Experimentation and Progressive Release Observability</h1>
+<p><strong>Track:</strong> GitLab CI/CD, Helm, GitOps &amp; Argo CD — Enterprise Tutorial Series<br>
+<strong>Part 12:</strong> Progressive Delivery and Advanced Deployment Strategies<br>
+<strong>Chapter:</strong> 059 / 100<br>
+<strong>Audience:</strong> Platform Engineers, SREs, DevSecOps, Application Engineers and Release Managers</p>
+<blockquote>
+<p><strong>Lab safety:</strong> Use disposable staging systems and synthetic identities. Never run uncontrolled experiments on real users, place secrets in flags, or assume disabling a feature reverses database writes or other side effects.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>By completing this chapter you will:</p>
+<ol type="1">
+<li>Distinguish deployment, release, feature exposure and experiment assignment.</li>
+<li>Design safe feature flags, kill switches, prerequisites and expiry policies.</li>
+<li>Implement deterministic cohort assignment and audit targeting decisions.</li>
+<li>Connect GitLab, GitOps and Argo Rollouts to application feature exposure.</li>
+<li>Define experiment guardrails, telemetry, SLOs and decision criteria.</li>
+<li>Detect sample-ratio mismatch, metric contamination and sticky-assignment failures.</li>
+<li>Practice progressive activation, emergency disable and rollback.</li>
+<li>Create release evidence and production-ready runbooks.</li>
+</ol>
+<h2 id="2-progressive-delivery-control-planes">2. Progressive delivery control planes</h2>
+<p>Continue from <a href="058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.html">Chapter 058</a>.</p>
+<pre class="text" tabindex="0"><code>Source MR -&gt; GitLab build/test/scan -&gt; immutable digest
+                      |
+               protected GitOps MR
+                      |
+                   Argo CD
+                      |
+                 Argo Rollouts
+                 /          \
+          stable version  candidate version
+                      |
+            application feature SDK
+                      |
+        flag service / local fallback
+                      |
+       deterministic cohort assignment
+                      |
+       telemetry + experiment analysis
+                      |
+        continue / hold / kill switch</code></pre>
+<p><strong>Important distinction:</strong> Argo Rollouts controls deployment revision and traffic exposure; a feature flag controls behavior <em>inside</em> an application version. A 10% canary plus a 10% feature flag does not necessarily yield exactly 1% of users, because targeting and routing populations may be correlated or sticky.</p>
+<h2 id="3-deployment-versus-feature-release">3. Deployment versus feature release</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Control</th>
+<th>Typical owner</th>
+<th>Changes</th>
+<th>Rollback behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>GitLab build</td>
+<td>CI platform</td>
+<td>Artifact</td>
+<td>Select a previously verified digest</td>
+</tr>
+<tr class="even">
+<td>GitOps promotion</td>
+<td>Release/platform</td>
+<td>Desired revision</td>
+<td>Reviewed Git revert</td>
+</tr>
+<tr class="odd">
+<td>Argo Rollouts</td>
+<td>Progressive delivery controller</td>
+<td>Replica/traffic exposure</td>
+<td>Abort candidate, restore stable</td>
+</tr>
+<tr class="even">
+<td>Feature flag</td>
+<td>Application/product with governance</td>
+<td>Runtime feature behavior</td>
+<td>Disable flag or restore targeting</td>
+</tr>
+<tr class="odd">
+<td>Experiment</td>
+<td>Product/data/SRE</td>
+<td>Cohort assignment and analysis</td>
+<td>Stop experiment, preserve results</td>
+</tr>
+</tbody>
+</table>
+</div><p>A feature flag kill switch is often faster than a deployment rollback, but cannot undo already committed writes, emails, charges or other external effects.</p>
+<h2 id="4-feature-flag-taxonomy-and-ownership">4. Feature flag taxonomy and ownership</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Flag type</th>
+<th>Example</th>
+<th>Expected lifecycle</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Release flag</td>
+<td>New search UI</td>
+<td>Temporary, remove after rollout</td>
+</tr>
+<tr class="even">
+<td>Operational kill switch</td>
+<td>Disable expensive enrichment</td>
+<td>Retained with periodic tests</td>
+</tr>
+<tr class="odd">
+<td>Experiment flag</td>
+<td>Variant A/B</td>
+<td>Time-boxed with analysis plan</td>
+</tr>
+<tr class="even">
+<td>Permission flag</td>
+<td>Enable capability for approved tenant</td>
+<td>Separate server-side authorization required</td>
+</tr>
+<tr class="odd">
+<td>Migration flag</td>
+<td>Switch read path to new store</td>
+<td>Explicit dual-read/write compatibility plan</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Security:</strong> flags must never be the only authorization mechanism for protected actions. Server-side authorization, IAM, RBAC and data-access checks remain mandatory.</p>
+<p>Document each flag with owner, purpose, environment, creation/expiry date, default, failure mode, allowed cohorts, audit sensitivity, cleanup issue and rollback instructions.</p>
+<h2 id="5-flag-evaluation-contract">5. Flag evaluation contract</h2>
+<p>A safe feature evaluation has:</p>
+<ul>
+<li><strong>Stable identity:</strong> pseudonymous user or tenant identifier appropriate for the use case.</li>
+<li><strong>Deterministic assignment:</strong> the same identity stays in the same cohort during an experiment.</li>
+<li><strong>Versioned configuration:</strong> auditable flag revision and rule changes.</li>
+<li><strong>Fail-safe fallback:</strong> deliberate behavior when the flag service is unavailable.</li>
+<li><strong>Exposure event:</strong> emitted only when the assigned experience is actually delivered.</li>
+<li><strong>Telemetry:</strong> errors, latency, saturation and business outcomes by variant.</li>
+<li><strong>Privacy controls:</strong> avoid raw personal identifiers in logs or metrics labels.</li>
+</ul>
+<p>Do not use Python's built-in hash() for cross-process assignment: its hash randomization can change bucket placement between processes.</p>
+<h2 id="6-runnable-deterministic-cohort-assignment">6. Runnable deterministic cohort assignment</h2>
+<p>Save as <code>ci/cohort.py</code>. Use a stable, versioned HMAC key from approved secret delivery. The lab uses synthetic data. An integer basis point is 0.01 percentage points. Keep experiment ID, identity format, key version and bucketing algorithm fixed.</p>
+<pre class="python" tabindex="0"><code>import hashlib
+import hmac
+import json
+
+def bucket(identifier: str, experiment: str, key: bytes) -&gt; int:
+    for value in (identifier, experiment):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("nonempty identity and experiment required")
+    if not isinstance(key, bytes) or not key:
+        raise ValueError("nonempty key bytes required")
+    payload = json.dumps([experiment, identifier], ensure_ascii=False,
+                         separators=(",", ":")).encode("utf-8")
+    digest = hmac.new(key, payload, hashlib.sha256).digest()
+    return int.from_bytes(digest[:8], "big") % 10000
+
+def enabled(identifier: str, experiment: str, key: bytes, bps: int) -&gt; bool:
+    if type(bps) is not int or not 0 &lt;= bps &lt;= 10000:
+        raise ValueError("expected integer basis points from 0 through 10000")
+    return bucket(identifier, experiment, key) &lt; bps
+
+if __name__ == "__main__":
+    for index in range(10000):
+        print(bucket(f"synthetic-{index}", "new-search-v1", b"lab-only"))</code></pre>
+<p>Use canonical IDs supplied by the identity system. A JSON array keeps the fields separate even when IDs contain delimiters. For multiple SDKs compare exact serialized bytes and bucket fixtures across languages. This function only calculates targeting. It cannot authorize actions or enforce expiry.</p>
+<p>A rising release threshold preserves earlier members while adding new ones. A fixed A/B experiment instead freezes each eligible unit’s original arm. To ramp enrollment during an experiment, use a separate assignment namespace for eligibility and preserve the original arm in the assignment record.</p>
+<h2 id="7-example-feature-configuration">7. Example feature configuration</h2>
+<p>Save as <code>flags/staging.json</code>. This illustrative provider contract uses 1,000 basis points for a 10% release. Its historical expiry deliberately exercises rejection. Never apply it with kubectl.</p>
+<pre class="json" tabindex="0"><code>{
+  "name": "new-search",
+  "environment": "staging",
+  "owner": "search-platform",
+  "assignmentId": "new-search-v1",
+  "keyReference": "secret-manager://staging/assignment-v1",
+  "defaultEnabled": false,
+  "enabledBps": 1000,
+  "prerequisite": "search-v2-api-healthy",
+  "expiresAt": "2026-11-30T00:00:00Z",
+  "killSwitchEnabled": false
+}</code></pre>
+<p>Save this narrow staging validator as <code>ci/validate_flags.py</code>. It checks a single flag and fixes the targeting contract. An approved, future UTC expiry is required for a positive trial. Never move the system clock to obtain approval.</p>
+<pre class="python" tabindex="0"><code>import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+def unique(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate key")
+    return obj
+
+def validate(obj, now):
+    fixed = dict(name="new-search", environment="staging", owner="search-platform",
+                 assignmentId="new-search-v1",
+                 keyReference="secret-manager://staging/assignment-v1",
+                 prerequisite="search-v2-api-healthy")
+    if type(obj) is not dict or set(obj) != set(fixed) | {
+            "defaultEnabled", "enabledBps", "expiresAt", "killSwitchEnabled"}:
+        raise ValueError("unexpected configuration shape")
+    if any(obj[k] != v for k, v in fixed.items()):
+        raise ValueError("unexpected flag scope")
+    if obj["defaultEnabled"] is not False or type(obj["killSwitchEnabled"]) is not bool:
+        raise ValueError("unsafe default or invalid switch")
+    bps = obj["enabledBps"]
+    if type(bps) is not int or not 0 &lt;= bps &lt;= 10000:
+        raise ValueError("invalid allocation")
+    end = datetime.strptime(obj["expiresAt"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    if end &lt;= now:
+        raise ValueError("flag expired")
+
+if __name__ == "__main__":
+    raw = Path(sys.argv[1]).read_text(encoding="utf-8")
+    validate(json.loads(raw, object_pairs_hook=unique), datetime.now(timezone.utc))</code></pre>
+<p>Run <code>python3 ci/validate_flags.py flags/staging.json</code>. A zero exit means this limited policy passed. Validate again against a trusted clock at mutation and evaluation time. Disable on expiry. Emergency disable must remain available even if normal edits are blocked by expiry.</p>
+<h2 id="8-feature-service-availability-and-fail-safe-defaults">8. Feature service availability and fail-safe defaults</h2>
+<p>Choose behavior explicitly:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Failure</th>
+<th>Possible fallback</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Flag provider unreachable</td>
+<td>Cached last-known-good value</td>
+<td>Only when cache age and safety are acceptable</td>
+</tr>
+<tr class="even">
+<td>Flag config malformed</td>
+<td>Disable risky feature</td>
+<td>Alert and investigate</td>
+</tr>
+<tr class="odd">
+<td>Unknown user/tenant</td>
+<td>Conservative default</td>
+<td>Avoid unauthorized exposure</td>
+</tr>
+<tr class="even">
+<td>Missing prerequisite</td>
+<td>Disable dependent flag</td>
+<td>Preserve application compatibility</td>
+</tr>
+<tr class="odd">
+<td>Emergency kill switch</td>
+<td>Force feature off</td>
+<td>Verify propagation and active sessions</td>
+</tr>
+<tr class="even">
+<td>Provider stale</td>
+<td>Bounded cache TTL and audit</td>
+<td>Avoid indefinite outdated targeting</td>
+</tr>
+</tbody>
+</table>
+</div><p>For this staging flag, deny unauthorized requests first. Force the legacy path on kill, unknown identity, expiry, provider failure, invalid configuration or unhealthy prerequisites. Only then evaluate the threshold. Preserve authorization on the legacy path. A disconnected SDK might miss a kill signal, so expire cached enablement and test an independent shutdown path.</p>
+<p>For critical operations, a fail-closed default may be appropriate. For availability-sensitive but low-risk features, a bounded last-known-good cache may be better. Document the tradeoff.</p>
+<h2 id="9-instrumentation-and-experiment-telemetry">9. Instrumentation and experiment telemetry</h2>
+<p>Use low-cardinality dimensions:</p>
+<pre class="text" tabindex="0"><code>feature_evaluations_total{flag="new-search",variant="treatment",result="enabled"}
+http_requests_total{environment="staging",service="search-api",experiment="new-search-v1",variant="treatment",status="200"}
+http_request_duration_seconds_bucket{environment="staging",service="search-api",experiment="new-search-v1",variant="control",le="0.5"}
+feature_exposure_total{environment="staging",experiment="new-search-v1",variant="treatment"}</code></pre>
+<p>Avoid raw user IDs, email addresses or high-cardinality tenant IDs as Prometheus labels. Detailed exposure events belong in a privacy-reviewed analytics store with appropriate access and retention controls.</p>
+<p><strong>Assignment is not exposure.</strong> A user assigned treatment but never seeing the feature should not be counted as exposed when interpreting feature-exposure metrics.</p>
+<h2 id="10-core-promql-guardrails">10. Core PromQL guardrails</h2>
+<p>Use the instrumentation above with a dedicated staging source. Compare control and treatment separately. These diagnostic queries assume a 15-second scrape cadence. A release decision requires independent evidence that all expected targets and status classes are present, healthy and fresh.</p>
+<h3 id="treatment-5xx-fraction">Treatment 5xx fraction</h3>
+<p>For this lab, hold below 100 estimated requests per five minutes. Stop if the fraction exceeds 0.01. Initialize the expected error counter at zero so a measured zero can be distinguished from an absent series. Never substitute zero for an unknown result.</p>
+<pre class="promql" tabindex="0"><code>sum(increase(http_requests_total{environment="staging",service="search-api",experiment="new-search-v1",variant="treatment",status=~"5.."}[5m]))
+/
+(sum(increase(http_requests_total{environment="staging",service="search-api",experiment="new-search-v1",variant="treatment"}[5m])) &gt;= 100)</code></pre>
+<h3 id="treatment-p95-latency">Treatment P95 latency</h3>
+<p>Use classic histogram buckets in seconds. Hold if the histogram has fewer than 100 estimated observations. The illustrative upper bound of 500 ms equals 0.5 seconds.</p>
+<pre class="promql" tabindex="0"><code>histogram_quantile(0.95, sum by (le) (
+  rate(http_request_duration_seconds_bucket{environment="staging",service="search-api",experiment="new-search-v1",variant="treatment"}[5m])
+))
+and
+(sum(increase(http_request_duration_seconds_bucket{environment="staging",service="search-api",experiment="new-search-v1",variant="treatment",le="+Inf"}[5m])) &gt;= 100)</code></pre>
+<h3 id="exposure-event-distribution">Exposure event distribution</h3>
+<pre class="promql" tabindex="0"><code>sum by (variant) (increase(feature_exposure_total{environment="staging",experiment="new-search-v1"}[30m]))</code></pre>
+<p>These are estimated event counts. Repeated visits can generate multiple events for one unit. Hold on missing, nonfinite, stale or incomplete telemetry. Check scrape health and gaps independently because historical samples can still produce a value after collection stops. Track timeouts and application failures that never produce a 5xx separately.</p>
+<h2 id="11-experiment-design">11. Experiment design</h2>
+<p>Before an experiment starts, document:</p>
+<ol type="1">
+<li>Hypothesis and primary success metric.</li>
+<li>Guardrail metrics and stop conditions.</li>
+<li>Randomization unit (user, tenant, session or cluster).</li>
+<li>Assignment persistence and mutually exclusive cohorts.</li>
+<li>Eligibility, exclusions and privacy/consent requirements.</li>
+<li>Minimum detectable effect, sample-size estimate and analysis duration.</li>
+<li>Sample-ratio mismatch detection.</li>
+<li>Sequential testing or peeking policy.</li>
+<li>Decision owner and retrospective documentation.</li>
+</ol>
+<p>Do not declare statistical significance based on repeatedly checking a conventional p-value without a valid sequential-testing plan. Small cohorts, highly correlated tenant populations and uneven traffic can invalidate simple comparisons.</p>
+<h2 id="12-feature-flags-and-argo-rollouts">12. Feature flags and Argo Rollouts</h2>
+<p>A release may follow:</p>
+<pre class="text" tabindex="0"><code>1. Deploy candidate code with feature disabled.
+2. Verify canary/blue-green health.
+3. Promote application revision to stable.
+4. Enable feature for internal synthetic identities.
+5. Increase feature cohort: 1% -&gt; 5% -&gt; 10% -&gt; 25% -&gt; 50% -&gt; 100%.
+6. At each step evaluate error, latency, business and data-integrity guardrails.
+7. Disable flag immediately on regression; decide whether code rollback is also needed.
+8. Remove temporary flag after stabilization.</code></pre>
+<p>Do not assume the percentages translate directly into request shares. Feature targeting may be per user or tenant, while Rollouts routes per request or connection. If the new feature changes database schema or writes, evaluate compatibility before both flag rollback and deployment rollback.</p>
+<h2 id="13-gitlab-cicd-policy-checks">13. GitLab CI/CD policy checks</h2>
+<p>Use the section 7 validator in this integration skeleton. Provide the two application test modules, a hash-locked test dependency file including pytest and a reviewed proposal script. Replace all runner images with approved digest pins before enabling CI. The expired fixture must stop this pipeline.</p>
+<pre class="yaml" tabindex="0"><code>stages: [validate, test, promote]
+
+validate_flags:
+  stage: validate
+  image: python:3.12-slim
+  script:
+    - python3 ci/validate_flags.py flags/staging.json
+
+test_feature_off:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - python3 -m pip install --require-hashes -r requirements-test.txt
+    - python3 -m pytest tests/test_feature_disabled.py -q
+
+test_feature_on:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - python3 -m pip install --require-hashes -r requirements-test.txt
+    - python3 -m pytest tests/test_feature_enabled.py -q
+
+propose_promotion:
+  stage: promote
+  image: registry.example.internal/ci/gitlab-client:PINNED_VERSION
+  script:
+    - ./ci/propose_flag_change.sh
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'</code></pre>
+<p>The proposal job may open an MR only. Keep mutation credentials out of test and proposal jobs. Run CI Lint against the target GitLab instance. A pipeline passing does not itself enforce production approvals, and changing a flag in a remote SaaS provider may bypass GitOps if permissions are too broad. Apply provider RBAC, change logs and approval policy at the actual flag mutation boundary.</p>
+<h2 id="14-flag-lifecycle-governance">14. Flag lifecycle governance</h2>
+<p>Each release flag must have an expiry and owner. Review stale flags monthly or on the team's approved cadence. Remove unused code branches, tests, configuration and targeting rules after a successful rollout.</p>
+<p>Operational kill switches may be long-lived but require periodic exercises. A disabled flag can still incur technical debt or unintended side effects if code paths diverge over time.</p>
+<h2 id="15-lab-a--deterministic-cohort-assignment">15. Lab A — Deterministic cohort assignment</h2>
+<p>Run from the repository root with Python 3.10 or newer. Each invocation prints only synthetic bucket numbers.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+tmp=$(mktemp -d)
+trap 'rm -f "$tmp/first" "$tmp/second"; rmdir "$tmp"' EXIT
+PYTHONHASHSEED=1 python3 ci/cohort.py &gt; "$tmp/first"
+PYTHONHASHSEED=2 python3 ci/cohort.py &gt; "$tmp/second"
+cmp "$tmp/first" "$tmp/second"
+python3 - "$tmp/first" &lt;&lt;'PY'
+import sys
+from pathlib import Path
+values = [int(x) for x in Path(sys.argv[1]).read_text().splitlines()]
+if len(values) != 10000 or any(not 0 &lt;= x &lt; 10000 for x in values):
+    raise SystemExit("invalid buckets")
+prior = set()
+for limit in (0, 100, 500, 1000, 2500, 5000, 10000):
+    members = {i for i, x in enumerate(values) if x &lt; limit}
+    if not prior &lt;= members:
+        raise SystemExit("earlier member lost")
+    print(limit, len(members))
+    prior = members
+PY</code></pre>
+<p><strong>Pass</strong> when both processes agree, all buckets are valid and each cohort includes the previous one. Check observed counts against the planned distribution separately. Exact counts can differ from expected percentages.</p>
+<h2 id="16-lab-b--feature-off-and-feature-on-tests">16. Lab B — Feature-off and feature-on tests</h2>
+<ol type="1">
+<li>Deploy a test application with the new feature disabled by default.</li>
+<li>Verify legacy functionality, error rates and authorization.</li>
+<li>Enable the feature for a synthetic allowlist.</li>
+<li>Exercise both variants with integration tests.</li>
+<li>Confirm an evaluation without delivery emits no exposure. Instrument equivalent delivery points in both arms.</li>
+<li>Confirm no sensitive user identifiers appear in Prometheus labels.</li>
+</ol>
+<p><strong>Pass:</strong> both paths work, and unauthorized access is denied regardless of flag state.</p>
+<h2 id="17-lab-c--progressive-cohort-activation">17. Lab C — Progressive cohort activation</h2>
+<ol type="1">
+<li>Start with internal synthetic users.</li>
+<li>Raise treatment eligibility to 1%, then 5%, then 10%.</li>
+<li>Generate representative test traffic.</li>
+<li>Verify monotonic eligibility and reconcile unique assignments with actual deliveries separately.</li>
+<li>Compare control/treatment latency, 5xx and business success.</li>
+<li>Record approval and metric evidence at each step.</li>
+</ol>
+<p><strong>Pass:</strong> each step has an auditable decision; no automatic progression on missing telemetry.</p>
+<h2 id="18-lab-d--kill-switch-and-failure-recovery">18. Lab D — Kill switch and failure recovery</h2>
+<ol type="1">
+<li>Introduce a deliberately faulty staging-only feature variant.</li>
+<li>Observe elevated treatment error rate.</li>
+<li>Activate the emergency kill switch using an authorized identity.</li>
+<li>Verify propagation delay and that new evaluations return disabled.</li>
+<li>Check in-flight sessions and external side effects.</li>
+<li>Decide whether a code rollback is additionally required.</li>
+<li>Preserve evidence and restore a safe baseline.</li>
+</ol>
+<p><strong>Pass:</strong> feature exposure stops within the agreed objective and customer-like test behavior recovers. Existing writes are evaluated separately.</p>
+<h2 id="19-lab-e--provider-outage-and-stale-cache">19. Lab E — Provider outage and stale cache</h2>
+<ol type="1">
+<li>Confirm the application's documented default.</li>
+<li>Simulate temporary provider unavailability in a disposable staging environment.</li>
+<li>Observe bounded last-known-good cache behavior or fail-closed behavior.</li>
+<li>Verify alerts on stale config and failed evaluations.</li>
+<li>Restore provider access.</li>
+<li>Confirm eventual convergence to the approved flag revision.</li>
+</ol>
+<p><strong>Pass:</strong> the failure mode is predictable, observable and does not bypass authorization.</p>
+<h2 id="20-lab-f--sample-ratio-mismatch">20. Lab F — Sample-ratio mismatch</h2>
+<p>Start with a fixed 50/50 experiment using independent synthetic users. Count each eligible unit once at assignment. For this example, evaluate at one planned checkpoint using a two-sided exact binomial test with a predeclared investigation threshold of 0.001. Install SciPy in the isolated analysis environment. Save as <code>ci/check_ratio.py</code>.</p>
+<pre class="python" tabindex="0"><code>from scipy.stats import binomtest
+
+def ratio_check(control, treatment):
+    if any(type(n) is not int or n &lt; 0 for n in (control, treatment)):
+        raise ValueError("invalid count")
+    if control + treatment == 0:
+        raise ValueError("no assignments")
+    p = binomtest(treatment, control + treatment, p=0.5,
+                  alternative="two-sided").pvalue
+    return ("HOLD" if p &lt; 0.001 else "NO ALERT"), p
+
+if __name__ == "__main__":
+    for counts in [(5000, 5000), (5500, 4500)]:
+        print(counts, ratio_check(*counts))</code></pre>
+<p>Run <code>python3 ci/check_ratio.py</code>. The balanced fixture should produce NO ALERT and the second should produce HOLD. A low p-value warrants investigation of allocation, eligibility, logging and joins. A passing check does not establish experimental validity. Adapt the test for clustered assignment, different probabilities or repeated monitoring.</p>
+<p>Now keep 5,000 assignments per arm and generate one confirmed delivery per assigned user in the fixture. Suppress 500 treatment delivery records. Assignment counts remain balanced, but treatment capture falls to 90% against the independent delivery ledger. In a real experiment users may never reach the feature, so a difference in exposure alone cannot diagnose event loss. Reconcile event IDs and delivery receipts before drawing conclusions.</p>
+<p><strong>Pass</strong> when the first drill detects allocation imbalance and the second identifies logging loss independently. Exclude contaminated data from decisions. Preserve the original randomized denominator for intention-to-treat analysis.</p>
+<h2 id="21-lab-g--deploy-rollback-versus-flag-disable">21. Lab G — Deploy rollback versus flag disable</h2>
+<ol type="1">
+<li>Deploy candidate code with the feature disabled.</li>
+<li>Enable the feature for a synthetic cohort.</li>
+<li>Simulate a feature-only defect.</li>
+<li>Disable the flag and measure convergence across instances and sessions.</li>
+<li>Simulate a code-level defect unrelated to the flag.</li>
+<li>Verify state compatibility. Abort only an in-progress staging rollout when safe. For a completed promotion use an approved recovery release. Reconcile Git with the chosen recovery.</li>
+<li>Compare recovery time and data compatibility.</li>
+</ol>
+<p><strong>Pass:</strong> operators select the correct recovery control for each failure type.</p>
+<h2 id="22-lab-h--experiment-evidence-and-cleanup">22. Lab H — Experiment evidence and cleanup</h2>
+<p>Collect release ID, experiment hypothesis, assigned population, actual exposure, primary/guardrail metrics, assignment method, configuration revision, approval, decisions, stop reason and follow-up owner.</p>
+<p>Then remove temporary release flags and test-only code paths after reviewing client compatibility. Retain evidence separately under the applicable policy.</p>
+<p><strong>Pass:</strong> the experiment can be audited and repeated without leaking identifiers.</p>
+<h2 id="23-production-runbook--controlled-feature-activation">23. Production runbook — controlled feature activation</h2>
+<p><strong>Preflight:</strong> confirm immutable application digest, flag owner, change window, baseline SLOs, cohort eligibility, assignment stability, minimum sample, privacy review and kill-switch owner.</p>
+<p><strong>Activate:</strong> enable only approved synthetic/internal cohorts first. Verify flag revision and actual exposure.</p>
+<p><strong>Ramp:</strong> increase eligibility in approved increments. At every step compare control/treatment errors, latency, saturation and business metrics.</p>
+<p><strong>Hold/stop:</strong> halt on missing telemetry, sample-ratio mismatch, significant guardrail regression, unauthorized targeting or stale configuration.</p>
+<p><strong>Close:</strong> record final rollout decision, metrics, approvals, config revision, cleanup issue and evidence archive.</p>
+<h2 id="24-production-runbook--emergency-kill-switch">24. Production runbook — emergency kill switch</h2>
+<ol type="1">
+<li>Declare the incident and record affected feature, version and cohorts.</li>
+<li>Stop additional activation.</li>
+<li>Activate the authorized kill switch or approved fallback.</li>
+<li>Verify propagation to application instances and new evaluations.</li>
+<li>Check sessions, in-flight work, queues and persistent side effects.</li>
+<li>Decide whether GitOps application rollback or data recovery is also required.</li>
+<li>Preserve redacted flag-provider audit logs, application metrics and release evidence.</li>
+<li>Restore only after a tested fix and independent approval.</li>
+</ol>
+<p>Do not assume disabling the flag reverses already executed database writes, charges, messages or external API calls.</p>
+<h2 id="25-twelve-troubleshooting-scenarios">25. Twelve troubleshooting scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Same user changes variant</td>
+<td>Unstable identity/key version</td>
+<td>Restore deterministic assignment</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Treatment traffic differs from target</td>
+<td>Sticky sessions or targeting rules</td>
+<td>Verify actual eligible cohort</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Experiment counts mismatch</td>
+<td>Exposure instrumentation loss</td>
+<td>Stop analysis and repair</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Feature enabled for wrong tenant</td>
+<td>Broad targeting policy</td>
+<td>Kill switch, audit and restrict</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Flag service unavailable</td>
+<td>Provider outage</td>
+<td>Apply tested fallback and alert</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Stale flag after disable</td>
+<td>SDK cache/stream delay</td>
+<td>Check propagation and TTL</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Prometheus query returns no series</td>
+<td>Missing variant labels</td>
+<td>Repair instrumentation</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Stable traffic masks failures</td>
+<td>Metrics aggregated across variants</td>
+<td>Use treatment-specific metrics</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Good p-value, bad business outcome</td>
+<td>Invalid metric or repeated peeking</td>
+<td>Review experiment design</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Flag off but errors continue</td>
+<td>Code defect or persistent side effect</td>
+<td>Roll back code/repair data</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Flag changes bypass GitLab approval</td>
+<td>Direct provider write access</td>
+<td>Enforce provider RBAC/audit</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Too many stale flags</td>
+<td>Missing ownership/expiry</td>
+<td>Remove with tested cleanup</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="26-observability-dashboard-requirements">26. Observability dashboard requirements</h2>
+<p>A production dashboard should display:</p>
+<ul>
+<li>Application digest and Argo CD GitOps revision.</li>
+<li>Argo Rollouts stable/candidate status.</li>
+<li>Feature configuration revision and active cohort percentage.</li>
+<li>Assignment count versus actual exposure count.</li>
+<li>Variant-specific request volume, 5xx and P95/P99 latency.</li>
+<li>Business outcome metrics by control/treatment.</li>
+<li>Flag provider availability and stale-cache age.</li>
+<li>Kill-switch state and last mutation actor.</li>
+<li>Release change ID, approvals and experiment decision.</li>
+</ul>
+<p>Avoid high-cardinality personal identifiers and raw customer data in dashboard labels.</p>
+<h2 id="27-evidence-template">27. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Release / change ID:
+Application source commit:
+Immutable image digest:
+GitOps MR and Argo CD revision:
+Argo Rollouts revision:
+Feature flag and owner:
+Flag configuration revision:
+Experiment hypothesis:
+Randomization unit and assignment key version:
+Eligibility and exclusions:
+Expected versus actual sample ratio:
+Actual exposure count:
+Primary metric and guardrail results:
+Flag activation history:
+Kill switch tested and propagation time:
+Decision and approver:
+Database/external side-effect assessment:
+Audit archive reference:
+Cleanup owner and due date:</code></pre>
+<h2 id="28-acceptance-criteria">28. Acceptance criteria</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Deployment, feature exposure and experiment assignment are independently governed.</label></li>
+<li><label><input type="checkbox">Stable deterministic assignment and sticky cohorts validated.</label></li>
+<li><label><input type="checkbox">Feature flags are not used as sole authorization controls.</label></li>
+<li><label><input type="checkbox">Safe provider-outage behavior and bounded cache staleness tested.</label></li>
+<li><label><input type="checkbox">Control/treatment telemetry is available without sensitive labels.</label></li>
+<li><label><input type="checkbox">Experiment sample ratio and minimum exposure are checked.</label></li>
+<li><label><input type="checkbox">Progressive activation pauses on missing or invalid metrics.</label></li>
+<li><label><input type="checkbox">Emergency kill switch stops new exposure within measured objective.</label></li>
+<li><label><input type="checkbox">Rollback decisions consider persistent side effects.</label></li>
+<li><label><input type="checkbox">GitLab, GitOps, Argo CD and Rollouts release revisions are traceable.</label></li>
+<li><label><input type="checkbox">Eight labs have results and owners.</label></li>
+<li><label><input type="checkbox">Temporary flags have expiry and cleanup tasks.</label></li>
+<li><label><input type="checkbox">Runbooks and audit evidence are reviewed.</label></li>
+</ul>
+<h2 id="29-knowledge-check">29. Knowledge check</h2>
+<ol type="1">
+<li>How does feature release differ from code deployment?</li>
+<li>Why is a stable cohort identifier important?</li>
+<li>What is the difference between assignment and exposure?</li>
+<li>Why should Prometheus labels exclude raw user IDs?</li>
+<li>What is sample-ratio mismatch and why does it matter?</li>
+<li>Why might a feature kill switch not fully recover a service?</li>
+<li>How do flag-provider failures influence fail-open versus fail-closed choices?</li>
+<li>Why can a canary traffic percentage differ from feature eligibility percentage?</li>
+<li>When should an experiment stop without a winner?</li>
+<li>How are temporary flags retired safely?</li>
+</ol>
+<h3 id="answer-key">Answer key</h3>
+<ol type="1">
+<li>Deployment installs code. A release exposes behavior to an eligible population.</li>
+<li>Stable IDs prevent accidental changes of arm across sessions.</li>
+<li>Assignment selects an arm. Exposure records delivery of the experience.</li>
+<li>Personal identifiers create privacy risks and unbounded series counts.</li>
+<li>A sample-ratio mismatch is an unexpected allocation imbalance that can signal biased selection or missing records.</li>
+<li>A kill switch cannot undo committed writes or fix defects outside the flagged path.</li>
+<li>Choose fallback according to the risk of stale access and feature failure. Keep authorization independent.</li>
+<li>Routing can distribute requests while eligibility selects users or tenants.</li>
+<li>Stop without a winner on compromised data, safety breaches or inconclusive results at the planned endpoint.</li>
+<li>Confirm old clients tolerate removal, retire obsolete branches and provider rules, and retain approved evidence.</li>
+</ol>
+<h2 id="30-references">30. References</h2>
+<ul>
+<li><p><a href="https://openfeature.dev/specification/sections/evaluation-context/">OpenFeature evaluation context</a></p></li>
+<li><p><a href="https://www.microsoft.com/en-us/research/articles/diagnosing-sample-ratio-mismatch-in-a-b-testing/">Microsoft Research on sample-ratio mismatch</a></p></li>
+<li><p><a href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.binomtest.html">SciPy exact binomial test</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus counter and histogram functions</a></p></li>
+<li><p><a href="https://openfeature.dev/specification/">OpenFeature Specification</a></p></li>
+<li><p><a href="https://openfeature.dev/docs/reference/intro/">OpenFeature introduction</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/canary/">Argo Rollouts Canary</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">Argo Rollouts Analysis</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD Automated Sync</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/basics/">Prometheus Querying</a></p></li>
+<li><p><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">GitLab Protected Branches</a></p></li>
+</ul>
+<hr>
+<p><a href="058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.html">← Previous · 058</a> · <a href="../index.html">GitOps index</a> · <a href="060-enterprise-progressive-delivery-automated-recovery-capstone.html">Next · 060 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.md">Markdown source</a></footer></main></div></body></html>

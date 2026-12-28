@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 020 — Enterprise GitLab Pipeline Design, Testing and Runner Operations Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-capstone-mission">1. Capstone mission</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-operational-controls-and-acceptance-criteria">3. Operational controls and acceptance criteria</a><a href="#4-lab-repository-layout">4. Lab repository layout</a><a href="#5-genuine-junit-reporting">5. Genuine JUnit reporting</a><a href="#6-artifact-packaging-and-verification">6. Artifact packaging and verification</a><a href="#7-reusable-pipeline-configuration">7. Reusable pipeline configuration</a><a href="#8-runbook-and-readme">8. Runbook and README</a><a href="#9-local-validation">9. Local validation</a><a href="#10-gitlab-execution-procedure">10. GitLab execution procedure</a><a href="#11-failure-injection-acceptance-matrix">11. Failure-injection acceptance matrix</a><a href="#12-runner-security-and-kubernetes-operations-review">12. Runner security and Kubernetes operations review</a><a href="#13-runner-capacity-and-reliability-exercise">13. Runner capacity and reliability exercise</a><a href="#14-incident-scenario--runner-saturation-and-downstream-failures">14. Incident scenario — runner saturation and downstream failures</a><a href="#15-governance-review">15. Governance review</a><a href="#16-operational-troubleshooting-reference">16. Operational troubleshooting reference</a><a href="#17-evidence-worksheet">17. Evidence worksheet</a><a href="#18-final-scoring-and-acceptance">18. Final scoring and acceptance</a><a href="#19-part-04-completion">19. Part 04 completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-020--enterprise-gitlab-pipeline-design-testing-and-runner-operations-capstone">Chapter 020 — Enterprise GitLab Pipeline Design, Testing and Runner Operations Capstone</h1>
+<p><strong>Part 04 — Final Capstone</strong> | <strong>Chapter 020 of 100</strong><br>
+<strong>Audience:</strong> SRE, infrastructure, platform, DevSecOps and CI operations engineers<br>
+<strong>Prerequisites:</strong> Chapters 016–019, GitLab 18.2 or newer, CI Lint, local Python 3.12, a disposable private GitLab project and an isolated nonprivileged runner<br>
+<strong>Outcome:</strong> Build, break, recover and assess an enterprise-style CI pipeline without deploying anything to production.</p>
+<blockquote>
+<p><strong>Safety:</strong> All names and data are synthetic. This exercise requires no cloud credentials, cluster-admin access, Docker socket, production namespace access or privileged runner. Conduct disruption tests only on disposable jobs and runners.</p>
+</blockquote>
+<h2 id="1-capstone-mission">1. Capstone mission</h2>
+<p>You are the on-call platform engineer responsible for a GitLab CI service used by multiple teams. Your task is to demonstrate a reliable pipeline that:</p>
+<ul>
+<li>Checks the identity of the tagged training runner on every script job.</li>
+<li>Reuses centrally understandable CI configuration.</li>
+<li>Executes mandatory syntax, policy, security-sentinel and unit-test gates.</li>
+<li>Starts a downstream child pipeline <strong>only after all required parent checks pass</strong>.</li>
+<li>Creates and verifies an archive with SHA-256 integrity evidence.</li>
+<li>Produces a genuine JUnit report.</li>
+<li>Propagates downstream failures to the parent pipeline.</li>
+<li>Supports repeatable troubleshooting and safe recovery.</li>
+<li>Records operational evidence for an SRE readiness review.</li>
+</ul>
+<p>A green pipeline alone is <strong>not</strong> the acceptance criterion: you must show that deliberate failures are detected, enforced and recovered.</p>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<figure><img src="../flow-020-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+    P["MR or default-branch push"] --&gt; L["Lint"]
+    P --&gt; R["Repository policy"]
+    P --&gt; S["Security sentinel"]
+    L --&gt; U["Unit tests and JUnit"]
+    L --&gt; T["Child trigger"]
+    R --&gt; T
+    S --&gt; T
+    U --&gt; T
+    T --&gt; C["Child contract"]
+    C --&gt; B["Package source"]
+    B --&gt; V["Verify archive and manifest"]</code></pre>
+</details></figure><p><strong>Execution order:</strong> Lint, policy and the sentinel can run concurrently. Only lint must finish before unit tests start. The trigger waits for all four gates. GitLab handles this trigger without allocating a runner. The trigger mirrors the child status. A later approved merge starts a new default-branch pipeline. Trusted image builds, GitOps promotion and Argo CD reconciliation are outside this exercise.</p>
+<p><strong>Trust model:</strong> Merge request jobs are untrusted. No production secrets are exposed to them. Release authority remains separate from source validation. Shared Kubernetes namespaces do not provide the same isolation as dedicated clusters.</p>
+<h2 id="3-operational-controls-and-acceptance-criteria">3. Operational controls and acceptance criteria</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Control</th>
+<th>Expected behavior</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pipeline source</td>
+<td>MR and default-branch push parents, child source <code>parent_pipeline</code></td>
+<td>Pipeline source and CI Lint</td>
+</tr>
+<tr class="even">
+<td>Runner eligibility</td>
+<td>Training-tagged jobs use training runner</td>
+<td>Job details, runner ID</td>
+</tr>
+<tr class="odd">
+<td>Runner privilege</td>
+<td>Nonprivileged, no host Docker socket</td>
+<td>Runner configuration review</td>
+</tr>
+<tr class="even">
+<td>Mandatory gates</td>
+<td>Failure blocks child trigger</td>
+<td>Failed-job pipeline graph</td>
+</tr>
+<tr class="odd">
+<td>Unit tests</td>
+<td>Real JUnit output and nonzero failure exit</td>
+<td>GitLab test report</td>
+</tr>
+<tr class="even">
+<td>Child pipeline</td>
+<td>Correct source rules and mirrored status</td>
+<td>Parent/child IDs</td>
+</tr>
+<tr class="odd">
+<td>Artifact integrity</td>
+<td>SHA-256 and manifest checked</td>
+<td>Child verify job</td>
+</tr>
+<tr class="even">
+<td>Cache correctness</td>
+<td>Build succeeds without cache</td>
+<td>Runner/cache observation</td>
+</tr>
+<tr class="odd">
+<td>Recovery</td>
+<td>Revert/fix via reviewed commit and rerun</td>
+<td>Before/after pipelines</td>
+</tr>
+<tr class="even">
+<td>Governance</td>
+<td>Protected branch and approvals verified</td>
+<td>Project settings review</td>
+</tr>
+<tr class="odd">
+<td>Reliability</td>
+<td>Baseline queue and execution times recorded</td>
+<td>Job timestamps</td>
+</tr>
+<tr class="even">
+<td>Security</td>
+<td>No sensitive output in logs/artifacts</td>
+<td>Access and content review</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="4-lab-repository-layout">4. Lab repository layout</h2>
+<pre class="text" tabindex="0"><code>demo-app/
+├── .gitlab-ci.yml
+├── README.md
+├── ci/
+│   ├── common.yml
+│   ├── validation.yml
+│   └── child.yml
+├── src/
+│   ├── __init__.py
+│   └── service.py
+├── tests/
+│   └── test_service.py
+├── scripts/
+│   ├── __init__.py
+│   ├── policy.py
+│   ├── security_sentinel.py
+│   ├── run_tests.py
+│   ├── package.py
+│   └── verify.py
+└── docs/
+    └── RUNBOOK.md</code></pre>
+<p>Start with a fresh training project initialized with a README on <code>main</code>. Substitute your authorized training URL. Use Bash from here through section 10.</p>
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git
+cd demo-app
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch020-enterprise-capstone
+mkdir -p ci src tests scripts docs
+touch src/__init__.py scripts/__init__.py</code></pre>
+<p>Leave both <code>__init__.py</code> files empty. Save each example at the indicated path from the repository root.</p>
+<h3 id="application-srcservicepy">Application: <code>src/service.py</code></h3>
+<pre class="python" tabindex="0"><code>def normalize(value: str) -&gt; str:
+    result = value.strip().lower()
+    if not result:
+        raise ValueError("blank input")
+    return result
+
+
+def health() -&gt; dict[str, str]:
+    return {"status": "ok"}</code></pre>
+<h3 id="tests-teststest_servicepy">Tests: <code>tests/test_service.py</code></h3>
+<pre class="python" tabindex="0"><code>import unittest
+from src.service import health, normalize
+
+
+class ServiceTests(unittest.TestCase):
+    def test_normalize(self):
+        self.assertEqual(normalize("  DEMO  "), "demo")
+
+    def test_empty(self):
+        with self.assertRaises(ValueError):
+            normalize(" ")
+
+    def test_health(self):
+        self.assertEqual(health(), {"status": "ok"})
+
+
+if __name__ == "__main__":
+    unittest.main()</code></pre>
+<h3 id="policy-scriptspolicypy">Policy: <code>scripts/policy.py</code></h3>
+<pre class="python" tabindex="0"><code>from pathlib import Path
+
+required = [
+    ".gitlab-ci.yml", "README.md", "ci/common.yml",
+    "ci/validation.yml", "ci/child.yml",
+    "src/__init__.py", "scripts/__init__.py", "scripts/run_tests.py",
+    "scripts/package.py", "scripts/verify.py", "scripts/security_sentinel.py",
+    "src/service.py", "tests/test_service.py", "docs/RUNBOOK.md",
+]
+missing = [p for p in required if not Path(p).is_file()]
+if missing:
+    raise SystemExit(f"FAIL: missing files: {missing}")
+print("PASS: repository structure policy")</code></pre>
+<h3 id="synthetic-security-sentinel-scriptssecurity_sentinelpy">Synthetic security sentinel: <code>scripts/security_sentinel.py</code></h3>
+<pre class="python" tabindex="0"><code>from pathlib import Path
+
+# Training-only sentinel, NOT a real security scanner.
+marker = "DEMO_FORBIDDEN_MARKER_123"
+for folder in ("src", "tests"):
+    for file in Path(folder).rglob("*.py"):
+        if marker in file.read_text(encoding="utf-8"):
+            raise SystemExit(f"FAIL: synthetic violation: {file}")
+print("PASS: synthetic security sentinel")</code></pre>
+<p><strong>Production requirement:</strong> Replace the sentinel with actual supported SAST, dependency, secret, container and IaC scanners plus enforceable approval policies. A scanner report by itself may be informational rather than blocking.</p>
+<h2 id="5-genuine-junit-reporting">5. Genuine JUnit reporting</h2>
+<p><code>scripts/run_tests.py</code>:</p>
+<pre class="python" tabindex="0"><code>import sys
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+
+class RecordingResult(unittest.TextTestResult):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.passed = []
+
+    def addSuccess(self, test):
+        super().addSuccess(test)
+        self.passed.append(test)
+
+
+required = {
+    "test_service.ServiceTests.test_normalize",
+    "test_service.ServiceTests.test_empty",
+    "test_service.ServiceTests.test_health",
+}
+suite = unittest.defaultTestLoader.discover("tests")
+result = unittest.TextTestRunner(resultclass=RecordingResult, verbosity=2).run(suite)
+missing = required - {case.id() for case in result.passed}
+root = ET.Element("testsuite", name="demo-app")
+
+
+def record(case_id, kind=None, detail=""):
+    classname, _, name = case_id.rpartition(".")
+    node = ET.SubElement(root, "testcase", classname=classname, name=name)
+    if kind:
+        ET.SubElement(node, kind, message=kind).text = detail
+
+
+for case in result.passed:
+    record(case.id())
+for case, details in result.failures:
+    record(case.id(), "failure", details)
+for case, details in result.errors:
+    record(case.id(), "error", details)
+for case, reason in result.skipped:
+    record(case.id(), "skipped", reason)
+for case, details in result.expectedFailures:
+    record(case.id(), "skipped", details)
+for case in result.unexpectedSuccesses:
+    record(case.id(), "failure", "unexpected success")
+if missing:
+    message = "Required tests did not pass: " + ", ".join(sorted(missing))
+    print(message, file=sys.stderr)
+    record("policy.required_tests", "failure", message)
+
+root.set("tests", str(len(root)))
+for kind in ("failure", "error", "skipped"):
+    key = "skipped" if kind == "skipped" else kind + "s"
+    root.set(key, str(len(root.findall("testcase/" + kind))))
+
+Path("reports").mkdir(exist_ok=True)
+ET.ElementTree(root).write("reports/junit.xml", encoding="utf-8", xml_declaration=True)
+sys.exit(0 if result.wasSuccessful() and not missing else 1)</code></pre>
+<p>Run the module from the repository root so Python can import <code>src</code>. The exit code enforces the gate. GitLab uses XML for display. The extra <code>policy.required_tests</code> case reports any required test that failed, was skipped or disappeared. Update the required IDs under review when renaming tests. In production use a maintained JUnit reporter for larger suites.</p>
+<h2 id="6-artifact-packaging-and-verification">6. Artifact packaging and verification</h2>
+<p><code>scripts/package.py</code>:</p>
+<pre class="python" tabindex="0"><code>import hashlib
+import json
+import os
+from pathlib import Path
+import tarfile
+
+out = Path("dist")
+out.mkdir(exist_ok=True)
+archive = out / "demo-app.tar.gz"
+with tarfile.open(archive, "w:gz") as tar:
+    for name in ("src/__init__.py", "src/service.py"):
+        path = Path(name)
+        if path.is_symlink() or not path.is_file():
+            raise SystemExit(f"Invalid source: {name}")
+        tar.add(path, arcname=name, recursive=False)
+
+digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+(out / "SHA256SUMS").write_text(
+    f"{digest}  {archive.name}\n", encoding="utf-8"
+)
+(out / "manifest.json").write_text(
+    json.dumps({
+        "application": "demo-app",
+        "commit": os.getenv("CI_COMMIT_SHA", "local"),
+        "pipeline": os.getenv("CI_PIPELINE_ID", "local"),
+        "sha256": digest,
+    }, indent=2) + "\n",
+    encoding="utf-8",
+)
+print(f"PASS: packaged archive SHA256={digest}")</code></pre>
+<p><code>scripts/verify.py</code>:</p>
+<pre class="python" tabindex="0"><code>import hashlib
+import json
+import os
+from pathlib import Path
+
+out = Path("dist")
+archive = out / "demo-app.tar.gz"
+manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+expected = {
+    "application": "demo-app",
+    "commit": os.getenv("CI_COMMIT_SHA", "local"),
+    "pipeline": os.getenv("CI_PIPELINE_ID", "local"),
+    "sha256": digest,
+}
+if manifest != expected:
+    raise SystemExit("package manifest mismatch")
+if (out / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
+    raise SystemExit("checksum file mismatch")
+print("PASS: archive and manifest verified")</code></pre>
+<p>The manifest records the <strong>child</strong> pipeline ID. The parent shares its commit SHA but has a different pipeline ID. Local runs use <code>local</code> when those CI variables are absent. Checks survive <code>python -O</code>. A producer that can replace all three files can forge consistent metadata, so release trust still requires independent provenance verification.</p>
+<h2 id="7-reusable-pipeline-configuration">7. Reusable pipeline configuration</h2>
+<h3 id="cicommonyml"><code>ci/common.yml</code></h3>
+<pre class="yaml" tabindex="0"><code>.python_base:
+  image: python:3.12-slim
+  tags:
+    - ci-training
+  variables:
+    PYTHONDONTWRITEBYTECODE: "1"
+  before_script:
+    - test "${CI_RUNNER_ID:-}" = "12345"
+    - python --version
+
+.parent_rules:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+.parent_python:
+  extends: [.python_base, .parent_rules]</code></pre>
+<p><strong>Runner setup:</strong> Create or select an authorized nonprivileged training runner with tag <code>ci-training</code>. If reusing the Chapter 017 runner, substitute <code>ci-training-k8s</code> for <code>ci-training</code> in this template after confirming eligibility. Replace <code>12345</code> in the shared template with the numeric ID of the approved runner. Both pipelines include this file. Use a tag unique to that runner and check its eligibility for MR and default-branch jobs. A tag selects eligible runners, and the ID check catches accidental misrouting after scheduling. Neither protects against malicious YAML or a compromised runner. Verify the actual runner in job details. Do not enable untagged execution on privileged release runners.</p>
+<h3 id="civalidationyml"><code>ci/validation.yml</code></h3>
+<pre class="yaml" tabindex="0"><code>lint:
+  extends: .parent_python
+  stage: validate
+  script:
+    - python -m compileall -q src tests scripts
+    - test -s README.md
+
+policy:
+  extends: .parent_python
+  stage: validate
+  script:
+    - python scripts/policy.py
+
+security_sentinel:
+  extends: .parent_python
+  stage: validate
+  script:
+    - python scripts/security_sentinel.py</code></pre>
+<h3 id="parent-gitlab-ciyml">Parent: <code>.gitlab-ci.yml</code></h3>
+<pre class="yaml" tabindex="0"><code>include:
+  - local: ci/common.yml
+  - local: ci/validation.yml
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+stages:
+  - validate
+  - test
+  - downstream
+
+unit_tests:
+  extends: .parent_python
+  stage: test
+  needs:
+    - job: lint
+      artifacts: false
+  script:
+    - python -m scripts.run_tests
+  retry:
+    max: 1
+    when:
+      - runner_system_failure
+  timeout: 10m
+  artifacts:
+    when: always
+    reports:
+      junit: reports/junit.xml
+    paths:
+      - reports/junit.xml
+    expire_in: 7 days
+
+child_pipeline:
+  extends: .parent_rules
+  stage: downstream
+  needs:
+    - job: lint
+      artifacts: false
+    - job: policy
+      artifacts: false
+    - job: security_sentinel
+      artifacts: false
+    - job: unit_tests
+      artifacts: false
+  trigger:
+    include:
+      - local: ci/child.yml
+    strategy: mirror</code></pre>
+<p>GitLab introduced <code>strategy: mirror</code> in 18.2. It makes the trigger reflect downstream status. Keep the MR rule directly in the root workflow and give all parent jobs matching rules. A feature push alone does not create a pipeline. Only <code>unit_tests</code> retries once for <code>runner_system_failure</code>. From GitLab 19.1 some runner failures have separate reasons such as <code>runner_interrupted</code>, outside this retry list.</p>
+<h3 id="child-cichildyml">Child: <code>ci/child.yml</code></h3>
+<pre class="yaml" tabindex="0"><code>include:
+  - local: ci/common.yml
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "parent_pipeline"'
+    - when: never
+
+stages: [contract, package, verify]
+
+child_contract:
+  extends: .python_base
+  stage: contract
+  script:
+    - |
+      python - &lt;&lt;'PY'
+      from src.service import normalize
+      if normalize(" DEMO ") != "demo":
+          raise SystemExit("contract failed")
+      print("PASS: contract")
+      PY
+
+child_package:
+  extends: .python_base
+  stage: package
+  needs:
+    - job: child_contract
+      artifacts: false
+  script:
+    - python scripts/package.py
+  artifacts:
+    paths:
+      - dist/demo-app.tar.gz
+      - dist/SHA256SUMS
+      - dist/manifest.json
+    expire_in: 7 days
+
+child_verify:
+  extends: .python_base
+  stage: verify
+  needs:
+    - job: child_package
+      artifacts: true
+  script:
+    - python scripts/verify.py</code></pre>
+<p>The child pipeline creates and consumes its own artifacts. Parent artifacts are <strong>not</strong> automatically available to child jobs.</p>
+<h2 id="8-runbook-and-readme">8. Runbook and README</h2>
+<p><code>docs/RUNBOOK.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># CI Operations Runbook
+
+## Triage
+1. Record project, MR, commit, parent/child pipeline IDs and runner.
+2. Determine whether failure is syntax, policy, test, runner or artifact related.
+3. Inspect the first failed job and its required dependencies.
+4. Check runner tags, protected status, concurrency and queue duration.
+5. Verify child pipeline source rules and trigger status.
+6. Preserve authorized nonsecret evidence.
+
+## Recovery
+- Fix deterministic code/policy failures in a reviewed MR.
+- Retry only documented transient infrastructure failures.
+- Re-enable required quality gates before merging.
+- Quarantine compromised runners and rotate exposed credentials.
+- Revert protected-branch changes using an approved MR.
+- Validate both parent and child pipelines after recovery.
+
+## Escalation
+Escalate suspected secret exposure, runner compromise, missing security
+gates, repeated runner outages and unauthorized deployment access.</code></pre>
+<p><code>README.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># demo-app
+
+Disposable GitLab CI runner and pipeline reliability capstone.
+No production deployment or credentials.</code></pre>
+<h2 id="9-local-validation">9. Local validation</h2>
+<p>From the repository root:</p>
+<pre class="bash" tabindex="0"><code>(
+set -e
+python -m compileall -q src tests scripts
+python scripts/policy.py
+python scripts/security_sentinel.py
+python -m scripts.run_tests
+python scripts/package.py
+python scripts/verify.py
+)</code></pre>
+<p>Expected:</p>
+<pre class="text" tabindex="0"><code>PASS: repository structure policy
+PASS: synthetic security sentinel
+Ran 3 tests
+OK
+PASS: packaged archive SHA256=...
+PASS: archive and manifest verified</code></pre>
+<p>Continue only if the subshell exits successfully. Use a clean checkout to avoid stale output. On Windows use Git Bash or WSL with Python 3.12 available as <code>python</code>. This local sequence omits runner selection, child scheduling, contract execution and artifact transfer.</p>
+<h2 id="10-gitlab-execution-procedure">10. GitLab execution procedure</h2>
+<ol type="1">
+<li>Confirm the runner ID, unique tag and absence of privileged variables in the project from section 4.</li>
+<li>Commit and push using the commands below.</li>
+<li>Validate the parent and child configurations separately with CI Lint at the feature ref. Inspect merged jobs and dependencies. Default-branch push simulation cannot establish MR or downstream behavior.</li>
+<li>Open an MR and wait for the parent and child pipelines.</li>
+<li>Confirm the parent includes <code>lint</code>, <code>policy</code>, <code>security_sentinel</code>, <code>unit_tests</code>, <code>child_pipeline</code>.</li>
+<li>Confirm the child includes <code>child_contract</code>, <code>child_package</code>, <code>child_verify</code>.</li>
+<li>Inspect the JUnit test report and downloadable child package artifacts.</li>
+<li>Record runner ID, job durations and artifact SHA-256.</li>
+</ol>
+<p>Example Git commands:</p>
+<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md ci/*.yml src/*.py tests/*.py scripts/*.py docs/RUNBOOK.md
+git diff --cached --stat
+# Stop if any unexpected files are staged.
+git commit -m "ci: complete enterprise runner and pipeline capstone"
+git push -u origin feature/ch020-enterprise-capstone</code></pre>
+<p><strong>Expected clean result:</strong> 5 parent jobs and 3 child jobs pass, with a real JUnit report and verified archive.</p>
+<h2 id="11-failure-injection-acceptance-matrix">11. Failure-injection acceptance matrix</h2>
+<p>Use an open disposable MR and clean workspaces without cached or tracked <code>dist/</code> files. Push one change at a time. Record the result, cancel pending runs, push the restoration and confirm recovery. Never merge the experiments.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Test</th>
+<th>Injection</th>
+<th>Expected result</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A — Unit regression</td>
+<td>Expect <code>normalize(" DEMO ")</code> to equal <code>"wrong"</code></td>
+<td>Unit job fails, JUnit failure, child not triggered</td>
+<td>Restore assertion</td>
+</tr>
+<tr class="even">
+<td>B — Policy gate</td>
+<td>Temporarily remove <code>docs/RUNBOOK.md</code></td>
+<td>Policy fails, child blocked</td>
+<td>Restore file</td>
+</tr>
+<tr class="odd">
+<td>C — Security sentinel</td>
+<td>Add marker comment to <code>src/service.py</code></td>
+<td>Sentinel fails, child blocked</td>
+<td>Remove marker</td>
+</tr>
+<tr class="even">
+<td>D — Child contract</td>
+<td>Change the child condition to <code>if normalize(" DEMO ") != "wrong":</code></td>
+<td>Child fails, parent trigger mirrors failure</td>
+<td>Restore condition</td>
+</tr>
+<tr class="odd">
+<td>E — Artifact dependency</td>
+<td>Set child verify <code>artifacts: false</code></td>
+<td>Verify fails with missing files</td>
+<td>Restore <code>true</code></td>
+</tr>
+<tr class="even">
+<td>F — Runner mismatch</td>
+<td>Override <code>security_sentinel.tags</code> with a unique unmatched tag</td>
+<td>Job pending</td>
+<td>Restore tag</td>
+</tr>
+<tr class="odd">
+<td>G — Include error</td>
+<td>Point local include to missing file</td>
+<td>CI Lint rejects config</td>
+<td>Restore path</td>
+</tr>
+<tr class="even">
+<td>H — Gate bypass</td>
+<td>Repeat F, then remove only the sentinel edge from the trigger in a second run</td>
+<td>Child may start before sentinel finishes</td>
+<td>Restore both the dependency and tag</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Important nuance for Test H:</strong> The test demonstrates that the trigger no longer waits for the sentinel. It does not guarantee that the parent pipeline overall reports success after a required job fails. A centrally enforced, protected security policy is still needed to prevent contributor-authored YAML from bypassing release controls.</p>
+<p>For Test F, do not pause shared runners or alter production tags. For all tests, retain only sanitized logs and artifacts.</p>
+<h2 id="12-runner-security-and-kubernetes-operations-review">12. Runner security and Kubernetes operations review</h2>
+<p>For a Docker runner, confirm <code>privileged = false</code>, no host Docker socket, bounded concurrency, restricted scope and no production credentials.</p>
+<p>For a Kubernetes executor, confirm:</p>
+<ul>
+<li>Dedicated CI namespace and preferably dedicated node pool.</li>
+<li>Namespaced least-privilege manager RBAC.</li>
+<li>Separate manager and job pod service-account permissions.</li>
+<li>ResourceQuota and LimitRange, pod requests/limits and appropriate Pod Security admission.</li>
+<li>NetworkPolicy with tested CNI enforcement and explicit required egress.</li>
+<li>No access to production namespace Secrets or Deployments.</li>
+<li>Cloud workload identity narrowly scoped on EKS, AKS or GKE.</li>
+<li>Runner capacity and node autoscaling are independently monitored.</li>
+</ul>
+<p>Do not claim a cluster is isolated solely because jobs run in a different namespace.</p>
+<h2 id="13-runner-capacity-and-reliability-exercise">13. Runner capacity and reliability exercise</h2>
+<p>For a mirrored pipeline measure elapsed time from parent creation to parent completion. Adding child duration double-counts downstream time. For queue p95 use available <code>queued_duration</code> values from runner jobs across both pipelines, excluding the trigger. Report missing samples separately and track still-pending jobs by age. Sort observations and use rank <code>ceil(0.95 × n)</code> starting at 1. With five observations this selects the maximum. Separate clean runs from fault injections.</p>
+<p>Capture at least five <strong>actual</strong> disposable pipeline runs if resources permit. Record each run's parent and child durations and runner queue times.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Indicator</th>
+<th>Formula or observation</th>
+<th>SRE action</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Queue p95</td>
+<td>95th percentile of job pending time</td>
+<td>Investigate eligible runner capacity</td>
+</tr>
+<tr class="even">
+<td>Pipeline p95</td>
+<td>95th percentile of end-to-end duration</td>
+<td>Inspect DAG critical path</td>
+</tr>
+<tr class="odd">
+<td>Runner utilization</td>
+<td>Running jobs / configured effective capacity</td>
+<td>Right-size and scale</td>
+</tr>
+<tr class="even">
+<td>Infrastructure failure rate</td>
+<td>Runner/system failures / total jobs</td>
+<td>Review runner health</td>
+</tr>
+<tr class="odd">
+<td>Gate coverage</td>
+<td>Required checks executed / expected checks</td>
+<td>Investigate skipped checks</td>
+</tr>
+<tr class="even">
+<td>Artifact verification success</td>
+<td>Verified archives / attempted verifications</td>
+<td>Investigate integrity failures</td>
+</tr>
+<tr class="odd">
+<td>CI recovery time</td>
+<td>Detection to successful rerun</td>
+<td>Improve runbook</td>
+</tr>
+</tbody>
+</table>
+</div><p>A sample of five runs is a <strong>lab exercise</strong>, not a statistically reliable production SLO baseline. Use a longer observation window and distinguish code failures from infrastructure availability before setting production objectives.</p>
+<h2 id="14-incident-scenario--runner-saturation-and-downstream-failures">14. Incident scenario — runner saturation and downstream failures</h2>
+<p><strong>Scenario:</strong> Multiple MRs queue, a runner is unavailable, and an unrelated child verification job fails.</p>
+<p>Triage sequence:</p>
+<ol type="1">
+<li>Record the affected pipeline IDs and timestamps.</li>
+<li>Check GitLab runner online state, tags, protection and project eligibility.</li>
+<li>Inspect runner <code>concurrent</code>, per-runner <code>limit</code> and host/Kubernetes capacity.</li>
+<li>Separate queue delay from execution failure.</li>
+<li>Inspect child pipeline failure independently; do not retry deterministic checksum errors.</li>
+<li>Restore runner capacity safely without granting new privileges.</li>
+<li>Fix the child artifact issue via reviewed MR.</li>
+<li>Verify the complete parent-child pipeline and record recovery time.</li>
+</ol>
+<p><strong>Escalation:</strong> If a runner may be compromised, pause/quarantine it, revoke credentials, preserve approved evidence and rebuild from a trusted image. Never debug by exposing masked variables.</p>
+<h2 id="15-governance-review">15. Governance review</h2>
+<p>A production-ready CI service needs controls <strong>outside</strong> contributor-editable YAML:</p>
+<ul>
+<li>Protect the default branch, set <strong>Allowed to push and merge</strong> to <strong>No one</strong>, restrict <strong>Allowed to merge</strong>, enable <strong>Pipelines must succeed</strong> and require approvals where supported.</li>
+<li>CODEOWNERS for CI configuration and reusable templates.</li>
+<li>Trusted, version-pinned shared CI components.</li>
+<li>Mandatory security policies enforced independently where supported.</li>
+<li>Restricted runner scopes, protected refs and workload identities.</li>
+<li>Separation between MR validation and trusted release/promotion jobs.</li>
+<li>Approved GitOps promotion of immutable image digests.</li>
+<li>Audit logs, artifact access restrictions and retention policies.</li>
+</ul>
+<p><strong>No automatic production deployment</strong> is part of this capstone.</p>
+<h2 id="16-operational-troubleshooting-reference">16. Operational troubleshooting reference</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Probable cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>No pipeline</td>
+<td><code>workflow: rules</code> mismatch</td>
+<td>Check source and CI Lint</td>
+</tr>
+<tr class="even">
+<td>Job pending</td>
+<td>Runner tag/protection/capacity</td>
+<td>Inspect eligible runners</td>
+</tr>
+<tr class="odd">
+<td>Runner manager healthy, jobs fail</td>
+<td>Executor, image, RBAC or network issue</td>
+<td>Inspect runner and job events</td>
+</tr>
+<tr class="even">
+<td>Child not created</td>
+<td>Missing include or child source rule</td>
+<td>Validate child <code>parent_pipeline</code> workflow</td>
+</tr>
+<tr class="odd">
+<td>Parent green while child red</td>
+<td>Trigger status strategy</td>
+<td>Verify supported <code>mirror</code> behavior</td>
+</tr>
+<tr class="even">
+<td>JUnit empty</td>
+<td>XML/path/early script exit</td>
+<td>Inspect generated report</td>
+</tr>
+<tr class="odd">
+<td>Archive missing</td>
+<td><code>needs: artifacts</code> disabled or expiry</td>
+<td>Inspect producer and consumer</td>
+</tr>
+<tr class="even">
+<td>Security job skipped</td>
+<td>Rules or YAML bypass</td>
+<td>Restore gate and enforce policy</td>
+</tr>
+<tr class="odd">
+<td>Unexpected variable access</td>
+<td>Protected/scoped variable mismatch</td>
+<td>Review identity and variable sources</td>
+</tr>
+<tr class="even">
+<td>Slow pipelines</td>
+<td>Runner queue, serial dependencies or capacity</td>
+<td>Measure queue and critical path</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="17-evidence-worksheet">17. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 020 — ENTERPRISE CI / RUNNER OPERATIONS CAPSTONE
+Date:
+GitLab version/tier:
+Training project:
+MR URL:
+Commit SHA:
+Parent pipeline ID:
+Child pipeline ID:
+Runner ID / executor / trust tier:
+CI Lint result:
+Parent required jobs:
+Child required jobs:
+JUnit report:
+Archive SHA-256:
+Runner privilege review:
+Variable/secret review:
+Protected branch / CODEOWNERS review:
+Failure A unit regression:
+Failure B policy:
+Failure C security sentinel:
+Failure D child contract:
+Failure E artifact:
+Failure F runner tag:
+Failure G include:
+Failure H gate bypass review:
+Observed queue p95:
+Observed pipeline p95:
+Incident scenario outcome:
+Recovery commit / pipeline:
+Reviewer:
+Unresolved risks, owners and due dates:</code></pre>
+<h2 id="18-final-scoring-and-acceptance">18. Final scoring and acceptance</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Category</th>
+<th style="text-align: right;">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Parent pipeline and reusable templates</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Runner security and eligibility</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Mandatory quality gates and JUnit</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Child pipeline and status propagation</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Artifact integrity</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Failure injection and recovery</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Observability and SRE runbook</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Governance and evidence</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> At least 85/100 <strong>and</strong> all critical controls pass: required gates block downstream execution, JUnit reflects real failures, child failures propagate, artifact verification works, and no privileged production credentials are exposed. A critical-control failure is an automatic <strong>Not Ready</strong>, regardless of score.</p>
+<h2 id="19-part-04-completion">19. Part 04 completion</h2>
+<p>Record Part 04 as complete only after scoring the live lab and verifying every critical control. Mark missing evidence as pending. Local tests alone cannot establish runner isolation, GitLab scheduling or downstream status propagation.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.gitlab.com/ci/yaml/">GitLab YAML reference</a></li>
+<li><a href="https://docs.gitlab.com/ci/testing/unit_test_reports/">JUnit reports</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_rules/">Job rules</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/lint/">CI Lint</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_artifacts/">Job artifacts</a></li>
+<li><a href="https://docs.gitlab.com/user/project/merge_requests/auto_merge/">Merge checks</a></li>
+<li><a href="https://docs.gitlab.com/ci/runners/configure_runners/">Runner tags and eligibility</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/needs/">Job dependencies</a></li>
+<li><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">Protected branches</a></li>
+<li><a href="https://docs.python.org/3.12/library/unittest.html">Python unittest</a></li>
+<li><a href="https://docs.gitlab.com/ci/pipelines/downstream_pipelines/">Downstream pipelines</a></li>
+<li><a href="https://docs.gitlab.com/runner/executors/kubernetes/">Kubernetes executor</a></li>
+<li><a href="https://docs.gitlab.com/api/jobs/">Jobs API</a></li>
+<li><a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">Merge request pipelines</a></li>
+</ul>
+<hr>
+<p><a href="019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.html">← Previous · 019</a> · <a href="../index.html">GitOps index</a> · <a href="../05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.html">Next · 021 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md">Markdown source</a></footer></main></div></body></html>

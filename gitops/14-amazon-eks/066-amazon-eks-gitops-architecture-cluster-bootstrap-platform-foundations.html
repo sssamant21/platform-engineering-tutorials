@@ -1,0 +1,1092 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 066 — Amazon EKS GitOps Architecture, Cluster Bootstrap and Platform Foundations</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-eks-architecture-decisions">3. EKS architecture decisions</a><a href="#4-shared-responsibility-and-blast-radius">4. Shared responsibility and blast radius</a><a href="#5-prerequisites">5. Prerequisites</a><a href="#6-network-topology-and-ip-planning">6. Network topology and IP planning</a><a href="#7-terraform-repository-layout">7. Terraform repository layout</a><a href="#8-terraform-provider-and-remote-state">8. Terraform provider and remote state</a><a href="#9-terraform-vpc-and-eks-module-example">9. Terraform VPC and EKS module example</a><a href="#10-terraform-lifecycle-and-approval">10. Terraform lifecycle and approval</a><a href="#11-eks-access-entries-and-kubernetes-authorization">11. EKS access entries and Kubernetes authorization</a><a href="#12-kubeconfig-and-api-connectivity">12. kubeconfig and API connectivity</a><a href="#13-eks-add-on-baseline">13. EKS add-on baseline</a><a href="#14-workload-identity-irsa-versus-eks-pod-identity">14. Workload identity: IRSA versus EKS Pod Identity</a><a href="#15-example-application-serviceaccount">15. Example application ServiceAccount</a><a href="#16-storage-and-availability-foundations">16. Storage and availability foundations</a><a href="#17-ingress-and-load-balancing">17. Ingress and load balancing</a><a href="#18-bootstrap-argo-cd-safely">18. Bootstrap Argo CD safely</a><a href="#19-argo-cd-appproject-example">19. Argo CD AppProject example</a><a href="#20-argo-cd-application-example">20. Argo CD Application example</a><a href="#21-gitlab-pipeline-for-infrastructure-and-gitops">21. GitLab pipeline for infrastructure and GitOps</a><a href="#22-observability-and-sre-baseline">22. Observability and SRE baseline</a><a href="#23-security-baseline">23. Security baseline</a><a href="#24-lab-a--aws-account-and-preflight">24. Lab A — AWS account and preflight</a><a href="#25-lab-b--terraform-vpc-plan">25. Lab B — Terraform VPC plan</a><a href="#26-lab-c--eks-cluster-provisioning">26. Lab C — EKS cluster provisioning</a><a href="#27-lab-d--access-entries-and-least-privilege">27. Lab D — Access entries and least privilege</a><a href="#28-lab-e--core-eks-add-ons">28. Lab E — Core EKS add-ons</a><a href="#29-lab-f--eks-workload-identity">29. Lab F — EKS workload identity</a><a href="#30-lab-g--storage-and-az-behavior">30. Lab G — Storage and AZ behavior</a><a href="#31-lab-h--ingress-and-target-health">31. Lab H — Ingress and target health</a><a href="#32-lab-i--argo-cd-bootstrap">32. Lab I — Argo CD bootstrap</a><a href="#33-lab-j--gitlab-secure-deployment">33. Lab J — GitLab secure deployment</a><a href="#34-lab-k--node-failure-and-rescheduling">34. Lab K — Node failure and rescheduling</a><a href="#35-lab-l--cluster-observability">35. Lab L — Cluster observability</a><a href="#36-lab-m--add-on-compatibility-and-upgrade-rehearsal">36. Lab M — Add-on compatibility and upgrade rehearsal</a><a href="#37-lab-n--eks-access-outage-tabletop">37. Lab N — EKS access outage tabletop</a><a href="#38-lab-o--cost-and-teardown-acceptance">38. Lab O — Cost and teardown acceptance</a><a href="#39-troubleshooting--sixteen-scenarios">39. Troubleshooting — sixteen scenarios</a><a href="#40-production-runbook--eks-bootstrap">40. Production runbook — EKS bootstrap</a><a href="#41-production-runbook--api-endpoint-unavailable">41. Production runbook — API endpoint unavailable</a><a href="#42-production-runbook--node-or-pod-networking-incident">42. Production runbook — node or Pod networking incident</a><a href="#43-production-runbook--failed-gitops-platform-rollout">43. Production runbook — failed GitOps platform rollout</a><a href="#44-production-runbook--safe-eks-upgrade">44. Production runbook — safe EKS upgrade</a><a href="#45-evidence-template">45. Evidence template</a><a href="#46-scored-operational-acceptance">46. Scored operational acceptance</a><a href="#47-final-acceptance-checklist">47. Final acceptance checklist</a><a href="#48-knowledge-check">48. Knowledge check</a><a href="#49-references">49. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-066--amazon-eks-gitops-architecture-cluster-bootstrap-and-platform-foundations">Chapter 066 — Amazon EKS GitOps Architecture, Cluster Bootstrap and Platform Foundations</h1>
+<p><strong>Track:</strong> GitLab CI/CD, Helm, GitOps &amp; Argo CD — Enterprise Tutorial Series<br>
+<strong>Part 14:</strong> Amazon EKS<br>
+<strong>Chapter:</strong> 066 / 100<br>
+<strong>Audience:</strong> Platform Engineers, SREs, DevSecOps, Cloud Architects and Kubernetes Administrators</p>
+<blockquote>
+<p><strong>Safety:</strong> Use a dedicated nonproduction AWS account and disposable EKS cluster for hands-on labs. EKS, NAT gateways, load balancers, EC2 instances and log ingestion incur costs. Never run terraform destroy against shared or production infrastructure. Confirm AWS identity, region, cluster name, Terraform state and change approval before modifying resources.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>By completing this chapter you will:</p>
+<ol type="1">
+<li>Design a production-oriented EKS control-plane, networking and node architecture.</li>
+<li>Provision a staging EKS cluster with Terraform and explicit lifecycle safeguards.</li>
+<li>Understand EKS authentication, access entries, IAM and workload identity.</li>
+<li>Configure managed node groups, add-ons, storage and ingress foundations.</li>
+<li>Bootstrap Argo CD safely before transferring platform ownership to GitOps.</li>
+<li>Integrate GitLab CI/CD with protected GitOps promotion.</li>
+<li>Establish security, monitoring, backup and upgrade readiness.</li>
+<li>Troubleshoot common EKS provisioning, identity, networking and scheduling failures.</li>
+<li>Execute operational acceptance labs and produce auditable evidence.</li>
+</ol>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<p>Continue from <a href="../13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.html">Chapter 065</a>.</p>
+<pre class="text" tabindex="0"><code>AWS organization / dedicated staging account
+                  |
+        Terraform remote state
+                  |
+           VPC across 3 AZs
+      /            |            \
+ private subnet private subnet private subnet
+      |            |            |
+ managed nodes managed nodes managed nodes
+      \            |            /
+             Amazon EKS
+        managed Kubernetes API
+                  |
+         EKS access entries / IAM
+                  |
+         platform bootstrap layer
+      /          |            \
+   VPC CNI    CoreDNS       kube-proxy
+      |
+ Argo CD + GitOps AppProject
+      |
+ platform add-ons and workloads
+      |
+ AWS Load Balancer Controller / EBS CSI / metrics
+      |
+ GitLab protected CI -&gt; immutable image -&gt; GitOps MR
+      |
+ observability, alerts, backup, upgrade governance</code></pre>
+<p>EKS control plane is managed by AWS; worker nodes, VPC, security groups, add-ons, IAM, workloads and many upgrade operations remain customer responsibilities.</p>
+<h2 id="3-eks-architecture-decisions">3. EKS architecture decisions</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th>Staging choice</th>
+<th>Production consideration</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Region</td>
+<td>One approved AWS region</td>
+<td>Data residency and DR</td>
+</tr>
+<tr class="even">
+<td>Availability Zones</td>
+<td>2–3</td>
+<td>Multi-AZ capacity and failure domains</td>
+</tr>
+<tr class="odd">
+<td>API endpoint</td>
+<td>Private preferred where reachable</td>
+<td>Private endpoint, restricted public access if needed</td>
+</tr>
+<tr class="even">
+<td>Nodes</td>
+<td>Managed node group</td>
+<td>Multiple pools, Karpenter as separate design</td>
+</tr>
+<tr class="odd">
+<td>Pod networking</td>
+<td>Amazon VPC CNI</td>
+<td>IP capacity and prefix delegation</td>
+</tr>
+<tr class="even">
+<td>Identity</td>
+<td>EKS access entries</td>
+<td>Least privilege and break-glass</td>
+</tr>
+<tr class="odd">
+<td>Workload identity</td>
+<td>EKS Pod Identity or IRSA</td>
+<td>IAM role scope and trust</td>
+</tr>
+<tr class="even">
+<td>Storage</td>
+<td>EBS CSI for zonal block</td>
+<td>Multi-AZ replication at app layer</td>
+</tr>
+<tr class="odd">
+<td>Ingress</td>
+<td>AWS Load Balancer Controller</td>
+<td>ALB/NLB design and TLS</td>
+</tr>
+<tr class="even">
+<td>GitOps</td>
+<td>Argo CD</td>
+<td>HA, project isolation, repo credentials</td>
+</tr>
+<tr class="odd">
+<td>State</td>
+<td>Remote encrypted S3 backend</td>
+<td>Locking, retention and recovery</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="4-shared-responsibility-and-blast-radius">4. Shared responsibility and blast radius</h2>
+<p>Keep separate AWS accounts or tightly isolated environments for staging and production. Use dedicated VPC CIDRs, cluster names, IAM roles, Terraform state and GitOps overlays. A Kubernetes namespace alone is not a strong isolation boundary for hostile tenants.</p>
+<p>Do not give GitLab runners administrator access to production EKS merely to update GitOps files. Prefer GitLab CI building artifacts and opening protected GitOps merge requests; Argo CD reconciles workloads through scoped Kubernetes permissions.</p>
+<h2 id="5-prerequisites">5. Prerequisites</h2>
+<ul>
+<li>AWS CLI v2 and approved SSO/assumed-role access.</li>
+<li>Terraform and AWS provider versions pinned to your tested release.</li>
+<li>kubectl compatible with the selected EKS Kubernetes minor version.</li>
+<li>Helm and Argo CD CLI versions compatible with the target controller.</li>
+<li>GitLab repository with protected branches and CI runner.</li>
+<li>AWS quotas for VPC, EKS, ENIs, IPs, EC2, EBS and load balancers.</li>
+<li>DNS, TLS, NAT or VPC endpoints and access to required registries.</li>
+<li>Security-approved IAM, KMS and logging baseline.</li>
+</ul>
+<p>Start a clean Bash session with AWS CLI v2, jq and an approved assumed role. Use the same session for later operator checks. Replace the example account and role with independently approved inventory values. This lab fixes us-east-1 and the cluster name throughout. Repeat the check after any identity change.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+umask 077
+account=111122223333
+role=EKSStagingOperator
+region=us-east-1
+cluster=demo-eks-staging
+read -r -p "Approved AWS profile: " profile
+[[ -n "$profile" ]] || exit 1
+export AWS_PROFILE="$profile" AWS_REGION="$region" AWS_PAGER=""
+aws66() { aws --profile "$profile" --region "$region" "$@"; }
+identity66() {
+  aws66 sts get-caller-identity --output json |
+    jq -e --arg id "$account" --arg role "$role" '
+      .Account == $id and
+      (.Arn | startswith("arn:aws:sts::" + $id + ":assumed-role/" + $role + "/"))' &gt;/dev/null
+}
+identity66
+terraform version
+kubectl version --client
+helm version</code></pre>
+<p>The role variable is the IAM role name, not the profile name. Use an independently reviewed provisioning role for Terraform. Do not grant the namespace viewer infrastructure permissions. The CLI checks do not constrain Terraform’s separate credential chain.</p>
+<h2 id="6-network-topology-and-ip-planning">6. Network topology and IP planning</h2>
+<p>EKS nodes and Pods consume VPC networking resources. Plan:</p>
+<ul>
+<li>VPC CIDR without overlap with connected on-premises and cloud networks.</li>
+<li>Private subnets across multiple AZs for worker nodes.</li>
+<li>Public subnets only where internet-facing load balancers or NAT require them.</li>
+<li>Routing to ECR, STS, EC2, CloudWatch, S3 and other dependencies.</li>
+<li>NAT gateway versus VPC endpoint tradeoffs and failure modes.</li>
+<li>Security groups, network ACLs, Kubernetes NetworkPolicies and DNS.</li>
+<li>Pod IP demand under VPC CNI secondary-IP/prefix mode.</li>
+<li>Load balancer subnet tags and free IP capacity.</li>
+</ul>
+<p>For the private-only API, enable VPC DNS support and hostnames, verify resolver forwarding and allow TCP 443 from the approved administration path. A PrivateLink endpoint for EKS management calls does not supply access to the Kubernetes API. In a network without internet egress, review ECR API and registry endpoints, S3 image layers, regional STS for IRSA and EKS Auth for Pod Identity, plus logging, Git, DNS and registry dependencies.</p>
+<p><strong>Important:</strong> EKS-managed control-plane ENIs use designated cluster subnets. Design API access and security groups accordingly. EBS volumes are AZ-scoped; a Pod using a zonal volume cannot freely fail over across AZs without a compatible storage or replication strategy.</p>
+<h2 id="7-terraform-repository-layout">7. Terraform repository layout</h2>
+<pre class="text" tabindex="0"><code>infra/
+  modules/
+    network/
+    eks/
+    iam/
+    observability/
+  environments/
+    staging/
+      backend.tf
+      providers.tf
+      main.tf
+      variables.tf
+      terraform.tfvars.example
+      outputs.tf
+    production/
+      backend.tf
+      providers.tf
+      main.tf
+      variables.tf
+      outputs.tf
+gitops/
+  bootstrap/
+    argocd/
+    platform-root/
+  clusters/
+    eks-staging/
+      platform/
+      apps/
+    eks-production/
+      platform/
+      apps/
+ci/
+  validate-infrastructure.sh
+  propose-gitops-mr.sh
+runbooks/
+  eks-bootstrap.md
+  eks-api-unavailable.md
+  node-notready.md</code></pre>
+<p>Separate cluster provisioning state from application GitOps desired state. Use protected approvals for Terraform plans and changes.</p>
+<h2 id="8-terraform-provider-and-remote-state">8. Terraform provider and remote state</h2>
+<p>Save this root configuration as backend.tf. These pins form a reproducible syntax example. Verify current security and support status before use. This lab uses the same approved account for state and resources. Replace the account in both guards and the bucket with the reviewed values before initializing.</p>
+<pre class="hcl" tabindex="0"><code>terraform {
+  required_version = "= 1.12.2"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "= 6.10.0"
+    }
+  }
+
+  backend "s3" {
+    bucket              = "REPLACE_WITH_APPROVED_TF_STATE_BUCKET"
+    key                 = "eks/staging/terraform.tfstate"
+    region              = "us-east-1"
+    encrypt             = true
+    use_lockfile        = true
+    allowed_account_ids = ["111122223333"]
+  }
+}
+
+provider "aws" {
+  region              = "us-east-1"
+  allowed_account_ids = ["111122223333"]
+
+  default_tags {
+    tags = {
+      Environment = "staging"
+      ManagedBy   = "terraform"
+      Owner       = "platform"
+    }
+  }
+}</code></pre>
+<p>Native S3 locking requires Terraform 1.10 or later. Enable bucket versioning, encryption, restricted access and recovery testing separately. Scope GetObject and PutObject to the state and allow GetObject, PutObject and DeleteObject for the corresponding .tflock object. Scope ListBucket to the needed prefix. Protect the lock file and state from manual deletion.</p>
+<h2 id="9-terraform-vpc-and-eks-module-example">9. Terraform VPC and EKS module example</h2>
+<p>Save as main.tf beside backend.tf. The inputs below use EKS module v21. Supply a supported Kubernetes minor, compatible exact add-on versions and a single authorized private administration source IP. Confirm that the example AZs are usable for EKS in this account. Check the approved VPC, service CIDR and connected networks for overlap.</p>
+<pre class="hcl" tabindex="0"><code>variable "kubernetes_version" {
+  type = string
+}
+
+variable "admin_ipv4" {
+  type = string
+  validation {
+    condition     = can(cidrnetmask("${var.admin_ipv4}/32"))
+    error_message = "Supply one approved IPv4 address without a prefix."
+  }
+}
+
+variable "addon_versions" {
+  type = object({
+    cni   = string
+    dns   = string
+    proxy = string
+    agent = string
+  })
+}
+
+module "vpc" {
+  source  = "terraform-aws-modules/vpc/aws"
+  version = "6.0.1"
+
+  name = "demo-eks-staging-vpc"
+  cidr = "10.64.0.0/16"
+
+  azs             = ["us-east-1a", "us-east-1b", "us-east-1c"]
+  private_subnets = ["10.64.0.0/20", "10.64.16.0/20", "10.64.32.0/20"]
+  public_subnets  = ["10.64.64.0/24", "10.64.65.0/24", "10.64.66.0/24"]
+
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+  enable_nat_gateway   = true
+  single_nat_gateway   = true
+
+  public_subnet_tags = {
+    "kubernetes.io/role/elb" = "1"
+  }
+
+  private_subnet_tags = {
+    "kubernetes.io/role/internal-elb" = "1"
+  }
+}
+
+module "eks" {
+  source  = "terraform-aws-modules/eks/aws"
+  version = "21.0.0"
+
+  name               = "demo-eks-staging"
+  kubernetes_version = var.kubernetes_version
+
+  vpc_id     = module.vpc.vpc_id
+  subnet_ids = module.vpc.private_subnets
+
+  endpoint_public_access  = false
+  endpoint_private_access = true
+
+  authentication_mode                      = "API"
+  enable_cluster_creator_admin_permissions = false
+
+  security_group_additional_rules = {
+    operator = {
+      from_port   = 443
+      to_port     = 443
+      protocol    = "tcp"
+      type        = "ingress"
+      cidr_blocks = ["${var.admin_ipv4}/32"]
+    }
+  }
+
+  access_entries = {
+    viewer = {
+      principal_arn = "arn:aws:iam::111122223333:role/EKSStagingViewer"
+      policy_associations = {
+        view = {
+          policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"
+          access_scope = {
+            type       = "namespace"
+            namespaces = ["demo-staging"]
+          }
+        }
+      }
+    }
+  }
+
+  addons = {
+    vpc-cni                = { before_compute = true, addon_version = var.addon_versions.cni }
+    eks-pod-identity-agent = { before_compute = true, addon_version = var.addon_versions.agent }
+    coredns                = { addon_version = var.addon_versions.dns }
+    kube-proxy             = { addon_version = var.addon_versions.proxy }
+  }
+
+  eks_managed_node_groups = {
+    general = {
+      instance_types = ["m6i.large"]
+      min_size       = 2
+      max_size       = 6
+      desired_size   = 3
+    }
+  }
+}</code></pre>
+<p>The viewer role must exist before provisioning. Its EKS view policy covers demo-staging only. It cannot bootstrap Argo CD. Before apply, arrange an independently managed operator access entry with the permissions required for bootstrap and an audited recovery principal able to manage access entries via the AWS API. Verify both paths. This module intentionally leaves creator admin off. Provisioning the network alone does not connect an operator to it. Arrange routes, DNS and the approved runner address independently.</p>
+<p>Use describe-addon-versions for the selected minor. Establish CNI permissions before node startup, preferably with a dedicated workload identity. Check the module’s node-role defaults, IAM policies, encryption, logging and AMI settings in the plan. Remove redundant node permissions only after validating the dedicated identity. Ensure dependencies and egress are ready before starting nodes.</p>
+<p><strong>Cost:</strong> single NAT gateway is a low-cost staging compromise and a single-AZ network egress failure domain; use multi-AZ NAT/endpoints where reliability requires it.</p>
+<h2 id="10-terraform-lifecycle-and-approval">10. Terraform lifecycle and approval</h2>
+<pre class="bash" tabindex="0"><code>terraform -chdir=infra/environments/staging init
+terraform -chdir=infra/environments/staging fmt -check
+terraform -chdir=infra/environments/staging validate
+plan_dir=$(mktemp -d)
+plan_dir=$(cd "$plan_dir" &amp;&amp; pwd -P)
+terraform -chdir=infra/environments/staging plan -out="$plan_dir/staging.tfplan"
+terraform -chdir=infra/environments/staging show "$plan_dir/staging.tfplan"</code></pre>
+<p>Run in a separate approved provisioning session with umask 077, secure temporary storage outside Git and no transcript capture. Commit the reviewed provider lock file. Review replacements and destroys, pin the exact plan to its source revision and reject stale plans. Apply only after independent review of the plan, account, region and expected resources. A Terraform plan file may contain sensitive data; store it in approved restricted CI artifacts, never in public repositories.</p>
+<p>Do not put Kubernetes workloads and long-lived Argo CD Application manifests under the same Terraform ownership unless there is an explicit, documented reason. Avoid conflicting controllers.</p>
+<h2 id="11-eks-access-entries-and-kubernetes-authorization">11. EKS access entries and Kubernetes authorization</h2>
+<p>EKS access entries provide an AWS-supported way to associate IAM principals with cluster access. Access policy associations and Kubernetes RBAC are distinct mechanisms.</p>
+<pre class="bash" tabindex="0"><code>identity66
+arn="arn:aws:eks:$region:$account:cluster/$cluster"
+cluster66() {
+  aws66 eks describe-cluster --name "$cluster" --output json |
+    jq -er --arg arn "$arn" '
+      .cluster | select(.arn == $arn and .status == "ACTIVE" and
+        .accessConfig.authenticationMode == "API" and
+        .resourcesVpcConfig.endpointPrivateAccess == true and
+        .resourcesVpcConfig.endpointPublicAccess == false and
+        (.endpoint | startswith("https://")) and
+        (.certificateAuthority.data | length &gt; 0)) |
+      [.endpoint,.certificateAuthority.data] | @tsv'
+}
+target=$(cluster66)
+aws66 eks list-access-entries --cluster-name "$cluster"</code></pre>
+<p>Verify the ARN, creation time, endpoint and CA against independent inventory. A replacement cluster can reuse the name. Standard role entries use permanent IAM role ARNs. EKS policies and group-based Kubernetes RBAC can both grant permissions. Enabling API access entries is a one-way migration.</p>
+<p>Choose authentication mode (API, API_AND_CONFIG_MAP or CONFIG_MAP where supported) intentionally. Migrating away from legacy aws-auth must preserve required access and recovery paths. Access entries are not automatically created for every existing aws-auth mapping.</p>
+<p>Restrict cluster-admin permissions. Use named operational roles, time-bound elevated access and audited break-glass.</p>
+<h2 id="12-kubeconfig-and-api-connectivity">12. kubeconfig and API connectivity</h2>
+<pre class="bash" tabindex="0"><code>identity66
+[[ "$(cluster66)" == "$target" ]] || exit 1
+work66=$(mktemp -d)
+cfg="$work66/config"
+aws66 eks update-kubeconfig --name "$cluster" --alias "$cluster" --kubeconfig "$cfg"
+k66() { kubectl --kubeconfig "$cfg" --context "$cluster" "$@"; }
+actual=$(k66 config view --minify --raw -o json |
+  jq -er --arg arn "$arn" --arg name "$cluster" '
+    select(."current-context" == $name and (.clusters | length) == 1 and
+      .contexts[0].context.cluster == $arn and .clusters[0].name == $arn and
+      .clusters[0].cluster["insecure-skip-tls-verify"] != true) |
+    .clusters[0].cluster | [.server, ."certificate-authority-data"] | @tsv')
+[[ "$actual" == "$target" ]] || exit 1
+k66 get nodes -L topology.kubernetes.io/zone
+k66 auth can-i list pods -n demo-staging</code></pre>
+<p>Keep the filtered raw view inside the pipe with tracing off. The private file protects your normal current context. Dispose of it after the labs. For the viewer trial use a fresh verified session, change the expected role, skip privileged inventory and node reads, then verify specific allowed and denied requests. Authentication and transport failures are inconclusive.</p>
+<p>An updated kubeconfig does not prove IAM or Kubernetes authorization. For private endpoint clusters, DNS resolution and network routing must work from the operator workstation or CI runner.</p>
+<h2 id="13-eks-add-on-baseline">13. EKS add-on baseline</h2>
+<p>At minimum, validate:</p>
+<ul>
+<li>Amazon VPC CNI: Pod networking and IP allocation.</li>
+<li>CoreDNS: Kubernetes service discovery.</li>
+<li>kube-proxy: service routing where applicable.</li>
+<li>Amazon EBS CSI Driver: dynamic EBS volumes and IAM identity.</li>
+<li>Metrics Server: resource metrics for HPA and diagnostics.</li>
+<li>AWS Load Balancer Controller: ALB/NLB provisioning where required.</li>
+<li>EKS Pod Identity Agent: when using EKS Pod Identity.</li>
+<li>CloudWatch/Prometheus collectors and log routing.</li>
+</ul>
+<p>Some are EKS-managed add-ons; others require separate Helm or GitOps installation. Check version compatibility with the EKS Kubernetes version and cluster operating mode.</p>
+<pre class="bash" tabindex="0"><code>aws66 eks list-addons --cluster-name "$cluster"
+for addon in vpc-cni coredns kube-proxy eks-pod-identity-agent; do
+  aws66 eks describe-addon --cluster-name "$cluster" --addon-name "$addon" --output json |
+    jq -e --arg addon "$addon" '.addon | .addonName == $addon and
+      .status == "ACTIVE" and (.health.issues | length == 0)'
+done
+k66 -n kube-system get deploy,daemonsets,pods
+k66 get storageclasses</code></pre>
+<h2 id="14-workload-identity-irsa-versus-eks-pod-identity">14. Workload identity: IRSA versus EKS Pod Identity</h2>
+<p><strong>IRSA:</strong> IAM OIDC provider and a ServiceAccount annotation bind Pods to an IAM role through a trusted subject/audience.</p>
+<p><strong>EKS Pod Identity:</strong> an association between an EKS cluster, Kubernetes ServiceAccount and IAM role, using the Pod Identity agent and its supported trust model.</p>
+<p>Do not assume an IRSA annotation configures EKS Pod Identity. Choose the supported model per controller and verify role trust, SDK support and network dependencies. IRSA uses STS. The Pod Identity agent calls EKS Auth.</p>
+<p>For ESO, EBS CSI and AWS Load Balancer Controller, give each component its own narrowly scoped IAM permissions. Avoid granting application Pods broad EC2, Secrets Manager or S3 access.</p>
+<h2 id="15-example-application-serviceaccount">15. Example application ServiceAccount</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-web
+  namespace: demo-staging
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-web
+  namespace: demo-staging
+  labels:
+    platform.example/owner: platform
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: demo-web
+  template:
+    metadata:
+      labels:
+        app: demo-web
+    spec:
+      serviceAccountName: demo-web
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: demo-web
+      containers:
+        - name: web
+          image: registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi</code></pre>
+<p>Use a signed non-root image supporting read-only storage and /readyz. The digest is synthetic. Verify eligible nodes in multiple zones. Prepare a separately managed PDB before Lab K. If the application requires AWS workload identity, review whether its provider needs a projected service-account token or agent-specific injection. Do not disable token mounting blindly for identity-enabled workloads.</p>
+<h2 id="16-storage-and-availability-foundations">16. Storage and availability foundations</h2>
+<p>EBS CSI provisions zonal block volumes; design StatefulSets and topology constraints with AZ boundaries in mind. Use application-level replication, backups and tested restores for data durability. EBS volume snapshots are not by themselves a complete application-consistent backup.</p>
+<p>For shared POSIX access, evaluate EFS CSI and its availability, cost and performance characteristics. Do not assume every workload should use EBS.</p>
+<h2 id="17-ingress-and-load-balancing">17. Ingress and load balancing</h2>
+<p>Use AWS Load Balancer Controller with least-privilege IAM to provision ALB/NLB resources from approved Ingress/Service definitions. Confirm:</p>
+<ul>
+<li>Subnet discovery tags and available IP addresses.</li>
+<li>Public versus internal load balancer scheme.</li>
+<li>Security groups and target group health.</li>
+<li>ACM certificate and DNS ownership.</li>
+<li>Controller IAM permissions and cluster name.</li>
+<li>Target type instance versus ip and VPC CNI readiness.</li>
+<li>Cost allocation tags and lifecycle cleanup.</li>
+</ul>
+<p>Do not expose Argo CD UI publicly without reviewed authentication, network restrictions and TLS.</p>
+<h2 id="18-bootstrap-argo-cd-safely">18. Bootstrap Argo CD safely</h2>
+<p>Recommended bootstrap sequence:</p>
+<pre class="text" tabindex="0"><code>Terraform provisions VPC, EKS, node groups and IAM
+             |
+Install critical EKS add-ons and network access
+             |
+Bootstrap pinned Argo CD chart in controlled namespace
+             |
+Configure AppProject and repository credentials
+             |
+Create root Application pointing to protected GitOps revision
+             |
+Argo CD manages platform add-ons and applications
+             |
+Remove ad-hoc bootstrap ownership conflicts</code></pre>
+<p>The initial Argo CD installation is a chicken-and-egg problem: Terraform/Helm or a controlled bootstrap job can install Argo CD, then GitOps takes ownership. Define a single owner for each resource after handoff.</p>
+<h2 id="19-argo-cd-appproject-example">19. Argo CD AppProject example</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: eks-staging-apps
+  namespace: argocd
+spec:
+  description: Approved EKS staging application resources
+  sourceRepos:
+    - https://gitlab.example.internal/platform/gitops.git
+  destinations:
+    - namespace: demo-staging
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: ServiceAccount</code></pre>
+<p>This local application project cannot create namespaces, PDBs or root Applications. Use separate reviewed platform ownership for those resources. Protect all paths in the permitted repository and restrict Application edits. Add only approved resource kinds. Actual platform add-ons that need cluster-scoped resources should use a <strong>separate privileged platform AppProject</strong>, not broaden the application project.</p>
+<h2 id="20-argo-cd-application-example">20. Argo CD Application example</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-web-staging
+  namespace: argocd
+spec:
+  project: eks-staging-apps
+  source:
+    repoURL: https://gitlab.example.internal/platform/gitops.git
+    targetRevision: main
+    path: gitops/clusters/eks-staging/apps/demo-web
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-staging
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false</code></pre>
+<p>Pre-create the namespace and grant only necessary destination permissions. Automatic sync occurs after approved Git merge; a separate manual CI job cannot hold Argo CD auto-sync after merge unless the GitOps design explicitly gates reconciliation.</p>
+<h2 id="21-gitlab-pipeline-for-infrastructure-and-gitops">21. GitLab pipeline for infrastructure and GitOps</h2>
+<pre class="yaml" tabindex="0"><code>stages: [validate, plan, propose]
+
+.protected_staging:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+
+terraform_validate:
+  stage: validate
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  image: registry.example.internal/ci/terraform@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - terraform -chdir=infra/environments/staging fmt -check
+    - terraform -chdir=infra/environments/staging init -backend=false -lockfile=readonly
+    - terraform -chdir=infra/environments/staging validate
+
+terraform_plan:
+  extends: .protected_staging
+  stage: plan
+  image: registry.example.internal/ci/terraform@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/plan-staging.sh
+  artifacts:
+    paths: [staging.tfplan]
+    expire_in: 1 day
+    access: maintainer
+
+propose_gitops:
+  extends: .protected_staging
+  dependencies: []
+  stage: propose
+  image: registry.example.internal/ci/gitlab-client@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/check-bootstrap-evidence.sh
+    - ./ci/propose-gitops-mr.sh</code></pre>
+<p>A plan cannot establish cluster readiness. Implement the evidence script to verify a separate approved apply, infrastructure revision, cluster identity, readiness and signed release before proposing an MR. The plan script must write to the declared protected artifact path. Use an isolated credential-free validation runner. For this skeleton, approved images, plan script, GitLab feature compatibility and OIDC-based AWS credentials must be supplied. Terraform plans can contain sensitive data; restrict artifact access and retention. Keep production apply behind a separately approved deployment process.</p>
+<h2 id="22-observability-and-sre-baseline">22. Observability and SRE baseline</h2>
+<p>Capture:</p>
+<ul>
+<li>EKS API server availability, error rate and audit/control-plane logs.</li>
+<li>Managed node group health and node Ready status.</li>
+<li>VPC CNI IP allocation errors and subnet free IPs.</li>
+<li>CoreDNS error rate, latency and saturation.</li>
+<li>kube-proxy/Service connectivity and load balancer target health.</li>
+<li>EBS CSI provisioning and attach/detach failures.</li>
+<li>Argo CD Application health, sync failures and drift.</li>
+<li>Cluster autoscaling, pending Pods, CPU/memory and disk pressure.</li>
+<li>IAM AccessDenied and unusual API access.</li>
+<li>AWS spend by cluster, node group, NAT, load balancer and storage.</li>
+</ul>
+<p>Enable EKS control-plane logs according to organizational retention and security policy. Use Prometheus/Grafana, CloudWatch or approved telemetry platform. Do not enable high-cardinality logging or metrics without capacity and cost planning.</p>
+<h2 id="23-security-baseline">23. Security baseline</h2>
+<ul>
+<li>Private endpoint or restricted public API access.</li>
+<li>EKS access entries and least-privilege Kubernetes RBAC.</li>
+<li>Cloud IAM workload identity; no long-lived static AWS keys in Pods.</li>
+<li>EBS encryption and protected backups. EKS 1.28 and later provide default envelope encryption for Kubernetes API data. Review key ownership separately.</li>
+<li>Pod Security Admission and approved admission policies.</li>
+<li>Signed, digest-pinned container images and trusted provenance.</li>
+<li>NetworkPolicy enforcement with a compatible CNI implementation.</li>
+<li>Restricted Argo CD AppProjects and protected GitOps repositories.</li>
+<li>IMDS exposure controls on nodes and Pods.</li>
+<li>Regular EKS, add-on and node AMI patching.</li>
+<li>Centralized audit logging and incident runbooks.</li>
+</ul>
+<p>NetworkPolicy behavior depends on the installed CNI and configuration. Do not assume creating a NetworkPolicy automatically enforces isolation on every EKS networking setup.</p>
+<h2 id="24-lab-a--aws-account-and-preflight">24. Lab A — AWS account and preflight</h2>
+<ol type="1">
+<li>Select the approved staging AWS SSO profile and region.</li>
+<li>Confirm account ID and assumed role.</li>
+<li>Check EKS, VPC and EC2 quotas.</li>
+<li>Confirm CIDR allocation and DNS/network requirements.</li>
+<li>Review cost estimate and teardown owner.</li>
+</ol>
+<p><strong>Pass:</strong> the correct AWS account/region and resource boundaries are documented.</p>
+<h2 id="25-lab-b--terraform-vpc-plan">25. Lab B — Terraform VPC plan</h2>
+<ol type="1">
+<li>Pin Terraform and provider versions.</li>
+<li>Configure encrypted remote state and locking.</li>
+<li>Create multi-AZ VPC and subnet design.</li>
+<li>Validate subnet tags, routes and NAT/endpoints.</li>
+<li>Review terraform plan for unexpected changes.</li>
+<li>Obtain independent approval before apply.</li>
+</ol>
+<p><strong>Pass:</strong> no overlapping CIDRs or unintended public resources.</p>
+<h2 id="26-lab-c--eks-cluster-provisioning">26. Lab C — EKS cluster provisioning</h2>
+<ol type="1">
+<li>Select a supported Kubernetes version and module release.</li>
+<li>Configure private API endpoint and approved access path.</li>
+<li>Provision EKS control plane and managed node group.</li>
+<li>Validate cluster ACTIVE and node group ACTIVE.</li>
+<li>Record endpoint, subnets, security groups and version.</li>
+<li>Verify cluster can be accessed from approved network.</li>
+</ol>
+<pre class="bash" tabindex="0"><code>identity66
+[[ "$(cluster66)" == "$target" ]] || exit 1
+groups=$(aws66 eks list-nodegroups --cluster-name "$cluster" --output json |
+  jq -er '.nodegroups | select(length &gt; 0) | .[]')
+while IFS= read -r group; do
+  aws66 eks describe-nodegroup --cluster-name "$cluster" --nodegroup-name "$group" --output json |
+    jq -e '.nodegroup | .status == "ACTIVE" and (.health.issues | length == 0)'
+done &lt;&lt;&lt; "$groups"
+k66 get nodes -L topology.kubernetes.io/zone</code></pre>
+<p><strong>Pass:</strong> healthy control plane and Ready nodes in intended AZs.</p>
+<h2 id="27-lab-d--access-entries-and-least-privilege">27. Lab D — Access entries and least privilege</h2>
+<ol type="1">
+<li>Create a staging operator access entry through approved IaC.</li>
+<li>Associate only required access permissions.</li>
+<li>Test read-only kubectl operations.</li>
+<li>Verify unauthorized namespace or cluster operations are denied.</li>
+<li>Document break-glass recovery.</li>
+<li>Review CloudTrail evidence.</li>
+</ol>
+<p><strong>Pass:</strong> expected access succeeds and excessive access is denied.</p>
+<h2 id="28-lab-e--core-eks-add-ons">28. Lab E — Core EKS add-ons</h2>
+<ol type="1">
+<li>Validate VPC CNI, CoreDNS and kube-proxy.</li>
+<li>Install/verify approved EBS CSI Driver.</li>
+<li>Check add-on version compatibility.</li>
+<li>Deploy synthetic DNS and network tests.</li>
+<li>Inspect Pod IP assignment and node pressure.</li>
+<li>Record failure indicators and alerts.</li>
+</ol>
+<p><strong>Pass:</strong> Pods receive networking, DNS works and storage components are healthy.</p>
+<h2 id="29-lab-f--eks-workload-identity">29. Lab F — EKS workload identity</h2>
+<ol type="1">
+<li>Choose IRSA or EKS Pod Identity.</li>
+<li>Create a scoped synthetic S3/Secrets Manager permission.</li>
+<li>Bind the approved ServiceAccount identity.</li>
+<li>Test an authorized read.</li>
+<li>Test an unauthorized AWS action.</li>
+<li>Verify no static credentials were injected.</li>
+</ol>
+<p><strong>Pass:</strong> cloud IAM boundaries work for the intended Pod identity.</p>
+<h2 id="30-lab-g--storage-and-az-behavior">30. Lab G — Storage and AZ behavior</h2>
+<ol type="1">
+<li>Create a synthetic PVC using approved EBS StorageClass.</li>
+<li>Deploy a test StatefulSet.</li>
+<li>Observe PV topology and Pod scheduling.</li>
+<li>Attempt rescheduling to an incompatible AZ in staging.</li>
+<li>Confirm topology constraints and failure behavior.</li>
+<li>Delete test data using approved cleanup procedure.</li>
+</ol>
+<p><strong>Pass:</strong> operators understand zonal EBS constraints and safe recovery options.</p>
+<h2 id="31-lab-h--ingress-and-target-health">31. Lab H — Ingress and target health</h2>
+<ol type="1">
+<li>Deploy a synthetic HTTP Service.</li>
+<li>Configure internal ALB ingress with approved annotations.</li>
+<li>Verify controller IAM and subnet discovery.</li>
+<li>Test health checks and target registration.</li>
+<li>Review TLS/DNS requirements and security groups.</li>
+<li>Remove test ingress and confirm load balancer cleanup.</li>
+</ol>
+<p><strong>Pass:</strong> traffic reaches healthy targets without accidental public exposure.</p>
+<h2 id="32-lab-i--argo-cd-bootstrap">32. Lab I — Argo CD bootstrap</h2>
+<ol type="1">
+<li>Install pinned Argo CD into its dedicated namespace.</li>
+<li>Configure repository credentials securely.</li>
+<li>Create narrow AppProject.</li>
+<li>Create the demo-web-staging workload Application. Any separate platform root needs independent authorization.</li>
+<li>Verify initial sync and resource ownership.</li>
+<li>Record bootstrap-to-GitOps handoff.</li>
+</ol>
+<p><strong>Pass:</strong> Argo CD reconciles only approved source and destination resources.</p>
+<h2 id="33-lab-j--gitlab-secure-deployment">33. Lab J — GitLab secure deployment</h2>
+<ol type="1">
+<li>Build and verify an immutable synthetic image.</li>
+<li>Open a protected GitOps MR changing digest.</li>
+<li>Obtain required approvals.</li>
+<li>Merge and observe Argo CD sync.</li>
+<li>Confirm Pod imageID and readiness.</li>
+<li>Revert the digest through an approved MR and verify recovery.</li>
+</ol>
+<p><strong>Pass:</strong> CI does not require broad production kubeconfig or admin access.</p>
+<h2 id="34-lab-k--node-failure-and-rescheduling">34. Lab K — Node failure and rescheduling</h2>
+<ol type="1">
+<li>Deploy multiple replicas with topology spread constraints.</li>
+<li>Cordon/drain one disposable staging node under approved conditions.</li>
+<li>Observe Pod rescheduling and service health.</li>
+<li>Verify the eviction API respects the PDB. A voluntary drain cannot prove protection against sudden node loss.</li>
+<li>Uncordon the retained healthy lab node or verify replacement capacity.</li>
+<li>Record recovery time and capacity headroom.</li>
+</ol>
+<p><strong>Pass:</strong> workload remains available within the defined staging SLO.</p>
+<h2 id="35-lab-l--cluster-observability">35. Lab L — Cluster observability</h2>
+<ol type="1">
+<li>Enable approved control-plane log categories.</li>
+<li>Deploy metrics collection.</li>
+<li>Validate node, Pod, DNS and CNI dashboards.</li>
+<li>Generate a synthetic scheduling failure.</li>
+<li>Verify alert routing and incident evidence.</li>
+<li>Review telemetry retention and estimated cost.</li>
+</ol>
+<p><strong>Pass:</strong> an operator can detect and diagnose the failure without relying on ad-hoc cluster access.</p>
+<h2 id="36-lab-m--add-on-compatibility-and-upgrade-rehearsal">36. Lab M — Add-on compatibility and upgrade rehearsal</h2>
+<ol type="1">
+<li>Inventory EKS, add-on and node versions.</li>
+<li>Check supported Kubernetes version skew.</li>
+<li>Review deprecations and API compatibility.</li>
+<li>Rehearse add-on upgrade in staging.</li>
+<li>Validate DNS, CNI, storage and application health.</li>
+<li>Record rollback constraints and follow-up.</li>
+</ol>
+<p><strong>Pass:</strong> compatibility checks and post-upgrade smoke tests succeed.</p>
+<h2 id="37-lab-n--eks-access-outage-tabletop">37. Lab N — EKS access outage tabletop</h2>
+<ol type="1">
+<li>Simulate private endpoint inaccessibility from a test runner.</li>
+<li>Separate DNS/routing failures from IAM authorization.</li>
+<li>Verify approved break-glass access path.</li>
+<li>Restore network reachability without opening broad public CIDRs.</li>
+<li>Validate kubectl and Argo CD connectivity.</li>
+<li>Record time to diagnose and recover.</li>
+</ol>
+<p><strong>Pass:</strong> access recovery does not compromise endpoint security.</p>
+<h2 id="38-lab-o--cost-and-teardown-acceptance">38. Lab O — Cost and teardown acceptance</h2>
+<ol type="1">
+<li>Inventory cluster, node groups, load balancers, NAT, EBS and logs.</li>
+<li>Estimate hourly and monthly run rate.</li>
+<li>Identify idle resources and unused storage.</li>
+<li>Review termination protection and cleanup dependencies.</li>
+<li>With explicit teardown approval stop lab reconciliation, remove ingress and LoadBalancer Services while their controllers still run, confirm cloud cleanup and review storage retention before destroying disposable infrastructure. Preserve shared state and evidence.</li>
+<li>Verify cloud resources and Terraform state are reconciled.</li>
+</ol>
+<p><strong>Pass:</strong> no orphaned chargeable test resources remain.</p>
+<h2 id="39-troubleshooting--sixteen-scenarios">39. Troubleshooting — sixteen scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>EKS cluster creation fails</td>
+<td>IAM/quota/subnet errors</td>
+<td>Review EKS events and Terraform plan</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>kubectl timeout</td>
+<td>Private endpoint DNS/routing</td>
+<td>Verify approved network path</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>kubectl Unauthorized</td>
+<td>Wrong AWS identity/access entry</td>
+<td>Check authentication and IAM role</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>kubectl Forbidden</td>
+<td>Kubernetes RBAC</td>
+<td>Correct scoped authorization</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Nodes NotReady</td>
+<td>Bootstrap/CNI/network</td>
+<td>Inspect node and kube-system events</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Pods Pending</td>
+<td>CPU, taints, topology or IPs</td>
+<td>Inspect scheduler and capacity</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>VPC CNI cannot allocate IP</td>
+<td>Subnet exhaustion/ENI limits</td>
+<td>Expand approved IP capacity</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>CoreDNS unavailable</td>
+<td>Scheduling/network/upstream DNS</td>
+<td>Restore DNS and capacity</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>EBS PVC Pending</td>
+<td>CSI IAM/topology</td>
+<td>Validate driver, StorageClass and AZ</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>ALB not created</td>
+<td>IAM/subnet tags/controller</td>
+<td>Inspect controller logs and events</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>ALB unhealthy targets</td>
+<td>Health check/SG/readiness</td>
+<td>Repair network and probes</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>IRSA AccessDenied</td>
+<td>OIDC trust/annotation/IAM</td>
+<td>Fix scoped trust</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Pod Identity fails</td>
+<td>Association/agent/trust</td>
+<td>Validate chosen identity model</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Argo CD OutOfSync</td>
+<td>Git revision/permissions</td>
+<td>Correct GitOps desired state</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Terraform state locked</td>
+<td>Concurrent apply/stale lock</td>
+<td>Confirm owner before safe unlock</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Cost spike</td>
+<td>NAT, LB, nodes, logs or EBS</td>
+<td>Attribute and rightsize safely</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="40-production-runbook--eks-bootstrap">40. Production runbook — EKS bootstrap</h2>
+<ol type="1">
+<li>Confirm approved account, region, cluster name, CIDR and Terraform backend.</li>
+<li>Review and approve infrastructure plan.</li>
+<li>Provision VPC, IAM, EKS and managed node groups.</li>
+<li>Validate API access, node readiness, CNI, CoreDNS and kube-proxy.</li>
+<li>Install storage/ingress/identity/observability add-ons.</li>
+<li>Bootstrap pinned Argo CD and scoped AppProjects.</li>
+<li>Reconcile GitOps platform and application layers.</li>
+<li>Record security, availability, cost and recovery evidence.</li>
+</ol>
+<h2 id="41-production-runbook--api-endpoint-unavailable">41. Production runbook — API endpoint unavailable</h2>
+<ol type="1">
+<li>Determine whether outage affects all clients or only one network.</li>
+<li>Check AWS EKS cluster status and control-plane health.</li>
+<li>Validate private endpoint DNS and route connectivity.</li>
+<li>Confirm AWS IAM identity and access entries.</li>
+<li>Check VPN, Direct Connect, VPC endpoints and security groups.</li>
+<li>Restore approved connectivity; do not open public access indiscriminately.</li>
+<li>Verify Argo CD and operational access.</li>
+<li>Document impact and recovery time.</li>
+</ol>
+<h2 id="42-production-runbook--node-or-pod-networking-incident">42. Production runbook — node or Pod networking incident</h2>
+<ol type="1">
+<li>Inspect affected nodes, Pods, scheduler events and CNI health.</li>
+<li>Check subnet free IPs, ENI allocation, security groups and routes.</li>
+<li>Check node resource pressure, taints and managed node group status.</li>
+<li>Restore capacity or networking through approved changes.</li>
+<li>Verify DNS, Service connectivity and application SLOs.</li>
+<li>Preserve logs and event timeline for RCA.</li>
+</ol>
+<h2 id="43-production-runbook--failed-gitops-platform-rollout">43. Production runbook — failed GitOps platform rollout</h2>
+<ol type="1">
+<li>Freeze further promotions and identify GitOps commit.</li>
+<li>Inspect Argo CD Application status, events and policy denials.</li>
+<li>Confirm whether failure is image, add-on, IAM, network or admission.</li>
+<li>Revert approved GitOps revision or roll forward safely.</li>
+<li>Restore platform add-on readiness before application retries.</li>
+<li>Validate actual running digest and health.</li>
+<li>Record recovery and preventive tests.</li>
+</ol>
+<h2 id="44-production-runbook--safe-eks-upgrade">44. Production runbook — safe EKS upgrade</h2>
+<ol type="1">
+<li>Inventory current control-plane, node, add-on and workload versions.</li>
+<li>Review AWS support window and deprecated Kubernetes APIs.</li>
+<li>Confirm backups, capacity, PDBs and application compatibility.</li>
+<li>Upgrade staging control plane and add-ons using supported sequence.</li>
+<li>Roll managed nodes in controlled batches.</li>
+<li>Verify DNS, CNI, storage, ingress, GitOps and application SLOs.</li>
+<li>Repeat in production through approved change window.</li>
+<li>Record upgrade completion. AWS documents seven days to initiate a rollback by one minor after an eligible in-place upgrade. Check ACTIVE status, supported targets, upgrade policy, feature compatibility and rollback readiness insights. End-of-extended-support automatic upgrades are ineligible. Prepare managed nodes for the previous version first and verify add-on compatibility separately. Control-plane rollback preserves data and cannot undo application writes. Reconcile Terraform configuration before the next apply. Prepare forward recovery or migration if ineligible.</li>
+</ol>
+<h2 id="45-evidence-template">45. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Change / cluster ID:
+AWS account, region and VPC:
+Terraform revision, plan and approvers:
+EKS version, endpoint mode and access entries:
+Managed node groups, AZs and instance types:
+VPC CNI, CoreDNS, kube-proxy and CSI versions:
+Workload identity model and IAM review:
+Argo CD revision and AppProject:
+GitLab pipeline and immutable image digest:
+Ingress/storage/network validation:
+Observability and audit logging:
+Failure injection and recovery time:
+Cost estimate and chargeback tags:
+DR and upgrade readiness:
+Evidence archive and owner:</code></pre>
+<h2 id="46-scored-operational-acceptance">46. Scored operational acceptance</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Architecture and Terraform governance</td>
+<td style="text-align: right;">20</td>
+<td>Reviewed multi-AZ design and plan</td>
+</tr>
+<tr class="even">
+<td>IAM, access and workload identity</td>
+<td style="text-align: right;">20</td>
+<td>Scoped grants and denied tests</td>
+</tr>
+<tr class="odd">
+<td>Networking, nodes and storage</td>
+<td style="text-align: right;">20</td>
+<td>CNI/DNS/PVC/ingress validation</td>
+</tr>
+<tr class="even">
+<td>Argo CD and GitLab delivery</td>
+<td style="text-align: right;">15</td>
+<td>Protected GitOps release</td>
+</tr>
+<tr class="odd">
+<td>Observability and security</td>
+<td style="text-align: right;">15</td>
+<td>Logs, alerts and admission checks</td>
+</tr>
+<tr class="even">
+<td>Reliability, upgrade and FinOps</td>
+<td style="text-align: right;">10</td>
+<td>Recovery drill and cost review</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least <strong>85/100</strong> and no critical failure: wrong AWS account, uncontrolled public endpoint, overbroad cluster-admin, plaintext credentials, unreviewed infrastructure apply, or unrecoverable control-plane access.</p>
+<h2 id="47-final-acceptance-checklist">47. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">AWS account, region and cluster identity verified.</label></li>
+<li><label><input type="checkbox">Terraform backend encryption, locking and recovery reviewed.</label></li>
+<li><label><input type="checkbox">VPC CIDR, AZs, subnets and IP capacity documented.</label></li>
+<li><label><input type="checkbox">EKS endpoint access and access entries restricted.</label></li>
+<li><label><input type="checkbox">Managed nodes healthy and capacity headroom validated.</label></li>
+<li><label><input type="checkbox">VPC CNI, CoreDNS, kube-proxy and CSI functional.</label></li>
+<li><label><input type="checkbox">IRSA or EKS Pod Identity permissions scoped and tested.</label></li>
+<li><label><input type="checkbox">Storage topology and load balancer health verified.</label></li>
+<li><label><input type="checkbox">Argo CD bootstrapped with restricted AppProjects.</label></li>
+<li><label><input type="checkbox">GitLab promotions use protected GitOps revisions.</label></li>
+<li><label><input type="checkbox">Workloads deploy verified immutable digests.</label></li>
+<li><label><input type="checkbox">Observability and control-plane audit logging operational.</label></li>
+<li><label><input type="checkbox">Failure recovery and upgrade rehearsal documented.</label></li>
+<li><label><input type="checkbox">Fifteen labs have pass/fail evidence.</label></li>
+<li><label><input type="checkbox">Cost, cleanup and ownership approved.</label></li>
+</ul>
+<h2 id="48-knowledge-check">48. Knowledge check</h2>
+<ol type="1">
+<li>Which EKS components are AWS-managed and which remain customer-managed?</li>
+<li>Why does a private-only EKS API endpoint require a network access design?</li>
+<li>How do EKS access entries differ from Kubernetes RBAC?</li>
+<li>What is the difference between IRSA and EKS Pod Identity?</li>
+<li>Why can VPC CNI IP exhaustion leave Pods Pending?</li>
+<li>Why is EBS AZ affinity important for stateful workloads?</li>
+<li>How should Terraform bootstrap transition to Argo CD ownership?</li>
+<li>Why should GitLab not need cluster-admin to promote application images?</li>
+<li>What are the limitations of control-plane rollback during EKS upgrades?</li>
+<li>What evidence proves an EKS cluster is operationally ready?</li>
+</ol>
+<h3 id="answer-key">Answer key</h3>
+<ol type="1">
+<li>AWS operates the control plane. Customers govern networking, access, workloads and managed-node lifecycle.</li>
+<li>Operators need working private DNS, routing and allowed API traffic.</li>
+<li>Access entries associate IAM principals with cluster access. RBAC grants permissions to Kubernetes identities or groups.</li>
+<li>IRSA uses OIDC and STS. Pod Identity uses an association, node agent and EKS Auth.</li>
+<li>Pod networking can run out of addresses or contiguous prefixes even when CPU remains available.</li>
+<li>A zonal volume cannot attach to a node in another AZ.</li>
+<li>Inventory ownership, verify the new reconciler and retire competing writers.</li>
+<li>A proposal bot needs scoped Git permissions.</li>
+<li>Check the seven-day window, previous minor, cluster eligibility and worker compatibility.</li>
+<li>Require tested access, networking, storage, signed workload health, recovery, cost controls and accountable owners.</li>
+</ol>
+<h2 id="49-references">49. References</h2>
+<ul>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">EKS version rollback</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/private-clusters.html">Private EKS cluster requirements</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-policies.html">EKS access policies</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/envelope-encryption.html">EKS envelope encryption</a></p></li>
+<li><p><a href="https://developer.hashicorp.com/terraform/language/backend/s3">Terraform S3 state and locking</a></p></li>
+<li><p><a href="https://github.com/terraform-aws-modules/terraform-aws-eks/blob/v21.0.0/variables.tf">EKS module v21 inputs</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">Amazon EKS User Guide</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html">EKS Cluster Access Entries</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html">EKS Networking</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">Amazon VPC CNI</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">EKS Pod Identity</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">IRSA</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-add-ons.html">EKS Add-ons</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">EBS CSI Driver</a></p></li>
+<li><p><a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/">AWS Load Balancer Controller</a></p></li>
+<li><p><a href="https://github.com/terraform-aws-modules/terraform-aws-eks">Terraform AWS EKS Module</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/">Argo CD Documentation</a></p></li>
+</ul>
+<hr>
+<p><a href="../13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.html">← Previous · 065</a> · <a href="../index.html">GitOps index</a> · <a href="067-eks-managed-node-groups-karpenter-production-capacity-automation.html">Next · 067 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md">Markdown source</a></footer></main></div></body></html>

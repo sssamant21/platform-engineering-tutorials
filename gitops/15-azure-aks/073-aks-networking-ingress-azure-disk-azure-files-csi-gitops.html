@@ -1,0 +1,966 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 073 — AKS Networking, Ingress, Azure Disk and Azure Files CSI Integration for GitOps</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-objectives">1. Objectives</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-networking-request-path">3. Networking request path</a><a href="#4-aks-network-modes">4. AKS network modes</a><a href="#5-network-inventory">5. Network inventory</a><a href="#6-cidr-planning">6. CIDR planning</a><a href="#7-nsgs-udrs-and-outbound-connectivity">7. NSGs, UDRs and outbound connectivity</a><a href="#8-private-api-dns">8. Private API DNS</a><a href="#9-coredns-and-service-discovery">9. CoreDNS and Service discovery</a><a href="#10-networkpolicy-enforcement">10. NetworkPolicy enforcement</a><a href="#11-azure-load-balancer-services">11. Azure Load Balancer Services</a><a href="#12-ingress-controller-choices">12. Ingress controller choices</a><a href="#13-ingress-example">13. Ingress example</a><a href="#14-gateway-api">14. Gateway API</a><a href="#15-ingress-tls-and-certificate-lifecycle">15. Ingress TLS and certificate lifecycle</a><a href="#16-azure-disk-csi-fundamentals">16. Azure Disk CSI fundamentals</a><a href="#17-azure-disk-storageclass">17. Azure Disk StorageClass</a><a href="#18-azure-disk-pvc-and-workload">18. Azure Disk PVC and workload</a><a href="#19-azure-files-csi-fundamentals">19. Azure Files CSI fundamentals</a><a href="#20-azure-files-storageclass">20. Azure Files StorageClass</a><a href="#21-azure-files-shared-pvc">21. Azure Files shared PVC</a><a href="#22-storage-backup-and-restore">22. Storage backup and restore</a><a href="#23-storage-gitops-ownership">23. Storage GitOps ownership</a><a href="#24-observability-and-slos">24. Observability and SLOs</a><a href="#25-lab-a--networking-baseline">25. Lab A — Networking baseline</a><a href="#26-lab-b--coredns-and-service-discovery">26. Lab B — CoreDNS and Service discovery</a><a href="#27-lab-c--azure-cni-pod-networking">27. Lab C — Azure CNI Pod networking</a><a href="#28-lab-d--networkpolicy-enforcement">28. Lab D — NetworkPolicy enforcement</a><a href="#29-lab-e--private-api-and-dns">29. Lab E — Private API and DNS</a><a href="#30-lab-f--internal-loadbalancer-service">30. Lab F — Internal LoadBalancer Service</a><a href="#31-lab-g--ingress-controller-and-tls">31. Lab G — Ingress controller and TLS</a><a href="#32-lab-h--gateway-api-discovery">32. Lab H — Gateway API discovery</a><a href="#33-lab-i--azure-disk-csi-provisioning">33. Lab I — Azure Disk CSI provisioning</a><a href="#34-lab-j--azure-disk-topology-failure">34. Lab J — Azure Disk topology failure</a><a href="#35-lab-k--azure-files-rwx">35. Lab K — Azure Files RWX</a><a href="#36-lab-l--azure-files-mount-failure">36. Lab L — Azure Files mount failure</a><a href="#37-lab-m--backup-and-restore">37. Lab M — Backup and restore</a><a href="#38-lab-n--gitops-storage-safeguards">38. Lab N — GitOps storage safeguards</a><a href="#39-lab-o--integrated-networkstorage-incident">39. Lab O — Integrated network/storage incident</a><a href="#40-troubleshooting--eighteen-scenarios">40. Troubleshooting — eighteen scenarios</a><a href="#41-runbook--pod-networking-outage">41. Runbook — Pod networking outage</a><a href="#42-runbook--private-api-or-dns-outage">42. Runbook — private API or DNS outage</a><a href="#43-runbook--ingressload-balancer-incident">43. Runbook — ingress/load balancer incident</a><a href="#44-runbook--azure-disk-csi-incident">44. Runbook — Azure Disk CSI incident</a><a href="#45-runbook--azure-files-mount-incident">45. Runbook — Azure Files mount incident</a><a href="#46-evidence-template">46. Evidence template</a><a href="#47-scored-operational-readiness">47. Scored operational readiness</a><a href="#48-final-acceptance-checklist">48. Final acceptance checklist</a><a href="#49-knowledge-check">49. Knowledge check</a><a href="#50-references">50. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-073--aks-networking-ingress-azure-disk-and-azure-files-csi-integration-for-gitops">Chapter 073 — AKS Networking, Ingress, Azure Disk and Azure Files CSI Integration for GitOps</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 15:</strong> Azure Kubernetes Service (AKS)<br>
+<strong>Chapter:</strong> 073 / 100<br>
+<strong>Audience:</strong> Platform Engineers, SREs, Kubernetes Administrators, Network Engineers, DBREs</p>
+<blockquote>
+<p><strong>Safety:</strong> Use an isolated AKS staging environment and synthetic data. Changes to private DNS, UDRs, NSGs, CNI, ingress, StorageClasses and reclaim policies can disrupt workloads or delete data. Never delete a production PVC/PV or modify shared routing during these labs. Confirm subscription and kubeconfig context before executing changes.</p>
+</blockquote>
+<h2 id="1-objectives">1. Objectives</h2>
+<p>After completing this chapter, you should be able to:</p>
+<ol type="1">
+<li>Explain AKS Pod, Service, node and Azure VNet networking paths.</li>
+<li>Compare Azure CNI Overlay and Azure CNI Pod Subnet designs.</li>
+<li>Validate CoreDNS, private DNS, egress and NetworkPolicy enforcement.</li>
+<li>Configure private load balancing and explain how to prevent accidental public exposure.</li>
+<li>Understand application routing through ingress controllers and Gateway API.</li>
+<li>Provision encrypted Azure Disk CSI and Azure Files CSI storage.</li>
+<li>Diagnose volume provisioning, AZ affinity, attachment and SMB/NFS failures.</li>
+<li>Apply GitOps ownership, immutable storage decisions and safe cleanup.</li>
+<li>Monitor networking/storage SLIs and execute production recovery runbooks.</li>
+</ol>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Operation</th>
+<th>Path</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Administration</td>
+<td>Approved client → private DNS and network → AKS API</td>
+</tr>
+<tr class="even">
+<td>Service discovery</td>
+<td>Pod → cluster DNS → Service record or upstream resolver</td>
+</tr>
+<tr class="odd">
+<td>ClusterIP request</td>
+<td>Client Pod → Service virtual IP → eligible endpoint via the cluster dataplane</td>
+</tr>
+<tr class="even">
+<td>Private L4</td>
+<td>VNet client → internal Azure Load Balancer → eligible node backend → serving Pod</td>
+</tr>
+<tr class="odd">
+<td>Private L7</td>
+<td>Client → controller-managed private frontend → host and path rules → Service backend or resolved endpoints</td>
+</tr>
+<tr class="even">
+<td>Storage</td>
+<td>Scheduler and CSI controllers select or provision storage → node plugin mounts volume → Pod reads and writes</td>
+</tr>
+<tr class="odd">
+<td>Delivery</td>
+<td>GitLab review → GitOps revision → Argo CD reconciliation → observed health</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Separation of concerns:</strong> Azure networking and identities are owned by approved infrastructure code; Kubernetes Services, Ingress/Gateway routes, PVCs and app policies may be owned by Argo CD. StorageClass ownership and reclaim behavior must be explicit.</p>
+<h2 id="3-networking-request-path">3. Networking request path</h2>
+<p>A request can traverse Azure DNS, a load balancer frontend, NSGs, an ingress controller, a Kubernetes Service and an application Pod. Internal Pod-to-Service traffic generally uses cluster networking and does not necessarily traverse the external load balancer.</p>
+<p>DNS resolves names before the connection. Inspect the actual backend pool and forwarding mode. An Azure Load Balancer operates at layer 4. For HTTP 502, identify the gateway, proxy or application that emitted the response. The private API endpoint has no bearing on whether an application frontend is public.</p>
+<h2 id="4-aks-network-modes">4. AKS network modes</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Topic</th>
+<th>Azure CNI Overlay</th>
+<th>Azure CNI Pod Subnet</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pod addressing</td>
+<td>Overlay Pod CIDR</td>
+<td>Pod addresses from Azure networking subnet model</td>
+</tr>
+<tr class="even">
+<td>Node addressing</td>
+<td>VNet subnet</td>
+<td>VNet subnet</td>
+</tr>
+<tr class="odd">
+<td>Capacity concern</td>
+<td>Node subnet plus overlay planning</td>
+<td>Pod subnet allocation planning</td>
+</tr>
+<tr class="even">
+<td>Routing</td>
+<td>Supported overlay dataplane</td>
+<td>Supported Pod subnet dataplane</td>
+</tr>
+<tr class="odd">
+<td>Operational risk</td>
+<td>CIDR overlap, NAT/egress, policy</td>
+<td>Subnet exhaustion, routes, policy</td>
+</tr>
+<tr class="even">
+<td>Migration</td>
+<td>Evaluate supported cluster migration</td>
+<td>Evaluate supported cluster migration</td>
+</tr>
+</tbody>
+</table>
+</div><p>Kubenet and legacy configurations have different limitations; do not assume an in-place conversion between network models. Validate Azure CNI mode and network dataplane support for the deployed AKS version.</p>
+<h2 id="5-network-inventory">5. Network inventory</h2>
+<p>Repeat the approved operator setup in sections 5 and 17 of <a href="071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 071</a>. Keep the private Bash session, variables, private71 and k71 functions for these reads. Stop on errors or mismatches. The VNet name and group below assume that chapter’s topology. Trace each actual pool subnet ID before inspecting another VNet. Redact sensitive output.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+target73() {
+  local host
+  host=$(private71) || return 1
+  [[ -n "$host" &amp;&amp; "$host" == "$host71" ]]
+}
+target73 || exit 1
+az aks show --subscription "$sub" -g "$rg" -n "$cluster" \
+  --query '{network:networkProfile,private:apiServerAccessProfile,nodeRG:nodeResourceGroup}' -o json
+az network vnet subnet list --subscription "$sub" -g "$rg" --vnet-name vnet-aks-staging -o table
+k71 get nodes -o wide
+k71 get pods -A -o wide
+k71 get services -A
+k71 get networkpolicies -A</code></pre>
+<p>Inspect the actual node resource group and subnet resource group; AKS-managed resources may not reside in the user-facing resource group.</p>
+<h2 id="6-cidr-planning">6. CIDR planning</h2>
+<p>Example staging design:</p>
+<pre class="text" tabindex="0"><code>VNet:                10.40.0.0/16
+Node subnet:         10.40.0.0/20
+Ingress reserve:     10.40.16.0/24
+Private endpoints:   10.40.17.0/24
+Overlay Pod CIDR:    10.244.0.0/16
+Service CIDR:        10.96.0.0/16
+DNS Service IP:      10.96.0.10</code></pre>
+<p>These two /24 infrastructure ranges are reservations, not deployed subnets in Chapter 071. The example internal Service uses the default eligible subnet. To use a dedicated subnet, provision it first, verify cluster identity permissions and configure the correct internal subnet annotation. Overlay assigns a /24 per node, so the Pod /16 has 256 blocks. The 14-node surge example in <a href="072-aks-node-pools-autoscaling-scheduling-production-capacity-management.html">Chapter 072</a> needs 14 blocks. Inventory connected networks separately.</p>
+<p>Avoid overlap with peered VNets, VPN, ExpressRoute, on-premises networks and future disaster recovery regions. Record the maximum nodes, Pod density, ingress frontends and private endpoints.</p>
+<h2 id="7-nsgs-udrs-and-outbound-connectivity">7. NSGs, UDRs and outbound connectivity</h2>
+<p>Network Security Groups filter supported Azure traffic; user-defined routes control next hops. NAT Gateway, Azure Firewall or another approved egress path may be required for image pulls, identity endpoints, package mirrors and platform services.</p>
+<p>Check effective routes and security rules rather than editing broad allow-all rules. A private cluster still needs permitted control-plane, DNS and Azure service connectivity.</p>
+<h2 id="8-private-api-dns">8. Private API DNS</h2>
+<p>Private AKS API connectivity depends on correct name resolution and routing from the operator, GitLab runner and approved management environment. Validate private DNS zone links and split-horizon DNS.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+target73 || exit 1
+az aks show --subscription "$sub" -g "$rg" -n "$cluster" \
+  --query '{privateFqdn:privateFqdn,fqdn:fqdn}' -o json
+k71 cluster-info</code></pre>
+<p>Do not publish a private cluster endpoint to the internet to bypass a DNS incident.</p>
+<h2 id="9-coredns-and-service-discovery">9. CoreDNS and Service discovery</h2>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+k71 -n kube-system get deployment coredns
+k71 -n kube-system get pods -l k8s-app=kube-dns
+k71 -n kube-system get configmap coredns -o yaml
+k71 -n demo-staging get services,endpointslices</code></pre>
+<p>CoreDNS availability depends on replicas, node placement, upstream DNS, resource requests and network reachability. An ordinary ClusterIP Service can resolve to its virtual IP even with no backing Pods. Compare the query name, namespace and cluster domain with the EndpointSlice addresses, readiness conditions and target ports. Headless Services normally return endpoint addresses. Check external forwarding separately.</p>
+<h2 id="10-networkpolicy-enforcement">10. NetworkPolicy enforcement</h2>
+<p>A NetworkPolicy manifest is only effective if the deployed network dataplane supports and enables policy enforcement. Azure CNI powered by Cilium and other supported AKS policy models differ in capability.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-policy-api-from-frontend
+  namespace: demo-staging
+spec:
+  podSelector:
+    matchLabels:
+      app: policy-api
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: frontend
+      ports:
+        - protocol: TCP
+          port: 8080</code></pre>
+<p>Use a separate copy of the section 11 Deployment named policy-api with selector and Pod labels app=policy-api. Test its Pod IP on TCP/8080. Only frontend Pods in the same namespace match this peer selector. Restrict who may set the label. Other applicable policies can add allowances. This example intentionally excludes the load balancer and ingress backend. Verify the effective source of proxy traffic before writing a policy for that backend.</p>
+<p>This policy restricts ingress to selected Pods only when enforcement is active. It does not establish default-deny egress. Design DNS, metrics, health and identity egress explicitly before applying broader restrictions.</p>
+<h2 id="11-azure-load-balancer-services">11. Azure Load Balancer Services</h2>
+<p>Use a verified, non-root synthetic HTTP image listening on port 8080 with a working /readyz endpoint. Replace the image digest and documentation-only client range before syncing. Use the Deployment and ClusterIP Service for the routing labs. Apply the last Service only for Lab F. Its separate HTTP listener bypasses ingress TLS and authentication, so remove it before the TLS lab. Never send sensitive traffic through it.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-api-73
+  namespace: demo-staging
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: demo-api-73}
+  template:
+    metadata:
+      labels: {app: demo-api-73}
+    spec:
+      nodeSelector: {workload-tier: applications}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: registry.example.internal/demo/api@sha256:REPLACE_WITH_APPROVED_DIGEST
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-api
+  namespace: demo-staging
+spec:
+  type: ClusterIP
+  selector: {app: demo-api-73}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-api-internal
+  namespace: demo-staging
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+spec:
+  type: LoadBalancer
+  loadBalancerSourceRanges: ["192.0.2.0/24"]
+  selector:
+    app: demo-api-73
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080</code></pre>
+<p>The internal annotation controls frontend placement. Omitting it can provision a public frontend. Enforce approved schemes through admission and verify the actual Azure resource. The EXTERNAL-IP column can contain a private IP. Verify supported annotation behavior, frontend subnet selection, health probes and allocated internal IP. Internal does not mean automatically authorized to all network segments; NSGs and routing still matter.</p>
+<h2 id="12-ingress-controller-choices">12. Ingress controller choices</h2>
+<p>Upstream Ingress NGINX maintenance ended in March 2026. Microsoft's documented critical security patch window for application routing add-on NGINX resources ran through November 2026. Choose a maintained implementation with verified private frontend support. For new deployments evaluate a supported Gateway API implementation. Confirm release status and limitations for the chosen AKS version before installation.</p>
+<p>Ingress objects require an installed ingress controller. The Ingress resource alone does not create routing. Prefer a dedicated IngressClass and reviewed annotations; untrusted annotation injection can create security risk.</p>
+<h2 id="13-ingress-example">13. Ingress example</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-api
+  namespace: demo-staging
+spec:
+  ingressClassName: approved-private
+  tls:
+    - hosts:
+        - api.staging.example.internal
+      secretName: demo-api-tls
+  rules:
+    - host: api.staging.example.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: demo-api
+                port:
+                  number: 80</code></pre>
+<p>The class name is a placeholder. Inspect the actual class, controller and private frontend before publishing DNS. This requires an installed controller, matching IngressClass, approved internal DNS and a valid TLS Secret or supported certificate integration. Do not commit plaintext TLS private keys to Git.</p>
+<h2 id="14-gateway-api">14. Gateway API</h2>
+<p>Gateway API separates infrastructure-owned listeners from application-owned HTTPRoutes and other route resources. Before using it, install a supported controller and CRDs and confirm its AKS integration.</p>
+<p>Use this as an alternative to section 13. The platform team must supply a verified private Gateway named internal-apps in gateway-system with a TLS-terminating HTTPS listener named https for the requested hostname. An approved listener namespace selector must allow demo-staging via allowedRoutes. Restrict namespace label changes and Gateway creation. A GatewayClass name alone does not guarantee private exposure.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: demo-api
+  namespace: demo-staging
+spec:
+  parentRefs:
+    - name: internal-apps
+      namespace: gateway-system
+      sectionName: https
+  hostnames: [api.staging.example.internal]
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /}
+      backendRefs:
+        - name: demo-api
+          port: 80</code></pre>
+<p>The parent Gateway is in another namespace. Listener policy controls attachment. The backend Service is local. A backend in another namespace additionally needs a ReferenceGrant in that backend namespace. Inspect the selected parent’s Accepted and ResolvedRefs conditions, observed generation and Gateway Programmed status. Test a permitted request and an unauthorized route separately. Never point the same test hostname at competing implementations.</p>
+<h2 id="15-ingress-tls-and-certificate-lifecycle">15. Ingress TLS and certificate lifecycle</h2>
+<p>Use approved certificate issuance and rotation, e.g. Azure Key Vault-backed workflow or cert-manager where appropriate. Validate certificate chain, hostname, expiry, secret access and ingress reload behavior.</p>
+<p>Certificate renewal should be monitored. TLS termination at ingress does not automatically encrypt all backend traffic; document end-to-end encryption requirements.</p>
+<h2 id="16-azure-disk-csi-fundamentals">16. Azure Disk CSI fundamentals</h2>
+<p>Azure Disk CSI provisions block volumes suitable for a single-writer zonal workload under supported access modes. Azure managed disks have topology, attachment and SKU constraints.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+k71 get csidrivers
+k71 get storageclasses
+k71 -n kube-system get pods | grep -i csi</code></pre>
+<p>ReadWriteOnce allows read-write mounting by one node. Multiple Pods on that node may still access the volume. Use application fencing for exclusive writers. A zonal LRS disk needs compatible placement. Supported ZRS disks allow cross-zone attachment within the region. Review actual access mode, driver capabilities and workload semantics.</p>
+<h2 id="17-azure-disk-storageclass">17. Azure Disk StorageClass</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: managed-csi-staging
+provisioner: disk.csi.azure.com
+parameters:
+  skuName: Premium_LRS
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true</code></pre>
+<p>This example uses Premium_LRS to exercise zonal scheduling. Confirm the provisioned disk’s actual zone, encryption type, key permissions and PV affinity. A SKU string alone cannot prove a customer-managed key was used. Validate expansion behavior separately. Retain leaves the disk for manual reclamation after claim deletion. Maintain an independent backup.</p>
+<h2 id="18-azure-disk-pvc-and-workload">18. Azure Disk PVC and workload</h2>
+<p>Use a fresh namespace or confirm the example names are unused. Supply an approved non-root image with sleep, a shell and checksum tools for both storage labs. The Deployment restarts exited containers. Remove consumers through the owning GitOps application at the end of testing.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-data
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: managed-csi-staging
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: disk-check
+  namespace: demo-staging
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: disk-check}
+  template:
+    metadata:
+      labels: {app: disk-check}
+    spec:
+      nodeSelector: {workload-tier: applications}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: tools
+          image: registry.example.internal/demo/tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+          command: ["sleep", "3600"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: demo-data</code></pre>
+<p>With WaitForFirstConsumer, a claim can remain Pending until the scheduler selects a feasible node for a consumer. Binding can occur before the Pod starts. Avoid spec.nodeName because it bypasses the scheduler. Check the selected node, PVC events, PV affinity and disk zone together.</p>
+<h2 id="19-azure-files-csi-fundamentals">19. Azure Files CSI fundamentals</h2>
+<p>Azure Files supports shared file access scenarios, subject to SMB/NFS protocol, storage account SKU, identity and network requirements. It is not a universal substitute for Azure Disk for latency-sensitive databases.</p>
+<p>Trace the mount from the worker node hosting the CSI plugin. Verify account DNS, routes, NSGs and the storage firewall, then TCP/445 for SMB or TCP/2049 for NFS. A test from an arbitrary Pod can use a different path. Check the selected protocol’s authentication and in-transit encryption requirements separately.</p>
+<h2 id="20-azure-files-storageclass">20. Azure Files StorageClass</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: azurefile-csi-staging
+provisioner: file.csi.azure.com
+parameters:
+  skuName: Premium_LRS
+  protocol: smb
+  networkEndpointType: privateEndpoint
+mountOptions:
+  - uid=10001
+  - gid=10001
+  - dir_mode=0750
+  - file_mode=0640
+reclaimPolicy: Retain
+volumeBindingMode: Immediate
+allowVolumeExpansion: true</code></pre>
+<p>This SMB example assumes a driver-created account and permissions to provision a private endpoint and DNS zone. With an existing account, provision the endpoint and DNS links independently and follow the driver’s account and server settings. Check that the normal file service hostname resolves to the intended private IP from each worker and verify public network restrictions separately. Do not infer the endpoint subnet from section 6.</p>
+<p>Premium_LRS uses a minimum 100 GiB request here. Approve that cost first. Check storage encryption, secure transfer and the negotiated SMB session. Identify whether the selected driver profile uses account keys or a supported identity configuration. For key-based mounts restrict Kubernetes Secret access, workload creation and key rotation. Mount ownership flags are client-side presentation settings, not a replacement for storage authorization.</p>
+<h2 id="21-azure-files-shared-pvc">21. Azure Files shared PVC</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-shared
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: azurefile-csi-staging
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: files-check
+  namespace: demo-staging
+spec:
+  replicas: 2
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: files-check}
+  template:
+    metadata:
+      labels: {app: files-check}
+    spec:
+      nodeSelector: {workload-tier: applications}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: {app: files-check}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: tools
+          image: registry.example.internal/demo/tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+          command: ["sleep", "3600"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: demo-shared</code></pre>
+<p>Hard anti-affinity requires two eligible application nodes with distinct hostnames. Verify actual placement. Close the file on the first Pod and compare its checksum from the second. Check both directions and record permission failures. Test actual multi-node mount behavior and performance. RWX access alone does not provide application-level concurrency control.</p>
+<h2 id="22-storage-backup-and-restore">22. Storage backup and restore</h2>
+<p>For stateful workloads, combine supported CSI snapshots with application-consistent backups, tested restore, encryption/key recovery and a documented cutover plan. A filesystem snapshot taken during active writes may be crash-consistent rather than application-consistent.</p>
+<h3 id="azure-disk-snapshot-drill">Azure Disk snapshot drill</h3>
+<p>Check the snapshot CRDs, snapshot controller, driver support and Azure identity first. Deploy the class through the platform project. Record the source volume ID and an independently stored application checksum. Quiesce writes, flush and stop the synthetic consumer before creating the snapshot. Sync the restored claim only after readyToUse is true, bound content exists, there is no error and restoreSize fits the request. Do not apply these three stages together.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: disk-retain-73
+driver: disk.csi.azure.com
+deletionPolicy: Retain
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  name: disk-checkpoint-73
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  volumeSnapshotClassName: disk-retain-73
+  source:
+    persistentVolumeClaimName: demo-data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-restored-73
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  storageClassName: managed-csi-staging
+  accessModes: [ReadWriteOnce]
+  dataSource:
+    name: disk-checkpoint-73
+    kind: VolumeSnapshot
+    apiGroup: snapshot.storage.k8s.io
+  resources:
+    requests: {storage: 20Gi}</code></pre>
+<p>For this dataSource path, keep snapshot and new PVC together in the disposable namespace. Copy the section 18 Deployment as disk-restore-73. Set both its selector and Pod template app label to disk-restore-73, claimName to demo-restored-73 and volumeMounts[0].readOnly to true. Confirm a different disk ID and compare the saved checksum. For a new namespace or cluster use a tested backup import or supported snapshot transfer with destination key access. Test Azure Files recovery separately with its own supported backup path.</p>
+<p>Record interruption time, the last continuous verified transaction recovered and the time the restored service passes its agreed checks. Compare the recovered data age at interruption and outage duration to RPO and RTO. A successful snapshot alone establishes neither.</p>
+<h2 id="23-storage-gitops-ownership">23. Storage GitOps ownership</h2>
+<p>Terraform or an approved platform Argo CD Application should own StorageClasses and CSI add-on configuration. Application GitOps repositories may own PVC templates, StatefulSets and backup policies, but not shared cluster-wide StorageClasses without review.</p>
+<p>Require approval for Argo CD pruning and Application deletion. These annotations cannot block direct API deletion or namespace removal. Restrict both separately. Retain leaves storage for manual recovery and can incur charges. For incompatible class changes, create a new class, migrate and verify data, then retire the old claim only after approval. Keep retained volumes, snapshots, shares and private endpoints in a cleanup inventory.</p>
+<h2 id="24-observability-and-slos">24. Observability and SLOs</h2>
+<p>Monitor CoreDNS latency/errors, Pod IP allocation, network drops, Service endpoints, load balancer health, ingress 4xx/5xx and TLS expiry. For storage, monitor CSI errors, PVC Pending time, attach/mount failures, disk latency/throughput, Azure Files availability, quota, backup success and restore time.</p>
+<p>Correlate Azure Monitor, Kubernetes events, ingress/controller logs and application traces. Use workload-specific latency thresholds rather than universal defaults.</p>
+<p>Before each lab, confirm the target, change owner, time and cost ceiling, stop thresholds and recovery revision. Stop on unexpected exposure, lost data integrity or shared-resource impact. Restore the reviewed configuration and record residual charges. Keep untested scenarios pending.</p>
+<h2 id="25-lab-a--networking-baseline">25. Lab A — Networking baseline</h2>
+<ol type="1">
+<li>Confirm Azure subscription and AKS context.</li>
+<li>Inventory VNet, subnet, CNI mode and Pod/Service CIDRs.</li>
+<li>Review NSGs, UDRs, outbound method and DNS.</li>
+<li>Check node readiness and network controllers.</li>
+<li>Capture Azure Monitor baseline.</li>
+<li>Record network owner and cost impact.</li>
+</ol>
+<p><strong>Pass:</strong> networking topology is documented without CIDR overlap.</p>
+<h2 id="26-lab-b--coredns-and-service-discovery">26. Lab B — CoreDNS and Service discovery</h2>
+<ol type="1">
+<li>Deploy the section 11 API and ClusterIP Service and an approved DNS test client. Leave the LoadBalancer Service out.</li>
+<li>Verify EndpointSlices match Ready Pods.</li>
+<li>Resolve short and fully qualified Service DNS names.</li>
+<li>Introduce a wrong namespace in disposable test.</li>
+<li>Inspect DNS errors and correct name.</li>
+<li>Validate resolution after recovery.</li>
+</ol>
+<p><strong>Pass:</strong> DNS failures can be isolated from backend failures.</p>
+<h2 id="27-lab-c--azure-cni-pod-networking">27. Lab C — Azure CNI Pod networking</h2>
+<ol type="1">
+<li>Verify deployed CNI mode and dataplane.</li>
+<li>Record node and Pod addresses.</li>
+<li>Test Pod-to-Pod connectivity in one namespace.</li>
+<li>Test across namespaces.</li>
+<li>Inspect route and policy effects.</li>
+<li>Verify no accidental public exposure.</li>
+</ol>
+<p><strong>Pass:</strong> dataplane behavior matches the approved architecture.</p>
+<h2 id="28-lab-d--networkpolicy-enforcement">28. Lab D — NetworkPolicy enforcement</h2>
+<ol type="1">
+<li>Confirm policy enforcement is enabled.</li>
+<li>Deploy frontend, API and unauthorized test client.</li>
+<li>Confirm both clients reach the policy-api Pod before applying section 10. Keep source egress and other ingress policies controlled.</li>
+<li>Verify frontend is allowed.</li>
+<li>Verify unauthorized client is denied.</li>
+<li>Restore baseline access for these disposable clients only and verify connectivity. Capture policy evidence and clean up.</li>
+</ol>
+<p><strong>Pass:</strong> policy changes are proven by positive and negative tests.</p>
+<h2 id="29-lab-e--private-api-and-dns">29. Lab E — Private API and DNS</h2>
+<ol type="1">
+<li>Resolve private AKS API from approved operator network.</li>
+<li>Record DNS zone and VNet links.</li>
+<li>Simulate wrong DNS forwarding in isolated resolver.</li>
+<li>Observe the failed API connection and compare it with independent Azure management-plane status.</li>
+<li>Restore DNS configuration.</li>
+<li>Verify access without changing API exposure.</li>
+</ol>
+<p><strong>Pass:</strong> private access recovery does not weaken security.</p>
+<h2 id="30-lab-f--internal-loadbalancer-service">30. Lab F — Internal LoadBalancer Service</h2>
+<ol type="1">
+<li>Deploy synthetic HTTP workload.</li>
+<li>Create annotated internal LoadBalancer Service.</li>
+<li>Inspect assigned private frontend IP.</li>
+<li>Verify connectivity from approved VNet client.</li>
+<li>Confirm unapproved network has no route/access.</li>
+<li>Delete disposable Service and check Azure resource cleanup.</li>
+</ol>
+<p><strong>Pass:</strong> Service is private and healthy.</p>
+<h2 id="31-lab-g--ingress-controller-and-tls">31. Lab G — Ingress controller and TLS</h2>
+<ol type="1">
+<li>Install pinned approved ingress controller in staging.</li>
+<li>Verify IngressClass and controller Service.</li>
+<li>Verify a private frontend and provision the test TLS Secret in the Ingress namespace.</li>
+<li>Deploy the section 13 Ingress with the actual private class and verify hostname and trust chain.</li>
+<li>Test backend readiness and the configured HTTP policy. An Ingress TLS block alone does not guarantee redirection.</li>
+<li>Record controller logs and rollback.</li>
+</ol>
+<p><strong>Pass:</strong> TLS and routing work without unintended public ingress.</p>
+<h2 id="32-lab-h--gateway-api-discovery">32. Lab H — Gateway API discovery</h2>
+<ol type="1">
+<li>Inspect installed Gateway API CRDs.</li>
+<li>Verify supported controller and GatewayClass.</li>
+<li>Verify a platform-owned disposable internal Gateway with restricted listener permissions before attaching the section 14 route.</li>
+<li>Test hostname and path routing.</li>
+<li>Verify cross-namespace policy boundaries.</li>
+<li>Remove test resources.</li>
+</ol>
+<p><strong>Pass:</strong> controller ownership and route security are documented.</p>
+<h2 id="33-lab-i--azure-disk-csi-provisioning">33. Lab I — Azure Disk CSI provisioning</h2>
+<ol type="1">
+<li>Verify disk CSI driver and identity.</li>
+<li>Create staging StorageClass with Retain.</li>
+<li>Create PVC and consuming Pod.</li>
+<li>Verify PV, managed disk and AZ placement.</li>
+<li>Write synthetic data and restart Pod.</li>
+<li>Confirm data integrity.</li>
+</ol>
+<p><strong>Pass:</strong> encrypted block storage survives Pod restart.</p>
+<h2 id="34-lab-j--azure-disk-topology-failure">34. Lab J — Azure Disk topology failure</h2>
+<ol type="1">
+<li>Record PV zone and consuming Pod node AZ.</li>
+<li>Confirm a zonal disk, stop the test writer and verify detachment. Request another zone for a new disposable consumer. Never force-detach a live volume.</li>
+<li>Observe Pending Pod or volume scheduling failure.</li>
+<li>Inspect scheduler and CSI events.</li>
+<li>Restore compatible placement.</li>
+<li>Verify data integrity.</li>
+</ol>
+<p><strong>Pass:</strong> zonal volume placement is diagnosable.</p>
+<h2 id="35-lab-k--azure-files-rwx">35. Lab K — Azure Files RWX</h2>
+<ol type="1">
+<li>Verify file CSI driver and approved storage account model.</li>
+<li>Provision RWX PVC in staging.</li>
+<li>Mount into two synthetic Pods on different nodes.</li>
+<li>Write and read shared test file.</li>
+<li>Test file permissions and concurrent access behavior.</li>
+<li>Clean up without deleting retained test data unexpectedly.</li>
+</ol>
+<p><strong>Pass:</strong> shared filesystem semantics are validated.</p>
+<h2 id="36-lab-l--azure-files-mount-failure">36. Lab L — Azure Files mount failure</h2>
+<ol type="1">
+<li>Confirm protocol and storage account networking.</li>
+<li>Use only a disposable worker and separate test endpoint to simulate a blocked protocol path. A namespace policy may not affect the node mount. Do not modify shared NSGs or DNS.</li>
+<li>Observe mount failure events.</li>
+<li>Inspect DNS, private endpoint and NSG.</li>
+<li>Restore required network path.</li>
+<li>Verify successful remount.</li>
+</ol>
+<p><strong>Pass:</strong> mount failure is isolated to the correct dependency.</p>
+<h2 id="37-lab-m--backup-and-restore">37. Lab M — Backup and restore</h2>
+<ol type="1">
+<li>Generate synthetic dataset with checksum.</li>
+<li>Create supported application-consistent backup and snapshot.</li>
+<li>Record recovery point.</li>
+<li>Restore to the new same-namespace claim per section 22. Exercise a separate namespace only through a validated import or transfer.</li>
+<li>Verify checksum/application consistency.</li>
+<li>Measure both recovery-point age and time to service readiness. Document any missing evidence.</li>
+</ol>
+<p><strong>Pass:</strong> backup is restorable within chosen RPO/RTO.</p>
+<h2 id="38-lab-n--gitops-storage-safeguards">38. Lab N — GitOps storage safeguards</h2>
+<ol type="1">
+<li>Create protected platform StorageClass Application.</li>
+<li>Create application PVC/StatefulSet Application.</li>
+<li>Review Argo CD prune behavior and ownership.</li>
+<li>Preview manifest removal in a disposable Application. Verify prune confirmation is required before any deletion.</li>
+<li>Confirm retained data is protected.</li>
+<li>Reconcile and document restore path.</li>
+</ol>
+<p><strong>Pass:</strong> GitOps cleanup cannot silently destroy required data.</p>
+<h2 id="39-lab-o--integrated-networkstorage-incident">39. Lab O — Integrated network/storage incident</h2>
+<ol type="1">
+<li>Deploy synthetic app with ingress and Azure Disk PVC.</li>
+<li>Inject a namespace-local network policy error.</li>
+<li>Inject a separate disposable storage scheduling mismatch.</li>
+<li>Trace ingress, Service, Pod and CSI symptoms.</li>
+<li>Restore reviewed GitOps configuration.</li>
+<li>Measure recovery and produce incident timeline.</li>
+</ol>
+<p><strong>Pass:</strong> incident recovery preserves data and access controls.</p>
+<h2 id="40-troubleshooting--eighteen-scenarios">40. Troubleshooting — eighteen scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Pod network unreachable</td>
+<td>Azure CNI/dataplane</td>
+<td>Inspect CNI and node routes</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Pod IP allocation failure</td>
+<td>Subnet/Pod capacity</td>
+<td>Review addressing and maxPods</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Service DNS NXDOMAIN</td>
+<td>Wrong name/namespace</td>
+<td>Inspect CoreDNS and Service</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>DNS SERVFAIL/timeouts</td>
+<td>CoreDNS/upstream</td>
+<td>Repair DNS dependency</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Private AKS API unreachable</td>
+<td>DNS/VNet path</td>
+<td>Restore private connectivity</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>NetworkPolicy ignored</td>
+<td>Unsupported/disabled enforcement</td>
+<td>Verify dataplane capability</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>NetworkPolicy blocks DNS</td>
+<td>Missing egress allowance</td>
+<td>Permit scoped DNS traffic</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Internal LB Pending</td>
+<td>Azure permissions/quota</td>
+<td>Inspect controller events</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Internal LB unreachable</td>
+<td>NSG/route/frontend</td>
+<td>Trace approved network path</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Ingress 404</td>
+<td>Host/path/Class mismatch</td>
+<td>Correct route</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Ingress 502/503</td>
+<td>Backend endpoints/readiness</td>
+<td>Restore healthy targets</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>TLS handshake fails</td>
+<td>Certificate/hostname/secret</td>
+<td>Restore approved cert</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Azure Disk PVC Pending</td>
+<td>CSI/topology/identity</td>
+<td>Inspect provisioner</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Disk mount/attach fails</td>
+<td>Wrong AZ/limits</td>
+<td>Restore compatible node</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Azure Files mount fails</td>
+<td>SMB/NFS/private endpoint</td>
+<td>Repair protocol network</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>RWX permissions fail</td>
+<td>SMB/NFS identity/ACL</td>
+<td>Correct scoped access</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Snapshot restore inconsistent</td>
+<td>Missing app quiescence</td>
+<td>Use verified backup</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Argo CD deletes storage resource</td>
+<td>Unsafe prune ownership</td>
+<td>Restore and add safeguards</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="41-runbook--pod-networking-outage">41. Runbook — Pod networking outage</h2>
+<ol type="1">
+<li>Identify affected namespace, nodes and AZs.</li>
+<li>Inspect CNI Pod health, Pod addresses and node routes.</li>
+<li>Check NSGs, UDRs, subnet capacity and NetworkPolicy.</li>
+<li>Compare successful and failing network paths.</li>
+<li>Restore approved dataplane configuration.</li>
+<li>Validate DNS, Service connectivity and application SLO.</li>
+<li>Record incident evidence and regression checks.</li>
+</ol>
+<h2 id="42-runbook--private-api-or-dns-outage">42. Runbook — private API or DNS outage</h2>
+<ol type="1">
+<li>Confirm AKS control-plane state from Azure.</li>
+<li>Test private FQDN resolution from approved management network.</li>
+<li>Inspect private DNS zone links and forwarding.</li>
+<li>Validate VPN/ExpressRoute/VNet routing and NSGs.</li>
+<li>Restore connectivity without opening public API access.</li>
+<li>Verify kubectl, GitLab runner and Argo CD.</li>
+<li>Document DNS ownership and preventive monitoring.</li>
+</ol>
+<h2 id="43-runbook--ingressload-balancer-incident">43. Runbook — ingress/load balancer incident</h2>
+<ol type="1">
+<li>Identify hostname, Service, ingress controller and frontend.</li>
+<li>Inspect DNS, TLS, IngressClass/GatewayClass and routes.</li>
+<li>Check backend EndpointSlices, readiness and ports.</li>
+<li>Inspect Azure LB provisioning and NSGs.</li>
+<li>Reconcile approved GitOps revision or restore healthy Pods.</li>
+<li>Validate HTTPS and target health.</li>
+<li>Preserve access logs and timeline.</li>
+</ol>
+<h2 id="44-runbook--azure-disk-csi-incident">44. Runbook — Azure Disk CSI incident</h2>
+<ol type="1">
+<li>Identify affected PVC/PV, StorageClass, CSI driver and Azure disk.</li>
+<li>Confirm node/AZ placement and volume attachment state.</li>
+<li>Inspect CSI controller/node logs and Azure API errors.</li>
+<li>Preserve data; do not delete PVC/PV to troubleshoot blindly.</li>
+<li>Restore compatible capacity or driver/identity configuration.</li>
+<li>Verify filesystem/application integrity.</li>
+<li>Document backup and RPO/RTO impact.</li>
+</ol>
+<h2 id="45-runbook--azure-files-mount-incident">45. Runbook — Azure Files mount incident</h2>
+<ol type="1">
+<li>Identify storage account, share, protocol and affected Pods.</li>
+<li>Check CSI events, identity/secret mode and DNS.</li>
+<li>Validate private endpoint, NSG and SMB/NFS port path.</li>
+<li>Check account firewall, quota and share permissions.</li>
+<li>Restore approved connectivity and access.</li>
+<li>Test read/write and multi-node semantics.</li>
+<li>Record incident and security impact.</li>
+</ol>
+<h2 id="46-evidence-template">46. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Change / incident ID:
+Subscription, AKS cluster and region:
+CNI mode, network dataplane and Pod/Service CIDRs:
+VNet, subnets, NSGs, UDRs and egress:
+Private API DNS resolution:
+CoreDNS and Service endpoint evidence:
+NetworkPolicy positive/negative tests:
+Load balancer and ingress frontend:
+TLS certificate expiry and owner:
+CSI driver and StorageClass:
+PVC/PV, AZ, encryption and reclaim policy:
+Azure Files protocol and endpoint:
+Backup point, checksum, measured RPO/RTO:
+GitLab and Argo CD revisions:
+SLO, recovery time and approver:</code></pre>
+<h2 id="47-scored-operational-readiness">47. Scored operational readiness</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>CNI, VNet, DNS and routing</td>
+<td style="text-align: right;">20</td>
+<td>Connectivity and CIDR review</td>
+</tr>
+<tr class="even">
+<td>Service, ingress and TLS</td>
+<td style="text-align: right;">20</td>
+<td>Internal LB and routing tests</td>
+</tr>
+<tr class="odd">
+<td>Network isolation and security</td>
+<td style="text-align: right;">15</td>
+<td>Enforced policy tests</td>
+</tr>
+<tr class="even">
+<td>Azure Disk CSI reliability</td>
+<td style="text-align: right;">15</td>
+<td>Zonal provisioning and recovery</td>
+</tr>
+<tr class="odd">
+<td>Azure Files CSI reliability</td>
+<td style="text-align: right;">10</td>
+<td>RWX and mount tests</td>
+</tr>
+<tr class="even">
+<td>Backup, restore and data safety</td>
+<td style="text-align: right;">10</td>
+<td>Verified restore</td>
+</tr>
+<tr class="odd">
+<td>GitOps and incident response</td>
+<td style="text-align: right;">10</td>
+<td>Reviewed changes and runbooks</td>
+</tr>
+<tr class="even">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 85/100 with no critical failure: unintended public ingress, unenforced required isolation, loss of synthetic data during restore, unapproved deletion of a persistent volume, or missing private API recovery path.</p>
+<h2 id="48-final-acceptance-checklist">48. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Azure subscription and AKS context verified.</label></li>
+<li><label><input type="checkbox">CNI mode, CIDRs, routes and DNS documented.</label></li>
+<li><label><input type="checkbox">Private API remains restricted.</label></li>
+<li><label><input type="checkbox">CoreDNS and Service discovery tested.</label></li>
+<li><label><input type="checkbox">NetworkPolicy enforcement confirmed with negative tests.</label></li>
+<li><label><input type="checkbox">Internal LB and ingress/TLS validated.</label></li>
+<li><label><input type="checkbox">Azure Disk CSI topology and encryption tested.</label></li>
+<li><label><input type="checkbox">Azure Files CSI RWX and protocol networking tested.</label></li>
+<li><label><input type="checkbox">Backup/restore integrity and RPO/RTO measured.</label></li>
+<li><label><input type="checkbox">GitOps prune and ownership safeguards reviewed.</label></li>
+<li><label><input type="checkbox">Fifteen hands-on labs completed.</label></li>
+<li><label><input type="checkbox">Eighteen troubleshooting scenarios reviewed.</label></li>
+<li><label><input type="checkbox">Five SRE runbooks validated.</label></li>
+<li><label><input type="checkbox">Monitoring, alerts and cost owners assigned.</label></li>
+</ul>
+<h2 id="49-knowledge-check">49. Knowledge check</h2>
+<ol type="1">
+<li>How does Azure CNI Overlay differ from Pod Subnet mode?</li>
+<li>Why does a NetworkPolicy not always enforce traffic restrictions?</li>
+<li>How can a private DNS issue look like an AKS API outage?</li>
+<li>What is the difference between a LoadBalancer Service and an Ingress?</li>
+<li>Why does an Ingress resource require a controller?</li>
+<li>When is Azure Disk more appropriate than Azure Files?</li>
+<li>Why does WaitForFirstConsumer help zonal disks?</li>
+<li>Which Azure Files network ports matter for SMB and NFS?</li>
+<li>Why is a CSI snapshot not always application-consistent?</li>
+<li>How can Argo CD pruning endanger persistent data?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol type="1">
+<li>Overlay uses separate Pod address blocks. Pod Subnet allocates Pod addresses from a VNet subnet.</li>
+<li>Enforcement requires a capable policy engine. Applicable allow rules combine.</li>
+<li>An unreachable resolver or missing private zone link can prevent API name resolution while the control plane is healthy.</li>
+<li>A LoadBalancer Service provides transport forwarding. Ingress defines HTTP routing rules.</li>
+<li>A controller translates the declared rules into a working proxy or gateway configuration.</li>
+<li>Choose Azure Disk for supported block-backed workloads. Choose Azure Files for shared filesystem access after testing semantics.</li>
+<li>The scheduler considers consumer topology before the driver provisions the disk.</li>
+<li>Check TCP/445 for SMB and TCP/2049 for NFS from the worker mount path.</li>
+<li>Active writes may span caches, volumes or transactions. Verify consistency with application-aware recovery.</li>
+<li>Pruning can delete a PVC and trigger reclamation. Use confirmation, access controls, retention and verified backups.</li>
+</ol>
+<h2 id="50-references">50. References</h2>
+<ul>
+<li><p><a href="https://learn.microsoft.com/azure/aks/concepts-network">AKS networking concepts</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/azure-cni-overlay">Azure CNI Overlay</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/private-clusters">AKS private clusters</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/use-network-policies">AKS network policies</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/internal-lb">AKS internal load balancer</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/concepts-network-ingress">AKS ingress concepts</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/create-volume-azure-disk">Azure Disk CSI</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/create-volume-azure-files">Azure Files CSI</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes Services</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes NetworkPolicy</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/ingress/">Kubernetes Ingress</a></p></li>
+<li><p><a href="https://gateway-api.sigs.k8s.io/docs/">Kubernetes Gateway API</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">Kubernetes CSI Volume Snapshots</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/">Argo CD</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/app-routing">Application routing lifecycle</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/app-routing-gateway-api">AKS application routing with Gateway API</a></p></li>
+<li><p><a href="https://gateway-api.sigs.k8s.io/guides/user-guides/multiple-ns/">Gateway listener attachment</a></p></li>
+<li><p><a href="https://gateway-api.sigs.k8s.io/reference/api-types/referencegrant/">Gateway API ReferenceGrant</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">Argo CD sync confirmations</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/concepts-network-azure-cni-overlay">Overlay address planning</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Kubernetes access modes</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/csi-storage-drivers">Azure Disk redundancy options</a></p></li>
+</ul>
+<hr>
+<p><a href="072-aks-node-pools-autoscaling-scheduling-production-capacity-management.html">← Previous · 072</a> · <a href="../index.html">GitOps index</a> · <a href="074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.html">Next · 074 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/15-azure-aks/073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md">Markdown source</a></footer></main></div></body></html>

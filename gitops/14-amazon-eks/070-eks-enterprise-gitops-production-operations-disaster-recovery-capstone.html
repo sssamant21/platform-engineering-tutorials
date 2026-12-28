@@ -1,0 +1,929 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 070 — EKS Enterprise GitOps Production Operations and Disaster Recovery Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-capstone-mission">1. Capstone mission</a><a href="#2-integrated-architecture">2. Integrated architecture</a><a href="#3-acceptance-scope">3. Acceptance scope</a><a href="#4-service-objectives">4. Service objectives</a><a href="#5-prerequisites-and-preflight">5. Prerequisites and preflight</a><a href="#6-reference-repository">6. Reference repository</a><a href="#7-terraform-governance">7. Terraform governance</a><a href="#8-eks-access-and-identity-governance">8. EKS access and identity governance</a><a href="#9-karpenter-and-managed-node-group-separation">9. Karpenter and managed node-group separation</a><a href="#10-network-and-ingress-governance">10. Network and ingress governance</a><a href="#11-persistent-storage-and-dr">11. Persistent storage and DR</a><a href="#12-protected-delivery-pipeline">12. Protected delivery pipeline</a><a href="#13-argo-cd-release-contract">13. Argo CD release contract</a><a href="#14-observability-and-alerting">14. Observability and alerting</a><a href="#15-upgrade-and-change-readiness">15. Upgrade and change readiness</a><a href="#16-lab-a--architecture-and-change-review">16. Lab A — Architecture and change review</a><a href="#17-lab-b--secure-eks-access">17. Lab B — Secure EKS access</a><a href="#18-lab-c--workload-identity-isolation">18. Lab C — Workload identity isolation</a><a href="#19-lab-d--bootstrap-node-availability">19. Lab D — Bootstrap node availability</a><a href="#20-lab-e--karpenter-capacity-burst">20. Lab E — Karpenter capacity burst</a><a href="#21-lab-f--spot-interruption-resilience">21. Lab F — Spot interruption resilience</a><a href="#22-lab-g--pod-networking-and-dns">22. Lab G — Pod networking and DNS</a><a href="#23-lab-h--internal-alb-and-tls">23. Lab H — Internal ALB and TLS</a><a href="#24-lab-i--encrypted-ebs-persistence">24. Lab I — Encrypted EBS persistence</a><a href="#25-lab-j--backup-and-isolated-restore">25. Lab J — Backup and isolated restore</a><a href="#26-lab-k--admission-and-signed-image-enforcement">26. Lab K — Admission and signed image enforcement</a><a href="#27-lab-l--gitlab-to-argo-cd-promotion">27. Lab L — GitLab-to-Argo CD promotion</a><a href="#28-lab-m--node-disruption-and-az-readiness">28. Lab M — Node disruption and AZ readiness</a><a href="#29-lab-n--eks-upgrade-rehearsal">29. Lab N — EKS upgrade rehearsal</a><a href="#30-lab-o--full-recovery-in-isolated-cluster">30. Lab O — Full recovery in isolated cluster</a><a href="#31-lab-p--finops-and-teardown">31. Lab P — FinOps and teardown</a><a href="#32-lab-q--incident-command-tabletop">32. Lab Q — Incident command tabletop</a><a href="#33-troubleshooting--twenty-integrated-scenarios">33. Troubleshooting — twenty integrated scenarios</a><a href="#34-runbook--eks-api-access-outage">34. Runbook — EKS API access outage</a><a href="#35-runbook--node-and-capacity-incident">35. Runbook — node and capacity incident</a><a href="#36-runbook--networking-and-ingress-incident">36. Runbook — networking and ingress incident</a><a href="#37-runbook--storage-and-database-recovery">37. Runbook — storage and database recovery</a><a href="#38-runbook--compromised-workload-identity">38. Runbook — compromised workload identity</a><a href="#39-runbook--failed-gitops-release">39. Runbook — failed GitOps release</a><a href="#40-runbook--failed-eks-upgrade">40. Runbook — failed EKS upgrade</a><a href="#41-runbook--full-disaster-recovery">41. Runbook — full disaster recovery</a><a href="#42-evidence-template">42. Evidence template</a><a href="#43-scored-enterprise-readiness-assessment">43. Scored enterprise readiness assessment</a><a href="#44-final-acceptance-checklist">44. Final acceptance checklist</a><a href="#45-knowledge-check">45. Knowledge check</a><a href="#46-references">46. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-070--eks-enterprise-gitops-production-operations-and-disaster-recovery-capstone">Chapter 070 — EKS Enterprise GitOps Production Operations and Disaster Recovery Capstone</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 14:</strong> Amazon EKS — Final Capstone<br>
+<strong>Chapter:</strong> 070 / 100<br>
+<strong>Audience:</strong> EKS Platform Engineers, SREs, DBREs, DevSecOps, Incident Commanders and Cloud Architects</p>
+<blockquote>
+<p><strong>Safety and cost:</strong> Perform every destructive exercise in an isolated staging AWS account and disposable cluster with synthetic data. Never simulate AZ outages by deleting production subnets, revoke shared IAM roles, disable critical admission policies, or destroy a live EKS cluster. Obtain approval for spending and cleanup. Section 15 describes the limited EKS version rollback path. Keep an independent forward recovery plan.</p>
+</blockquote>
+<h2 id="1-capstone-mission">1. Capstone mission</h2>
+<p>Design, deploy, secure, operate and recover an enterprise Amazon EKS platform managed through Terraform, GitLab CI/CD and Argo CD. This is an integrated acceptance project for Chapters 066–069.</p>
+<p><strong>Required proof:</strong> a reviewer can trace a signed image from approved GitLab source to a healthy Kubernetes workload, verify that IAM and networking are least-privileged, observe operational SLOs, restore a stateful application, and recover from simulated failures without bypassing governance.</p>
+<h2 id="2-integrated-architecture">2. Integrated architecture</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Path</th>
+<th>Dependencies and evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Infrastructure</td>
+<td>Protected Terraform plan → isolated VPC and EKS → bootstrap nodes → platform add-ons</td>
+</tr>
+<tr class="even">
+<td>Capacity</td>
+<td>Pending Pods → Karpenter on independent compute → NodeClaims → EC2 workers with CNI and CSI</td>
+</tr>
+<tr class="odd">
+<td>Delivery</td>
+<td>GitLab tests → immutable build and attestation → protected GitOps review → Argo CD → admission → healthy Pods</td>
+</tr>
+<tr class="even">
+<td>Service</td>
+<td>Private DNS → internal load balancer → healthy targets → synthetic transaction</td>
+</tr>
+<tr class="odd">
+<td>Recovery</td>
+<td>Independent backup and key access → isolated restore → data validation → fenced cutover</td>
+</tr>
+<tr class="even">
+<td>Evidence</td>
+<td>CloudTrail, audit logs, Prometheus and application probes → incident timeline and acceptance review</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Ownership boundary:</strong> Terraform owns EKS infrastructure and approved AWS IAM/networking; Argo CD owns selected Kubernetes controllers, policies and applications. Karpenter owns its NodeClaims. Do not let Terraform, Argo CD and Karpenter compete for the same resource.</p>
+<h2 id="3-acceptance-scope">3. Acceptance scope</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th>Control objective</th>
+<th>Primary evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Infrastructure</td>
+<td>Multi-AZ EKS with controlled API access</td>
+<td>Terraform plan, EKS describe</td>
+</tr>
+<tr class="even">
+<td>Identity</td>
+<td>Least-privilege EKS and Pod access</td>
+<td>Access entries, IAM/RBAC tests</td>
+</tr>
+<tr class="odd">
+<td>Capacity</td>
+<td>Bootstrap nodes and elastic application pools</td>
+<td>NodePools, NodeClaims, metrics</td>
+</tr>
+<tr class="even">
+<td>Networking</td>
+<td>DNS, Pod IPs, private ingress</td>
+<td>CNI, CoreDNS, ALB health</td>
+</tr>
+<tr class="odd">
+<td>Storage</td>
+<td>Encrypted persistent data and recovery</td>
+<td>PVC, snapshots, restore drill</td>
+</tr>
+<tr class="even">
+<td>Delivery</td>
+<td>Signed digest promoted by protected GitOps MR</td>
+<td>Pipeline, signature, Argo CD</td>
+</tr>
+<tr class="odd">
+<td>Security</td>
+<td>Admission, secrets, audit and isolation</td>
+<td>Denial tests, CloudTrail</td>
+</tr>
+<tr class="even">
+<td>Reliability</td>
+<td>SLO monitoring and safe disruption</td>
+<td>Dashboards, alerts, PDB tests</td>
+</tr>
+<tr class="odd">
+<td>DR</td>
+<td>Rebuild and recover in isolated environment</td>
+<td>RPO/RTO, recovery transcript</td>
+</tr>
+<tr class="even">
+<td>FinOps</td>
+<td>Capacity, load balancer and storage accountability</td>
+<td>Cost allocation report</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="4-service-objectives">4. Service objectives</h2>
+<p>Define explicit application-specific values before beginning. Example <em>staging acceptance targets</em> (not universal production SLOs):</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Indicator</th>
+<th>Exercise target</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Deployment health</td>
+<td>All required replicas Ready</td>
+</tr>
+<tr class="even">
+<td>DNS / service routing</td>
+<td>No sustained resolution failures</td>
+</tr>
+<tr class="odd">
+<td>Provisioning</td>
+<td>Pending workload becomes schedulable within reviewed objective</td>
+</tr>
+<tr class="even">
+<td>Ingress</td>
+<td>Target group healthy and TLS valid</td>
+</tr>
+<tr class="odd">
+<td>Backup</td>
+<td>Snapshot and application backup succeed</td>
+</tr>
+<tr class="even">
+<td>Restore</td>
+<td>Synthetic data passes integrity verification</td>
+</tr>
+<tr class="odd">
+<td>RPO</td>
+<td>No more than 15 minutes in designed test</td>
+</tr>
+<tr class="even">
+<td>RTO</td>
+<td>No more than 60 minutes in designed test</td>
+</tr>
+<tr class="odd">
+<td>Security</td>
+<td>All required negative authorization tests denied</td>
+</tr>
+</tbody>
+</table>
+</div><p>The backup schedule, dataset size, database engine and recovery architecture must be capable of meeting the selected RPO/RTO. Do not claim compliance from an unmeasured tabletop alone.</p>
+<h3 id="measure-the-recovery-exercise">Measure the recovery exercise</h3>
+<p>Use synchronized UTC clocks. Write numbered synthetic transactions at a known cadence and retain a separate ledger of acknowledged commits. Mark the first service interruption, including detection and declaration time in the outage interval. Identify the last contiguous, verified commit recovered at or before interruption. Its age at interruption bounds potential data loss for this exercise. Record missing transactions separately. Stop the recovery clock after test traffic reaches the recovered service and the agreed health, authorization and read/write probes pass for the required observation period.</p>
+<p>For example, interruption at 12:00 UTC, verified data through 11:48 and service restored at 12:52 on the same day yield 12 minutes of recovery-point age and 52 minutes of downtime. Use the last verified data timestamp, not the backup job finish time. Measure Lab J component timing separately from Lab O end-to-end recovery.</p>
+<p>The following Python 3 example checks the section 4 targets. Supply whole-second UTC timestamps ending in Z. Invalid evidence raises an error. The reviewer must substantiate the three verdicts with independent records.</p>
+<pre class="python" tabindex="0"><code>from datetime import datetime, timedelta, timezone
+import re
+
+def recovery_check(point, interruption, restored, *, integrity, service, fenced):
+    def utc(value):
+        if not isinstance(value, str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value
+        ):
+            raise ValueError("Expected UTC timestamp with seconds")
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+    last, start, end = map(utc, (point, interruption, restored))
+    if not last &lt;= start &lt;= end:
+        raise ValueError("Inconsistent recovery timeline")
+    age, outage = start - last, end - start
+    passed = (
+        age &lt;= timedelta(minutes=15)
+        and outage &lt;= timedelta(minutes=60)
+        and all(x is True for x in (integrity, service, fenced))
+    )
+    return int(age.total_seconds()), int(outage.total_seconds()), passed
+
+print(recovery_check("2026-12-28T11:48:00Z", "2026-12-28T12:00:00Z",
+                     "2026-12-28T12:52:00Z", integrity=True, service=True, fenced=True))
+# (720, 3120, True)</code></pre>
+<p>A passing tuple verifies only these supplied inputs. Unknown evidence, clock skew or gaps in the ledger require investigation before scoring.</p>
+<h2 id="5-prerequisites-and-preflight">5. Prerequisites and preflight</h2>
+<ul>
+<li>Dedicated nonproduction AWS account, approved region and VPC CIDR.</li>
+<li>Healthy EKS cluster with managed node group and access entries.</li>
+<li>Karpenter compatible with the EKS Kubernetes version.</li>
+<li>VPC CNI, CoreDNS, kube-proxy, EBS CSI and AWS Load Balancer Controller.</li>
+<li>Approved Argo CD installation and restricted AppProjects.</li>
+<li>GitLab repository, protected branch, CI identity and registry.</li>
+<li>Signed immutable synthetic image, SBOM and provenance.</li>
+<li>Synthetic stateful test dataset and approved backup destination.</li>
+<li>CloudWatch/Prometheus/Grafana and incident alert routing.</li>
+<li>Terraform remote state encryption, locking and recovery.</li>
+<li>Security approval, cost budget and teardown plan.</li>
+</ul>
+<p>Repeat the read-only identity, private endpoint and temporary kubeconfig setup in <a href="066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.html">Chapter 066</a>. Define check67 from <a href="067-eks-managed-node-groups-karpenter-production-capacity-automation.html">Chapter 067</a> in that Bash session. Keep tracing disabled. These reads assume an ACTIVE, private, API-mode staging cluster. Verify expected account, role, region, cluster ARN, endpoint and CA before inventory.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+check67 || exit 1
+aws66 eks describe-cluster --name "$cluster" \
+  --query 'cluster.{Status:status,Version:version,Arn:arn}'
+k66 get nodes -o wide
+k66 -n kube-system get pods
+k66 get nodepools,nodeclaims
+k66 get storageclasses,ingressclasses
+k66 -n argocd get applications.argoproj.io</code></pre>
+<p>For recovery use a separate session and file with independently approved recovery identifiers. Never repoint an existing verified staging context. During a control-plane outage or update use the authorized AWS management path for status, then rerun preflight when ACTIVE.</p>
+<p><strong>Stop conditions:</strong> incorrect AWS account, unknown kubeconfig context, unapproved spend, missing backup, insufficient staging isolation or unclear resource ownership.</p>
+<h2 id="6-reference-repository">6. Reference repository</h2>
+<pre class="text" tabindex="0"><code>eks-enterprise-capstone/
+  infra/
+    modules/
+      vpc/
+      eks/
+      iam/
+      observability/
+    environments/
+      staging/
+        backend.tf
+        providers.tf
+        main.tf
+        variables.tf
+        outputs.tf
+  gitops/
+    bootstrap/
+      argocd/
+    clusters/
+      eks-staging/
+        platform/
+          karpenter/
+          networking/
+          storage/
+          security/
+          monitoring/
+        apps/
+          stateless-demo/
+          stateful-demo/
+    policies/
+      admission/
+      identity/
+      ingress/
+  ci/
+    validate-infra.sh
+    run-tests.sh
+    build-and-push.sh
+    scan-and-sign.sh
+    verify-image.sh
+    propose-protected-gitops-mr.sh
+    check-gitops.sh
+    generate-evidence.sh
+  runbooks/
+    api-access-outage.md
+    node-capacity-incident.md
+    networking-outage.md
+    storage-recovery.md
+    gitops-rollback.md
+    cluster-rebuild.md
+  evidence/
+    acceptance-report.md</code></pre>
+<p>All script names represent internal implementations to build and test; they are not supplied by AWS.</p>
+<h2 id="7-terraform-governance">7. Terraform governance</h2>
+<p>Use pinned, compatible Terraform, provider and module versions. Encrypt and version remote state, enable supported locking, restrict state readers, review plans and separate staging from production state. Treat plan files as potentially sensitive.</p>
+<p>Use a separate provisioning session with the approved provider role, account allowlist, region, backend and committed provider lock file. Recheck the plan against the intended state key. Use an encrypted private temporary directory outside Git and avoid terminal recording. Plan files and raw state must stay out of the evidence repository.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+umask 077
+plan_dir=$(mktemp -d "${PRIVATE_PLAN_ROOT:?set approved absolute path}/eks-plan.XXXXXXXX")
+plan_dir=$(cd "$plan_dir" &amp;&amp; pwd -P)
+terraform -chdir=infra/environments/staging init -lockfile=readonly
+terraform -chdir=infra/environments/staging fmt -check
+terraform -chdir=infra/environments/staging validate
+terraform -chdir=infra/environments/staging plan -out="$plan_dir/staging.tfplan"
+terraform -chdir=infra/environments/staging show "$plan_dir/staging.tfplan"</code></pre>
+<p>Review replacements and deletions, bind approval to the exact plan and source revision, reject stale plans and dispose of sensitive files under the approved retention policy.</p>
+<p>Apply only after approval. A private-only EKS endpoint requires an authorized network path from the operator and CI runner.</p>
+<h2 id="8-eks-access-and-identity-governance">8. EKS access and identity governance</h2>
+<p>Review EKS access entries, Kubernetes RBAC, IAM role trust and workload identity separately.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+check67 || exit 1
+aws66 eks list-access-entries --cluster-name "$cluster"
+aws66 eks list-pod-identity-associations --cluster-name "$cluster"</code></pre>
+<p>Inventory is only the first step. Follow <a href="069-eks-security-workload-identity-observability-upgrade-operations.html">Chapter 069</a> sections 5–8 for associated policies, group bindings and separate observer checks. Expect namespace Pod listing and deny Secret reads, exec, workload mutation and cross-namespace listing. Treat identity, transport and API errors as inconclusive. Collect a real 403 against a harmless synthetic ConfigMap for the audit trail.</p>
+<p>IRSA uses a trusted Kubernetes ServiceAccount OIDC subject; EKS Pod Identity uses a cluster association and agent. Choose per controller. Avoid granting a GitLab runner cluster-admin merely to update a GitOps overlay.</p>
+<h2 id="9-karpenter-and-managed-node-group-separation">9. Karpenter and managed node-group separation</h2>
+<p>Keep system controllers on a resilient On-Demand managed node group. Use Karpenter for workload capacity with NodePool limits, allowed instance types, Spot/On-Demand policy and conservative disruption budgets. Test EC2 quota, subnet IP capacity, AZ diversity and workload PodDisruptionBudgets.</p>
+<p>Karpenter NodePools, EC2NodeClasses and NodeClaims have version-specific APIs. Validate against installed CRDs rather than assuming older Provisioner examples apply.</p>
+<h2 id="10-network-and-ingress-governance">10. Network and ingress governance</h2>
+<p>Validate VPC CNI Pod IP allocation, CoreDNS, EndpointSlices, Service routing and internal ALB/NLB target health. Require approved subnet discovery, least-privilege AWS Load Balancer Controller identity, HTTPS/TLS for applicable services and network isolation.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+check67 || exit 1
+k66 -n kube-system get daemonset aws-node
+k66 -n kube-system get deployment coredns
+k66 -n demo-staging get services,endpointslices,ingress
+k66 -n kube-system logs deployment/aws-load-balancer-controller --tail=100</code></pre>
+<p>NetworkPolicy only enforces traffic isolation when the installed dataplane supports and enables enforcement.</p>
+<h2 id="11-persistent-storage-and-dr">11. Persistent storage and DR</h2>
+<p>Use encrypted EBS CSI StorageClasses with WaitForFirstConsumer for zonal volumes; select EFS CSI only when shared filesystem semantics are needed. Document reclaim policy and GitOps prune safeguards.</p>
+<p>For database-like workloads, pair CSI snapshots with application-consistent backup/restore. A block snapshot alone may not satisfy logical consistency or multi-AZ disaster recovery. For the standard CSI dataSource path in <a href="068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.html">Chapter 068</a>, create the test source and snapshot in a disposable namespace. Wait for readyToUse, then create a new claim in that same namespace with a separate consumer. Verify the new volume ID, zone, key and restored contents. A WaitForFirstConsumer claim may remain Pending until scheduled.</p>
+<p>For a different cluster or namespace, use a tested application backup import or supported snapshot transfer with destination key access. A namespaced snapshot reference alone cannot transfer data. If using AWS Backup for EKS, existing objects are skipped rather than overwritten and namespace restores also include cluster-scoped resources. Inventory conflicts and skipped objects before enabling reconciliation. Choose one owner per resource and verify recovery of secrets, IAM, DNS and other external dependencies independently.</p>
+<h2 id="12-protected-delivery-pipeline">12. Protected delivery pipeline</h2>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+
+stages: [validate, test, build, verify, promote]
+
+.release:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+
+validate:
+  rules:
+    - when: on_success
+  stage: validate
+  image: registry.example.internal/ci/platform-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/validate-infra.sh
+    - ./ci/check-gitops.sh
+
+test:
+  rules:
+    - when: on_success
+  stage: test
+  image: registry.example.internal/ci/test-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/run-tests.sh
+
+build:
+  extends: .release
+  stage: build
+  image: registry.example.internal/ci/builder@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/build-and-push.sh
+    - test -s image.ref
+  artifacts:
+    paths: [image.ref]
+    expire_in: 1 day
+
+verify:
+  extends: .release
+  needs: [build]
+  stage: verify
+  image: registry.example.internal/ci/security-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/scan-and-sign.sh image.ref
+    - ./ci/verify-image.sh image.ref &gt; verified.ref
+    - test -s verified.ref &amp;&amp; cmp image.ref verified.ref
+  artifacts:
+    paths: [verified.ref]
+    expire_in: 1 day
+
+promote:
+  extends: .release
+  needs: [verify]
+  stage: promote
+  image: registry.example.internal/ci/gitlab-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - test -s verified.ref
+    - ./ci/propose-protected-gitops-mr.sh verified.ref</code></pre>
+<p>These are illustrative interfaces. Provide shell-capable runner images with the required tools. The pipeline admits merge requests for validation and tests only. Use isolated unprivileged runners for those checks. Restrict registry publishing, signing and MR creation credentials to their respective protected jobs, and independently enforce branch protections and review of CI changes.</p>
+<p>The builder must emit exactly one canonical approved repository@sha256 reference in image.ref. Generate an SBOM and provenance bound to that digest, scan to policy, then sign. Independently verify issuer, expected signer identity, digest, source revision and attestations before emitting only the verified reference. Require nonzero exit on any failure. The byte comparison catches handoff mistakes and cannot validate signatures. Recheck the immutable artifact in the receiving GitOps project. The proposal job may open an MR only, with independent review required for merge. Keep the scripts under review and use short-lived credentials. Do not claim image verification solely from an image name or registry allowlist.</p>
+<h2 id="13-argo-cd-release-contract">13. Argo CD release contract</h2>
+<p>Each release must record source SHA, pipeline ID, image digest, signer identity, GitOps MR and approver, Argo CD revision, policy decision, running Pod imageID and application health.</p>
+<p>For multi-platform images retain the signed index and its selected platform manifest. Runtime imageID formats vary. Resolve the runtime evidence through registry metadata and verify membership of the platform digest in the approved index before accepting it.</p>
+<p>Keep privileged platform add-ons in a dedicated AppProject. Use scoped application AppProjects for workload namespaces. Configure resource pruning carefully for persistent volumes, load balancers and security-critical resources.</p>
+<h2 id="14-observability-and-alerting">14. Observability and alerting</h2>
+<p>At minimum, capture EKS audit/control-plane logs, CloudTrail, node Ready status, Pod Pending duration, VPC CNI IP allocation, CoreDNS errors, ALB target health, CSI attach/provisioning failures, Argo CD reconciliation and application latency/error/availability SLOs.</p>
+<p>Use labels that identify cluster, namespace, workload and owner without exposing secret values. Confirm metric names against actual deployed controller versions.</p>
+<h2 id="15-upgrade-and-change-readiness">15. Upgrade and change readiness</h2>
+<p>Inventory EKS, managed node, Karpenter, VPC CNI, CoreDNS, kube-proxy, CSI, ALB Controller, Argo CD and admission controller versions. Check deprecated APIs and upgrade insights. Rehearse in staging before production.</p>
+<p>After an eligible completed in-place upgrade, EKS allows initiation of rollback by one minor within seven days. Follow <a href="069-eks-security-workload-identity-observability-upgrade-operations.html">Chapter 069</a> section 19. Check ACTIVE status, supported targets, upgrade policy, feature compatibility and ROLLBACK_READINESS insights. An automatic upgrade at the end of extended support is ineligible. Prepare compatible nodes and add-ons first. Rollback preserves data and cannot undo application writes. Keep forward repair and replacement-cluster recovery available.</p>
+<p>Before each lab, record the test owner, approved scope, budget, recovery revision and stop thresholds. Stop if identity, data integrity, isolation or service health diverges from the approved limits. Record simulated and live evidence separately. Run the tabletop before final teardown.</p>
+<h2 id="16-lab-a--architecture-and-change-review">16. Lab A — Architecture and change review</h2>
+<ol type="1">
+<li>Verify AWS account, region and EKS cluster.</li>
+<li>Inspect VPC CIDR, subnet AZs, API endpoint mode and Terraform state.</li>
+<li>Review IaC plan and resource ownership.</li>
+<li>Confirm approved cost ceiling and teardown owner.</li>
+<li>Verify emergency access path.</li>
+<li>Archive redacted approval evidence.</li>
+</ol>
+<p><strong>Pass:</strong> no unreviewed public API exposure, conflicting resource owner or wrong account.</p>
+<h2 id="17-lab-b--secure-eks-access">17. Lab B — Secure EKS access</h2>
+<ol type="1">
+<li>Inventory access entries and associated policies.</li>
+<li>Create staging read-only access through approved IaC.</li>
+<li>Verify allowed Pod listing.</li>
+<li>Verify Secret access and cluster mutation are denied.</li>
+<li>Correlate denial with Kubernetes audit logs.</li>
+<li>Revoke the test principal.</li>
+</ol>
+<p><strong>Pass:</strong> least privilege is demonstrated.</p>
+<h2 id="18-lab-c--workload-identity-isolation">18. Lab C — Workload identity isolation</h2>
+<ol type="1">
+<li>Choose IRSA or EKS Pod Identity for a synthetic application.</li>
+<li>Create narrowly scoped AWS IAM permissions.</li>
+<li>Bind identity to an exact ServiceAccount.</li>
+<li>Verify authorized AWS read.</li>
+<li>Verify the expected denial for a read outside the permitted synthetic prefix and confirm an unrelated ServiceAccount cannot assume the role. Enable matching CloudTrail data events for S3 object evidence.</li>
+<li>Confirm no static credentials appear in Pod or CI configuration.</li>
+</ol>
+<p><strong>Pass:</strong> role use is limited to the intended workload.</p>
+<h2 id="19-lab-d--bootstrap-node-availability">19. Lab D — Bootstrap node availability</h2>
+<ol type="1">
+<li>Verify managed On-Demand system node group.</li>
+<li>Inspect Karpenter controller placement.</li>
+<li>Scale down synthetic demand and observe eligible consolidation. Lowering limits does not drain nodes. Never delete a NodePool as a pause mechanism.</li>
+<li>Confirm Argo CD, CoreDNS and Karpenter remain Ready.</li>
+<li>Restore workload capacity.</li>
+<li>Record recovery duration.</li>
+</ol>
+<p><strong>Pass:</strong> the autoscaler is not dependent solely on nodes it creates.</p>
+<h2 id="20-lab-e--karpenter-capacity-burst">20. Lab E — Karpenter capacity burst</h2>
+<ol type="1">
+<li>Deploy a CPU-requesting workload selecting the dedicated application pool by karpenter.sh/nodepool.</li>
+<li>Increase replicas to exceed current application capacity.</li>
+<li>Observe Pending Pods and NodeClaims.</li>
+<li>Confirm new nodes register and Pods become Ready.</li>
+<li>Measure provisioning latency and instance cost.</li>
+<li>Scale down and inspect safe consolidation.</li>
+</ol>
+<p><strong>Pass:</strong> measure peak CPU and memory against approved limits and document any overshoot. Concurrent provisioning can exceed configured limits temporarily. Require the latency and spend objectives to hold.</p>
+<h2 id="21-lab-f--spot-interruption-resilience">21. Lab F — Spot interruption resilience</h2>
+<ol type="1">
+<li>Use disposable interruption-tolerant workload.</li>
+<li>Confirm interruption handling infrastructure and alerts.</li>
+<li>Simulate interruption via an approved test harness.</li>
+<li>Observe drain and replacement. Record automatic On-Demand fallback only if unchanged mixed requirements, failed Spot offerings and the subsequent launch demonstrate it. Forced On-Demand placement alone is insufficient.</li>
+<li>Validate retries, checkpoint behavior and readiness.</li>
+<li>Record service impact.</li>
+</ol>
+<p><strong>Pass:</strong> application recovers without depending on a single Spot pool.</p>
+<h2 id="22-lab-g--pod-networking-and-dns">22. Lab G — Pod networking and DNS</h2>
+<ol type="1">
+<li>Record subnet free IPs and VPC CNI health.</li>
+<li>Deploy synthetic DNS/client Pods.</li>
+<li>Verify CoreDNS and Service name resolution.</li>
+<li>Test Pod-to-Service connectivity.</li>
+<li>Simulate namespace-local NetworkPolicy misconfiguration.</li>
+<li>Restore policy and confirm connectivity.</li>
+</ol>
+<p><strong>Pass:</strong> DNS, routing and enforcement are diagnosable.</p>
+<h2 id="23-lab-h--internal-alb-and-tls">23. Lab H — Internal ALB and TLS</h2>
+<ol type="1">
+<li>Deploy synthetic HTTP service.</li>
+<li>Provision internal ALB using approved controller.</li>
+<li>Verify target type, health and security groups.</li>
+<li>Configure approved ACM certificate and DNS.</li>
+<li>Test HTTPS and readiness failure recovery.</li>
+<li>Remove test ingress and confirm AWS cleanup.</li>
+</ol>
+<p><strong>Pass:</strong> no accidental public ingress or orphaned load balancer.</p>
+<h2 id="24-lab-i--encrypted-ebs-persistence">24. Lab I — Encrypted EBS persistence</h2>
+<ol type="1">
+<li>Verify EBS CSI driver identity and StorageClass.</li>
+<li>Create encrypted disposable PVC.</li>
+<li>Deploy stateful synthetic application.</li>
+<li>Confirm PV AZ affinity and mount.</li>
+<li>Write synthetic data and verify persistence after Pod restart.</li>
+<li>Document reclaim policy and cleanup.</li>
+</ol>
+<p><strong>Pass:</strong> encrypted storage is provisioned with known topology.</p>
+<h2 id="25-lab-j--backup-and-isolated-restore">25. Lab J — Backup and isolated restore</h2>
+<ol type="1">
+<li>Generate synthetic application data with a known checksum.</li>
+<li>Create application-consistent backup and supported CSI snapshot.</li>
+<li>Record backup ID, key access, interruption time and the independent commit ledger.</li>
+<li>Restore into a new PVC using the same-namespace or import procedure in section 11.</li>
+<li>Verify checksum and application-level integrity.</li>
+<li>Record the recovered commit, component recovery duration and verification results before cleanup. Retain the approved recovery point for Lab O.</li>
+</ol>
+<p><strong>Pass:</strong> verified restore meets selected objectives.</p>
+<h2 id="26-lab-k--admission-and-signed-image-enforcement">26. Lab K — Admission and signed image enforcement</h2>
+<ol type="1">
+<li>Build and sign synthetic OCI image by digest.</li>
+<li>Record SBOM, scan and provenance.</li>
+<li>Deploy compliant workload in audit mode.</li>
+<li>Submit paired signed and unsigned Pod fixtures using server-side dry run in the scoped enforcement namespace. First confirm the compliant control passes in enforce mode.</li>
+<li>Verify denial and capture admission reason.</li>
+<li>Restore approved signed digest.</li>
+</ol>
+<p><strong>Pass:</strong> untrusted artifact cannot be admitted.</p>
+<h2 id="27-lab-l--gitlab-to-argo-cd-promotion">27. Lab L — GitLab-to-Argo CD promotion</h2>
+<ol type="1">
+<li>Run source tests and security pipeline.</li>
+<li>Propose digest change through protected GitOps MR.</li>
+<li>Obtain independent approval.</li>
+<li>Merge and observe Argo CD reconciliation.</li>
+<li>Verify actual Pod imageID and readiness.</li>
+<li>Revert through approved GitOps MR.</li>
+</ol>
+<p><strong>Pass:</strong> promotion and rollback are traceable without CI cluster-admin.</p>
+<h2 id="28-lab-m--node-disruption-and-az-readiness">28. Lab M — Node disruption and AZ readiness</h2>
+<ol type="1">
+<li>Deploy replicated synthetic application across AZs.</li>
+<li>Validate PDB and topology spread.</li>
+<li>Confirm spare capacity, evictable replicas, local data safety and no shared workloads before an approved single-node drain. Stop on blocked eviction. Never bypass the eviction API.</li>
+<li>Observe rescheduling and ALB target health.</li>
+<li>Restore capacity and check stateful volume topology.</li>
+<li>Measure impact and recovery time.</li>
+</ol>
+<p><strong>Pass:</strong> availability stays within the node-drain objective. A single drain does not establish AZ resilience. Record full AZ loss as untested unless independently exercised.</p>
+<h2 id="29-lab-n--eks-upgrade-rehearsal">29. Lab N — EKS upgrade rehearsal</h2>
+<ol type="1">
+<li>Inventory versions and deprecated APIs.</li>
+<li>Confirm compatibility of CNI, CoreDNS, CSI, Karpenter, Argo CD and admission.</li>
+<li>Verify backups and recovery access.</li>
+<li>Execute approved staging upgrade sequence.</li>
+<li>Validate control plane, nodes, networking, storage and GitOps.</li>
+<li>Record forward recovery for unsupported downgrade scenarios.</li>
+</ol>
+<p><strong>Pass:</strong> staging upgrade meets readiness criteria.</p>
+<h2 id="30-lab-o--full-recovery-in-isolated-cluster">30. Lab O — Full recovery in isolated cluster</h2>
+<ol type="1">
+<li>Begin the interruption clock and fence the original synthetic writer. Block outbound production integrations and shared DNS changes. Use separate recovery state, credentials, hostnames and cost tags.</li>
+<li>Provision an isolated recovery VPC and EKS cluster from reviewed IaC. Never point the recovery backend at source state. Pin GitOps revisions and keep workload sync and pruning held.</li>
+<li>Recreate IAM, workload identity, secrets access and policy controllers.</li>
+<li>Confirm backup and KMS access, then import the verified data into fresh storage. Reconcile skipped resources and verify the ledger before enabling writers.</li>
+<li>Deploy approved signed digest.</li>
+<li>Route isolated test traffic, verify TLS, DNS, storage, authorization and audit events, and complete synthetic read/write checks with one active writer.</li>
+<li>Measure end-to-end RPO/RTO and preserve evidence.</li>
+</ol>
+<p><strong>Pass:</strong> secure application service is reconstructed within documented objectives.</p>
+<h2 id="31-lab-p--finops-and-teardown">31. Lab P — FinOps and teardown</h2>
+<ol type="1">
+<li>Inventory EC2, EKS, NAT, ALB/NLB, EBS, EFS, snapshots and CloudWatch costs.</li>
+<li>Compare managed nodes and Karpenter utilization.</li>
+<li>Identify orphaned resources and unused volumes.</li>
+<li>Validate budget alarms and resource tags.</li>
+<li>Review backup retention before cleanup.</li>
+<li>Remove test ingress and LoadBalancer Services while controllers are healthy. Verify AWS cleanup, then retire workloads, approved storage and node capacity before the cluster and VPC. Review retained volumes, snapshots, logs and keys against retention and cost ownership.</li>
+</ol>
+<p><strong>Pass:</strong> no unintended chargeable test resources remain.</p>
+<h2 id="32-lab-q--incident-command-tabletop">32. Lab Q — Incident command tabletop</h2>
+<ol type="1">
+<li>Declare simulated multi-symptom outage: Pending Pods, ALB 5xx and failed PVC mount.</li>
+<li>Assign incident commander, communications owner and technical leads.</li>
+<li>Establish timeline from Argo CD, Kubernetes events, CloudWatch and CloudTrail.</li>
+<li>Identify shared dependency versus independent causes.</li>
+<li>Prioritize containment and safe recovery.</li>
+<li>Produce concise RCA, corrective actions and follow-up owners.</li>
+</ol>
+<p><strong>Pass:</strong> responders can coordinate recovery without destructive guesswork.</p>
+<h2 id="33-troubleshooting--twenty-integrated-scenarios">33. Troubleshooting — twenty integrated scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Primary investigation</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>EKS API timeout</td>
+<td>Endpoint DNS, routes, VPN</td>
+<td>Restore approved connectivity</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>kubectl Unauthorized</td>
+<td>IAM principal/access entry</td>
+<td>Repair scoped authentication</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>kubectl Forbidden</td>
+<td>RBAC and EKS policy scope</td>
+<td>Verify effective identity and approved grants</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Karpenter controller Pending</td>
+<td>Bootstrap group capacity</td>
+<td>Restore system nodes</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>NodeClaim fails</td>
+<td>IAM, quotas, AMI, subnets</td>
+<td>Repair constrained provisioning</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Spot workload outage</td>
+<td>Interruption/fallback/PDB</td>
+<td>Restore On-Demand floor</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Pods Pending</td>
+<td>Requests, taints, topology</td>
+<td>Adjust capacity or scheduling</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Pod IP exhaustion</td>
+<td>VPC CNI/ENI/subnet</td>
+<td>Restore address capacity</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>CoreDNS failure</td>
+<td>Upstream DNS, network, replicas</td>
+<td>Repair DNS dependency</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Service unreachable</td>
+<td>EndpointSlices, policies</td>
+<td>Restore endpoint path</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>ALB missing</td>
+<td>Controller IAM/subnet tags</td>
+<td>Repair reconciliation</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>ALB targets unhealthy</td>
+<td>Probes, SGs, Pod readiness</td>
+<td>Restore target health</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>EBS PVC Pending</td>
+<td>CSI, KMS, topology</td>
+<td>Repair provisioning</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>EBS cannot attach</td>
+<td>Wrong AZ/attachment limit</td>
+<td>Schedule compatible node</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>EFS mount timeout</td>
+<td>NFS SG, mount targets</td>
+<td>Restore TCP/2049 path</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>ESO Secret not Ready</td>
+<td>IAM, provider, remote key</td>
+<td>Repair least privilege</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Image admission denied</td>
+<td>Signature, provenance, policy</td>
+<td>Deploy verified digest</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Argo CD OutOfSync</td>
+<td>Git desired state, policy</td>
+<td>Reconcile reviewed revision</td>
+</tr>
+<tr class="odd">
+<td>19</td>
+<td>Upgrade stalled</td>
+<td>PDB, API, add-on skew</td>
+<td>Forward repair</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td>DR restore corrupt</td>
+<td>Backup consistency/keys</td>
+<td>Use verified recovery point</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="34-runbook--eks-api-access-outage">34. Runbook — EKS API access outage</h2>
+<ol type="1">
+<li>Confirm AWS account, cluster status and endpoint configuration.</li>
+<li>Determine whether all clients or only one network are affected.</li>
+<li>Test DNS, routes, VPN/Direct Connect and security groups.</li>
+<li>Validate IAM caller, EKS access entries and Kubernetes RBAC.</li>
+<li>Restore private connectivity rather than opening broad public CIDRs.</li>
+<li>Verify Argo CD and operational access.</li>
+<li>Record incident impact and recovery evidence.</li>
+</ol>
+<h2 id="35-runbook--node-and-capacity-incident">35. Runbook — node and capacity incident</h2>
+<ol type="1">
+<li>Inspect Pending Pods, scheduling events and resource requests.</li>
+<li>Check managed node group health and Karpenter controller.</li>
+<li>Inspect NodePool/NodeClass conditions, NodeClaims and AWS quotas.</li>
+<li>Check subnet IP capacity, AMI, security groups and IAM.</li>
+<li>Restore approved On-Demand capacity or safe instance diversity.</li>
+<li>Validate Pod readiness, topology and SLOs.</li>
+<li>Record cost and capacity forecast changes.</li>
+</ol>
+<h2 id="36-runbook--networking-and-ingress-incident">36. Runbook — networking and ingress incident</h2>
+<ol type="1">
+<li>Identify affected AZ, namespace, Service and load balancer.</li>
+<li>Inspect VPC CNI, CoreDNS, EndpointSlices and NetworkPolicy.</li>
+<li>Check ALB/NLB target health, security groups, DNS and TLS.</li>
+<li>Restore approved GitOps configuration or controller capacity.</li>
+<li>Validate private/public exposure and application health.</li>
+<li>Preserve events and AWS evidence.</li>
+</ol>
+<h2 id="37-runbook--storage-and-database-recovery">37. Runbook — storage and database recovery</h2>
+<ol type="1">
+<li>Freeze destructive changes and confirm PVC/PV reclaim policy.</li>
+<li>Inspect CSI driver, KMS, volume AZ and attachment events.</li>
+<li>Select verified application-consistent backup and snapshot.</li>
+<li>Restore into a new claim using the correct namespace or import path in section 11.</li>
+<li>Validate checksum, schema and application semantics.</li>
+<li>Fence the source and verify single-writer ownership before cutover. Reconcile new writes before any failback.</li>
+<li>Measure RPO/RTO and archive evidence.</li>
+</ol>
+<h2 id="38-runbook--compromised-workload-identity">38. Runbook — compromised workload identity</h2>
+<ol type="1">
+<li>Identify affected ServiceAccount, IAM role and cloud APIs.</li>
+<li>Freeze affected promotions and contain credential access.</li>
+<li>Inspect CloudTrail, EKS audit logs and role trust.</li>
+<li>Block new assumptions. Removing trust or an association can leave issued credentials usable. Identify affected sessions, assess shared-role impact and use the approved role-session containment procedure. Verify denial with previously issued and fresh sessions.</li>
+<li>Rotate exposed credentials and restore scoped permissions.</li>
+<li>Redeploy approved workloads and validate denial tests.</li>
+<li>Document incident and preventive changes.</li>
+</ol>
+<h2 id="39-runbook--failed-gitops-release">39. Runbook — failed GitOps release</h2>
+<ol type="1">
+<li>Identify source SHA, GitOps MR, Argo CD revision and image digest.</li>
+<li>Determine whether failure is admission, image, secret, IAM or runtime.</li>
+<li>Stop further unsafe promotions.</li>
+<li>Check schema and data compatibility before reverting GitOps through review. Roll forward if older binaries would corrupt current data.</li>
+<li>Check prune effects and protect persistent data.</li>
+<li>Validate Pod imageID, ingress, readiness and SLO.</li>
+<li>Record RCA and regression tests.</li>
+</ol>
+<h2 id="40-runbook--failed-eks-upgrade">40. Runbook — failed EKS upgrade</h2>
+<ol type="1">
+<li>Freeze concurrent add-on and application changes.</li>
+<li>Inspect EKS update status and compatibility evidence.</li>
+<li>Check deprecated APIs, admission webhooks and node skew.</li>
+<li>Restore compatible add-ons and capacity.</li>
+<li>Reconcile GitOps and verify workloads.</li>
+<li>Confirm actual version and distinguish a failed update from a completed upgrade with regression.</li>
+<li>Apply section 15 only to eligible completed upgrades. Otherwise repair forward or migrate. Reconcile Terraform and GitOps before restarting automation.</li>
+<li>Record change review and postmortem.</li>
+</ol>
+<h2 id="41-runbook--full-disaster-recovery">41. Runbook — full disaster recovery</h2>
+<ol type="1">
+<li>Declare disaster, record interruption time, objectives and cutover authority. Fence competing writes and pause destructive reconciliation.</li>
+<li>Establish clean recovery account/VPC/cluster.</li>
+<li>Use reviewed Terraform with separate recovery state. Rebuild access entries, IAM, cluster-specific OIDC trust or Pod Identity associations and bootstrap capacity.</li>
+<li>Reinstall approved add-ons and Argo CD.</li>
+<li>Restore GitOps configuration, secrets trust and admission policies.</li>
+<li>Restore application-consistent data to new storage.</li>
+<li>Verify signed digest, DNS, ingress and application SLO.</li>
+<li>Confirm source fencing before enabling the recovered writer. Shift traffic progressively, validate transactions and record restoration time. If writes occurred, require reconciliation and renewed fencing before failback. Archive evidence.</li>
+</ol>
+<h2 id="42-evidence-template">42. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Capstone/change ID:
+AWS account, region and cluster:
+Restricted state version and reviewed plan reference:
+EKS version, endpoint mode and access entries:
+IAM/IRSA/Pod Identity authorization tests:
+Managed node group and Karpenter revisions:
+Subnet IP capacity, CoreDNS and VPC CNI:
+ALB/NLB health, TLS and exposure:
+CSI driver, PVC/PV, encryption and snapshots:
+GitLab pipeline, source SHA and image digest:
+Signature, SBOM and provenance:
+Argo CD revision and admission result:
+CloudWatch/CloudTrail/Prometheus evidence:
+Failure simulations and incident timeline:
+Backup ID, recovered commit UTC and checksum:
+Interruption and verified recovery UTC, fencing evidence:
+Measured RPO/RTO and service SLO:
+FinOps inventory and cleanup:
+Independent reviewers and archive:</code></pre>
+<p>Never include plaintext secrets, private keys, AWS session credentials or decoded Kubernetes Secret values.</p>
+<h2 id="43-scored-enterprise-readiness-assessment">43. Scored enterprise readiness assessment</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>EKS architecture and Terraform governance</td>
+<td style="text-align: right;">15</td>
+<td>Reviewed IaC, access, AZs</td>
+</tr>
+<tr class="even">
+<td>IAM, secrets and admission security</td>
+<td style="text-align: right;">15</td>
+<td>Negative authorization tests</td>
+</tr>
+<tr class="odd">
+<td>Capacity and Karpenter resilience</td>
+<td style="text-align: right;">15</td>
+<td>Scale and disruption labs</td>
+</tr>
+<tr class="even">
+<td>Networking and ingress</td>
+<td style="text-align: right;">10</td>
+<td>DNS, policy, ALB health</td>
+</tr>
+<tr class="odd">
+<td>Storage and disaster recovery</td>
+<td style="text-align: right;">20</td>
+<td>Backup and measured restore</td>
+</tr>
+<tr class="even">
+<td>GitLab/Argo CD release governance</td>
+<td style="text-align: right;">10</td>
+<td>Signed digest, MR and rollback</td>
+</tr>
+<tr class="odd">
+<td>Observability and incident response</td>
+<td style="text-align: right;">10</td>
+<td>Alerts and incident timeline</td>
+</tr>
+<tr class="even">
+<td>FinOps, ownership and evidence</td>
+<td style="text-align: right;">5</td>
+<td>Cost and audit report</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least <strong>85/100</strong>, plus all critical controls: no unauthorized cluster-admin, no exposed credentials, no unreviewed public ingress, no unsigned workload admission in enforced scope, verified data restore, and measured recovery within approved RPO/RTO. Scoring cannot override a critical control failure. Missing lab evidence or required independent approvals leaves readiness pending.</p>
+<h2 id="44-final-acceptance-checklist">44. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">AWS account, region, endpoint and cluster verified.</label></li>
+<li><label><input type="checkbox">Terraform remote state, locking, encryption and recovery tested.</label></li>
+<li><label><input type="checkbox">EKS access entries, RBAC and break-glass access reviewed.</label></li>
+<li><label><input type="checkbox">Managed system nodes independent of Karpenter.</label></li>
+<li><label><input type="checkbox">NodePool capacity, disruption and Spot fallback tested.</label></li>
+<li><label><input type="checkbox">VPC CNI Pod IPs, CoreDNS and Service routing validated.</label></li>
+<li><label><input type="checkbox">NetworkPolicy enforcement and internal ingress proven.</label></li>
+<li><label><input type="checkbox">EBS/EFS encryption, AZ topology and reclaim policies reviewed.</label></li>
+<li><label><input type="checkbox">Application-consistent backup and isolated restore validated.</label></li>
+<li><label><input type="checkbox">IRSA/Pod Identity least-privilege tests passed.</label></li>
+<li><label><input type="checkbox">Signed immutable image and admission enforcement verified.</label></li>
+<li><label><input type="checkbox">GitLab protected GitOps promotion and rollback demonstrated.</label></li>
+<li><label><input type="checkbox">CloudTrail, EKS audit logs and operational alerts functioning.</label></li>
+<li><label><input type="checkbox">EKS upgrade and compatibility rehearsal documented.</label></li>
+<li><label><input type="checkbox">Seventeen labs completed with evidence.</label></li>
+<li><label><input type="checkbox">Eight incident runbooks reviewed.</label></li>
+<li><label><input type="checkbox">RPO/RTO, SLO and cost objectives accepted.</label></li>
+<li><label><input type="checkbox">Independent platform, security and SRE reviewers approve.</label></li>
+</ul>
+<h2 id="45-knowledge-check">45. Knowledge check</h2>
+<ol type="1">
+<li>Why must Karpenter run on independent bootstrap capacity?</li>
+<li>How do EKS access entries differ from Kubernetes RBAC?</li>
+<li>Why can Pod IP exhaustion block scaling even with spare CPU?</li>
+<li>What is the difference between ALB ip and instance target modes?</li>
+<li>Why is EBS topology relevant to stateful recovery?</li>
+<li>Why are snapshots not always application-consistent?</li>
+<li>How should GitLab CI and Argo CD divide deployment responsibilities?</li>
+<li>Why must a signing identity be verified in addition to the image digest?</li>
+<li>Why is EKS control-plane downgrade not a routine rollback plan?</li>
+<li>What evidence proves a recovered EKS platform is both secure and operational?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol type="1">
+<li>The controller needs somewhere to run when application capacity reaches zero.</li>
+<li>Access entries associate IAM identities with cluster access. RBAC bindings grant Kubernetes permissions, and EKS access policies can independently grant permissions.</li>
+<li>ENI limits, address exhaustion and fragmented prefixes can prevent Pod networking independently of CPU.</li>
+<li>IP targets receive traffic directly on Pod ports. Instance targets receive traffic on node ports.</li>
+<li>EBS volumes require compatible nodes in the volume AZ. Another AZ requires replicated data or new storage from recovery.</li>
+<li>A snapshot can miss application transaction boundaries or coordination across volumes.</li>
+<li>CI tests and verifies artifacts and proposes changes. Argo CD reconciles the approved desired state.</li>
+<li>The digest identifies bytes. Verified signer identity and provenance establish whether the build is trusted.</li>
+<li>Version rollback has time, support and compatibility limits and does not restore application data.</li>
+<li>Require the release trail, denial tests, audit records, transaction integrity, single-writer proof, measured downtime and data age, and independent sign-off.</li>
+</ol>
+<h2 id="46-references">46. References</h2>
+<ul>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">EKS rollback requirements</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">AWS recovery objectives</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html">IAM role session revocation</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">CSI snapshot lifecycle</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/jobs/job_artifacts/">GitLab job artifacts</a></p></li>
+<li><p><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform saved plans</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/restoring-eks.html">AWS Backup EKS restore behavior</a></p></li>
+<li><p><a href="https://docs.sigstore.dev/cosign/verifying/verify/">Cosign signature verification</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab job rules</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">Amazon EKS User Guide</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html">EKS Access Entries</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">EKS Pod Identity</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html">EKS Managed Node Groups</a></p></li>
+<li><p><a href="https://karpenter.sh/docs/">Karpenter</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">Amazon VPC CNI</a></p></li>
+<li><p><a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/">AWS Load Balancer Controller</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">EBS CSI</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/efs-csi.html">EFS CSI</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html">EKS Control Plane Logging</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">EKS Cluster Upgrades</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/">Argo CD</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/">GitLab CI/CD</a></p></li>
+</ul>
+<hr>
+<p><a href="069-eks-security-workload-identity-observability-upgrade-operations.html">← Previous · 069</a> · <a href="../index.html">GitOps index</a> · <a href="../15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Next · 071 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>
