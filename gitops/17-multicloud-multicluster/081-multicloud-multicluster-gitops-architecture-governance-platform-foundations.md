@@ -48,18 +48,20 @@ Choose based on failure domains, sovereignty, security, network reachability and
                     |
             Fleet governance contract
                     |
-          Argo CD / ApplicationSets
-             /         |         \
-          EKS         AKS        GKE
-           |           |          |
-       AppProject  AppProject  AppProject
-           |           |          |
-        workloads   workloads  workloads
+       Argo CD management namespace
+       AppProject + ApplicationSet
+              Applications
+             /     |      \
+          EKS     AKS     GKE
+           |       |       |
+       workloads workloads workloads
            \           |         /
          metrics / audit / SLO aggregation
                     |
             SRE incident command
 ~~~
+
+In this central model, the AppProject, ApplicationSet and generated Applications live on the management cluster. The application controller connects to each destination API. Losing that controller interrupts reconciliation. Existing workloads may continue serving while their dependencies remain available.
 
 ## 4. Multi-cloud is not multi-region DR
 
@@ -79,20 +81,29 @@ metadata:
   namespace: argocd
   labels:
     argocd.argoproj.io/secret-type: cluster
+    platform.example.com/cluster-id: eks-staging
+    platform.example.com/owner: platform
+    platform.example.com/security-tier: internal
     platform.example.com/provider: aws
     platform.example.com/environment: staging
     platform.example.com/region: us-east-1
     platform.example.com/tenant: shared
     platform.example.com/lifecycle: active
+  annotations:
+    platform.example.com/contact: platform@example.invalid
 type: Opaque
 stringData:
   name: eks-staging
-  server: https://REPLACE_WITH_API_ENDPOINT
+  server: https://eks-staging.example.invalid
+  namespaces: demo-staging
+  clusterResources: "false"
   config: |
     {}
 ~~~
 
 **Illustration only:** This is not a functional secure cluster registration. Never commit a live Argo CD cluster Secret or token to Git. Use a supported registration mechanism with short-lived/federated credentials or securely provisioned cluster credentials, narrow permissions and a tested rotation process. Treat labels as untrusted until governance validates them.
+
+For this exercise, require unique, immutable registration names equal to the inventory IDs. Bind each ID to the approved endpoint and provider resource identity. Reapprove replacements, even if they reuse a DNS name. Restrict the registration to the precreated demo-staging namespace. This narrows Argo CD discovery and management. Enforce the same scope at the remote API. Do not export raw Secret objects for inventory checks.
 
 ## 6. GitOps repository model
 
@@ -114,7 +125,7 @@ gitops/
       platform/
       applications/
   apps/
-    patient-api/
+    demo/
       base/
       overlays/
         staging/
@@ -157,7 +168,7 @@ Onboarding should be idempotent and independently reversible. Record who approve
 
 For EKS, use supported AWS identity and Kubernetes access mechanisms; for AKS, use Microsoft Entra and Azure identities; for GKE, use Google Cloud IAM and supported Kubernetes authentication.
 
-Argo CD remote cluster connectivity requires a Kubernetes API endpoint, usable authentication and RBAC. Human SSO to Argo CD does not automatically grant Argo CD controller access to remote clusters.
+Argo CD remote cluster connectivity requires a Kubernetes API endpoint, usable authentication and authorization through the configured Kubernetes or provider authorizer. Human SSO to Argo CD does not automatically grant Argo CD controller access to remote clusters.
 
 Where native cloud identity federation is available, prefer short-lived credentials and scoped permissions. Validate the exact Argo CD version and authentication plugin support before assuming a specific cloud auth configuration works.
 
@@ -180,14 +191,20 @@ spec:
     - https://gitlab.example.com/platform/gitops-apps.git
   destinations:
     - namespace: demo-staging
-      server: https://REPLACE_WITH_APPROVED_CLUSTER_ENDPOINT
+      server: https://eks-staging.example.invalid
+    - namespace: demo-staging
+      server: https://aks-staging.example.invalid
   clusterResourceWhitelist: []
-  namespaceResourceBlacklist:
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
     - group: ""
-      kind: ResourceQuota
+      kind: Service
 ~~~
 
-This is a sample and requires a real approved cluster endpoint. AppProject policies must be combined with Kubernetes RBAC and admission; AppProject restrictions alone are not a complete security boundary.
+The two exact URLs must match registered servers. Replace all example URLs consistently. Use the same reviewed repository as Section 12. The platform team provisions namespaces, quotas, service accounts and policy. The demo overlay contains only a Deployment and an internal ClusterIP Service. Restrict Service exposure and Pod templates through admission. A principal that creates workloads can indirectly use namespace Secrets and service accounts. Constrain volumes, identity selection, privilege and images even when direct Secret reads are denied.
+
+Restrict project and ApplicationSet writes to platform administrators. Deny alternate deployment paths via permissive projects, arbitrary Application edits, parameter overrides or direct cluster access. Check all effective destinations, including any project-scoped registrations.
 
 ## 12. ApplicationSet cluster generator
 
@@ -198,36 +215,81 @@ metadata:
   name: demo-staging-fleet
   namespace: argocd
 spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
   generators:
     - clusters:
         selector:
           matchLabels:
+            argocd.argoproj.io/secret-type: cluster
+            platform.example.com/tenant: shared
             platform.example.com/environment: staging
             platform.example.com/lifecycle: active
   template:
     metadata:
-      name: 'demo-{{name}}'
+      name: 'demo-{{ .nameNormalized }}'
+      namespace: argocd
     spec:
       project: staging-apps
       source:
         repoURL: https://gitlab.example.com/platform/gitops-apps.git
-        targetRevision: main
+        targetRevision: "0123456789abcdef0123456789abcdef01234567"
         path: apps/demo/overlays/staging
       destination:
-        server: '{{server}}'
+        server: '{{ .server }}'
         namespace: demo-staging
-      syncPolicy:
-        syncOptions:
-          - CreateNamespace=false
 ~~~
 
-**Safety:** The template deliberately omits automated sync and pruning. Validate generated Applications before enabling automation. The cluster selector can match the local cluster if labeled accordingly; audit inventory and generator results first.
+Replace the illustrative SHA with a reviewed Git commit. The generated Applications require manual sync. Precreate demo-staging. Compare the actual rendered manifests, including explicit namespaces, with the approved scope before authorizing sync. The Secret label excludes the default local cluster without a Secret. A registered local cluster with matching labels can still be selected.
+
+Three controls have different effects.
+
+- The template omits automated sync. A user with sync permission can still request pruning. Restrict manual actions and review each diff.
+- An effective create-update policy retains Applications when generator results shrink. Check controller policy and whether per-set overrides are enabled. A controller-wide policy can take precedence. Test with disposable resources before relying on this behavior. Retained Applications may still be synced and need explicit retirement.
+- preserveResourcesOnDeletion prevents the generator from adding the Argo CD resource deletion finalizer to new Applications. Inspect existing finalizers individually. Deleting the parent can still garbage-collect owned Applications. Never use parent deletion to pause rollout. Track any surviving workloads and their new owner.
 
 ## 13. ApplicationSet templating risks
 
 A malicious or mistaken cluster label can cause unintended placement. Limit who may edit Argo CD cluster Secrets and ApplicationSets. Use validated inventory metadata, separate staging/production controllers or projects, and explicit allowlists for critical destinations.
 
-Treat a broad selector change like a production deployment: review generated application diff and expected cluster count.
+Compare exact identities before applying a selector change and again before sync. For example, replacing AKS with an unapproved endpoint still yields two targets. Block that change. Also compare existing Applications with the proposed set to detect retained targets.
+
+This offline Python check takes a list of generated Application objects and an independently approved mapping from registration IDs to servers. Use a trusted render of the proposed revision. The example deliberately requires short DNS labels so normalization cannot merge distinct names.
+
+~~~python
+import re
+
+def check_targets(apps, approved, revision):
+    if not approved or len(set(approved.values())) != len(approved):
+        raise ValueError("Empty approval or duplicate server")
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Expected a reviewed commit ID")
+    expected = {}
+    for cluster, server in approved.items():
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?", cluster):
+            raise ValueError("Invalid registration ID")
+        expected["demo-" + cluster] = server
+    for app in apps:
+        meta, spec = app["metadata"], app["spec"]
+        name = meta["name"]
+        if meta["namespace"] != "argocd" or name not in expected:
+            raise ValueError("Unexpected or duplicate Application")
+        if spec["destination"] != {"server": expected.pop(name),
+                                   "namespace": "demo-staging"}:
+            raise ValueError("Wrong destination")
+        source = {"repoURL": "https://gitlab.example.com/platform/gitops-apps.git",
+                  "targetRevision": revision, "path": "apps/demo/overlays/staging"}
+        if (spec["project"] != "staging-apps" or spec["source"] != source
+                or "sources" in spec or spec.get("syncPolicy")):
+            raise ValueError("Unexpected project, source or sync policy")
+    if expected:
+        raise ValueError("Missing target")
+~~~
+
+Treat any exception as a failed check. Use the demo repository URL above or update both the check and manifests together. Run on proposed objects before API defaulting. This narrow check assumes a trusted inventory and renderer. It does not validate Kubernetes schemas, cloud identity, admission, permissions or live health.
 
 ## 14. Environment promotion
 
@@ -241,13 +303,13 @@ Build once -> sign immutable digest
           -> verify and continue / rollback
 ~~~
 
-Do not rebuild a different artifact for production. Promote the same verified digest and record each cluster's actual deployed imageID.
+Do not rebuild a different artifact for production. Promote the same verified digest. Recheck signatures, attestations and trust policy at each registry. Copying an image may omit associated evidence. For multi-platform artifacts map each runtime image identifier to its platform manifest and signed index.
 
 ## 15. Cohort-based rollout
 
 Partition clusters by environment, region, tenant and risk. Start with a synthetic canary cohort and proceed only after explicit health gates.
 
-Avoid fleet-wide automated sync of high-risk network, admission, RBAC or storage changes. For production, use independent approval and controlled waves.
+Avoid fleet-wide automated sync of high-risk network, admission, RBAC or storage changes. Changing one template revision updates desired state for the entire selected set. For this manual staging drill, grant sync only for named canary Applications and withhold broader sync rights. For independently pinned cohorts use disjoint generators or sets with separate reviewed revisions. Stop on stale metrics, missing clusters or SLO breaches. Reverting Git still requires a manual sync here.
 
 ## 16. Cloud identity boundaries
 
@@ -258,6 +320,10 @@ Avoid fleet-wide automated sync of high-risk network, admission, RBAC or storage
 | GKE | Google Cloud IAM, Kubernetes RBAC | Workload Identity Federation for GKE |
 
 Workload identities must be scoped to the correct cluster, namespace, service account and cloud resource. Never use one static cloud key across providers.
+
+- On EKS, verify the Pod Identity association for the cluster, namespace and service account, agent availability and SDK support. For IRSA verify OIDC issuer, audience and subject.
+- On AKS, match the federated credential to the cluster issuer and service account subject. Set the Pod template label `azure.workload.identity/use: "true"` and verify the intended client identity.
+- On GKE, identical namespace and service account names in a shared workload pool may represent the same principal. Separate trust domains or apply supported cluster conditions. Repeat negative tests from a second cluster.
 
 ## 17. Secret management
 
@@ -285,7 +351,7 @@ Use a common policy contract with provider-specific adapters. Test admission in 
 
 ## 21. Multi-cluster observability
 
-Standardize cluster_id, provider, region, environment, namespace, service, tenant and release revision as telemetry labels, subject to cardinality controls.
+Use bounded cluster, region, provider, environment and service labels. Estimate series count before adding namespace and tenant dimensions. Keep arbitrary tenant IDs and commit SHAs in controlled logs or deployment events. Exclude secrets and patient data.
 
 Aggregate service SLOs and incident context while preserving local audit ownership and data residency requirements. Monitor Argo CD sync duration, controller health, cluster API connectivity, image pulls, admission denial and workload health.
 
@@ -294,6 +360,8 @@ Aggregate service SLOs and incident context while preserving local audit ownersh
 Track per-cluster reconciliation SLO, fleet deployment completion, application availability, drift age and credential rotation age. Set numeric targets using measured baselines.
 
 A healthy Argo CD Application does not prove user-facing service health. Combine Kubernetes readiness with synthetic probes, application metrics and dependency checks.
+
+For a ten-minute rollout gate, count approved targets at the reviewed revision with successful sync, healthy resources and fresh passing probes. Divide by the full approved target count. Two healthy clusters and a third with missing telemetry yield 2/3 and block advancement. For request availability, divide total successful requests by total eligible requests across the same window. Check each cluster separately so a busy healthy cluster cannot mask a smaller outage. Treat absent or zero traffic as unknown and run probes.
 
 ## 23. Cost governance
 
@@ -346,11 +414,11 @@ Git desired state is not a backup of database content. A recovery cluster needs 
 1. Create dedicated staging remote identity.
 2. Grant namespace-scoped read/write as required.
 3. Verify permitted Deployment read.
-4. Verify denied Secret or cluster-scoped mutation.
+4. Check denied Secret get/list/watch, namespace creation and writes to a sibling namespace with authorization reviews under the actual identity. Never retrieve live Secret contents.
 5. Record audit events.
 6. Revoke test privileges.
 
-**Pass:** remote controller permissions are least-privileged.
+**Pass:** required demo operations succeed and all tested forbidden actions are denied. Inspect additional bindings and admission before signing off.
 
 ## 29. Lab D — Argo CD cluster registration
 
@@ -358,7 +426,7 @@ Git desired state is not a backup of database content. A recovery cluster needs 
 2. Register one disposable staging cluster.
 3. Validate Argo CD connectivity.
 4. Confirm identity and RBAC.
-5. Rotate or revoke registration credential.
+5. Rotate the disposable credential. Revoke old trust and test both renewal and already-issued sessions through expiry.
 6. Verify controlled recovery.
 
 **Pass:** onboarding and revocation are repeatable.
@@ -368,27 +436,27 @@ Git desired state is not a backup of database content. A recovery cluster needs 
 1. Create staging AppProject.
 2. Restrict repository and destination namespace.
 3. Sync permitted test application.
-4. Attempt unauthorized destination.
-5. Confirm denial.
+4. Validate a disposable Application against a reachable but unapproved staging destination without syncing.
+5. Require a project destination error. Connectivity failures are inconclusive.
 6. Restore reviewed configuration.
 
 **Pass:** projects enforce intended scope.
 
 ## 31. Lab F — ApplicationSet discovery
 
-1. Label two disposable cluster registrations as staging.
-2. Apply ApplicationSet with automated sync disabled.
-3. Inspect generated Application destinations.
-4. Add a third authorized staging cluster.
-5. Verify generated Application count.
-6. Remove test registration and observe cleanup plan.
+1. Prepare the EKS and AKS registrations with the labels from Section 5 and distinct approved IDs and endpoints. Keep production inaccessible.
+2. Verify Section 12 deletion settings and manual sync. Render the proposed two Applications in isolation. Run Section 13 against the signed inventory before applying.
+3. Verify both generated names, endpoints, namespace, project and revision. Check for unexpected existing Applications.
+4. Approve the third GKE endpoint and add its exact demo-staging destination to the AppProject before activating matching labels.
+5. Repeat the comparison for three targets. Hold all sync during the removal test.
+6. Mark GKE inactive. Expect two generator results and three existing Applications under effective create-update. Inspect finalizers, transfer or retire disposable resources under approval, retire the stale Application, remove its project destination, then revoke registration. Verify the two remaining targets.
 
 **Pass:** selectors generate only approved targets.
 
 ## 32. Lab G — Selector poisoning test
 
 1. Create disposable cluster inventory entry.
-2. Add misleading environment label.
+2. Change the environment in an offline copy and substitute an unauthorized endpoint while keeping the expected count.
 3. Verify governance detects mismatch with source of truth.
 4. Block production placement.
 5. Correct metadata.
@@ -402,7 +470,7 @@ Git desired state is not a backup of database content. A recovery cluster needs 
 2. Configure EKS IRSA/Pod Identity, AKS Workload ID and GKE WIF as applicable.
 3. Grant read-only synthetic cloud resource permission.
 4. Verify authorized read.
-5. Verify unauthorized write.
+5. Verify a harmless forbidden action against an expendable resource. Require an authorization error from the intended principal and repeat with an unrelated KSA.
 6. Revoke test grants.
 
 **Pass:** no cross-cloud static keys.
@@ -425,7 +493,7 @@ Git desired state is not a backup of database content. A recovery cluster needs 
 3. Replicate approved artifact to test registries.
 4. Verify digest equivalence.
 5. Deploy same digest in two clusters.
-6. Confirm running imageID.
+6. Reconcile runtime identifiers and platform manifests with the signed artifact as in Section 14.
 
 **Pass:** artifact provenance survives promotion.
 
@@ -444,8 +512,8 @@ Git desired state is not a backup of database content. A recovery cluster needs 
 
 1. Define common Pod security and registry policy.
 2. Deploy compliant synthetic workload on each cluster.
-3. Attempt privileged or untrusted workload.
-4. Verify admission denial where enforced.
+3. Submit separate server-side dry-run requests with one privilege or image violation each. Do not persist either workload.
+4. Identify each enforcing policy by its denial response. Record warnings separately. If dry-run is unsupported, leave the result pending.
 5. Review provider-specific exceptions.
 6. Archive policy evidence.
 
@@ -454,7 +522,7 @@ Git desired state is not a backup of database content. A recovery cluster needs 
 ## 38. Lab M — Drift detection
 
 1. Deploy approved GitOps revision.
-2. Introduce harmless synthetic drift.
+2. Change a tracked, non-ignored annotation on a disposable Deployment’s top-level metadata with self-heal disabled.
 3. Observe OutOfSync state.
 4. Review expected diff.
 5. Restore through approved reconciliation.
@@ -480,9 +548,9 @@ Git desired state is not a backup of database content. A recovery cluster needs 
 3. Identify reconciliation and promotion impact.
 4. Restore controller from reviewed configuration.
 5. Validate cluster registrations and Application state.
-6. Record RTO, gaps and follow-up work.
+6. Record the recovery target, estimated timeline, gaps and follow-up work. Measure actual downtime in a separate drill.
 
-**Pass:** controller outage does not cause uncontrolled cluster mutation.
+**Pass:** participants identify write controls and recovery owners. A tabletop cannot establish actual recovery time.
 
 ## 41. Troubleshooting — eighteen scenarios
 
@@ -502,8 +570,8 @@ Git desired state is not a backup of database content. A recovery cluster needs 
 | 12 | Secret retrieval fails | Provider IAM/CSI | Restore least privilege |
 | 13 | ImagePullBackOff | Registry IAM/egress | Fix pull path |
 | 14 | Admission rejects app | Policy/signature | Fix compliant artifact |
-| 15 | Cluster OutOfSync | Drift/ignored differences | Review diff |
-| 16 | Rollout stalls | PDB/quota/health | Restore capacity |
+| 15 | Application OutOfSync | Live differences or pending revision | Review diff |
+| 16 | Rollout stalls | Quota, scheduling or readiness | Restore capacity |
 | 17 | Fleet metrics missing | Label/export pipeline | Repair telemetry |
 | 18 | Controller recovery fails | Missing credentials/config | Restore approved bootstrap |
 
@@ -519,11 +587,11 @@ Git desired state is not a backup of database content. A recovery cluster needs 
 
 ## 43. Runbook — ApplicationSet targeting incident
 
-1. Freeze affected ApplicationSet promotions.
+1. Block new syncs and automated writes, including manual overrides. Inspect in-flight operations and fence unauthorized access.
 2. Inspect selector, generated Applications and cluster metadata.
 3. Compare against authoritative inventory.
-4. Remove unauthorized destinations through reviewed GitOps change.
-5. Protect stateful resources from unsafe prune.
+4. Inspect owner references, deletion policy, pending operations, finalizers and volume retention before changing selectors. Preserve evidence and secure backups.
+5. Correct placement under review. Explicitly retire retained Applications and transfer or recover affected resources without destructive pruning.
 6. Verify target count and AppProject restrictions.
 7. Record blast radius and RCA.
 
@@ -551,10 +619,10 @@ Git desired state is not a backup of database content. A recovery cluster needs 
 
 1. Declare impact and freeze risky promotions.
 2. Verify existing workloads continue operating.
-3. Restore Argo CD controller and configuration from approved backup/IaC.
+3. Fence the former controller and restore from approved backup/IaC with outbound mutation blocked.
 4. Recover repository access and cluster registrations.
 5. Inspect generated Applications before enabling sync.
-6. Verify reconciliation and application SLO.
+6. Compare intended and actual targets, revision and pending deletes. Restore one canary write path and verify reconciliation and client SLO before expanding.
 7. Document RTO and resilience improvements.
 
 ## 47. Evidence template
@@ -607,7 +675,7 @@ Cost, approver and reviewer:
 - [ ] Network and admission policies enforced locally.
 - [ ] Drift detection and safe reconciliation tested.
 - [ ] Fleet telemetry and incident routing validated.
-- [ ] Fifteen hands-on labs completed.
+- [ ] Fourteen practical labs and one outage tabletop completed.
 - [ ] Eighteen troubleshooting scenarios reviewed.
 - [ ] Five production runbooks validated.
 - [ ] Recovery and FinOps review signed off.
@@ -626,6 +694,14 @@ Cost, approver and reviewer:
 10. How can fleet telemetry preserve attribution without excessive cardinality?
 
 ## 51. References
+
+- [ApplicationSet modification policies](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)
+- [Application deletion and finalizers](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/)
+- [AppProject specification](https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/)
+- [Kubernetes RBAC good practices](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
+- [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
+- [AKS Workload ID](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
+- [GKE identity sameness](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 
 - [Argo CD cluster management](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/#clusters)
 - [Argo CD ApplicationSet](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/)
