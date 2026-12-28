@@ -510,7 +510,15 @@ Nine Bash blocks passed syntax checks. Checked two Services, a Rollout and an An
 
 No live cluster execution. Controller behavior, telemetry completeness, promotion authorization, connection draining, capacity under failure, rollback timing and continuity remain unverified.
 
-Next review starts at Chapter 059.
+## Chapter 059 findings · 2026-12-27
+
+Reviewed sections 1–30 including eight lab procedures in [e8bd827](https://github.com/sssamant21/platform-engineering-tutorials/commit/e8bd827031fa89b4a27fce18fdf2955555c02172). Added integer basis-point assignment, a staging JSON validator, volume-aware PromQL and an exact binomial allocation check. Distinguished enrollment ramps from fixed experimental arms and assignment imbalance from exposure logging loss.
+
+Two Python processes agreed on 10,000 synthetic identities across different hash seeds. Seven thresholds preserved membership (1,047 at 10%, 2,575 at 25%). Verified valid configuration and 13 rejection cases including expiry and duplicate keys. Balanced and skewed samples produced the expected decisions. GitLab CI schema validation and 14 promtool cases passed with floating-point tolerance for histogram interpolation. Both neighboring chapter links resolved.
+
+Offline fixtures only. The configuration is deliberately expired. Live CI, provider access controls, telemetry completeness, cache expiry, kill-switch propagation and application recovery remain unverified.
+
+Next review starts at Chapter 060.
 
 ## Chapter status
 
@@ -574,7 +582,7 @@ Next review starts at Chapter 059.
 | [056](12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.md) | Reviewed and corrected | Offline schema, lint and metric checks passed, live rollouts pending |
 | [057](12-progressive-delivery-advanced-deployment-strategies/057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md) | Reviewed and corrected | Offline routing, schema and metric checks passed, live canary pending |
 | [058](12-progressive-delivery-advanced-deployment-strategies/058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md) | Reviewed and corrected | Offline blue-green, HTTP and analysis checks passed, live cutover pending |
-| [059](12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.md) | Pending | Unverified |
+| [059](12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.md) | Reviewed and corrected | Offline cohort, policy and metric checks passed, live provider tests pending |
 | [060](12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md) | Pending | Unverified |
 | [061](13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md) | Pending | Unverified |
 | [062](13-secrets-policy-workload-identity/062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md) | Pending | Unverified |
