@@ -794,7 +794,13 @@ Reviewed sections 1–14, 18 exercises, 20 troubleshooting scenarios and eight r
 
 Passed two Bash syntax checks, YAML parsing for CI and the ConfigMap, 16 mocked preflight cases, three local plan cases and 57 synthetic decision checks. The runner image is a placeholder. GitLab CI Lint and permissions, Kubernetes admission, isolated Velero restore, database fencing, client transactions, rollback and timed recovery remain pending.
 
-Next review starts at Chapter 095.
+## Chapter 095 findings · 2026-12-28
+
+Reviewed sections 1–12, 18 labs, 20 troubleshooting scenarios and eight runbooks in [d994d6e](https://github.com/sssamant21/platform-engineering-tutorials/commit/d994d6ec2db4b7088afaadc03bcb335a66f36bfb). Verified Part 19 index entries 091–095. Added a recovery decision timeline, signed mirror verification and a scorecard with mandatory gates. Clarified restore scope, PostgreSQL replay and fencing, transaction evidence and safe failback.
+
+Bash syntax and six local Git mirror cases passed using temporary SSH keys. The Python assessment passed all 512 artifact combinations, 54 missing or invalid gate cases and six timing checks. No live recovery was executed. Part 19 operational signoff remains pending isolated bootstrap, restore, fencing, outage, cutover, failback and measured recovery evidence.
+
+Next review starts at Chapter 096.
 
 ## Chapter status
 
@@ -894,7 +900,7 @@ Next review starts at Chapter 095.
 | [092](19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) | Reviewed and corrected | Offline checks passed, live restore and failover drills pending |
 | [093](19-enterprise-reliability-disaster-recovery/093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md) | Reviewed and corrected | Offline checks passed, live continuity drills pending |
 | [094](19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md) | Reviewed and corrected | Offline checks passed, live recovery automation pending |
-| [095](19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md) | Pending | Unverified |
+| [095](19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md) | Reviewed and corrected | Offline checks passed, live capstone pending |
 | [096](20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md) | Pending | Unverified |
 | [097](20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) | Pending | Unverified |
 | [098](20-final-enterprise-gitops-capstone/098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md) | Pending | Unverified |
