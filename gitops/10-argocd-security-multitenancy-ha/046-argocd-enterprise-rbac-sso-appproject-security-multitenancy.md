@@ -174,10 +174,14 @@ for subject in platform-demo-observers platform-demo-dev-operators \
   check_access No "$subject" override applications demo-platform/demo-app-dev
   check_access No "$subject" create applicationsets demo-platform/demo-multisource
   check_access No "$subject" update projects demo-platform
+  check_access No "$subject" create applications demo-platform/demo-app-prod
+  check_access No "$subject" create repositories demo-platform/other
+  check_access No "$subject" create exec demo-platform/demo-app-dev
+  check_access No "$subject" get logs demo-platform/demo-app-prod
 done
 ```
 
-Expect 80 decisions, including 10 allows and 70 denials. These are individual subject checks against a local file. They cannot establish SSO membership, session revocation or the deployed policy.
+Expect 100 decisions, including 10 allows and 90 denials. These are individual subject checks against a local file. They cannot establish SSO membership, session revocation or the deployed policy.
 
 For live checks use [Chapter 038](../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) helpers in a verified session. Sign in separately as each approved non-admin test user. Repeat the matrix with `lab_argo account can-i` and capture redacted decisions. For the Dev group alone expect yes, yes, no and no in order.
 
@@ -304,7 +308,15 @@ def require(ok, why):
     if not ok:
         raise SystemExit(why)
 
-doc = yaml.safe_load(Path("demo-platform.yaml").read_text(encoding="utf-8"))
+class Unique(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep=deep)
+        if len(result) != len(node.value):
+            raise ValueError("duplicate mapping key")
+        return result
+
+doc = yaml.load(Path("demo-platform.yaml").read_text(encoding="utf-8"), Loader=Unique)
+require(set(doc) == {"apiVersion", "kind", "metadata", "spec"}, "Unexpected Project field")
 require(doc["kind"] == "AppProject" and doc["apiVersion"] == "argoproj.io/v1alpha1"
         and doc["metadata"] == dict(name="demo-platform", namespace="argocd"), "Identity")
 spec = doc["spec"]

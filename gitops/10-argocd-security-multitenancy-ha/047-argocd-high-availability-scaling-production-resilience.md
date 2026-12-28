@@ -221,9 +221,13 @@ read -r -p "Retype the approved Pod name to evict: " confirm
 current=$(server_uid)
 [[ "$current" == "$uid" ]] || exit 1
 lab_kube -n argocd get pdb argocd-server -o json |
-  jq -e '.status.observedGeneration == .metadata.generation and
+  jq -e '.metadata.deletionTimestamp == null and
+         .spec.selector == {matchLabels:{"app.kubernetes.io/name":"argocd-server",
+                                        "app.kubernetes.io/instance":"argocd"}} and
+         .spec.minAvailable == 1 and .metadata.generation != null and
+         .status.observedGeneration == .metadata.generation and
          .status.expectedPods == 2 and .status.currentHealthy == 2 and
-         .status.disruptionsAllowed >= 1' >/dev/null
+         (.status.disruptionsAllowed | type == "number" and . >= 1)' >/dev/null
 jq -n --arg name "$pod" --arg uid "$uid" '
   {apiVersion:"policy/v1",kind:"Eviction",
    metadata:{name:$name,namespace:"argocd"},deleteOptions:{preconditions:{uid:$uid}}}' |
@@ -239,19 +243,27 @@ Use the [Chapter 045](../09-argocd-applications-applicationsets/045-argocd-appli
 ```bash
 set -eu -o pipefail
 app=demo-app-staging
+read -r -p "Recorded demo-multisource parent UID: " expected_uid
+[[ -n "$expected_uid" ]] || exit 1
 read -r -p "Approved values commit: " rev
 [[ "$rev" =~ ^[0-9a-f]{40}$ && ! "$rev" =~ ^0{40}$ ]] || exit 1
 check_staging() {
   lab_argo app get "$app" --app-namespace argocd --hard-refresh --timeout 60 -o json |
-    jq -e --arg rev "$rev" '
+    jq -e --arg rev "$rev" --arg uid "$expected_uid" '
       .metadata.name == "demo-app-staging" and .metadata.namespace == "argocd" and
       .spec.project == "demo-platform" and
       .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-staging"} and
-      (.spec.sources | length) == 2 and .spec.sources[0].chart == "demo-app" and
-      .spec.sources[0].targetRevision == "0.1.0" and
-      .spec.sources[0].helm.valueFiles == ["$values/environments/staging/values.yaml"] and
-      .spec.sources[1].ref == "values" and .spec.sources[1].targetRevision == $rev and
-      .spec.syncPolicy.automated == null and .operation == null and
+      .metadata.deletionTimestamp == null and .spec.source == null and
+      (.metadata.ownerReferences | length) == 1 and
+      (.metadata.ownerReferences[0] | .name == "demo-multisource" and
+       .kind == "ApplicationSet" and .controller == true and .uid == $uid) and
+      .spec.sources == [
+        {repoURL:"https://charts.example.com",chart:"demo-app",targetRevision:"0.1.0",
+         helm:{valueFiles:["$values/environments/staging/values.yaml"]}},
+        {repoURL:"https://gitlab.example.com/platform/demo-gitops-values.git",
+         targetRevision:$rev,ref:"values"}] and
+      (.spec.ignoreDifferences // []) == [] and
+      (.spec.syncPolicy // {}) == {} and .operation == null and
       .status.sync.revisions == ["0.1.0",$rev] and
       .status.sync.status == "Synced" and .status.health.status == "Healthy" and
       .status.operationState.phase == "Succeeded" and

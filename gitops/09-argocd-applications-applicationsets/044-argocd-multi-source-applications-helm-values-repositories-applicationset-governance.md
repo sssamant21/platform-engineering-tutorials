@@ -262,10 +262,17 @@ app=demo-app-dev
 read -r -p "Approved values commit: " rev
 [[ "$rev" =~ ^[0-9a-f]{40}$ && ! "$rev" =~ ^0{40}$ ]] || exit 1
 pins=(--source-positions 1 --revisions 0.1.0 --source-positions 2 --revisions "$rev")
+read -r -p "Enter standalone or the recorded demo-multisource parent UID: " owner
+[[ -n "$owner" ]] || exit 1
 verify_pair() {
   lab_argo app get "$app" --app-namespace argocd --refresh -o json |
-    jq -e --arg rev "$rev" '
+    jq -e --arg rev "$rev" --arg owner "$owner" '
       .metadata.name == "demo-app-dev" and .metadata.namespace == "argocd" and
+      (if $owner == "standalone" then (.metadata.ownerReferences // []) == []
+       else (.metadata.ownerReferences | length) == 1 and
+         (.metadata.ownerReferences[0] | .kind == "ApplicationSet" and .controller == true and
+           .name == "demo-multisource" and .uid == $owner) end) and
+      (.metadata.finalizers // []) == [] and
       .spec.project == "demo-platform" and .spec.source == null and
       .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-dev"} and
       .spec.sources == [
@@ -382,7 +389,8 @@ lab_argo appset generate "$parent" --appset-namespace argocd -o yaml
 Require exactly the four section 13 identities. Compare Dev with section 6, then verify the other three differ only in name, destination namespace and overlay path. Confirm both sources in order, the fixed Project and manual sync. Stop on any discrepancy. After separate approval create once.
 
 ```bash
-lab_kube create -n argocd -f "$parent"
+created_uid=$(lab_kube create -n argocd -f "$parent" -o jsonpath='{.metadata.uid}')
+printf 'Record parent UID: %s\n' "${created_uid:?missing parent UID}"
 lab_kube get applicationsets.argoproj.io demo-multisource -n argocd \
   -o jsonpath='{.metadata.uid}{"\n"}{.status.conditions[*].type}{"\n"}'
 lab_kube get applications.argoproj.io -n argocd -o json |

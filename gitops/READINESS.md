@@ -8,7 +8,7 @@
 
 ## Detailed verification in progress
 
-**2026-12-28 · Baseline [cecce70](https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654).** The previous source table samples one claim per chapter. The expanded review includes course-wide checks with [detailed evidence for Chapters 001–010](#governance-and-recovery-evidence), [Chapters 011–020](#gitlab-ci-and-runner-verification), [Chapters 021–030](#container-supply-chain-and-kubernetes-delivery-verification) and [Chapters 031–040](#helm-and-argo-cd-verification). Live control validation remains open. Detailed verification of Chapters 041–100 is pending. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.
+**2026-12-28 · Baseline [cecce70](https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654).** The previous source table samples one claim per chapter. The expanded review includes course-wide checks with [detailed evidence for Chapters 001–010](#governance-and-recovery-evidence), [Chapters 011–020](#gitlab-ci-and-runner-verification), [Chapters 021–030](#container-supply-chain-and-kubernetes-delivery-verification), [Chapters 031–040](#helm-and-argo-cd-verification) and [Chapters 041–050](#applicationsets-and-fleet-verification). Live control validation remains open. Detailed verification of Chapters 051–100 is pending. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.
 
 ### Foundations evidence
 
@@ -113,11 +113,32 @@ Additional checks outside that script used checksum-verified upstream CLIs. On e
 
 Open checks include remote OCI push and verified pull, live install, upgrade, automatic recovery and uninstall, GitLab approvals, SSO, effective permissions, server reconciliation, synchronization, prune, drift repair, traffic and recovery timing. The 60 standalone ShellCheck warnings in this batch concern shared variables and later function arguments. Use the documented session boundaries.
 
+### ApplicationSets and fleet verification
+
+Reviewed Chapters 041–050 against [1c3628f](https://github.com/sssamant21/platform-engineering-tutorials/commit/1c3628fdf60171afb98691e091793426ce436395). The batch contains 239 numbered sections and 158 fenced examples. Counts below refer to distinct scenarios, independent of how many times the suite runs.
+
+| Chapter | Findings and evidence |
+| --- | --- |
+| 041 | Checked the four saved Applications and 20 rendered identities. The ownership checker now rejects redirected files, unexpected sources, policies, repeated kinds and duplicate YAML keys. It covers the exact namespaced resources of this chart. |
+| 042 | Checked four List elements, matching templates and ownership. Chapter 039 rejects managed children. Added a generated-child check that requires the recorded parent UID, name and controller reference. [Deletion behavior](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/) depends on ownership and finalizers. |
+| 043 | Repeated the ownership checks for the Git generator. Rejected incorrect inventory names, duplicate JSON keys and extra files. The local substitution handles one expression. [Git file globbing](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Git-File-Globbing/) and controller generation need server verification. |
+| 044 | Rebuilt the local dependency and packaged and rendered four overlays. The ordered [chart and Git sources](https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/) must match the expected version and commit. The Dev check now distinguishes a standalone Application from a generated one. |
+| 045 | The validator now checks the full Project, parent and values inventory. Tested the zero placeholder in offline mode, a synthetic nonzero pin and mismatched configuration. Across 042–045 and 047, 32 simulated checks exercised generated inventories, target ownership and source pairs. |
+| 046 | The Argo CD CLI validated the local policy and returned 10 allows and 90 denials. Added negative checks for production Application creation, repositories, exec and logs. The Project validator rejected duplicate keys and a changed destination. |
+| 047 | Verified [chart 10.20.14](https://github.com/argoproj/argo-helm/releases/download/argo-cd-10.20.14/argo-cd-10.20.14.tgz) against the SHA-256 in the lesson. Each Helm version rendered 76 objects with Kubernetes 1.34.1 capabilities. All passed strict 1.34 schema checks. Checked eight workloads, five budget selectors and replica minima, hard anti-affinity and the ApplicationSet leader-election setting. Five simulated eviction cases checked the payload and rejection paths. The API server received no eviction. |
+| 048 | The local policy returned two allows and 20 denials. Tested the approved canary Project and the deliberately insecure fixture. Four synthetic snapshots checked a valid marker, immutability, unexpected binary data and missing resource version. Recovery requires the original UID and a changed version. |
+| 049 | Four simulated remote identity checks exercised the API URL, namespace UID and management endpoint exclusion. Six fleet cases checked the two expected registrations, ownership, membership, destination and sync policy. Reviewed direct Role grants separately from [indirect access through workload creation](https://kubernetes.io/docs/concepts/security/rbac-good-practices/). |
+| 050 | The global policy returned four allows and 38 denials. Built both tenant overlays with kubectl and exercised 12 simulated workflows with the Chapter 038 login variable read-only. The tenant endpoint is separate. Checks reject a different API, project, stale generation, wrong deployed image and unhealthy status. |
+
+Run `python scripts/test_gitops_fleet.py /path/to/argo-cd-10.20.14.tgz` with a trusted checkout in an isolated Linux workspace. The script imports the Chapter 031–040 harness and executes lesson code. Use Python 3.12, PyYAML, Bash, jq, kubectl 1.35.0, Argo CD CLI 3.6.7 and Helm 3.22.0 or 4.0.0. The strict HA schema checks ran separately with kubernetes-validate 1.34.1. The 164 file-based RBAC checks used the actual CLI. Shell fixtures supplied synthetic API responses for the operational checks. The 40 ShellCheck warnings in this batch concern variables passed between snippets or supplied by the session.
+
+Open checks include server-side ApplicationSet generation, controller policy and finalizers, live Git and chart fetches, SSO claims, effective cluster permissions, credential rotation, admission, synchronization, traffic, disruption and failover timing, and remote recovery. No registration, credential, workload or cluster was changed.
+
 ### Course-wide example checks
 
-- Enumerated 1,540 fenced blocks and 20,755 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.
+- Enumerated 1,542 fenced blocks and 20,760 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.
 - In addition to the original syntax checks, parsed 17 HCL blocks, 14 PromQL blocks and one TOML block. Checked Bash syntax in 218 script-bearing YAML mappings across 58 chapters. Sixteen needs references in Chapters 012, 016, 018, 019, 020 and 087 point outside the individual example. Resolve them in the assembled pipeline with GitLab CI Lint before accepting the dependency graph.
-- ShellCheck 0.12.0 found no error-level findings across 599 standalone Bash blocks. The 16 directory warnings were resolved. Of 305 remaining warnings in Chapters 021–100, 303 concern variable use or assignment across isolated snippets. Review their session prerequisites before execution. Chapter 034 passes arguments to fault_upgrade in a later block. Chapter 071 assigns a literal resource group name.
+- ShellCheck 0.12.0 found no error-level findings across 601 standalone Bash blocks. The 16 directory warnings were resolved. Of 313 remaining warnings in Chapters 021–100, 311 concern variable use or assignment across isolated snippets. Review their session prerequisites before execution. Chapter 034 passes arguments to fault_upgrade in a later block. Chapter 071 assigns a literal resource group name.
 - Checked 163 native Kubernetes manifests against strict 1.35 schemas. Checked 84 custom resources against served versions of 25 upstream CRDs using structural JSON Schema checks. These do not evaluate webhook behavior, CEL, controller reconciliation, CRD-specific Kubernetes extensions or admission defaults.
 - Rendered eight Kustomization files in six overlay builds across Chapters 050, 051, 055 and 074. Checked namespaces, selectors, image and replica overrides where configured. The Chapter 074 mount is a patch. Validated the resulting Deployment and its read-only CSI mount. Checked the Chapter 063 constraint against its template kind and dry-run mode and the Chapter 078 BackendConfig against the Service port mapping and namespace. These ten documents have composition checks only.
 - The remaining review includes prose, tables, command semantics, embedded code, negative paths, cloud and product version constraints, live operations and recovery procedures. Preserve evidence per claim. Keep unrun checks open.
@@ -151,7 +172,7 @@ Run `python gitops/check_gitops.py` from the repository root with Python 3.11 or
 | Index and tracker | 100 unique files, matching first headings and reviewed rows |
 | Chapter navigation | 298 footer destinations, including 100 index returns and 198 adjacent chapter links |
 | Local targets | All Markdown paths and internal fragments resolved in the Pandoc GFM render |
-| Bash | 599 blocks passed syntax checks |
+| Bash | 601 blocks passed syntax checks |
 | Python | 118 parsed, including two Chapter 008 method fragments in class context |
 | JSON | 30 parsed, including the Chapter 033 object member in a wrapper |
 | YAML | 391 parsed, including composition of the Chapter 018 GitLab-specific tag |
@@ -168,7 +189,7 @@ Separately ran the reviewed Python examples from Chapters 093–100 in an isolat
 
 ## Reference coverage
 
-The final chapters contain 1,462 external link occurrences across 581 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
+The final chapters contain 1,464 external link occurrences across 581 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
 
 | Method | Distinct URLs | Limitation |
 |---|---:|---|

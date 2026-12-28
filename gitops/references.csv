@@ -415,7 +415,7 @@ url,chapters,method,alternate_source
 "https://kubernetes.io/docs/concepts/security/multi-tenancy/","Ch001 Ch002","web",""
 "https://kubernetes.io/docs/concepts/security/pod-security-admission/","Ch063 Ch069 Ch074 Ch079 Ch083","web",""
 "https://kubernetes.io/docs/concepts/security/pod-security-standards/","Ch017 Ch021 Ch026 Ch028 Ch030 Ch035 Ch050 Ch083 Ch098","web",""
-"https://kubernetes.io/docs/concepts/security/rbac-good-practices/","Ch017 Ch081 Ch083 Ch096 Ch100","web",""
+"https://kubernetes.io/docs/concepts/security/rbac-good-practices/","Ch017 Ch049 Ch050 Ch081 Ch083 Ch096 Ch100","web",""
 "https://kubernetes.io/docs/concepts/security/secrets-good-practices/","Ch027 Ch061 Ch065","web",""
 "https://kubernetes.io/docs/concepts/security/service-accounts/","Ch027 Ch046","web",""
 "https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/","Ch028 Ch030","web",""
