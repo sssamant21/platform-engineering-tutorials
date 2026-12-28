@@ -550,7 +550,15 @@ Five Bash blocks passed syntax checks. Validated four native policy/binding obje
 
 Local CEL used dynamic types. API-server compilation, actual bindings, webhook enforcement, Pod Security Admission, background reports, GitLab and Argo CD integration, exception expiry and recovery remain unverified.
 
-Next review starts at Chapter 064.
+## Chapter 064 findings · 2026-12-28
+
+Reviewed sections 1–39 including ten lab procedures in [32703bb](https://github.com/sssamant21/platform-engineering-tutorials/commit/32703bb46d48ffab5776cb46bf9a1b573bfc00d5). Restricted release jobs to protected default-branch pushes, passed explicit evidence artifacts between jobs, added package and signed claims exercises, clarified digest mutation and moved rollback verification before revert.
+
+Eight Bash examples passed syntax checks. Checked the GitLab schema and artifact dependencies, Cosign 2.6.1 command help, three CycloneDX cases using Syft 1.32.0 local fixtures, three simulated Pod inventories and both adjacent links. Six synthetic JSON signatures verified locally. The claims helper accepted one expected build and rejected five mismatches.
+
+Offline checks only. No live registry, Cosign OIDC or KMS signing, DSSE and transparency-log verification, Grype database scan, CI execution, admission enforcement or recovery trial. Synthetic signatures do not establish supply-chain trust.
+
+Next review starts at Chapter 065.
 
 ## Chapter status
 
@@ -619,7 +627,7 @@ Next review starts at Chapter 064.
 | [061](13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md) | Reviewed and corrected | Offline schema and simulated status checks passed, live identity and rotation pending |
 | [062](13-secrets-policy-workload-identity/062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md) | Reviewed and corrected | Offline SOPS rotation and strict sealing passed, live integration pending |
 | [063](13-secrets-policy-workload-identity/063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md) | Reviewed and corrected | Offline CEL, gator and Kyverno tests passed, live admission pending |
-| [064](13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md) | Pending | Unverified |
+| [064](13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md) | Reviewed and corrected | Offline claims, SBOM and CI checks passed, live verification pending |
 | [065](13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.md) | Pending | Unverified |
 | [066](14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) | Pending | Unverified |
 | [067](14-amazon-eks/067-eks-managed-node-groups-karpenter-production-capacity-automation.md) | Pending | Unverified |
