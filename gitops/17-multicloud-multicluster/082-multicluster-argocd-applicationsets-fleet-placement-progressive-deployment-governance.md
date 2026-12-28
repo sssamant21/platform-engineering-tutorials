@@ -29,15 +29,16 @@
                                 |
                       approved inventory metadata
                                 |
-                        ApplicationSet controller
-                      /          |            \
-                 EKS cluster  AKS cluster   GKE cluster
-                     |            |            |
-                 AppProject    AppProject   AppProject
-                     |            |            |
-                Application   Application  Application
-                      \           |           /
-                         rollout cohort
+                 Management cluster (argocd)
+                 ApplicationSet controller
+                                |
+                generated Applications + AppProject
+                                |
+                     application controller
+                       /        |        \
+                     EKS       AKS       GKE
+                       \        |        /
+                        cohort evidence
                                 |
                        health / SLO gates
                                 |
@@ -65,7 +66,9 @@ Check exact ApplicationSet CRD/controller version before adopting newer generato
 
 ~~~yaml
 clusters:
-  - id: eks-staging-us-east-1
+  - id: eks-staging
+    server: https://eks-staging.example.invalid
+    lifecycle: active
     provider: aws
     environment: staging
     region: us-east-1
@@ -73,7 +76,9 @@ clusters:
     cohort: canary
     owner: platform-sre
     approved: true
-  - id: aks-staging-eastus
+  - id: aks-staging
+    server: https://aks-staging.example.invalid
+    lifecycle: active
     provider: azure
     environment: staging
     region: eastus
@@ -81,7 +86,9 @@ clusters:
     cohort: wave-2
     owner: platform-sre
     approved: true
-  - id: gke-staging-us-central1
+  - id: gke-staging
+    server: https://gke-staging.example.invalid
+    lifecycle: active
     provider: gcp
     environment: staging
     region: us-central1
@@ -93,6 +100,8 @@ clusters:
 
 This is a governance input, not an ApplicationSet manifest. Validate it against actual registered cluster identity, server endpoint, approval state and ownership. Cluster labels are mutable metadata, not a security boundary.
 
+Use a fresh, isolated management installation for this exercise, with the Chapter 081 registration convention. Do not run both chapters' controllers against the same demo resources. Provision the three demo-staging namespaces and Section 12 project first. Replace reserved example endpoints, repository and synthetic 40-character commits consistently. Verify each registration name, cloud resource ID and TLS identity against a separate trusted record. Mirror cohort, tenant, lifecycle and environment as labels and serialize approved as the string "true". Keep inventory changes and label writes under independent review.
+
 ## 5. Cluster generator
 
 ~~~yaml
@@ -102,28 +111,36 @@ metadata:
   name: fleet-demo-canary
   namespace: argocd
 spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
   generators:
     - clusters:
         selector:
           matchLabels:
+            argocd.argoproj.io/secret-type: cluster
+            platform.example.com/tenant: shared
+            platform.example.com/lifecycle: active
             platform.example.com/environment: staging
             platform.example.com/cohort: canary
             platform.example.com/approved: "true"
   template:
     metadata:
-      name: 'demo-{{name}}'
+      name: 'demo-{{ .nameNormalized }}'
+      namespace: argocd
+      labels:
+        cohort: canary
     spec:
       project: fleet-staging
       source:
-        repoURL: https://gitlab.example.com/platform/gitops.git
-        targetRevision: main
+        repoURL: https://gitlab.example.com/platform/gitops-apps.git
+        targetRevision: "1111111111111111111111111111111111111111"
         path: apps/demo/overlays/staging
       destination:
-        server: '{{server}}'
+        server: '{{ .server }}'
         namespace: demo-staging
-      syncPolicy:
-        syncOptions:
-          - CreateNamespace=false
 ~~~
 
 This example intentionally omits automated sync and pruning. Require reviewed cluster registration labels and an AppProject allowlist. If the local Argo CD cluster is registered and matches the selector, it may be included.
@@ -137,45 +154,64 @@ metadata:
   name: fleet-demo-explicit
   namespace: argocd
 spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
   generators:
     - list:
         elements:
-          - clusterName: eks-staging
-            server: https://REPLACE_WITH_EKS_API
           - clusterName: aks-staging
-            server: https://REPLACE_WITH_AKS_API
+            server: https://aks-staging.example.invalid
+          - clusterName: gke-staging
+            server: https://gke-staging.example.invalid
   template:
     metadata:
-      name: 'demo-{{clusterName}}'
+      name: 'demo-{{ .clusterName }}'
+      namespace: argocd
+      labels:
+        cohort: wave-2
     spec:
       project: fleet-staging
       source:
-        repoURL: https://gitlab.example.com/platform/gitops.git
-        targetRevision: main
+        repoURL: https://gitlab.example.com/platform/gitops-apps.git
+        targetRevision: "2222222222222222222222222222222222222222"
         path: apps/demo/overlays/staging
       destination:
-        server: '{{server}}'
+        server: '{{ .server }}'
         namespace: demo-staging
 ~~~
 
-Explicit lists make rollout targets easy to review, but server values must be verified and access scoped. Do not copy unvalidated endpoints into production.
+This list pins wave-2 to the previous release while EKS tests the candidate. It ignores registration labels, including revocation of approval. Compare both sets against active approved inventory before every change and sync. Require exactly one owner for each Application name and each destination workload. A different Application name can still claim the same Deployment. Block unexpected targets, including retained Applications. Verify that the actual list registrations exist.
 
 ## 7. Git directory generator
 
 ~~~yaml
 generators:
   - git:
-      repoURL: https://gitlab.example.com/platform/gitops.git
-      revision: main
+      repoURL: https://gitlab.example.com/platform/gitops-apps.git
+      revision: "1111111111111111111111111111111111111111"
       directories:
         - path: clusters/staging/*
 ~~~
 
-This is an ApplicationSet generator fragment. A new matching directory can generate an Application; gate directory additions with schema validation and CODEOWNERS.
+Use this fragment instead of the Section 5 generators in an offline copy. Change the template name to `demo-{{ .path.basename }}`, the source path to `{{ .path.path }}` and the destination to a fixed approved EKS server. Allow only the eks-staging directory for this single-server example. A new matching directory would target that same server. Validate the rendered resource identities and require owner approval on directory additions.
 
 ## 8. Git file generator
 
 Use reviewed JSON/YAML inventory records with a defined schema. Validate required keys, unique IDs, environment restrictions and expected cluster count in CI before reconciliation.
+
+For Lab E use one record per file, with top-level clusterName and server fields matching a Section 6 list element. Replace that list generator with this fragment in an offline copy. Verify each pair against the wave-2 inventory. The aggregate clusters array in Section 4 is a different input format.
+
+~~~yaml
+generators:
+  - git:
+      repoURL: https://gitlab.example.com/platform/gitops-apps.git
+      revision: "2222222222222222222222222222222222222222"
+      files:
+        - path: fleet/wave-2/*.json
+~~~
 
 Never let untrusted PR content control an unrestricted cluster destination, repository URL or privileged namespace.
 
@@ -183,11 +219,27 @@ Never let untrusted PR content control an unrestricted cluster destination, repo
 
 Matrix combines generator parameter sets. The resulting count can be the product of both dimensions. For example, 5 clusters × 4 apps can generate 20 Applications.
 
-Apply bounded selectors and a CI maximum-target gate. Inspect generated names and destination tuples to prevent accidental fleet-wide deployment.
+Matrix takes two child generators. If one depends on parameters from the other, put the producer first and count actual matches. For Lab F replace the Section 6 generator in an offline copy. Set the name to `{{ .app }}-{{ .clusterName }}` and source path to `apps/{{ .app }}/overlays/staging`. Require both overlays to exist and use distinct workload names. Reject more than four outputs or any mismatch with the approved four pairs before deployment.
+
+~~~yaml
+generators:
+  - matrix:
+      generators:
+        - list:
+            elements:
+              - app: demo
+              - app: worker
+        - list:
+            elements:
+              - clusterName: aks-staging
+                server: https://aks-staging.example.invalid
+              - clusterName: gke-staging
+                server: https://gke-staging.example.invalid
+~~~
 
 ## 10. Merge generator
 
-Use merge only when override precedence and merge keys are explicit. Keep security-critical fields such as project, destination, namespace and auto-prune policy immutable or independently validated.
+The first child defines base rows. Later children override matching rows by merge key, with later overrides winning. Unmatched override rows do not add targets. Require unique keys within each input. Avoid nested merge keys with Go templating. Keep security-critical fields such as project, destination, namespace and auto-prune policy immutable or independently validated.
 
 ## 11. Go templates and missing keys
 
@@ -200,7 +252,7 @@ spec:
     - missingkey=error
 ~~~
 
-This is a fragment. Go template syntax differs from legacy template interpolation; do not mix both styles without validation.
+Sections 5 and 6 already include these settings. Argo CD evaluates each templated string field independently. Do not interpolate a Boolean or object field. A missing direct lookup such as `{{ .server }}` fails in strict mode. Empty strings and missing keys accessed via index still require explicit validation.
 
 ## 12. AppProject destination restrictions
 
@@ -212,18 +264,23 @@ metadata:
   namespace: argocd
 spec:
   sourceRepos:
-    - https://gitlab.example.com/platform/gitops.git
+    - https://gitlab.example.com/platform/gitops-apps.git
   destinations:
     - namespace: demo-staging
-      name: eks-staging
+      server: https://eks-staging.example.invalid
     - namespace: demo-staging
-      name: aks-staging
+      server: https://aks-staging.example.invalid
     - namespace: demo-staging
-      name: gke-staging
+      server: https://gke-staging.example.invalid
   clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service
 ~~~
 
-Destination names must match registered Argo CD clusters. AppProjects do not replace Kubernetes RBAC, admission or cloud IAM.
+Match exact registered server URLs. Restrict rendered objects to demo-staging, allowed Pod identities and internal Services. A Deployment can indirectly access Secrets through its Pod template. Keep project, registration and generator administration outside application team permissions. AppProjects do not replace Kubernetes RBAC, admission or cloud IAM.
 
 ## 13. Cluster registration governance
 
@@ -238,11 +295,11 @@ Use deterministic, collision-resistant names combining application, environment 
 ~~~text
 app: demo
 env: staging
-cluster: eks-staging-us-east-1
-generated: demo-staging-eks-staging-us-east-1
+cluster: eks-staging
+generated: demo-eks-staging
 ~~~
 
-Avoid using a mutable display name as the sole identity for deletion-sensitive resources.
+Use the Chapter 081 short DNS label convention for IDs. The environment is already in the ID. Reject duplicate names after normalization and check the cluster identity even when the name is unchanged.
 
 ## 15. Placement constraints
 
@@ -268,19 +325,58 @@ CI build + tests + SBOM + signed digest
         production wave-2
 ~~~
 
-ApplicationSet does not itself guarantee cross-cluster rollout ordering. Implement waves through separate ApplicationSets/target selectors, protected Git changes or an external orchestration controller with explicit health gates.
+For this lab use manual synchronization. Restrict sync rights to the named canary until an independent reviewer accepts its evidence. Advance wave-2 by changing only Section 6 to the tested commit in a protected MR. Review the newly generated diff before manually syncing the two approved Applications. Keep production out of the exercise.
+
+An alternative on supported installations is Progressive Syncs with RollingSync. Verify feature enablement and controller version. Steps select labels on generated Applications, not cluster Secrets. RollingSync triggers syncs itself, disables generated autosync and uses Application health for progression. Unmatched Applications need manual handling. A step with maxUpdate set to 0 requires manual synchronization. Keep external SLO and approval gates. Resource sync waves within one Application cannot order separate clusters.
 
 ## 17. GitLab promotion governance
 
 Use protected branches, CODEOWNERS and merge request approvals for fleet inventory, generator logic, AppProjects, image digests and wave selectors.
 
-Build once, promote the same signed image digest, and record actual Pod imageID on every cluster. Do not allow a pipeline with artifact-push rights to automatically mutate production cluster credentials.
+Require actual Code Owner approval and restrict direct pushes and bypass roles. Build once, promote the same signed image digest, and record actual Pod imageID on every cluster. Do not allow a pipeline with artifact-push rights to automatically mutate production cluster credentials.
 
 ## 18. Progressive rollout acceptance
 
 A wave passes only when all expected Applications exist, Argo CD reports appropriate sync/health, synthetic checks succeed and application SLOs remain within approved thresholds.
 
-A healthy Deployment alone is insufficient: test ingress, authentication, data dependencies, queue backlog and regional routing.
+For this staging example, require a complete ten-minute observation window after the candidate sync, at least 100 synthetic requests per target, less than 1% failures and evidence no older than one minute. These illustrative thresholds require workload-specific approval. Check ingress, identity and dependencies. Confirm the signed index and selected platform manifest when runtime image identifiers differ.
+
+The following Python function checks one wave. Supply an independent map of Application names to server URLs, a reviewed source commit, a verified digest and fresh observations from trusted collectors. Each row must refer to the same release and observation window. Use UTC epoch seconds. Compute errors from the probe stream and treat monitoring gaps as incomplete. Validate the full fleet and resource ownership separately before and after each wave.
+
+~~~python
+import re
+
+def wave_ready(expected, revision, digest, now, rows):
+    if (not expected or len(set(expected.values())) != len(expected)
+            or not re.fullmatch(r"[0-9a-f]{40}", revision)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
+            or type(now) is not int or now < 0):
+        return False
+    remaining = dict(expected)
+    for row in rows:
+        name = row["name"]
+        if name not in remaining or row["server"] != remaining.pop(name):
+            return False
+        if (row["revision"] != revision or row["digest"] != digest
+                or row["sync"] != "Synced" or row["health"] != "Healthy"
+                or row["operation"] != "Succeeded"):
+            return False
+        if any(row[k] is not True for k in
+               ("signature_ok", "complete", "dependencies_ok", "budget_ok")):
+            return False
+        sync, start, end, total, errors = (
+            row[k] for k in ("synced_at", "start", "end", "total", "errors")
+        )
+        if any(type(x) is not int for x in (sync, start, end, total, errors)):
+            return False
+        if not (0 <= sync <= start and end - start == 600
+                and 0 <= now - end <= 60 and total >= 100
+                and 0 <= errors and 100 * errors < total):
+            return False
+    return not remaining
+~~~
+
+Allow advancement only on an explicit True result plus independent approval. Exceptions, stale observations and unavailable evidence block promotion. A passing canary cannot establish the health of wave-2.
 
 ## 19. Failure budget and halt conditions
 
@@ -292,11 +388,13 @@ Rollback must preserve stateful data and avoid automatic deletion of PVs or data
 
 Automated sync may be appropriate for approved low-risk workloads after tests. Automated prune and self-heal require stronger safeguards.
 
-ApplicationSet deletion and generated Application lifecycle can interact with owner references and finalizers. Validate deletion behavior in disposable namespaces and use explicit preservation controls for stateful resources.
+Check the controller-wide policy and per-set override settings before relying on create-update. When effective, removing a generator element leaves its Application behind. It can still be synced. Revoke sync privileges and plan retirement explicitly. Deleting the parent can still garbage-collect owned Applications. The preservation option prevents adding the Argo CD resource deletion finalizer to new Applications. Inspect actual finalizers, pruning options, PVC retention and PV reclaim policies before any change. Preservation cannot prevent an explicit prune during sync.
 
 ## 21. ApplicationSet controller observability
 
 Monitor reconciliation errors, generated Application count, cluster discovery, controller health, API rate limits, Git repository failures and drift age.
+
+For example, measure elapsed time from wave approval until every approved target passes. Include stalled and missing targets in the denominator when reporting the fraction meeting the deadline. Define change failure rate as releases requiring incident remediation divided by attempted releases over a declared period. Count a failed release once even when several clusters fail. Report no attempts as unavailable.
 
 Capture before/after target inventory and correlate ApplicationSet revision with GitLab MR and Argo CD Application status.
 
@@ -337,8 +435,8 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 2. Apply cluster generator without automated sync.
 3. Inspect generated Application.
 4. Verify destination and project.
-5. Add second approved canary label.
-6. Compare expected and actual target count.
+5. In an offline copy give AKS the canary label while it remains in Section 6.
+6. Require CI to reject the overlapping targets. Restore the baseline and verify only EKS matches.
 
 **Pass:** discovery is deterministic.
 
@@ -348,8 +446,8 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 2. Validate names and server values.
 3. Apply list generator.
 4. Inspect generated Applications.
-5. Remove one test element.
-6. Review deletion implications before reconcile.
+5. Remove one element in a proposed diff only. Inspect retained targets and finalizers before authorizing changes.
+6. Under effective create-update expect one generator result and two retained or current Applications after rehearsal. Restore the element and verify ownership.
 
 **Pass:** explicit placement is reviewed.
 
@@ -357,7 +455,7 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 
 1. Create disposable staging directory.
 2. Add reviewed app overlay.
-3. Apply generator with restricted path.
+3. Render the Section 7 variant offline with the approved single directory.
 4. Inspect generated Application.
 5. Introduce invalid directory fixture.
 6. Confirm CI policy blocks it.
@@ -380,7 +478,7 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 1. Define two apps and two staging clusters.
 2. Render matrix generator.
 3. Verify four expected Applications.
-4. Add synthetic excessive dimension.
+4. Add a third app to the first list, producing six pairs.
 5. Confirm CI max-target gate rejects change.
 6. Restore bounded matrix.
 
@@ -391,7 +489,7 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 1. Enable supported Go template mode.
 2. Add required parameter.
 3. Render valid Application.
-4. Remove parameter from test record.
+4. Remove server from a Section 6 fixture in an isolated renderer.
 5. Confirm missing-key error.
 6. Restore valid template.
 
@@ -401,9 +499,9 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 
 1. Restrict project to approved staging namespaces.
 2. Sync permitted synthetic Application.
-3. Attempt unauthorized cluster destination.
+3. Validate an unapproved staging destination without syncing.
 4. Confirm denial.
-5. Attempt cluster-scoped privileged resource.
+5. Check a prohibited cluster-scoped kind in the project policy preview without applying it.
 6. Confirm denial and record audit.
 
 **Pass:** destination scope is enforced.
@@ -411,9 +509,9 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 ## 34. Lab I — Cluster label poisoning
 
 1. Create disposable cluster registration.
-2. Add misleading production-like label.
+2. In an offline copy label the unapproved test registration as an approved staging canary.
 3. Compare against authoritative inventory.
-4. Confirm admission/policy gate blocks placement.
+4. Require the inventory comparison to reject placement before registration changes.
 5. Correct labels.
 6. Verify target list.
 
@@ -435,7 +533,7 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 1. Introduce synthetic 5xx regression in canary.
 2. Observe SLO alert.
 3. Halt wave-2 promotion.
-4. Revert GitOps revision.
+4. Restore the previous canary commit through a reviewed MR and manually sync only the canary.
 5. Confirm canary recovery.
 6. Document stop condition.
 
@@ -445,7 +543,7 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 
 1. Push signed digest to approved registry.
 2. Replicate to test provider registries.
-3. Verify digest equivalence.
+3. Verify digest equivalence and check signatures and attestations in every registry.
 4. Deploy to EKS, AKS and GKE staging.
 5. Compare Pod imageID.
 6. Review pull latency and egress.
@@ -455,9 +553,9 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 ## 38. Lab M — Controller outage
 
 1. Record controller state and Application count.
-2. Simulate disposable controller unavailability.
+2. Suspend only the disposable ApplicationSet controller with a time limit and a named recovery owner. Existing Applications can still reconcile through the application controller.
 3. Verify existing apps continue serving.
-4. Restore controller from approved config.
+4. Check queued generator changes with sync blocked, then restore the controller from approved configuration.
 5. Inspect targets before resuming sync.
 6. Record recovery time.
 
@@ -465,10 +563,10 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 
 ## 39. Lab N — Application deletion safety
 
-1. Deploy disposable stateful fixture with synthetic data.
+1. Use a separate disposable project and namespace with a reviewed stateful fixture, synthetic data and tested backup. Keep the demo project restricted.
 2. Inspect owner references and finalizers.
 3. Remove target from generator in a dry-run/test.
-4. Verify expected deletion plan.
+4. Distinguish the predicted retained Application from observed behavior on a disposable controller. A dry run cannot prove garbage collection.
 5. Preserve data according to policy.
 6. Restore fixture and record behavior.
 
@@ -477,7 +575,7 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 ## 40. Lab O — Fleet deployment incident capstone
 
 1. Deploy synthetic app to three staging clusters.
-2. Inject invalid label selector and one unhealthy cohort.
+2. Test an invalid selector offline, then separately inject a bounded canary fault with a rollback owner.
 3. Observe generated Application diff and health.
 4. Halt promotion and restore approved inventory.
 5. Reconcile affected Applications safely.
@@ -504,17 +602,17 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 | 13 | ImagePullBackOff | Registry/identity | Fix pull |
 | 14 | Canary unhealthy | App regression | Halt promotion |
 | 15 | Wave-2 starts early | Missing gate | Restore cohort control |
-| 16 | Unexpected prune | Owner refs/finalizer | Protect resources |
+| 16 | Unexpected resource loss | Sync prune or cascading deletion | Protect resources |
 | 17 | Drift persists | Conflicting controller | Correct ownership |
 | 18 | Fleet metrics incomplete | Missing cluster labels | Repair telemetry |
 
 ## 42. Runbook — wrong fleet placement
 
-1. Freeze affected ApplicationSet and promotions.
+1. Block new syncs and promotions, inspect in-flight operations and isolate unauthorized access. Do not delete the parent.
 2. Capture generator, inventory and generated targets.
 3. Identify unauthorized destinations.
-4. Correct selector or inventory through reviewed Git.
-5. Protect stateful resources against unintended deletion.
+4. Review pending deletes, finalizers and data protection before editing selectors.
+5. Correct placement through reviewed Git and retire retained targets explicitly.
 6. Verify expected Application count and project scope.
 7. Record blast radius and RCA.
 
@@ -533,7 +631,7 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 1. Identify affected cohort, digest and GitLab MR.
 2. Halt subsequent wave changes.
 3. Compare synthetic checks and SLO against baseline.
-4. Revert approved GitOps revision.
+4. Confirm data compatibility, revert the affected cohort pin through review and manually sync only the approved targets.
 5. Verify imageID and service health.
 6. Preserve database/PVC state.
 7. Document failure and prevention.
@@ -551,7 +649,7 @@ Back up ApplicationSet definitions, AppProjects, repository configuration and se
 ## 46. Runbook — accidental Application deletion
 
 1. Stop further generator changes and pruning.
-2. Capture deleted Application and managed resource inventory.
+2. Recover the former Application specification from Git, backups or audit history. Inventory surviving resources and check for automatic regeneration.
 3. Inspect finalizers and orphaned resources.
 4. Restore approved generator configuration.
 5. Recreate missing stateless resources safely.
@@ -566,7 +664,7 @@ GitLab MR and immutable artifact digest:
 ApplicationSet controller and CRD version:
 Generator type, selectors and template:
 Authoritative cluster inventory revision:
-Expected/actual Application count:
+Expected and actual names, servers, owners and retained targets:
 AppProject source/destination restrictions:
 Cohort/wave and health gates:
 EKS/AKS/GKE registration and RBAC:
@@ -624,6 +722,12 @@ Rollback, approval and cost evidence:
 10. How would you restore a controller without immediately syncing unsafe targets?
 
 ## 51. References
+
+- [Progressive Syncs and RollingSync](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Progressive-Syncs/)
+- [Go template behavior](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/GoTemplate/)
+- [Merge precedence](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Merge/)
+- [ApplicationSet modification controls](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)
+- [Deletion and owner references](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/)
 
 - [Argo CD ApplicationSet](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/)
 - [ApplicationSet generators](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators/)
