@@ -63,7 +63,7 @@ spec:
 
 ### Init failure behavior
 
-With `restartPolicy: Always` or `OnFailure`, failed ordinary init containers are retried with backoff. With `restartPolicy: Never`, a failing init container causes the Pod to fail. Inspect `status.initContainerStatuses`, events, and logs using `kubectl logs pod/<name> -c <init-name>`.
+These examples use the Pod restart policy. If the cluster enables `ContainerRestartRules`, inspect individual restart policies and rules on regular init and app containers because they can override the Pod default. With no override and Pod `restartPolicy: Always` or `OnFailure`, failed ordinary init containers are retried with backoff. With `restartPolicy: Never`, a failing init container causes the Pod to fail. Inspect `status.initContainerStatuses`, events, and logs using `kubectl logs pod/<name> -c <init-name>`.
 
 ## 4. Sidecars: classic and native
 
@@ -440,6 +440,7 @@ spec:
 
 Invoke-Ch017Kubectl apply -f .\web.yaml
 Invoke-Ch017Kubectl -n ch017 rollout status deployment/web --timeout=180s
+# This lab uses a selector-based Service. Require Pod identity for every ready target.
 function Wait-Ch017Web {
     $deadline = (Get-Date).AddSeconds(180)
     do {
@@ -452,8 +453,13 @@ function Wait-Ch017Web {
         })
         $ids = @($ready | ForEach-Object { $_.metadata.uid } | Sort-Object -Unique)
         $targets = @($slices.items | ForEach-Object { $_.endpoints } | Where-Object {
-            $_.conditions.ready -eq $true -and !$_.conditions.terminating -and $_.targetRef.kind -eq 'Pod'
-        } | ForEach-Object { $_.targetRef.uid } | Sort-Object -Unique)
+            $_.conditions.ready -eq $true -and !$_.conditions.terminating
+        } | ForEach-Object {
+            if ($_.targetRef.kind -ne 'Pod' -or !$_.targetRef.uid) {
+                throw 'Ready endpoint lacks an identifiable Pod target. Inspect the lab Service and all slices.'
+            }
+            $_.targetRef.uid
+        } | Sort-Object -Unique)
         if ($ids.Count -eq 2 -and $targets.Count -eq 2 -and
             !(Compare-Object $ids $targets)) { return $ready }
         Start-Sleep 2

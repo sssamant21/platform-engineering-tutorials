@@ -179,7 +179,7 @@ sum(rate(http_request_duration_seconds_bucket{job="ch060-training",service="exam
 (sum(rate(http_request_duration_seconds_count{job="ch060-training",service="example-api"}[5m])) > 0)
 ```
 
-During a full incident window, 27,000 of 30,000 requests meet the latency threshold. The bucket fraction is 90%. The classic histogram estimates p95 by interpolation within a bucket. The threshold fraction measures compliance directly when a matching boundary exists. For a 30-day SLO use the ratio of qualifying counts over the whole period. Averaging five-minute percentages weights quiet and busy windows equally.
+During a full incident window, 27,000 of 30,000 requests meet the latency threshold. The bucket fraction is 90%. The classic histogram estimates p95 by interpolation within a bucket. For this fixture, 90% fall at or below 0.5 seconds and 100% at or below 0.8 seconds. The estimate is halfway through that interval, or 0.65 seconds. The fixture actually assigns 0.8 seconds to the slowest 10% of requests. The threshold fraction measures compliance directly when a matching boundary exists. For a 30-day SLO use the ratio of qualifying counts over the whole period. Averaging five-minute percentages weights quiet and busy windows equally.
 
 ### Check scrape coverage
 
@@ -191,7 +191,7 @@ up{job="ch060-training"}
 absent_over_time(up{job="ch060-training",instance="127.0.0.1:18060"}[5m])
 ```
 
-A failed scrape leaves a zero. Absence means the window contains no matching samples. Check both alongside expected inventory. A zero denominator drops the SLI ratio. Missing error series can also leave an empty panel, so the fixture initializes both status counters. Inspect an actual incident against 30–60 minutes of baseline where possible.
+A failed scrape leaves a zero. Absence means the window contains no matching samples. Check both alongside expected inventory. After removing a target from discovery, compare the active target list with the timestamp of the last sample. The five-minute absence check stays empty while even one matching sample remains in the window. A previous successful scrape can still appear in an instant query during lookback. A zero denominator drops the SLI ratio. Missing error series can also leave an empty panel, so the fixture initializes both status counters. Inspect an actual incident against 30–60 minutes of baseline where possible.
 
 ### Example SLO worksheet (illustrative)
 
@@ -253,7 +253,7 @@ Inspect the local target, rule state and active alerts after startup. A successf
 ```powershell
 $prom = 'http://127.0.0.1:19090'
 foreach ($path in 'targets?state=active','rules','alerts') {
-    $reply = Invoke-RestMethod -Uri "$prom/api/v1/$path" -TimeoutSec 10 -ErrorAction Stop
+    $reply = Invoke-RestMethod -Uri "$prom/api/v1/$path" -MaximumRedirection 0 -TimeoutSec 10 -ErrorAction Stop
     if ($reply.status -ne 'success') { throw "Query failed" }
     $reply.data | ConvertTo-Json -Depth 12
 }
@@ -361,16 +361,21 @@ $c = $p.status.containerStatuses | Where-Object { $_.name -eq $container }
 if (!$podUid -or !$c) { throw "Check Pod and container identity" }
 $c | Select-Object name,restartCount,lastState | ConvertTo-Json -Depth 5
 kubectl --context $ctx -n $ns logs $pod -c $container --timestamps --since=30m --tail=200 --limit-bytes=65536
+if ($LASTEXITCODE -ne 0) { throw "Current log request failed. Record the evidence gap." }
 if ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps --tail=100 --limit-bytes=32768
+    if ($LASTEXITCODE -ne 0) { throw "Previous log request failed. Check log retention." }
 }
 $raw = kubectl --context $ctx -n $ns get pod $pod -o json
 if ($LASTEXITCODE -ne 0) { throw "Cannot recheck log attribution" }
 $check = $raw | ConvertFrom-Json
 $latest = $check.status.containerStatuses | Where-Object { $_.name -eq $container }
-if ($check.metadata.uid -ne $podUid -or !$latest -or $latest.restartCount -ne $c.restartCount -or
+if ($check.metadata.uid -ne $podUid -or !$latest -or
+    $latest.lastState.terminated.containerID -cne $c.lastState.terminated.containerID -or
+    $latest.restartCount -ne $c.restartCount -or
     $latest.containerID -ne $c.containerID) { throw "Pod or container changed. Recollect evidence." }
 kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$podUid"
+if ($LASTEXITCODE -ne 0) { throw "Event query failed. Do not record an empty result." }
 ```
 
 Recheck Pod UID and restart count after collecting logs. If either changed, revisit attribution. Use Chapter 056 for timestamp precedence and Chapter 059 for span parentage. Keep raw output in the approved environment.
@@ -441,7 +446,7 @@ do {
 } until (($status.restartCount -ge 1 -and $status.lastState.terminated.exitCode -eq 42) -or $timer.Elapsed.TotalSeconds -ge 90)
 $status | Select-Object restartCount,lastState | ConvertTo-Json -Depth 5
 if ($timer.Elapsed.TotalSeconds -gt 90 -or $status.restartCount -lt 1 -or
-    $status.lastState.terminated.exitCode -ne 42) {
+    !$status.lastState.terminated.containerID -or $status.lastState.terminated.exitCode -ne 42) {
     throw "Restart evidence incomplete within 90 seconds. Inspect and clean up the lab."
 }
 if ($status.restartCount -ge 1) {

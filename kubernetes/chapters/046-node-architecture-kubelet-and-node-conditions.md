@@ -123,7 +123,7 @@ Expect the not-ready taint for Ready=False or unreachable for Ready=Unknown afte
 
 ## 7. Lab 3 — Compare Lease renewals with Ready
 
-A node normally has a Lease of the same name in kube-node-lease. By default the kubelet renews it about every ten seconds, independently of Node status updates. An unchanged Ready heartbeat during a short sample can be normal.
+This exercise requires a Node owner reference and a matching holder identity to attribute samples to one worker. If either is missing, record the association as unverified and consult platform evidence. A node normally has a Lease of the same name in kube-node-lease. By default the kubelet renews it about every ten seconds, independently of Node status updates. An unchanged Ready heartbeat during a short sample can be normal.
 
 ```powershell
 Invoke-Ch046Kubectl auth can-i get "leases.coordination.k8s.io/$node" -n kube-node-lease
@@ -131,12 +131,12 @@ function Get-Ch046Heartbeat {
     $lease = Invoke-Ch046Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
     $n = Get-Ch046Node
     $ready = @($n.status.conditions | Where-Object { $_.type -eq 'Ready' })
-    if ($ready.Count -ne 1 -or !$lease.spec.renewTime -or !$lease.metadata.uid) {
+    if ($lease.metadata.deletionTimestamp -or $lease.spec.holderIdentity -cne $node -or
+        $ready.Count -ne 1 -or !$lease.spec.renewTime -or !$lease.metadata.uid) {
         throw 'Missing Ready condition or Lease data'
     }
     $owners = @($lease.metadata.ownerReferences | Where-Object { $_.kind -eq 'Node' })
-    if ($owners.Count -gt 1 -or ($owners.Count -eq 1 -and
-        ($owners[0].uid -ne $nodeUid -or $owners[0].name -cne $node))) { throw 'Lease belongs to another Node UID' }
+    if ($owners.Count -ne 1 -or $owners[0].uid -ne $nodeUid -or $owners[0].name -cne $node) { throw 'Cannot confirm Lease ownership' }
     [pscustomobject]@{
         ObservedUTC = [DateTimeOffset]::UtcNow
         NodeUID = $n.metadata.uid

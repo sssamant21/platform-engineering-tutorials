@@ -225,7 +225,7 @@ kubectl --kubeconfig $labConfig --context $labContext auth can-i list pods -n ch
 kubectl --kubeconfig $labConfig --context $labContext auth can-i create deployments.apps -n ch006
 ```
 
-**Expected:** identity details and yes/no permission results. `auth whoami` requires server support for SelfSubjectReview; if unsupported, use `auth can-i` and record that the identity remains unverified. A successful `can-i` checks permission only. `get pods` without a name lists the collection, while `get pod NAME` uses the `get` verb.
+**Expected:** identity details and yes/no permission results. The experimental `auth whoami` command requires client support and a server that supports SelfSubjectReview. Check `kubectl auth whoami --help` locally first. If either side is missing, skip the identity command and record identity as unverified. Use `auth can-i` for the separate permission checks. A successful `can-i` checks permission only. `get pods` without a name lists the collection, while `get pod NAME` uses the `get` verb.
 
 ### Step C2 — Inspect API health
 
@@ -493,7 +493,7 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 ### Official references
 
 - [Install kubectl on Windows](https://kubernetes.io/docs/tasks/tools/install-kubectl-windows/)
-- [Version skew policy](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [Version skew policy](https://kubernetes.io/releases/version-skew-policy/)
 - [Kubeconfig merging and trust](https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/)
 - [Check authorization](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
 - [Inspect authenticated identity](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/)
@@ -504,8 +504,8 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 - [kind quick start](https://kind.sigs.k8s.io/docs/user/quick-start/)
 - [AWS CLI update-kubeconfig](https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html)
 - [Azure CLI AKS commands](https://learn.microsoft.com/en-us/cli/azure/aks?view=azure-cli-latest)
-- [Google Cloud get-credentials](https://cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials)
-- [GKE authentication plugin](https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl)
+- [Google Cloud get-credentials](https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials)
+- [GKE authentication plugin](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl)
 - [AKS kubelogin](https://learn.microsoft.com/en-us/azure/aks/kubelogin-authentication)
 
 ## 17. Chapter status and next chapter

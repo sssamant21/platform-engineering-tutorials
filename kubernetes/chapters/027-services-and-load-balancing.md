@@ -438,14 +438,14 @@ Invoke-Ch027Kubectl -n ch027 get endpointslices -l kubernetes.io/service-name=ec
 
 ## 12. Lab C — Service selector failure and recovery
 
-Change only the selector. Use merge patch files to avoid native shell quoting issues. Save the transcript as you go. The remote shell reports the wget exit code separately so an exec failure stops the lab. Observe the error text and count only a connection refusal or timeout as evidence of the expected network failure.
+Change only the selector. Use merge patch files to avoid native shell quoting issues. Save the transcript as you go. The remote shell reports the wget exit code separately so an exec failure stops the lab. Require a nonzero wget exit and a connection refusal or timeout with no HTTP response. Headers followed by a timeout mean a server answered. Keep those attempts separate while forwarding rules converge.
 
 ```powershell
 '{"spec":{"selector":{"app":"missing"}}}' | Set-Content -Encoding ascii .\break.json
 '{"spec":{"selector":{"app":"echo"}}}' | Set-Content -Encoding ascii .\restore.json
 function Test-Ch027Pods {
     $backends = (Invoke-Ch027Kubectl -n ch027 get pods -l app=echo -o json | ConvertFrom-Json).items
-    if ($backends.Count -ne 3) { throw 'Expected three Pods' }
+    if ($backends.Count -ne 3 -or ($backends | Where-Object { $_.metadata.deletionTimestamp -or !$_.status.podIP })) { throw 'Expected three Pods' }
     foreach ($pod in $backends) {
         $reply = Get-Ch027Http "$($pod.status.podIP):8080"
         if ($reply -ne $pod.metadata.name) { throw 'Backend identity mismatch' }
@@ -462,8 +462,9 @@ try {
     Test-Ch027Pods
     $failed = $false
     foreach ($attempt in 1..10) {
-        $out = Invoke-Ch027Kubectl -n ch027 exec client '--' sh -c 'wget -T 3 -O- http://$1/ 2>&1; echo result=$?' probe $vip
+        $out = Invoke-Ch027Kubectl -n ch027 exec client '--' sh -c 'wget -T 3 -S -O /dev/null http://$1/ 2>&1; echo result=$?' probe $vip
         $out
+        if ($out -match 'HTTP/\S+ [0-9]{3}\b') { Start-Sleep 2; continue }
         if (($out -match 'refused|timed out') -and ($out -match '^result=[1-9][0-9]*$')) {
             $failed = $true
             break

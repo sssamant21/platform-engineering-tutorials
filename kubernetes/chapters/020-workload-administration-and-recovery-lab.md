@@ -230,6 +230,7 @@ spec:
 Invoke-Ch020Kubectl apply -f .\client.yaml
 Invoke-Ch020Kubectl -n ch020 wait --for=condition=Ready pod/client --timeout=180s
 Invoke-Ch020Kubectl -n ch020 exec client '--' nslookup web.ch020.svc.cluster.local
+# This lab uses a selector-based Service. Require Pod identity for every ready target.
 function Wait-Ch020Web {
     param([int]$Count = 3)
     $deadline = (Get-Date).AddSeconds(180)
@@ -243,8 +244,13 @@ function Wait-Ch020Web {
         })
         $ids = @($ready | ForEach-Object { $_.metadata.uid } | Sort-Object -Unique)
         $targets = @($slices.items | ForEach-Object { $_.endpoints } | Where-Object {
-            $_.conditions.ready -eq $true -and !$_.conditions.terminating -and $_.targetRef.kind -eq 'Pod'
-        } | ForEach-Object { $_.targetRef.uid } | Sort-Object -Unique)
+            $_.conditions.ready -eq $true -and !$_.conditions.terminating
+        } | ForEach-Object {
+            if ($_.targetRef.kind -ne 'Pod' -or !$_.targetRef.uid) {
+                throw 'Ready endpoint lacks an identifiable Pod target. Inspect the lab Service and all slices.'
+            }
+            $_.targetRef.uid
+        } | Sort-Object -Unique)
         if ($ids.Count -eq $Count -and $targets.Count -eq $Count -and
             !(Compare-Object $ids $targets)) {
             Invoke-Ch020Kubectl -n ch020 exec client '--' wget -T 5 -t 1 -qO- http://web/ | Out-Host
@@ -896,17 +902,31 @@ do {
             $_.controller -and $_.uid -eq $cron.metadata.uid
         })
     })
-    if ($scheduled.Count -gt 0) { break }
+    if ($scheduled.Count -gt 0) {
+        $duplicates = @($scheduled | Group-Object { $_.metadata.annotations.$stampKey } | Where-Object Count -gt 1)
+        if ($duplicates.Count) { throw 'Multiple Jobs for one scheduled instant. Review execution history and task idempotency.' }
+        break
+    }
     if ((Get-Date) -ge $deadline) { throw 'Inspect CronJob events, version and scheduling' }
     Start-Sleep 5
 } while ($true)
+# Compare the original schedule with the manifest, independently of actual Job start time.
 $run = $scheduled[0].metadata.name
-$scheduled[0].metadata.annotations.$stampKey
+$rawStamp = $scheduled[0].metadata.annotations.$stampKey
+if ($rawStamp -is [datetime]) {
+    $stamp = $rawStamp.ToUniversalTime()
+} else {
+    $stamp = [DateTimeOffset]::Parse([string]$rawStamp, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+}
+if (($stamp.Minute % 5) -ne 0 -or $stamp.Second -ne 0) { throw 'Check the original scheduled time against the five-minute UTC schedule' }
+$stamp.ToString('o')
 Invoke-Ch020Kubectl -n ch020 wait --for=condition=Complete "job/$run" --timeout=180s
 $scheduledLog = Invoke-Ch020Kubectl -n ch020 logs "job/$run"
 $scheduledLog
 if ($scheduledLog -notcontains 'periodic-check-ok') { throw 'Check scheduled output' }
 ```
+
+The timestamp records the intended trigger. Job creation and Pod startup can occur later. This check can detect duplicates only among Jobs still present in the same sample. Use an idempotent task and durable execution records for production.
 
 Suspend future starts before the manual test. Suspension leaves existing Jobs running. A manually created Job can still run from the template.
 

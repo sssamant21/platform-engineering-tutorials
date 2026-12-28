@@ -591,7 +591,10 @@ This exercise tests scheduling-time behavior with `nodeSelector`. The same princ
 ```powershell
 $oldNode = Invoke-Ch022Kubectl -n ch022 get pod selector-ok -o jsonpath='{.spec.nodeName}'
 $oldUid = Invoke-Ch022Kubectl -n ch022 get pod selector-ok -o jsonpath='{.metadata.uid}'
-Invoke-Ch022Kubectl label node $workers[0] workload.example.com/pool-
+$general = Invoke-Ch022Kubectl get node $workers[0] -o json | ConvertFrom-Json -ErrorAction Stop
+if (!$general.metadata.resourceVersion -or $general.metadata.uid -ne $workerNodes[0].metadata.uid -or
+    $general.metadata.labels.'workload.example.com/pool' -cne 'general') { throw 'Inspect worker identity and pool label' }
+Invoke-Ch022Kubectl label node $workers[0] workload.example.com/pool- "--resource-version=$($general.metadata.resourceVersion)"
 Invoke-Ch022Kubectl -n ch022 get pod selector-ok -o wide
 Write-Output "Original node=$oldNode UID=$oldUid"
 ```
@@ -694,14 +697,24 @@ Proceed only when the entire cluster belongs to this exercise. Deletion removes 
 
 ```powershell
 Invoke-Ch022Kubectl delete namespace ch022 --timeout=180s
+# On a version conflict, refresh the worker and recheck its labels before retrying that worker only.
 foreach ($worker in $workers) {
     $currentNode = Invoke-Ch022Kubectl get node $worker -o json | ConvertFrom-Json
     $original = $workerNodes | Where-Object { $_.metadata.name -eq $worker }
     if ($currentNode.metadata.uid -ne $original.metadata.uid) { throw 'Node identity changed' }
+    $expectedPool = if ($worker -eq $workers[0]) { 'general' } else { 'compute' }
+    $expectedCost = if ($worker -eq $workers[0]) { 'low' } else { 'high' }
+    $labels = $currentNode.metadata.labels
+    $remove = @()
     foreach ($key in 'workload.example.com/pool','workload.example.com/cost') {
-        if ($currentNode.metadata.labels.PSObject.Properties[$key]) {
-            Invoke-Ch022Kubectl label node $worker "$key-"
-        }
+        if (!$labels.PSObject.Properties[$key]) { continue }
+        $expectedValue = if ($key -eq 'workload.example.com/pool') { $expectedPool } else { $expectedCost }
+        if ($labels.$key -cne $expectedValue) { throw 'Worker label changed. Inspect before cleanup.' }
+        $remove += "$key-"
+    }
+    if ($remove.Count) {
+        if (!$currentNode.metadata.resourceVersion) { throw 'Missing worker version' }
+        Invoke-Ch022Kubectl label node $worker @remove "--resource-version=$($currentNode.metadata.resourceVersion)"
     }
 }
 kind delete cluster --name k8s-admin-ch022 --kubeconfig $labConfig
@@ -779,7 +792,7 @@ Record cluster and client versions, UTC timestamps and sanitized evidence. Mark 
 - [Pod topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
 - [Deployment rollout strategy](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 - [Taints, tolerations and dedicated nodes](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/)
-- [Pod API and namespace selection](https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/)
+- [Pod API and namespace selection](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/)
 
 ### Validation status
 

@@ -223,10 +223,15 @@ Invoke-Ch013Kubectl -n ch013 get deployment web -o jsonpath='{.spec.replicas}'
 ### Step B1 — Preview a declarative change
 
 ```powershell
+# Check the desired replica count, even if fewer Pods are Ready.
 Invoke-Ch013Kubectl -n ch013 scale deployment/web --current-replicas=2 --replicas=3
 Invoke-Ch013Kubectl -n ch013 rollout status deployment/web --timeout=180s
-& kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch013 diff -f .\ch013-app.yaml
-$code = $LASTEXITCODE
+# Scope native exit handling to this diff. Exit 1 means a proposed change.
+$code = & {
+    $PSNativeCommandUseErrorActionPreference = $false
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch013 diff -f .\ch013-app.yaml | Out-Host
+    $LASTEXITCODE
+}
 if ($code -eq 0) { throw 'No drift found. Check the live and saved replica counts.' }
 if ($code -ne 1) { throw 'Diff failed. Check the executable and API access.' }
 ```
@@ -435,7 +440,11 @@ Take a fresh snapshot immediately before deletion. Compare UIDs to confirm exact
 
 ```powershell
 $before = (Invoke-Ch013Kubectl -n ch013 get pods -l app=web -o json | ConvertFrom-Json -ErrorAction Stop).items
-if ($before.Count -ne 2) { throw 'Wait for two stable Pods' }
+$stable = @($before | Where-Object {
+    $_.metadata.uid -and !$_.metadata.deletionTimestamp -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+if ($before.Count -ne 2 -or $stable.Count -ne 2) { throw 'Repeat the baseline with two Ready Pods and no pending deletion' }
 $pod = $before[0].metadata.name
 Invoke-Ch013Kubectl -n ch013 delete pod $pod --timeout=90s
 $recovered = $false

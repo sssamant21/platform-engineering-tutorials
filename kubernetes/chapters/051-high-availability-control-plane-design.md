@@ -145,6 +145,10 @@ Confirm the lock names from the installation. The following common names may be 
 ```powershell
 function Get-Ch051Election($lockName) {
     $lease = Read-Ch051Cluster -n kube-system get lease $lockName -o json | ConvertFrom-Json
+    if (!$lease.metadata.uid -or $lease.metadata.deletionTimestamp -or
+        $lease.metadata.name -cne $lockName -or !$lease.spec.holderIdentity -or !$lease.spec.renewTime) {
+        throw "Incomplete election sample. Check the lock configuration and reacquisition."
+    }
     [pscustomobject]@{
         ObservedUTC = [DateTimeOffset]::UtcNow
         Name = $lease.metadata.name
@@ -188,8 +192,8 @@ import argparse
 
 
 def evaluate(counts):
-    if not counts or any(n < 0 for n in counts) or sum(counts) == 0:
-        raise ValueError("Supply nonnegative counts with at least one voter")
+    if not counts or any(type(n) is not int or n < 0 for n in counts) or sum(counts) == 0:
+        raise ValueError("Supply nonnegative integer counts with at least one voter")
     total = sum(counts)
     quorum = total // 2 + 1
     remaining = [total - lost for lost in counts]

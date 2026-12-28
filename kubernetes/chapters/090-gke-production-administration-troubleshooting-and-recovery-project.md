@@ -236,11 +236,19 @@ function Confirm-Ch090Lab {
 function New-Ch090Objects($file, $names) {
     Confirm-Ch090Lab
     Invoke-Ch086Kube -n ch090 create '--dry-run=server' -f $file
-    Invoke-Ch086Kube -n ch090 create -f $file
-    foreach ($name in $names) {
-        $ids[$name] = Invoke-Ch086Kube -n ch090 get $name -o 'jsonpath={.metadata.uid}'
-        if (!$ids[$name]) { throw 'Object identity missing' }
+    $records = Invoke-Ch086Kube -n ch090 create -f $file -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+    $seen = @{}
+    foreach ($entry in (($records -join '') -split ';')) {
+        if (!$entry) { continue }
+        $key, $value = $entry -split '=', 2
+        $key = $key.ToLowerInvariant()
+        $key = $key -replace '^persistentvolumeclaim/', 'pvc/'
+        $key = $key -replace '^poddisruptionbudget/', 'pdb/' -replace '^horizontalpodautoscaler/', 'hpa/'
+        if (!$value -or $key -notin $names -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+        $seen[$key] = $value
     }
+    if ($seen.Count -ne $names.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+    foreach ($key in $names) { $ids[$key] = $seen[$key] }
 }
 function Remove-Ch090Object($name) {
     Confirm-Ch090Lab
@@ -257,18 +265,38 @@ Invoke-Ch086Kube -n ch090 get endpointslices -l 'kubernetes.io/service-name=web'
 Wait for the EndpointSlices to converge before testing. Expect three Ready Pods and three distinct ready backend IPs on port 8080. In this IPv4 lab use one web Pod as the client and another as the direct backend. Inspect all Pods before running the checks.
 
 ```powershell
-$pods = Invoke-Ch086Kube -n ch090 get pods -l 'app=web' -o json | ConvertFrom-Json
-if ($pods.items.Count -ne 3) { throw 'Check rollout' }
-$slices = Invoke-Ch086Kube -n ch090 get endpointslices -l 'kubernetes.io/service-name=web' -o json | ConvertFrom-Json
-$readyIPs = foreach ($slice in $slices.items) {
-    if ($slice.addressType -ne 'IPv4' -or $slice.ports.port -notcontains 8080) { throw 'Review endpoint ports and family' }
-    foreach ($ep in $slice.endpoints) {
-        if ($ep.conditions.ready -eq $true -and !$ep.conditions.terminating) { $ep.addresses }
+function Get-Ch090Backends {
+    Confirm-Ch090Lab
+    $svc = Invoke-Ch086Kube -n ch090 get service/web -o json | ConvertFrom-Json -ErrorAction Stop
+    if ($svc.metadata.uid -cne $ids['service/web'] -or $svc.metadata.deletionTimestamp -or
+        $svc.spec.type -ne 'ClusterIP') { throw 'Service changed' }
+    $pods = Invoke-Ch086Kube -n ch090 get pods -l 'app=web' -o json | ConvertFrom-Json -ErrorAction Stop
+    $targets = @{}
+    foreach ($p in $pods.items) {
+        $ready = @($p.status.conditions | Where-Object type -eq Ready)
+        if (!$p.metadata.uid -or !$p.status.podIP -or $p.metadata.deletionTimestamp -or
+            $ready.Count -ne 1 -or $ready[0].status -ne 'True') { throw 'Check backend readiness' }
+        $targets[$p.status.podIP] = $p.metadata.uid
     }
+    if ($pods.items.Count -ne 3 -or $targets.Count -ne 3) { throw 'Check Pod count and IPs' }
+    $slices = Invoke-Ch086Kube -n ch090 get endpointslices -l 'kubernetes.io/service-name=web' -o json | ConvertFrom-Json -ErrorAction Stop
+    $observed = @{}
+    foreach ($slice in $slices.items) {
+        if ($slice.metadata.deletionTimestamp -or $slice.addressType -ne 'IPv4' -or
+            $slice.ports.port -notcontains 8080) { throw 'Review slice state, port and family' }
+        foreach ($ep in $slice.endpoints) {
+            if ($ep.conditions.ready -ne $true -or $ep.conditions.terminating) { continue }
+            foreach ($ip in $ep.addresses) {
+                if (!$targets.ContainsKey($ip) -or $ep.targetRef.kind -ne 'Pod' -or
+                    $ep.targetRef.uid -cne $targets[$ip]) { throw 'Unexpected ready backend' }
+                $observed[$ip] = $true
+            }
+        }
+    }
+    if ($observed.Count -ne $targets.Count) { throw 'Missing ready backend' }
+    return $pods
 }
-$observed = @($readyIPs | Sort-Object -Unique)
-$expected = @($pods.items.status.podIP | Sort-Object -Unique)
-if ($observed.Count -ne 3 -or $expected.Count -ne 3 -or (Compare-Object $expected $observed)) { throw 'Ready endpoints differ from web Pods' }
+$pods = Get-Ch090Backends
 $client = $pods.items[0].metadata.name
 $backend = $pods.items[1].status.podIP
 $vip = Invoke-Ch086Kube -n ch090 get service/web -o 'jsonpath={.spec.clusterIP}'
@@ -278,6 +306,10 @@ foreach ($url in @("http://${backend}:8080/","http://$vip/","http://web/")) {
     if (@($reply).Count -ne 1 -or $reply -cne 'ch090-ok') { throw "Unexpected response from $url" }
     "$url returned $reply"
 }
+$after = Get-Ch090Backends
+$initialPairs = @($pods.items | ForEach-Object { "$($_.metadata.uid)/$($_.status.podIP)" })
+$finalPairs = @($after.items | ForEach-Object { "$($_.metadata.uid)/$($_.status.podIP)" })
+if (Compare-Object $initialPairs $finalPairs) { throw 'Backend identity changed during probes' }
 ```
 
 If direct access fails, inspect the listener, Pod path and policies. If only direct access works, inspect the Service mapping and dataplane. If only the name fails, test DNS. The first failure stops the loop. Record later checks as untested. This ClusterIP test creates no Google Cloud load balancer and cannot prove balanced traffic or corporate access. Reconcile partial runs with the owner. Never adopt an existing namespace.
@@ -488,6 +520,13 @@ $expectedHash = 'e95dc38bdcb95a0ba9d673b03a3a832935e9d9a27e5d910f324b610b25dcd56
 function Test-Ch090Data($pod) {
     Confirm-Ch090Lab
     Invoke-Ch086Kube -n ch090 wait '--for=jsonpath={.status.phase}=Succeeded' $pod '--timeout=300s'
+    $job = Invoke-Ch086Kube -n ch090 get $pod -o json | ConvertFrom-Json -ErrorAction Stop
+    $check = @($job.status.containerStatuses | Where-Object name -eq check)
+    if (!$ids[$pod] -or $job.metadata.uid -cne $ids[$pod] -or $job.metadata.deletionTimestamp -or
+        $job.status.phase -ne 'Succeeded' -or $check.Count -ne 1 -or
+        $check[0].restartCount -ne 0 -or $check[0].state.terminated.exitCode -ne 0) {
+        throw 'Verify the completed checkpoint container'
+    }
     $line = Invoke-Ch086Kube -n ch090 logs $pod -c check
     $observedUid = Invoke-Ch086Kube -n ch090 get $pod -o 'jsonpath={.metadata.uid}'
     if (!$ids[$pod] -or $observedUid -cne $ids[$pod]) { throw 'Checkpoint Pod changed' }
@@ -520,15 +559,25 @@ Record the volume handle and numeric disk ID, PV UID, node and zone. Verify they
 
 ```powershell
 Remove-Ch090Object 'pod/writer'
-$check = Invoke-Ch086Kube -n ch090 get pvc/data -o json | ConvertFrom-Json
-$livePv = Invoke-Ch086Kube get pv $pvName -o json | ConvertFrom-Json
-if ($check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName -or
-    $check.metadata.deletionTimestamp -or $check.status.phase -ne 'Bound' -or
-    $livePv.metadata.uid -cne $pv.metadata.uid -or $livePv.metadata.deletionTimestamp -or
-    $livePv.spec.claimRef.uid -cne $check.metadata.uid -or $livePv.spec.csi.driver -cne 'pd.csi.storage.gke.io' -or
-    $livePv.spec.csi.volumeHandle -cne $diskId) { throw 'Storage changed before reader' }
+function Confirm-Ch090Binding {
+    Confirm-Ch090Lab
+    $check = Invoke-Ch086Kube -n ch090 get pvc/data -o json | ConvertFrom-Json
+    $livePv = Invoke-Ch086Kube get pv $pvName -o json | ConvertFrom-Json
+    if ($livePv.status.phase -ne 'Bound' -or $livePv.spec.persistentVolumeReclaimPolicy -ne 'Delete' -or
+        $check.spec.storageClassName -cne $scName -or $livePv.spec.storageClassName -cne $scName -or
+        $livePv.spec.claimRef.name -cne 'data' -or $livePv.spec.claimRef.namespace -cne 'ch090' -or
+        $check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName -or
+        $check.metadata.deletionTimestamp -or $check.status.phase -ne 'Bound' -or
+        $livePv.metadata.uid -cne $pv.metadata.uid -or $livePv.metadata.deletionTimestamp -or
+        $livePv.spec.claimRef.uid -cne $check.metadata.uid -or $livePv.spec.csi.driver -cne 'pd.csi.storage.gke.io' -or
+        $livePv.spec.csi.volumeHandle -cne $diskId) { throw 'Storage binding changed' }
+    $liveDisk = Invoke-Ch086Cloud compute disks describe $diskName --zone $diskZone '--format=json(id,name,zone)' | ConvertFrom-Json
+    if (!$disk.id -or $liveDisk.id -cne $disk.id) { throw 'Disk replaced' }
+}
+Confirm-Ch090Binding
 New-Ch090Objects '.\ch090-read.yaml' @('pod/reader')
 Test-Ch090Data 'pod/reader'
+Confirm-Ch090Binding
 Invoke-Ch086Kube -n ch090 get pod/reader -o wide
 ```
 
@@ -820,6 +869,14 @@ $liveDisk = Invoke-Ch086Cloud compute disks describe $diskName --zone $diskZone 
 if (!$disk.id -or $liveDisk.id -cne $disk.id) { throw 'Disk replaced' }
 if ((Read-Host 'Enter approved disposable disk volume handle') -cne $diskId) { throw 'Cancelled' }
 Remove-Ch090Object 'pod/reader'
+$inventory = Invoke-Ch086Kube -n ch090 get pods -o json | ConvertFrom-Json -ErrorAction Stop
+if ($null -eq $inventory.items) { throw 'Cannot confirm claim consumers' }
+foreach ($item in $inventory.items) {
+    if ($item.spec.volumes | Where-Object { $_.persistentVolumeClaim.claimName -ceq 'data' }) {
+        throw 'Another Pod uses this claim. Stop and reconcile ownership.'
+    }
+}
+Confirm-Ch090Binding
 Remove-Ch090Object 'pvc/data'
 Invoke-Ch086Kube get pv $pvName '--ignore-not-found'
 Invoke-Ch086Cloud compute disks list "--filter=name=$diskName" '--format=table(name,id,zone)'
@@ -861,17 +918,17 @@ Leave namespace retirement to the owner after full inventory. Retire the dedicat
 
 ## 22. References
 
-- [GKE Overview](https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview)
-- [GKE Best Practices](https://cloud.google.com/kubernetes-engine/docs/best-practices)
-- [GKE Standard and Autopilot](https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode)
-- [GKE Cluster Autoscaler](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler)
-- [GKE VPC-native Clusters](https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
-- [GKE Load Balancing](https://cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer)
-- [GKE Persistent Storage](https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes)
-- [GKE Workload Identity Federation](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+- [GKE Overview](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview)
+- [GKE Best Practices](https://docs.cloud.google.com/kubernetes-engine/docs/best-practices)
+- [GKE Standard and Autopilot](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode)
+- [GKE Cluster Autoscaler](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler)
+- [GKE VPC-native Clusters](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
+- [GKE Load Balancing](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer)
+- [GKE Persistent Storage](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes)
+- [GKE Workload Identity Federation](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 - [GKE Monitoring](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/configure-metrics)
-- [GKE Release Channels](https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels)
-- [GKE Upgrades](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
+- [GKE Release Channels](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/release-channels)
+- [GKE Upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
 - [Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Disruption budgets](https://kubernetes.io/docs/tasks/run-application/configure-pdb/)
 - [GKE node upgrade strategies](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies)

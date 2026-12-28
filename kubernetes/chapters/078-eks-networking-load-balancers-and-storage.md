@@ -252,11 +252,32 @@ function Confirm-Ch078Lab {
 }
 Confirm-Ch078Lab
 Invoke-Ch078 -n ch078 create '--dry-run=server' -f .\ch078-service.yaml
-Invoke-Ch078 -n ch078 create -f .\ch078-service.yaml
+$ids = @{}
+function New-Ch078Resources($file, $names) {
+    Confirm-Ch078Lab
+    $records = Invoke-Ch078 -n ch078 create -f $file -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+    $seen = @{}
+    foreach ($entry in (($records -join '') -split ';')) {
+        if (!$entry) { continue }
+        $key, $value = $entry -split '=', 2
+        $key = $key.ToLowerInvariant() -replace '^persistentvolumeclaim/', 'pvc/'
+        if (!$value -or $key -notin $names -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+        $seen[$key] = $value
+    }
+    if ($seen.Count -ne $names.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+    foreach ($key in $names) { $ids[$key] = $seen[$key] }
+}
+function Confirm-Ch078Resource($name) {
+    $obj = Invoke-Ch078 -n ch078 get $name -o json | ConvertFrom-Json -ErrorAction Stop
+    if (!$ids[$name] -or $obj.metadata.uid -cne $ids[$name] -or $obj.metadata.deletionTimestamp) {
+        throw "Resource changed. Inspect $name before proceeding."
+    }
+}
+New-Ch078Resources '.\ch078-service.yaml' @('service/web','deployment/web')
 Invoke-Ch078 -n ch078 rollout status deployment/web '--timeout=180s'
 Invoke-Ch078 -n ch078 get 'pods,services,endpointslices'
 Invoke-Ch078 -n ch078 describe service web
-$body = Invoke-Ch078 -n ch078 exec deployment/web '--' wget -T 5 -qO- http://web/
+$body = Invoke-Ch078 -n ch078 exec deployment/web -c web '--' wget -T 5 -qO- http://web/
 if (@($body).Count -ne 1 -or [string]$body -cne 'ch078-ok') { throw 'Unexpected Service response' }
 ```
 
@@ -426,19 +447,29 @@ $scName = 'approved-gp3'
 $sc = Invoke-Ch078 get storageclass $scName -o json | ConvertFrom-Json
 if ($sc.provisioner -ne 'ebs.csi.aws.com' -or $sc.volumeBindingMode -ne 'WaitForFirstConsumer' -or $sc.reclaimPolicy -ne 'Delete' -or $sc.parameters.type -ne 'gp3' -or $sc.parameters.encrypted -ne 'true') { throw 'Review storage class' }
 Invoke-Ch078 -n ch078 create '--dry-run=server' -f .\ch078-ebs-pvc.yaml
-Invoke-Ch078 -n ch078 create -f .\ch078-ebs-pvc.yaml
+New-Ch078Resources '.\ch078-ebs-pvc.yaml' @('pvc/ebs-test','pod/ebs-writer')
 Invoke-Ch078 -n ch078 get 'pvc,pods' -o wide
 Invoke-Ch078 -n ch078 describe pvc ebs-test
 Invoke-Ch078 -n ch078 wait '--for=condition=Ready' pod/ebs-writer '--timeout=180s'
+Confirm-Ch078Resource 'pod/ebs-writer'
 $claim = Invoke-Ch078 -n ch078 get pvc ebs-test -o json | ConvertFrom-Json
-if ($claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check claim' }
+if ($claim.metadata.uid -cne $ids['pvc/ebs-test'] -or $claim.metadata.deletionTimestamp -or
+    !$claim.spec.volumeName -or $claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check claim' }
 $pv = Invoke-Ch078 get pv $claim.spec.volumeName -o json | ConvertFrom-Json
 $volume = $pv.spec.csi.volumeHandle
-if (!$pv.metadata.uid -or !$claim.metadata.uid -or $pv.spec.csi.driver -cne 'ebs.csi.aws.com' -or $pv.spec.claimRef.uid -ne $claim.metadata.uid -or $volume -notmatch '^vol-[a-f0-9]+$') { throw 'Check volume identity' }
-aws ec2 describe-volumes --volume-ids $volume @awsOptions
-$marker = Invoke-Ch078 -n ch078 exec ebs-writer '--' cat /data/marker.txt
+if ($pv.metadata.deletionTimestamp -or $pv.status.phase -ne 'Bound' -or
+    $pv.spec.claimRef.namespace -cne 'ch078' -or $pv.spec.claimRef.name -cne 'ebs-test' -or
+    !$pv.metadata.uid -or !$claim.metadata.uid -or $pv.spec.csi.driver -cne 'ebs.csi.aws.com' -or $pv.spec.claimRef.uid -ne $claim.metadata.uid -or $volume -notmatch '^vol-[a-f0-9]+$') { throw 'Check volume identity' }
+$rawDisk = aws ec2 describe-volumes --volume-ids $volume @awsOptions --output json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect EBS volume' }
+$volumes = @(($rawDisk | ConvertFrom-Json -ErrorAction Stop).Volumes)
+if ($volumes.Count -ne 1 -or $volumes[0].VolumeId -cne $volume -or
+    $volumes[0].Encrypted -ne $true -or $volumes[0].VolumeType -cne 'gp3') { throw 'Unexpected EBS inventory' }
+$volumes[0] | Select-Object VolumeId,AvailabilityZone,VolumeType,Encrypted,State
+$marker = Invoke-Ch078 -n ch078 exec ebs-writer -c writer '--' cat /data/marker.txt
 if (@($marker).Count -ne 1 -or [string]$marker -cne 'ch078-ebs-data') { throw 'Marker mismatch' }
-Invoke-Ch078 -n ch078 exec ebs-writer '--' sha256sum /data/marker.txt
+Invoke-Ch078 -n ch078 exec ebs-writer -c writer '--' sha256sum /data/marker.txt
+Confirm-Ch078Resource 'pod/ebs-writer'
 ```
 
 **Expected:** PVC Bound, Pod Ready, and data marker readable. Compare AWS zone and encryption with the scheduled node and expected key. This verifies a single mount. A durability test needs a separate reader after unmount. Pod expiry leaves storage billable.
@@ -591,19 +622,42 @@ if ((Read-Host 'Enter disposable volume ID to approve deletion') -cne $volume) {
 Confirm-Ch078Lab
 $recheck = Invoke-Ch078 -n ch078 get pvc ebs-test -o 'jsonpath={.metadata.uid}'
 if ($recheck -cne $claim.metadata.uid) { throw 'Claim changed during review' }
+Confirm-Ch078Resource 'pod/ebs-writer'
 Invoke-Ch078 -n ch078 delete pod/ebs-writer '--timeout=120s'
 Confirm-Ch078Lab
 $recheck = Invoke-Ch078 -n ch078 get pvc ebs-test -o 'jsonpath={.metadata.uid}'
 if ($recheck -cne $claim.metadata.uid) { throw 'Claim changed after writer deletion' }
+$pods = Invoke-Ch078 -n ch078 get pods -o json | ConvertFrom-Json -ErrorAction Stop
+if ($null -eq $pods.items) { throw 'Missing consumer inventory' }
+foreach ($item in $pods.items) {
+    if ($item.spec.volumes | Where-Object { $_.persistentVolumeClaim.claimName -ceq 'ebs-test' }) {
+        throw 'Another Pod references the claim. Stop and review ownership.'
+    }
+}
+$finalClaim = Invoke-Ch078 -n ch078 get pvc/ebs-test -o json | ConvertFrom-Json -ErrorAction Stop
+$finalPv = Invoke-Ch078 get pv $pv.metadata.name -o json | ConvertFrom-Json -ErrorAction Stop
+if ($finalClaim.metadata.uid -cne $ids['pvc/ebs-test'] -or $finalClaim.metadata.deletionTimestamp -or
+    $finalClaim.spec.volumeName -cne $pv.metadata.name -or $finalClaim.status.phase -ne 'Bound' -or
+    $finalPv.metadata.uid -cne $pv.metadata.uid -or $finalPv.metadata.deletionTimestamp -or
+    $finalPv.status.phase -ne 'Bound' -or $finalPv.spec.claimRef.uid -cne $finalClaim.metadata.uid -or
+    $finalPv.spec.csi.driver -cne 'ebs.csi.aws.com' -or $finalPv.spec.csi.volumeHandle -cne $volume -or
+    $finalPv.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Recheck storage before deletion' }
 Invoke-Ch078 -n ch078 delete pvc/ebs-test '--timeout=120s'
 Invoke-Ch078 get pv $bound.metadata.name '--ignore-not-found'
-aws ec2 describe-volumes --filters "Name=volume-id,Values=$volume" @awsOptions
+$inventory = aws ec2 describe-volumes --filters "Name=volume-id,Values=$volume" @awsOptions --output json
+if ($LASTEXITCODE -ne 0) { throw 'Provider inventory unavailable. Check costs separately.' }
+$reply = $inventory | ConvertFrom-Json -ErrorAction Stop
+if ($null -eq $reply.Volumes -or @($reply.Volumes).Count -ne 0) {
+    throw 'EBS deletion unconfirmed. Repeat the inventory read after reconciliation.'
+}
 ```
 
-Verify successful reads show no PV and an empty Volumes list after reconciliation. Investigate leftovers with the storage owner. Never strip finalizers. For the Service lab remove only the reviewed objects.
+Repeat only the read commands while deletion is pending. Verify successful reads show no PV and an empty Volumes list after reconciliation. Investigate leftovers with the storage owner. Never strip finalizers. For the Service lab remove only the reviewed objects.
 
 ```powershell
 Confirm-Ch078Lab
+Confirm-Ch078Resource 'service/web'
+Confirm-Ch078Resource 'deployment/web'
 Invoke-Ch078 -n ch078 delete service/web deployment/web '--cascade=foreground' '--timeout=120s'
 Invoke-Ch078 -n ch078 get 'deployments,pods,services,pvc'
 ```

@@ -155,7 +155,7 @@ function Start-Ch063Exercise {
         $raw = kubectl --context $lab -n ch063 '--request-timeout=10s' get pod $name -o json
         if ($LASTEXITCODE -ne 0) { throw "Cannot read demo Pod" }
         $obj = $raw | ConvertFrom-Json
-        if ($obj.metadata.uid -ne $id) { throw "Demo Pod changed" }
+        if ($obj.metadata.deletionTimestamp -or $obj.metadata.uid -ne $id) { throw "Demo Pod changed" }
         $c = $obj.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
         $scheduled = $obj.status.conditions | Where-Object { $_.type -eq 'PodScheduled' }
         if ($obj.status.phase -in @('Failed','Succeeded')) { break }
@@ -402,6 +402,7 @@ $crashState.state.waiting.reason
 $crashState.lastState.terminated.exitCode
 $crashState.restartCount
 if ($crashState.restartCount -ge 1) {
+    $previousId = $crashState.lastState.terminated.containerID
     kubectl --context $lab -n ch063 logs crash-demo -c demo --previous --timestamps '--tail=30'
     if ($LASTEXITCODE -ne 0) { throw "Record missing previous logs and proceed to cleanup" }
     $raw = kubectl --context $lab -n ch063 get pod crash-demo -o json
@@ -409,7 +410,8 @@ if ($crashState.restartCount -ge 1) {
     $check = $raw | ConvertFrom-Json
     $last = $check.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
     if ($check.metadata.uid -ne $crash.metadata.uid -or $last.restartCount -ne $crashState.restartCount -or
-        $last.lastState.terminated.exitCode -ne 42) { throw "Recollect evidence for the same restart" }
+        $check.metadata.deletionTimestamp -or !$previousId -or
+        $last.lastState.terminated.containerID -cne $previousId -or $last.lastState.terminated.exitCode -ne 42) { throw "Recollect evidence for the same restart" }
 }
 ```
 

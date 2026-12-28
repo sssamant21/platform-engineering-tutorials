@@ -264,13 +264,18 @@ The first values command shows user inputs, which may be empty. The second inclu
 function Test-Ch038Release([int]$count) {
     Invoke-Ch038Kubectl -n ch038 rollout status deployment/demo-ch038-web --timeout=180s
     $d = Invoke-Ch038Kubectl -n ch038 get deployment demo-ch038-web -o json | ConvertFrom-Json
-    if ($d.spec.replicas -ne $count -or $d.status.readyReplicas -ne $count -or
-        $d.status.updatedReplicas -ne $count -or $d.spec.template.spec.containers[0].imagePullPolicy -ne 'IfNotPresent' -or
-        $d.spec.template.spec.containers[0].image -ne 'nginx:stable-alpine') {
+    $apps = @($d.spec.template.spec.containers | Where-Object name -eq nginx)
+    if ($apps.Count -ne 1) { throw 'Expected one nginx container' }
+    if ($d.metadata.deletionTimestamp -or !$d.metadata.generation -or
+        $d.status.observedGeneration -ne $d.metadata.generation -or
+        $d.status.replicas -ne $count -or $d.status.availableReplicas -ne $count -or
+        $d.spec.replicas -ne $count -or $d.status.readyReplicas -ne $count -or
+        $d.status.updatedReplicas -ne $count -or $apps[0].imagePullPolicy -ne 'IfNotPresent' -or
+        $apps[0].image -ne 'nginx:stable-alpine') {
         throw 'Check desired image, updated and ready replicas'
     }
     Invoke-Ch038Kubectl -n ch038 get endpointslices -l kubernetes.io/service-name=demo-ch038-web
-    Invoke-Ch038Kubectl -n ch038 exec client '--' wget -T 5 -S -O /dev/null http://demo-ch038-web/
+    Invoke-Ch038Kubectl -n ch038 exec client -c client '--' wget -T 5 -S -O /dev/null http://demo-ch038-web/
 }
 Test-Ch038Release 2
 ```
@@ -334,7 +339,7 @@ Invoke-Ch038Kubectl -n ch038 get 'deployment,replicaset,pods' -o wide
 Invoke-Ch038Kubectl -n ch038 describe pods -l app.kubernetes.io/instance=demo
 Invoke-Ch038Kubectl -n ch038 get events --sort-by=.metadata.creationTimestamp
 Invoke-Ch038Kubectl -n ch038 get endpointslices -l kubernetes.io/service-name=demo-ch038-web
-Invoke-Ch038Kubectl -n ch038 exec client '--' wget -T 5 -S -O /dev/null http://demo-ch038-web/
+Invoke-Ch038Kubectl -n ch038 exec client -c client '--' wget -T 5 -S -O /dev/null http://demo-ch038-web/
 ```
 
 Look for a newer failed revision, a scheduled Pod requesting `nginx:ch038-absent` and `ErrImageNeverPull`. With Never, the kubelet cannot fetch a missing image. A registry pull failure with pulling enabled can instead produce ErrImagePull and ImagePullBackOff. A Helm timeout alone cannot identify the cause. The Deployment progress deadline may still be several minutes away.

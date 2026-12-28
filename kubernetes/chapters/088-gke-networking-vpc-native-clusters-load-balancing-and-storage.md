@@ -37,7 +37,9 @@ A GKE application reports intermittent HTTP 503 responses. New Pods remain Pendi
 
 EndpointSlices describe backends. Ingress and Gateway objects configure controllers. None of these API objects forwards packets itself.
 
-In an IPv4 VPC-native cluster, nodes draw from the subnet primary range and Pods use alias IPs from secondary ranges. Service VIPs can use a separate secondary range or a GKE-managed range. By default new Autopilot clusters from 1.27 and Standard clusters from 1.29 use the GKE-managed 34.118.224.0/20 range unless configured otherwise. Check the actual allocation policy before reserving subnet space.
+In an IPv4 VPC-native cluster, nodes draw from the subnet primary range and Pods use alias IPs from secondary ranges. For single-stack IPv6, GKE allocates node and Pod subranges directly from the subnet CIDR without alias ranges. Confirm the IP family before investigating secondary-range exhaustion.
+
+IPv4 Service VIPs can use a separate secondary range or a GKE-managed range. By default new Autopilot clusters from 1.27 and Standard clusters from 1.29 use the GKE-managed 34.118.224.0/20 range unless configured otherwise. Check the actual allocation policy before reserving subnet space.
 
 ## 3. Lab 1 — Verify project, cluster and identity
 
@@ -214,11 +216,18 @@ function Confirm-Ch088Lab {
 function New-Ch088Objects($file, $names) {
     Confirm-Ch088Lab
     Invoke-Ch086Kube -n ch088 create '--dry-run=server' -f $file
-    Invoke-Ch086Kube -n ch088 create -f $file
-    foreach ($name in $names) {
-        $ids[$name] = Invoke-Ch086Kube -n ch088 get $name -o 'jsonpath={.metadata.uid}'
-        if (!$ids[$name]) { throw 'Object identity missing' }
+    $records = Invoke-Ch086Kube -n ch088 create -f $file -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+    $seen = @{}
+    foreach ($entry in (($records -join '') -split ';')) {
+        if (!$entry) { continue }
+        $key, $value = $entry -split '=', 2
+        $key = $key.ToLowerInvariant()
+        $key = $key -replace '^persistentvolumeclaim/', 'pvc/'
+        if (!$value -or $key -notin $names -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+        $seen[$key] = $value
     }
+    if ($seen.Count -ne $names.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+    foreach ($key in $names) { $ids[$key] = $seen[$key] }
 }
 function Remove-Ch088Object($name) {
     Confirm-Ch088Lab
@@ -235,18 +244,38 @@ Invoke-Ch086Kube -n ch088 get endpointslices -l 'kubernetes.io/service-name=web'
 Expect two Ready Pods and two distinct ready backend IPs on port 8080. In this IPv4 lab use one web Pod as the client and the other as the direct backend. Inspect both Pods before running the checks.
 
 ```powershell
-$pods = Invoke-Ch086Kube -n ch088 get pods -l 'app=web' -o json | ConvertFrom-Json
-if ($pods.items.Count -ne 2) { throw 'Check rollout' }
-$slices = Invoke-Ch086Kube -n ch088 get endpointslices -l 'kubernetes.io/service-name=web' -o json | ConvertFrom-Json
-$readyIPs = foreach ($slice in $slices.items) {
-    if ($slice.addressType -ne 'IPv4' -or $slice.ports.port -notcontains 8080) { throw 'Review endpoint ports and family' }
-    foreach ($ep in $slice.endpoints) {
-        if ($ep.conditions.ready -eq $true -and !$ep.conditions.terminating) { $ep.addresses }
+function Get-Ch088Backends {
+    Confirm-Ch088Lab
+    $svc = Invoke-Ch086Kube -n ch088 get service/web -o json | ConvertFrom-Json -ErrorAction Stop
+    if ($svc.metadata.uid -cne $ids['service/web'] -or $svc.metadata.deletionTimestamp -or
+        $svc.spec.type -ne 'ClusterIP') { throw 'Service changed' }
+    $pods = Invoke-Ch086Kube -n ch088 get pods -l 'app=web' -o json | ConvertFrom-Json -ErrorAction Stop
+    $targets = @{}
+    foreach ($p in $pods.items) {
+        $ready = @($p.status.conditions | Where-Object type -eq Ready)
+        if (!$p.metadata.uid -or !$p.status.podIP -or $p.metadata.deletionTimestamp -or
+            $ready.Count -ne 1 -or $ready[0].status -ne 'True') { throw 'Check backend readiness' }
+        $targets[$p.status.podIP] = $p.metadata.uid
     }
+    if ($pods.items.Count -ne 2 -or $targets.Count -ne 2) { throw 'Check Pod count and IPs' }
+    $slices = Invoke-Ch086Kube -n ch088 get endpointslices -l 'kubernetes.io/service-name=web' -o json | ConvertFrom-Json -ErrorAction Stop
+    $observed = @{}
+    foreach ($slice in $slices.items) {
+        if ($slice.metadata.deletionTimestamp -or $slice.addressType -ne 'IPv4' -or
+            $slice.ports.port -notcontains 8080) { throw 'Review slice state, port and family' }
+        foreach ($ep in $slice.endpoints) {
+            if ($ep.conditions.ready -ne $true -or $ep.conditions.terminating) { continue }
+            foreach ($ip in $ep.addresses) {
+                if (!$targets.ContainsKey($ip) -or $ep.targetRef.kind -ne 'Pod' -or
+                    $ep.targetRef.uid -cne $targets[$ip]) { throw 'Unexpected ready backend' }
+                $observed[$ip] = $true
+            }
+        }
+    }
+    if ($observed.Count -ne $targets.Count) { throw 'Missing ready backend' }
+    return $pods
 }
-$observed = @($readyIPs | Sort-Object -Unique)
-$expected = @($pods.items.status.podIP | Sort-Object -Unique)
-if ($observed.Count -ne 2 -or $expected.Count -ne 2 -or (Compare-Object $expected $observed)) { throw 'Ready endpoints differ from web Pods' }
+$pods = Get-Ch088Backends
 $client = $pods.items[0].metadata.name
 $backend = $pods.items[1].status.podIP
 $vip = Invoke-Ch086Kube -n ch088 get service/web -o 'jsonpath={.spec.clusterIP}'
@@ -256,6 +285,10 @@ foreach ($url in @("http://${backend}:8080/","http://$vip/","http://web/")) {
     if (@($reply).Count -ne 1 -or $reply -cne 'ch088-ok') { throw "Unexpected response from $url" }
     "$url returned $reply"
 }
+$after = Get-Ch088Backends
+$initialPairs = @($pods.items | ForEach-Object { "$($_.metadata.uid)/$($_.status.podIP)" })
+$finalPairs = @($after.items | ForEach-Object { "$($_.metadata.uid)/$($_.status.podIP)" })
+if (Compare-Object $initialPairs $finalPairs) { throw 'Backend identity changed during probes' }
 ```
 
 If direct access fails, inspect the listener, Pod path and policies. If only direct access works, inspect the Service mapping and dataplane. If only the name fails, test DNS. The first failure stops the loop. Record later checks as untested. This ClusterIP test creates no Google Cloud load balancer and cannot prove balanced traffic or corporate access. Reconcile partial runs with the owner. Never adopt an existing namespace.
@@ -493,6 +526,13 @@ $expectedHash = '80269cfa45dc99d9cb7c55f2062e23ca1c5ddc3f09e0843117d4a81d89d9f71
 function Test-Ch088Data($pod) {
     Confirm-Ch088Lab
     Invoke-Ch086Kube -n ch088 wait '--for=jsonpath={.status.phase}=Succeeded' $pod '--timeout=300s'
+    $job = Invoke-Ch086Kube -n ch088 get $pod -o json | ConvertFrom-Json -ErrorAction Stop
+    $check = @($job.status.containerStatuses | Where-Object name -eq check)
+    if (!$ids[$pod] -or $job.metadata.uid -cne $ids[$pod] -or $job.metadata.deletionTimestamp -or
+        $job.status.phase -ne 'Succeeded' -or $check.Count -ne 1 -or
+        $check[0].restartCount -ne 0 -or $check[0].state.terminated.exitCode -ne 0) {
+        throw 'Verify the completed checkpoint container'
+    }
     $line = Invoke-Ch086Kube -n ch088 logs $pod -c check
     $observedUid = Invoke-Ch086Kube -n ch088 get $pod -o 'jsonpath={.metadata.uid}'
     if (!$ids[$pod] -or $observedUid -cne $ids[$pod]) { throw 'Checkpoint Pod changed' }
@@ -525,15 +565,25 @@ Record the volume handle and numeric disk ID, PV UID, node and zone. Verify they
 
 ```powershell
 Remove-Ch088Object 'pod/writer'
-$check = Invoke-Ch086Kube -n ch088 get pvc/data -o json | ConvertFrom-Json
-$livePv = Invoke-Ch086Kube get pv $pvName -o json | ConvertFrom-Json
-if ($check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName -or
-    $check.metadata.deletionTimestamp -or $check.status.phase -ne 'Bound' -or
-    $livePv.metadata.uid -cne $pv.metadata.uid -or $livePv.metadata.deletionTimestamp -or
-    $livePv.spec.claimRef.uid -cne $check.metadata.uid -or $livePv.spec.csi.driver -cne 'pd.csi.storage.gke.io' -or
-    $livePv.spec.csi.volumeHandle -cne $diskId) { throw 'Storage changed before reader' }
+function Confirm-Ch088Binding {
+    Confirm-Ch088Lab
+    $check = Invoke-Ch086Kube -n ch088 get pvc/data -o json | ConvertFrom-Json
+    $livePv = Invoke-Ch086Kube get pv $pvName -o json | ConvertFrom-Json
+    if ($livePv.status.phase -ne 'Bound' -or $livePv.spec.persistentVolumeReclaimPolicy -ne 'Delete' -or
+        $check.spec.storageClassName -cne $scName -or $livePv.spec.storageClassName -cne $scName -or
+        $livePv.spec.claimRef.name -cne 'data' -or $livePv.spec.claimRef.namespace -cne 'ch088' -or
+        $check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName -or
+        $check.metadata.deletionTimestamp -or $check.status.phase -ne 'Bound' -or
+        $livePv.metadata.uid -cne $pv.metadata.uid -or $livePv.metadata.deletionTimestamp -or
+        $livePv.spec.claimRef.uid -cne $check.metadata.uid -or $livePv.spec.csi.driver -cne 'pd.csi.storage.gke.io' -or
+        $livePv.spec.csi.volumeHandle -cne $diskId) { throw 'Storage binding changed' }
+    $liveDisk = Invoke-Ch086Cloud compute disks describe $diskName --zone $diskZone '--format=json(id,name,zone)' | ConvertFrom-Json
+    if (!$disk.id -or $liveDisk.id -cne $disk.id) { throw 'Disk replaced' }
+}
+Confirm-Ch088Binding
 New-Ch088Objects '.\ch088-read.yaml' @('pod/reader')
 Test-Ch088Data 'pod/reader'
+Confirm-Ch088Binding
 Invoke-Ch086Kube -n ch088 get pod/reader -o wide
 ```
 
@@ -710,6 +760,14 @@ $liveDisk = Invoke-Ch086Cloud compute disks describe $diskName --zone $diskZone 
 if (!$disk.id -or $liveDisk.id -cne $disk.id) { throw 'Disk replaced' }
 if ((Read-Host 'Enter approved disposable disk volume handle') -cne $diskId) { throw 'Cancelled' }
 Remove-Ch088Object 'pod/reader'
+$inventory = Invoke-Ch086Kube -n ch088 get pods -o json | ConvertFrom-Json -ErrorAction Stop
+if ($null -eq $inventory.items) { throw 'Cannot confirm claim consumers' }
+foreach ($item in $inventory.items) {
+    if ($item.spec.volumes | Where-Object { $_.persistentVolumeClaim.claimName -ceq 'data' }) {
+        throw 'Another Pod uses this claim. Stop and reconcile ownership.'
+    }
+}
+Confirm-Ch088Binding
 Remove-Ch088Object 'pvc/data'
 Invoke-Ch086Kube get pv $pvName '--ignore-not-found'
 Invoke-Ch086Cloud compute disks list "--filter=name=$diskName" '--format=table(name,id,zone)'
@@ -747,14 +805,14 @@ Leave namespace retirement to the owner after full inventory. Retire the dedicat
 
 ## 21. References
 
-- [GKE VPC-native Clusters](https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
+- [GKE VPC-native Clusters](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
 - [GKE IP Address Management](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/flexible-pod-cidr)
-- [GKE LoadBalancer Services](https://cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer)
-- [GKE Ingress](https://cloud.google.com/kubernetes-engine/docs/concepts/ingress)
-- [GKE Gateway API](https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api)
-- [GKE Dataplane V2](https://cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2)
-- [GKE Persistent Volumes](https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes)
-- [GKE Filestore CSI](https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/filestore-csi-driver)
+- [GKE LoadBalancer Services](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer)
+- [GKE Ingress](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/ingress)
+- [GKE Gateway API](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/gateway-api)
+- [GKE Dataplane V2](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2)
+- [GKE Persistent Volumes](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes)
+- [GKE Filestore CSI](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/filestore-csi-driver)
 - [Kubernetes Services](https://kubernetes.io/docs/concepts/services-networking/service/)
 - [Kubernetes Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Kubernetes StorageClasses](https://kubernetes.io/docs/concepts/storage/storage-classes/)

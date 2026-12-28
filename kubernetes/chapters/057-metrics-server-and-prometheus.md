@@ -357,7 +357,7 @@ A target removed from discovery can stop matching the down alert once the series
 
 ### Local rule tests
 
-Save as `ch057.test.yml` beside the rule file. At minute zero node B starts failing. It remains down through minute five, recovers at minute six and node C is absent throughout.
+Save as `ch057.test.yml` beside the rule file. At minute zero node B starts failing. It remains down through minute five, recovers at minute six and node C is absent throughout. In a separate case node D reports once at minute zero. The underscores represent missing samples. At minute four the last success is still inside the five-minute window. At minute six the window is empty.
 
 ```yaml
 rule_files:
@@ -425,6 +425,19 @@ tests:
       - eval_time: 11m
         alertname: DeploymentUnavailableReplicas
         exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-d:9100"}'
+        values: '1 _ _ _ _ _ _'
+    promql_expr_test:
+      - expr: absent_over_time(up{job="node-exporter",instance="node-d:9100"}[5m])
+        eval_time: 4m
+        exp_samples: []
+      - expr: absent_over_time(up{job="node-exporter",instance="node-d:9100"}[5m])
+        eval_time: 6m
+        exp_samples:
+          - labels: '{job="node-exporter",instance="node-d:9100"}'
+            value: 1
 ```
 
 Run locally with a promtool release matching the intended Prometheus deployment.

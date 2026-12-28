@@ -357,7 +357,7 @@ $client | ConvertTo-Json -Depth 12 | Set-Content .\observer.json -Encoding utf8 
 Invoke-Ch050Kubectl create -f .\observer.json
 Invoke-Ch050Kubectl -n ch050 wait --for=condition=Ready pod/observer --timeout=180s
 function Test-Ch050Http {
-    $body = Invoke-Ch050Kubectl -n ch050 exec observer '--' wget -T 5 -qO- http://maintenance-api/
+    $body = Invoke-Ch050Kubectl -n ch050 exec observer -c client '--' wget -T 5 -qO- http://maintenance-api/
     if (($body -join ' ') -notmatch 'Welcome to nginx') { throw 'Check Service and endpoints' }
     Get-Date -AsUTC -Format o
     'Expected nginx response received'
@@ -368,7 +368,7 @@ Test-Ch050Http
 The observer checks the Service repeatedly and writes a timestamp and outcome to its own logs. The interval includes the request time. Record a baseline after startup. A Ready observer alone does not prove the Service works.
 
 ```powershell
-Invoke-Ch050Kubectl -n ch050 logs observer --tail=5
+Invoke-Ch050Kubectl -n ch050 logs observer -c client --tail=5
 $observerUid = Invoke-Ch050Kubectl -n ch050 get pod observer -o jsonpath='{.metadata.uid}'
 if (!$observerUid) { throw 'Missing observer identity' }
 $windowStart = [DateTimeOffset]::UtcNow
@@ -402,11 +402,12 @@ function Get-Ch050Worker([string]$name) {
     $n = Invoke-Ch050Kubectl get node $name -o json | ConvertFrom-Json
     if (!$workerIds[$name] -or $n.metadata.deletionTimestamp -or
         $uid -ne $clusterUid -or $lab -ne $nsUid -or $n.metadata.uid -ne $workerIds[$name] -or
+        $n.metadata.labels.'kubernetes.io/hostname' -cne $name -or
         $n.metadata.labels.'ch050-pool' -ne 'demo') { throw 'Cluster, namespace or worker changed' }
     foreach ($kindName in @('Ready','MemoryPressure','DiskPressure','PIDPressure')) {
-        $state = $n.status.conditions | Where-Object { $_.type -eq $kindName }
+        $state = @($n.status.conditions | Where-Object { $_.type -eq $kindName })
         $expected = if ($kindName -eq 'Ready') { 'True' } else { 'False' }
-        if ($state.status -ne $expected) { throw "Inspect $kindName on $name" }
+        if ($state.Count -ne 1 -or $state[0].status -ne $expected) { throw "Inspect $kindName on $name" }
     }
     return $n
 }
@@ -535,7 +536,7 @@ function Restore-Ch050Worker {
     $two = Invoke-Ch050Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
     foreach ($lease in @($one,$two)) {
         $owners = @($lease.metadata.ownerReferences | Where-Object kind -eq Node)
-        if (!$lease.metadata.uid -or $lease.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
+        if ($lease.spec.holderIdentity -cne $node -or !$lease.metadata.uid -or $lease.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
             $owners[0].uid -ne $workerIds[$node] -or $owners[0].name -cne $node) {
             throw 'Verify the Lease belongs to this kind worker before reopening it'
         }
@@ -545,7 +546,9 @@ function Restore-Ch050Worker {
         throw 'Review Lease evidence'
     }
     Test-Ch050Http
-    if (!(Get-Ch050Worker $node).spec.unschedulable) { throw 'Cordon changed' }
+    $latest = Get-Ch050Worker $node
+    $extra = @($latest.spec.taints | Where-Object { $_.key -ne 'node.kubernetes.io/unschedulable' })
+    if (!$latest.spec.unschedulable -or $extra.Count) { throw 'Cordon or taints changed' }
     Invoke-Ch050Kubectl uncordon $node
     if ((Get-Ch050Worker $node).spec.unschedulable) { throw 'Uncordon not confirmed' }
 }
@@ -572,19 +575,30 @@ Run this after a successful rehearsal. If it stopped early, preserve the availab
 ```powershell
 Start-Sleep -Seconds 10
 $observer = Invoke-Ch050Kubectl -n ch050 get pod observer -o json | ConvertFrom-Json
-if ($observer.metadata.uid -ne $observerUid -or $observer.status.containerStatuses[0].restartCount -ne 0) {
+$clientState = @($observer.status.containerStatuses | Where-Object name -eq client)
+if ($observer.metadata.uid -ne $observerUid -or $observer.metadata.deletionTimestamp -or
+    $clientState.Count -ne 1 -or !$clientState[0].state.running -or !$clientState[0].containerID -or
+    $clientState[0].restartCount -ne 0) {
     throw 'Observer changed. Mark coverage incomplete.'
 }
-$lines = @(Invoke-Ch050Kubectl -n ch050 logs observer)
+$lines = @(Invoke-Ch050Kubectl -n ch050 logs observer -c client)
+$endPod = Invoke-Ch050Kubectl -n ch050 get pod observer -o json | ConvertFrom-Json
+$endClient = @($endPod.status.containerStatuses | Where-Object name -eq client)
+if ($endPod.metadata.uid -ne $observerUid -or $endPod.metadata.deletionTimestamp -or
+    $endClient.Count -ne 1 -or $endClient[0].containerID -cne $clientState[0].containerID) {
+    throw 'Observer changed during log retrieval'
+}
 $samples = @(foreach ($line in $lines) {
-    if ($line -match '^(\S+) (pass|fail)$') {
+    if ($line -cmatch '^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (pass|fail)$') {
         $stamp = [DateTimeOffset]::Parse($Matches[1])
         if ($stamp -ge $windowStart) {
             [pscustomobject]@{ Time = $stamp; Result = $Matches[2] }
         }
-    }
+    } else { throw 'Malformed observer record. Preserve logs and investigate.' }
 })
 if (!$samples.Count -or !$drainStart -or !$drainEnd -or !$recoveredAt -or
+    !$windowStart -or $windowStart -ge $drainStart -or $drainStart -gt $drainEnd -or
+    $drainEnd -gt $recoveredAt -or ($samples[0].Time - $windowStart).TotalSeconds -gt 10 -or
     $samples[0].Time -ge $drainStart -or $samples[-1].Time -le $recoveredAt) {
     throw 'Incomplete coverage. Preserve the raw observations.'
 }
@@ -761,8 +775,8 @@ Keep the lab kubeconfig private. If it remains, confirm the path before removing
 - [Kubernetes PKI](https://kubernetes.io/docs/setup/best-practices/certificates/)
 - [Kubeadm Certificate Management](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/)
 - [EKS Update Cluster](https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html)
-- [AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster)
-- [GKE Cluster Upgrades](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
+- [AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-options)
+- [GKE Cluster Upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
 
 ---
 

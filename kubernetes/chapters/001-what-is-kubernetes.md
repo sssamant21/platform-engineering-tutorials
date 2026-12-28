@@ -155,13 +155,24 @@ Delete one disposable replica. This interrupts any connections to that Pod and d
 ```powershell
 $before = (Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o json | ConvertFrom-Json).items
 $before | Select-Object -ExpandProperty metadata | Select-Object name,uid
-if ($before.Count -ne 3) { throw 'Wait for three stable replicas before the drill.' }
+$stable = @($before | Where-Object {
+    $_.metadata.uid -and !$_.metadata.deletionTimestamp -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+if ($before.Count -ne 3 -or $stable.Count -ne 3) { throw 'Wait for 3 Ready Pods with no deletion in progress, then repeat the baseline.' }
 $pod = $before[0].metadata.name
 Invoke-Ch001Kubectl -n ch001 delete pod $pod --timeout=90s
-Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,READY:.status.containerStatuses[0].ready'
+Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,CONTAINER_READY:.status.containerStatuses[0].ready'
 ```
 
-Repeat the final command until three Pods are ready. Two original UIDs should remain and one should be new. If all three UIDs changed, check for a concurrent rollout. If a replacement stays Pending, inspect its events before changing anything.
+Repeat the final command until three containers report ready. Then check the Pod condition separately. A readiness gate can keep a Pod unready even when all containers are ready.
+
+```powershell
+Invoke-Ch001Kubectl -n ch001 wait --for=condition=Ready pod -l app=web --timeout=180s
+Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,DELETING:.metadata.deletionTimestamp'
+```
+
+Confirm three current Pods with no deletion timestamps. Two original UIDs should remain and one should be new. If all three UIDs changed, check for a concurrent rollout. If a replacement stays Pending, inspect its events before changing anything.
 
 ### Lab 5.5 — View events and logs
 

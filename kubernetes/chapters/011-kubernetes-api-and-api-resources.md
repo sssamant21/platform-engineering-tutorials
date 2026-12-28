@@ -95,7 +95,7 @@ A namespace is itself cluster-scoped even though it groups namespaced objects. U
 |---|---|---|
 | `metadata.name` | Name within resource scope | May be reused after deletion |
 | `metadata.uid` | Identity of one object instance | Useful for incident correlation |
-| `metadata.resourceVersion` | Opaque version used for optimistic concurrency and watches | Never treat as a numeric timestamp |
+| `metadata.resourceVersion` | Version string used for optimistic concurrency and watches | Never treat as a numeric timestamp |
 | `metadata.generation` | Desired-state generation for resources supporting it | Compare with observedGeneration where provided |
 | `metadata.creationTimestamp` | Object creation time | Not an update timestamp |
 | `metadata.labels` | Selector-friendly metadata | Affects matching and scheduling |
@@ -116,6 +116,8 @@ A namespace is itself cluster-scoped even though it groups namespaced objects. U
 | DELETE | Delete object | Destructive |
 
 **Concurrency example.** Two clients read the same object. One updates it, then the other sends a replacement with the old resourceVersion. On a 409 Conflict, fetch the latest state and recompute the intended update. Replaying the stale replacement can repeat the conflict.
+
+**Comparing versions.** Preserve the original string for API requests. For resources served by kube-apiserver, compare order only within the same API group and resource type, even across namespaces. For example, two apps Deployments qualify, but a Deployment and a Pod do not. Kubernetes 1.35 added orderability to certification requirements. For extension APIs, verify both versions are positive decimal strings without leading zeros before ordering them. Use arbitrary precision or compare length and then equal-length digits ordinally. Otherwise check only equality. A version difference cannot tell you elapsed time.
 
 **Watch example.** A controller lists a collection, retains the list’s resourceVersion and watches for later changes. If the server returns 410 Gone because history expired, discard stale cached state, relist and resume from the new list version. A watch delivers observations. The controller decides how to respond.
 
@@ -396,6 +398,8 @@ Invoke-Ch011Kubectl -n ch011 scale deployment/web --current-replicas=2 --replica
 Invoke-Ch011Kubectl -n ch011 rollout status deployment/web --timeout=180s
 $scaled = Invoke-Ch011Kubectl -n ch011 get deployment web -o json | ConvertFrom-Json
 if (!$baseline.metadata.uid -or $scaled.metadata.uid -ne $baseline.metadata.uid -or
+    !$baseline.metadata.resourceVersion -or !$scaled.metadata.resourceVersion -or
+    $scaled.metadata.resourceVersion -ceq $baseline.metadata.resourceVersion -or
     $scaled.metadata.generation -le $baseline.metadata.generation -or
     $scaled.status.observedGeneration -ne $scaled.metadata.generation -or
     $scaled.spec.replicas -ne 3 -or $scaled.status.readyReplicas -ne 3) {
@@ -420,8 +424,12 @@ The precondition checks the current desired count. If it fails, inspect competin
 The saved manifest still asks for two replicas. Review the proposed change before restoring it.
 
 ```powershell
-& kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 diff -f .\ch011-objects.yaml
-$diffCode = $LASTEXITCODE
+# Scope native exit handling to this diff. Exit 1 means a proposed change.
+$diffCode = & {
+    $PSNativeCommandUseErrorActionPreference = $false
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 diff -f .\ch011-objects.yaml | Out-Host
+    $LASTEXITCODE
+}
 if ($diffCode -eq 0) { throw 'No drift detected. Check the live and saved counts.' }
 if ($diffCode -ne 1) { throw 'Diff failed. Inspect the executable and API errors.' }
 ```
@@ -501,7 +509,7 @@ Invoke-Ch011Kubectl get events -A --sort-by=.metadata.creationTimestamp
 - Prefer declarative manifests with schema validation and Git review.
 - Use least-privilege identities; audit mutating requests.
 - Avoid blind `kubectl replace --force` or finalizer removal.
-- Treat `resourceVersion` as an opaque concurrency token.
+- Pass `resourceVersion` back unchanged for concurrency checks. Follow section 4 for ordering.
 - Plan for API removals and CRD conversion webhook dependencies during upgrades.
 - Confirm controllers are healthy before assuming a successful API write achieved the desired runtime state.
 - Never store credentials in object annotations or committed kubeconfig files.

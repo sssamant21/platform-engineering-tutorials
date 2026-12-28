@@ -355,22 +355,28 @@ foreach ($site in $fleet) {
 
 Use the approved GitOps waves in section 6. Run this check after each sync, first for A, then for B after approval.
 
+This exercise fixes the desired count at two. During a surge, two available replicas can include an old Pod. Require two total nonterminating replicas, both updated, Ready and available. When terminatingReplicas is absent, inspect the Pod list for deletion timestamps before proceeding. Hold on any remaining terminating Pod.
+
 ```powershell
 function Test-Ch098Rollout($target) {
     Confirm-Ch098Site $target
     $revision = Read-Host 'Approved positive Deployment revision for this site'
     if ($revision -notmatch '^[1-9][0-9]*$') { throw 'Invalid revision' }
     $before = Invoke-Ch098Kube $target -n ch098 get deployment/demo -o json | ConvertFrom-Json
-    if (!$before.metadata.uid -or $before.metadata.deletionTimestamp -or
+    if (!$before.metadata.uid -or !$before.metadata.generation -or $before.metadata.deletionTimestamp -or
+        $before.spec.paused -or $before.spec.replicas -ne 2 -or
         $before.metadata.annotations.'deployment.kubernetes.io/revision' -cne [string]$revision) { throw 'Check selected revision' }
     kubectl --kubeconfig $target.File --context $target.Context -n ch098 rollout status deployment/demo "--revision=$revision" --timeout=180s
     if ($LASTEXITCODE -ne 0) { throw 'Hold the wave' }
+    Confirm-Ch098Site $target
     $after = Invoke-Ch098Kube $target -n ch098 get deployment/demo -o json | ConvertFrom-Json
     if ($after.metadata.uid -cne $before.metadata.uid -or $after.metadata.deletionTimestamp -or
         $after.metadata.generation -ne $before.metadata.generation -or
         $after.status.observedGeneration -ne $after.metadata.generation -or
         $after.metadata.annotations.'deployment.kubernetes.io/revision' -cne [string]$revision -or
-        $after.spec.replicas -ne 2 -or $after.status.updatedReplicas -ne 2 -or
+        $after.spec.paused -or $after.spec.replicas -ne 2 -or $after.status.replicas -ne 2 -or
+        $after.status.readyReplicas -ne 2 -or $after.status.updatedReplicas -ne 2 -or
+        $after.status.terminatingReplicas -gt 0 -or $after.status.unavailableReplicas -gt 0 -or
         $after.status.availableReplicas -ne 2) { throw 'Hold for stable two-replica rollout evidence' }
     Invoke-Ch098Kube $target -n ch098 get endpointslices -l kubernetes.io/service-name=demo -o yaml
 }
@@ -467,7 +473,7 @@ Restore original test routing and remove temporary faults first. Confirm clients
 - [Kubeconfig](https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/)
 - [kubectl auth whoami](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/)
 - [kubectl auth can-i](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
-- [Version skew policy](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [Version skew policy](https://kubernetes.io/releases/version-skew-policy/)
 - [Services](https://kubernetes.io/docs/concepts/services-networking/service/)
 - [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 - [EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)

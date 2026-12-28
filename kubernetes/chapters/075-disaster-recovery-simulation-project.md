@@ -214,12 +214,15 @@ Confirm-Ch074Target
 $recorded = Read-Host 'Original SHA-256 from the independent evidence record'
 if ($recorded -notmatch '^[0-9a-fA-F]{64}$' -or $recorded -ne $expected) { throw 'Check run identity and evidence' }
 Confirm-Ch074Pod
+Confirm-Ch074Binding
 $line = kubectl --context $target -n ch074-restore exec file-demo -c demo '--' sha256sum '/data/marker.txt'
 if ($LASTEXITCODE -ne 0 -or !$line) { throw 'Marker unavailable' }
-if (($line -split '\s+')[0] -ne $recorded) { throw 'Marker mismatch' }
+if (@($line).Count -ne 1 -or [string]$line -notmatch '^([0-9a-f]{64})\s+/data/marker\.txt$' -or
+    $Matches[1] -ne $recorded) { throw 'Marker mismatch' }
 kubectl --context $target -n ch074-restore exec file-demo -c demo '--' test '!' -e '/data/after-backup'
 if ($LASTEXITCODE -ne 0) { throw 'Later data present or check failed' }
 Confirm-Ch074Pod
+Confirm-Ch074Binding
 [DateTime]::UtcNow.ToString('o')
 ```
 
@@ -321,6 +324,8 @@ def assess(impact, points, verified, *, fenced, consistent, probes):
             raise ValueError("Use timestamps with UTC offsets")
         return t.astimezone(timezone.utc)
 
+    if set(points) - set(targets):
+        raise ValueError("Reconcile unexpected recovery streams with the approved scope")
     impact = as_utc(impact)
     verified = as_utc(verified) if verified is not None else None
     if verified is not None and verified < impact:
@@ -350,10 +355,15 @@ repaired = dict(points, documents=utc("09:52"))
 b = assess(utc("10:00"), repaired, utc("11:35"),
            fenced=True, consistent=True, probes=True)
 assert b[1] == timedelta(minutes=95) and b[2]
-print("Branch A meets checks:", a[2], "Branch B meets checks:", b[2])
+for label, result in (("A", a), ("B", b)):
+    gaps, elapsed, passed = result
+    print("Branch", label, "meets checks", passed)
+    for stream, gap in gaps.items():
+        print(stream, gap if gap is not None else "unknown")
+    print("Verified recovery time", elapsed if elapsed is not None else "unverified")
 ```
 
-The clock helper uses a single fictional date. For multi-day drills pass full timezone-aware datetimes to `assess`. The helper converts each instant to UTC before subtraction so daylight saving transitions do not distort elapsed time. For repeated local hours, record an explicit offset. Report missed objectives separately from any approved business exception.
+A missing recovery stream leaves its gap unknown. Unexpected stream names require scope review before scoring. The clock helper uses a single fictional date. For multi-day drills pass full timezone-aware datetimes to `assess`. The helper converts each instant to UTC before subtraction so daylight saving transitions do not distort elapsed time. For repeated local hours, record an explicit offset. Report missed objectives separately from any approved business exception.
 
 ### Recovery critical-path table
 
@@ -538,7 +548,7 @@ Use Chapter 074 section 19 for the target and Chapter 073 section 18 for the sou
 - [Velero CSI Snapshot Data Movement](https://velero.io/docs/v1.18/csi-snapshot-data-movement/)
 - [etcd Disaster Recovery](https://etcd.io/docs/v3.6/op-guide/recovery/)
 - [Amazon EKS Best Practices](https://aws.github.io/aws-eks-best-practices/)
-- [Azure AKS Business Continuity and DR](https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region)
+- [Azure AKS Business Continuity and DR](https://learn.microsoft.com/en-us/azure/aks/reliability-multi-region-deployment-models)
 
 ---
 

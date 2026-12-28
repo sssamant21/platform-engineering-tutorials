@@ -220,7 +220,33 @@ $workers
 
 Keep the UTC time, Pod UID, scheduler, node name, PodScheduled condition and matching event for each exercise. These helpers wait for the expected reason so an unrelated Pending state cannot pass. Event wording and retention vary. If a check times out, inspect the full event and mark the result unverified until the cause is established.
 
+A taint removal using a trailing minus matches key and effect even when a value is supplied. For these disposable workers the helper checks the original node UID and the exact key, value and effect in a single JSON Patch. If the list changes position, inspect the current state before retrying. Keep the lab folder private.
+
 ```powershell
+# Read the original worker identity and test the live taint before removing it.
+function Remove-Ch021Taint {
+    param([int]$Index, [string]$Key, [string]$Value, [string]$Effect)
+    $original = $workerNodes[$Index]
+    $node = Invoke-Ch021Kubectl get node $workers[$Index] -o json | ConvertFrom-Json -ErrorAction Stop
+    if (!$original.metadata.uid -or $node.metadata.uid -cne $original.metadata.uid) { throw 'Worker identity changed' }
+    $positions = @(for ($j = 0; $j -lt $node.spec.taints.Count; $j++) {
+        $item = $node.spec.taints[$j]
+        if ($item.key -ceq $Key -and $item.effect -ceq $Effect) { $j }
+    })
+    if ($positions.Count -ne 1 -or $node.spec.taints[$positions[0]].value -cne $Value) {
+        throw 'Missing or changed lab taint. Inspect the worker before cleanup.'
+    }
+    $path = "/spec/taints/$($positions[0])"
+    $ops = @(
+        @{ op='test'; path='/metadata/uid'; value=$original.metadata.uid }
+        @{ op='test'; path="$path/key"; value=$Key }
+        @{ op='test'; path="$path/value"; value=$Value }
+        @{ op='test'; path="$path/effect"; value=$Effect }
+        @{ op='remove'; path=$path }
+    )
+    $ops | ConvertTo-Json -Depth 5 | Set-Content -Encoding ascii -ErrorAction Stop .\remove-taint.json
+    Invoke-Ch021Kubectl patch node $workers[$Index] --type=json --patch-file .\remove-taint.json
+}
 function Get-Ch021Pod {
     param([string]$Name)
     Invoke-Ch021Kubectl -n ch021 get pod $Name -o json | ConvertFrom-Json
@@ -357,7 +383,12 @@ spec:
 '@.Replace('PLACEHOLDER', $hostLabel) | Set-Content -Encoding ascii .\taint-blocked.yaml
 
 Invoke-Ch021Kubectl apply -f .\taint-blocked.yaml
-$taintUid = Wait-Ch021Blocked taint-blocked 'training\.example\.com/dedicated'
+# Some scheduler events report an untolerated taint without including its key.
+$targetNode = Invoke-Ch021Kubectl get node $workers[1] -o json | ConvertFrom-Json
+if (!($targetNode.spec.taints | Where-Object {
+    $_.key -eq 'training.example.com/dedicated' -and $_.value -eq 'restricted' -and $_.effect -eq 'NoSchedule'
+})) { throw 'Expected NoSchedule taint missing on the selected worker' }
+$taintUid = Wait-Ch021Blocked taint-blocked 'training\.example\.com/dedicated|untolerated taint'
 Invoke-Ch021Kubectl -n ch021 describe pod taint-blocked
 ```
 
@@ -399,7 +430,7 @@ Invoke-Ch021Kubectl -n ch021 wait --for=condition=Ready pod/taint-blocked --time
 $tolerated = Get-Ch021Pod taint-blocked
 if ($tolerated.metadata.uid -eq $taintUid -or $tolerated.spec.nodeName -ne $workers[1]) { throw 'Unexpected replacement or node' }
 Invoke-Ch021Kubectl -n ch021 get pod taint-blocked -o wide
-Invoke-Ch021Kubectl taint nodes $workers[1] training.example.com/dedicated=restricted:NoSchedule-
+Remove-Ch021Taint 1 'training.example.com/dedicated' 'restricted' 'NoSchedule'
 ```
 
 **Expected:** Pod schedules on the tainted worker. Tolerations **permit** scheduling but do not by themselves **attract** Pods; the nodeSelector supplies the required placement. Before removal, verify the taint still belongs to the lab. kubectl matches the key and effect for removal even when you include the value. Stop if ownership or the value changed. NoSchedule does not evict existing Pods.
@@ -667,13 +698,14 @@ Proceed only when the entire cluster belongs to this exercise. Deletion removes 
 Invoke-Ch021Kubectl delete namespace ch021 --timeout=180s
 $first = Invoke-Ch021Kubectl get node $workers[0] -o json | ConvertFrom-Json
 $second = Invoke-Ch021Kubectl get node $workers[1] -o json | ConvertFrom-Json
+if ($first.metadata.uid -ne $workerNodes[0].metadata.uid -or $second.metadata.uid -ne $workerNodes[1].metadata.uid) { throw 'Worker identity changed' }
 if ($first.metadata.labels.'training.example.com/pool' -eq 'lab') {
     Invoke-Ch021Kubectl label node $workers[0] training.example.com/pool-
 }
 if ($second.spec.taints | Where-Object {
     $_.key -eq 'training.example.com/dedicated' -and $_.value -eq 'restricted' -and $_.effect -eq 'NoSchedule'
 }) {
-    Invoke-Ch021Kubectl taint nodes $workers[1] training.example.com/dedicated=restricted:NoSchedule-
+    Remove-Ch021Taint 1 'training.example.com/dedicated' 'restricted' 'NoSchedule'
 }
 kind delete cluster --name k8s-admin-ch021 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }

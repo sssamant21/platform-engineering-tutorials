@@ -239,11 +239,18 @@ function Confirm-Ch085Lab {
 function New-Ch085Objects($file, $names) {
     Confirm-Ch085Lab
     Invoke-Ch081Kube -n ch085 create '--dry-run=server' -f $file
-    Invoke-Ch081Kube -n ch085 create -f $file
-    foreach ($name in $names) {
-        $ids[$name] = Invoke-Ch081Kube -n ch085 get $name -o 'jsonpath={.metadata.uid}'
-        if (!$ids[$name]) { throw 'Object identity missing' }
+    $records = Invoke-Ch081Kube -n ch085 create -f $file -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+    $seen = @{}
+    foreach ($entry in (($records -join '') -split ';')) {
+        if (!$entry) { continue }
+        $key, $value = $entry -split '=', 2
+        $key = $key.ToLowerInvariant()
+        $key = $key -replace '^persistentvolumeclaim/', 'pvc/'
+        if (!$value -or $key -notin $names -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+        $seen[$key] = $value
     }
+    if ($seen.Count -ne $names.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+    foreach ($key in $names) { $ids[$key] = $seen[$key] }
 }
 function Remove-Ch085Object($name) {
     Confirm-Ch085Lab
@@ -260,18 +267,38 @@ Invoke-Ch081Kube -n ch085 get endpointslices -l 'kubernetes.io/service-name=web'
 Expect two Ready Pods and two distinct ready backend IPs on port 8080. In this IPv4 lab use one web Pod as the client and the other as the direct backend. Inspect both Pods before running the checks.
 
 ```powershell
-$pods = Invoke-Ch081Kube -n ch085 get pods -l 'app=web' -o json | ConvertFrom-Json
-if ($pods.items.Count -ne 2) { throw 'Check rollout' }
-$slices = Invoke-Ch081Kube -n ch085 get endpointslices -l 'kubernetes.io/service-name=web' -o json | ConvertFrom-Json
-$readyIPs = foreach ($slice in $slices.items) {
-    if ($slice.addressType -ne 'IPv4' -or $slice.ports.port -notcontains 8080) { throw 'Review endpoint ports and family' }
-    foreach ($ep in $slice.endpoints) {
-        if ($ep.conditions.ready -eq $true -and !$ep.conditions.terminating) { $ep.addresses }
+function Get-Ch085Backends {
+    Confirm-Ch085Lab
+    $svc = Invoke-Ch081Kube -n ch085 get service/web -o json | ConvertFrom-Json -ErrorAction Stop
+    if ($svc.metadata.uid -cne $ids['service/web'] -or $svc.metadata.deletionTimestamp -or
+        $svc.spec.type -ne 'ClusterIP') { throw 'Service changed' }
+    $pods = Invoke-Ch081Kube -n ch085 get pods -l 'app=web' -o json | ConvertFrom-Json -ErrorAction Stop
+    $targets = @{}
+    foreach ($p in $pods.items) {
+        $ready = @($p.status.conditions | Where-Object type -eq Ready)
+        if (!$p.metadata.uid -or !$p.status.podIP -or $p.metadata.deletionTimestamp -or
+            $ready.Count -ne 1 -or $ready[0].status -ne 'True') { throw 'Check backend readiness' }
+        $targets[$p.status.podIP] = $p.metadata.uid
     }
+    if ($pods.items.Count -ne 2 -or $targets.Count -ne 2) { throw 'Check Pod count and IPs' }
+    $slices = Invoke-Ch081Kube -n ch085 get endpointslices -l 'kubernetes.io/service-name=web' -o json | ConvertFrom-Json -ErrorAction Stop
+    $observed = @{}
+    foreach ($slice in $slices.items) {
+        if ($slice.metadata.deletionTimestamp -or $slice.addressType -ne 'IPv4' -or
+            $slice.ports.port -notcontains 8080) { throw 'Review slice state, port and family' }
+        foreach ($ep in $slice.endpoints) {
+            if ($ep.conditions.ready -ne $true -or $ep.conditions.terminating) { continue }
+            foreach ($ip in $ep.addresses) {
+                if (!$targets.ContainsKey($ip) -or $ep.targetRef.kind -ne 'Pod' -or
+                    $ep.targetRef.uid -cne $targets[$ip]) { throw 'Unexpected ready backend' }
+                $observed[$ip] = $true
+            }
+        }
+    }
+    if ($observed.Count -ne $targets.Count) { throw 'Missing ready backend' }
+    return $pods
 }
-$observed = @($readyIPs | Sort-Object -Unique)
-$expected = @($pods.items.status.podIP | Sort-Object -Unique)
-if ($observed.Count -ne 2 -or $expected.Count -ne 2 -or (Compare-Object $expected $observed)) { throw 'Ready endpoints differ from web Pods' }
+$pods = Get-Ch085Backends
 $client = $pods.items[0].metadata.name
 $backend = $pods.items[1].status.podIP
 $vip = Invoke-Ch081Kube -n ch085 get service/web -o 'jsonpath={.spec.clusterIP}'
@@ -281,6 +308,10 @@ foreach ($url in @("http://${backend}:8080/","http://$vip/","http://web/")) {
     if (@($reply).Count -ne 1 -or $reply -cne 'ch085-ok') { throw "Unexpected response from $url" }
     "$url returned $reply"
 }
+$after = Get-Ch085Backends
+$initialPairs = @($pods.items | ForEach-Object { "$($_.metadata.uid)/$($_.status.podIP)" })
+$finalPairs = @($after.items | ForEach-Object { "$($_.metadata.uid)/$($_.status.podIP)" })
+if (Compare-Object $initialPairs $finalPairs) { throw 'Backend identity changed during probes' }
 ```
 
 If direct access fails, inspect the listener, Pod path and policies. If only direct access works, inspect the Service mapping and dataplane. If only the name fails, test DNS. The first failure stops the loop. Record later checks as untested. This ClusterIP test creates no Azure load balancer and cannot prove balanced traffic or corporate access. Reconcile partial runs with the owner. Never adopt an existing namespace.
@@ -443,6 +474,13 @@ $expectedHash = '65a1951bc2225d590a3ac34e302e97bdf5dfe8ba132e1789e27b8a6d256290d
 function Test-Ch085Data($pod) {
     Confirm-Ch085Lab
     Invoke-Ch081Kube -n ch085 wait '--for=jsonpath={.status.phase}=Succeeded' $pod '--timeout=300s'
+    $job = Invoke-Ch081Kube -n ch085 get $pod -o json | ConvertFrom-Json -ErrorAction Stop
+    $check = @($job.status.containerStatuses | Where-Object name -eq check)
+    if (!$ids[$pod] -or $job.metadata.uid -cne $ids[$pod] -or $job.metadata.deletionTimestamp -or
+        $job.status.phase -ne 'Succeeded' -or $check.Count -ne 1 -or
+        $check[0].restartCount -ne 0 -or $check[0].state.terminated.exitCode -ne 0) {
+        throw 'Verify the completed checkpoint container'
+    }
     $line = Invoke-Ch081Kube -n ch085 logs $pod -c check
     $observedUid = Invoke-Ch081Kube -n ch085 get $pod -o 'jsonpath={.metadata.uid}'
     if (!$ids[$pod] -or $observedUid -cne $ids[$pod]) { throw 'Checkpoint Pod changed' }
@@ -471,15 +509,25 @@ Record the disk ID and unique ID, PV UID, node and zone. Verify they belong to t
 
 ```powershell
 Remove-Ch085Object 'pod/writer'
-$check = Invoke-Ch081Kube -n ch085 get pvc/data -o json | ConvertFrom-Json
-$livePv = Invoke-Ch081Kube get pv $pvName -o json | ConvertFrom-Json
-if ($check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName -or
-    $check.metadata.deletionTimestamp -or $check.status.phase -ne 'Bound' -or
-    $livePv.metadata.uid -cne $pv.metadata.uid -or $livePv.metadata.deletionTimestamp -or
-    $livePv.spec.claimRef.uid -cne $check.metadata.uid -or $livePv.spec.csi.driver -cne 'disk.csi.azure.com' -or
-    $livePv.spec.csi.volumeHandle -cne $diskId) { throw 'Storage changed before reader' }
+function Confirm-Ch085Binding {
+    Confirm-Ch085Lab
+    $check = Invoke-Ch081Kube -n ch085 get pvc/data -o json | ConvertFrom-Json
+    $livePv = Invoke-Ch081Kube get pv $pvName -o json | ConvertFrom-Json
+    if ($livePv.status.phase -ne 'Bound' -or $livePv.spec.persistentVolumeReclaimPolicy -ne 'Delete' -or
+        $check.spec.storageClassName -cne $scName -or $livePv.spec.storageClassName -cne $scName -or
+        $livePv.spec.claimRef.name -cne 'data' -or $livePv.spec.claimRef.namespace -cne 'ch085' -or
+        $check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName -or
+        $check.metadata.deletionTimestamp -or $check.status.phase -ne 'Bound' -or
+        $livePv.metadata.uid -cne $pv.metadata.uid -or $livePv.metadata.deletionTimestamp -or
+        $livePv.spec.claimRef.uid -cne $check.metadata.uid -or $livePv.spec.csi.driver -cne 'disk.csi.azure.com' -or
+        $livePv.spec.csi.volumeHandle -cne $diskId) { throw 'Storage binding changed' }
+    $liveDisk = Invoke-Ch081Azure disk show --ids $diskId | ConvertFrom-Json
+    if (!$disk.uniqueId -or $liveDisk.uniqueId -ne $disk.uniqueId) { throw 'Disk replaced' }
+}
+Confirm-Ch085Binding
 New-Ch085Objects '.\ch085-read.yaml' @('pod/reader')
 Test-Ch085Data 'pod/reader'
+Confirm-Ch085Binding
 Invoke-Ch081Kube -n ch085 get pod/reader -o wide
 ```
 
@@ -787,6 +835,14 @@ $liveDisk = Invoke-Ch081Azure disk show --ids $diskId | ConvertFrom-Json
 if (!$disk.uniqueId -or $liveDisk.uniqueId -ne $disk.uniqueId) { throw 'Disk replaced' }
 if ((Read-Host 'Enter approved disposable disk resource ID') -ine $diskId) { throw 'Cancelled' }
 Remove-Ch085Object 'pod/reader'
+$inventory = Invoke-Ch081Kube -n ch085 get pods -o json | ConvertFrom-Json -ErrorAction Stop
+if ($null -eq $inventory.items) { throw 'Cannot confirm claim consumers' }
+foreach ($item in $inventory.items) {
+    if ($item.spec.volumes | Where-Object { $_.persistentVolumeClaim.claimName -ceq 'data' }) {
+        throw 'Another Pod uses this claim. Stop and reconcile ownership.'
+    }
+}
+Confirm-Ch085Binding
 Remove-Ch085Object 'pvc/data'
 Invoke-Ch081Kube get pv $pvName '--ignore-not-found'
 Invoke-Ch081Azure disk list -g $aks.nodeResourceGroup --query '[].{Id:id,Unique:uniqueId}'
@@ -828,15 +884,15 @@ Leave namespace retirement to the owner after full inventory. Retire the dedicat
 
 - [Azure Kubernetes Service Documentation](https://learn.microsoft.com/en-us/azure/aks/)
 - [AKS Best Practices](https://learn.microsoft.com/en-us/azure/aks/best-practices)
-- [AKS Node Pools](https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools)
+- [AKS Node Pools](https://learn.microsoft.com/en-us/azure/aks/create-node-pools)
 - [AKS Cluster Autoscaler](https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler)
 - [AKS Networking](https://learn.microsoft.com/en-us/azure/aks/concepts-network)
 - [AKS Internal Load Balancer](https://learn.microsoft.com/en-us/azure/aks/internal-lb)
 - [AKS Storage](https://learn.microsoft.com/en-us/azure/aks/concepts-storage)
-- [AKS Microsoft Entra](https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id)
+- [AKS Microsoft Entra](https://learn.microsoft.com/en-us/azure/aks/entra-id-control-plane-authentication)
 - [AKS Workload Identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
 - [AKS Monitoring](https://learn.microsoft.com/en-us/azure/aks/monitor-aks)
-- [AKS Upgrade](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
+- [AKS control-plane-only upgrade](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
 - [AKS Key Vault Secrets Store CSI](https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-driver)
 - [AKS address planning](https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning)
 - [Node pool rollback](https://learn.microsoft.com/en-us/azure/aks/roll-back-node-pool-version)

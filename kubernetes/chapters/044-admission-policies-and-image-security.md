@@ -244,10 +244,25 @@ Type checking provides diagnostics. A clean status cannot prove the expected dec
 ## 6. Lab 3 — Verify warning, denial and namespace scope
 
 ```powershell
-Invoke-Ch044Kubectl create --dry-run=server -f .\ch044-candidate.yaml
+$warningSeen = $false
+$deadline = (Get-Date).AddSeconds(90)
+do {
+    $output = & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch044 create --dry-run=server -f .\ch044-candidate.yaml 2>&1
+    $code = $LASTEXITCODE
+    $message = $output -join ' '
+    if ($code -ne 0) { throw "Warning preflight failed. $message" }
+    if ($message.Contains($policyName) -and $message.Contains($bindingName) -and
+        $message.Contains('CH044 regular image') -and $message -match 'Warning:') {
+        $message
+        $warningSeen = $true
+        break
+    }
+    Start-Sleep -Seconds 2
+} while ((Get-Date) -lt $deadline)
+if (!$warningSeen) { throw 'Expected image warning missing. Do not promote.' }
 ```
 
-Expect a successful dry run and the CH044 regular image warning. Allow time for policy propagation and repeat the dry run if necessary. Stop if the warning never appears. Audit requests an audit annotation. Confirm capture only if you have access to an appropriate audit backend. Warn and Deny cannot share one binding's validationActions.
+Expect a successful dry run and the CH044 regular image warning. The loop allows up to 90 seconds for propagation. If it stops without confirming the warning, inspect the binding and namespace selector before retrying. Audit requests an audit annotation. Confirm capture only if you have access to an appropriate audit backend. Warn and Deny cannot share one binding's validationActions.
 
 Promote the same binding only after the warning is confirmed. The patch checks the binding identity and resource version. Keep the policy unchanged throughout the test because the two objects cannot be updated atomically. This occurs before any Deployment is created.
 
@@ -272,17 +287,27 @@ Invoke-Ch044Kubectl patch $bindingType $bindingName --type=json --patch-file .\p
 Invoke-Ch044Kubectl get $bindingType $bindingName -o yaml
 function Test-Ch044Denial($file, $reason) {
     $PSNativeCommandUseErrorActionPreference = $false
-    $output = & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch044 create --dry-run=server -f $file 2>&1
-    $code = $LASTEXITCODE
-    $message = $output -join ' '
-    $message
-    if ($code -eq 0 -or !$message.Contains($policyName) -or !$message.Contains($bindingName) -or
-        !$message.Contains($reason)) { throw 'The expected policy denial was not confirmed' }
+    $deadline = (Get-Date).AddSeconds(90)
+    do {
+        $output = & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch044 create --dry-run=server -f $file 2>&1
+        $code = $LASTEXITCODE
+        $message = $output -join ' '
+        if ($code -ne 0) {
+            if (!$message.Contains($policyName) -or !$message.Contains($bindingName) -or
+                !$message.Contains($reason) -or $message -notmatch 'denied request') {
+                throw "Unexpected dry-run error. $message"
+            }
+            $message
+            return
+        }
+        Start-Sleep -Seconds 2
+    } while ((Get-Date) -lt $deadline)
+    throw 'The expected policy denial was not confirmed within 90 seconds'
 }
 Test-Ch044Denial .\ch044-candidate.yaml 'CH044 regular image'
 ```
 
-A successful dry run during propagation is inconclusive. Inspect the live binding and repeat the check before continuing. An unrelated denial, a malformed manifest or a transport error cannot satisfy this test.
+A successful dry run during propagation is inconclusive. The function retries successful responses for up to 90 seconds. If it times out, stop and inspect the live binding before repeating the check. An unrelated denial, a malformed manifest or a transport error cannot satisfy this test.
 
 ```powershell
 $candidate = Get-Content .\ch044-candidate.yaml -Raw -ErrorAction Stop
@@ -370,7 +395,14 @@ Invoke-Ch044Kubectl apply --dry-run=server --validate=strict -f .\rollout-fixed.
 Invoke-Ch044Kubectl apply -f .\rollout-fixed.json
 Invoke-Ch044Kubectl -n ch044 rollout status deployment/ch044-rollout --timeout=180s
 $live = Invoke-Ch044Kubectl -n ch044 get deployment ch044-rollout -o json | ConvertFrom-Json
-if ($live.spec.template.spec.containers[0].image -cne $approved -or $live.status.readyReplicas -ne 1) {
+if ($live.metadata.deletionTimestamp -or !$live.metadata.generation -or
+    $live.status.observedGeneration -ne $live.metadata.generation -or $live.spec.replicas -ne 1 -or
+    $live.status.replicas -ne 1 -or $live.status.updatedReplicas -ne 1 -or
+    $live.status.availableReplicas -ne 1 -or $live.status.readyReplicas -ne 1) {
+    throw 'Recheck the current rollout before recording recovery'
+}
+$app = @($live.spec.template.spec.containers | Where-Object name -eq app)
+if ($app.Count -ne 1 -or $app[0].image -cne $approved) {
     throw 'Check image and replacement readiness'
 }
 Invoke-Ch044Kubectl -n ch044 get 'replicasets,pods' -l app=ch044-rollout -o wide
@@ -528,7 +560,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Namespace name label](https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/)
 - [Docker Buildx image inspection](https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/)
 - [Sigstore](https://docs.sigstore.dev/)
-- [Kyverno](https://kyverno.io/docs/)
+- [Kyverno](https://kyverno.io/docs/introduction/)
 - [OPA Gatekeeper](https://open-policy-agent.github.io/gatekeeper/website/docs/)
 
 ---

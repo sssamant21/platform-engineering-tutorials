@@ -77,7 +77,7 @@ function Show-Ch104 {
     Invoke-Ch101 get 'deployments,statefulsets,daemonsets' -A
     Invoke-Ch101 get pdb -A
     Invoke-Ch101 get clusters.postgresql.cnpg.io ledger -n stateful-lab
-    Invoke-Ch101 get events -n ch101 --sort-by=.metadata.creationTimestamp
+    Invoke-Ch101 get events -n ch101 '--sort-by=.metadata.creationTimestamp'
 }
 Show-Ch104
 ```
@@ -169,8 +169,8 @@ Replace every placeholder with observed and approved versions. Add the exact com
 Confirm-Ch104
 Invoke-Ch101 get nodes -L topology.kubernetes.io/zone
 Invoke-Ch101 get 'pdb,hpa,pvc' -A
-Invoke-Ch101 get pods -A --field-selector=status.phase=Pending
-Invoke-Ch101 api-resources --api-group=metrics.k8s.io
+Invoke-Ch101 get pods -A '--field-selector=status.phase=Pending'
+Invoke-Ch101 api-resources '--api-group=metrics.k8s.io'
 ```
 
 When the resource metrics API is available use `Invoke-Ch101 top nodes` for recent usage. Model placement using requests and eligible allocatable capacity after system and DaemonSet overhead. Check surge quotas, subnet IPs, registry throughput, taints, volume zones, topology constraints and allowed disruptions. Inspect the reason for each Pending Pod.
@@ -203,7 +203,7 @@ $dirty104 = git status --porcelain
 if ($LASTEXITCODE -ne 0 -or $dirty104) { throw 'Require a clean checkout' }
 $base104 = Read-Host 'Full previous release commit ID'
 if ($base104 -cnotmatch '^(?:[0-9a-f]{40}|[0-9a-f]{64})$') { throw 'Invalid baseline' }
-git diff --check $base104 $head104 --
+git diff --check $base104 $head104 '--'
 if ($LASTEXITCODE -ne 0) { throw 'Review baseline and whitespace errors' }
 Confirm-Ch104
 Invoke-Ch101 get deployments -A
@@ -239,7 +239,7 @@ Confirm-Ch104
 Invoke-Ch101 get pods -n kube-system -o wide
 Invoke-Ch101 get daemonsets -A
 Invoke-Ch101 get apiservices
-Invoke-Ch101 get events -n kube-system --sort-by=.metadata.creationTimestamp
+Invoke-Ch101 get events -n kube-system '--sort-by=.metadata.creationTimestamp'
 ```
 
 Compare desired, scheduled, ready and unavailable DaemonSet counts per eligible pool. Account for intentional exclusions. Check each required APIService’s Available condition and query the actual API. Repeat Chapter 101’s authorized and denied connections, TLS, DNS, PVC persistence and admission tests. Verify autoscaling and certificate renewal paths separately. Record which components the provider manages. Stop on a broken dataplane even if every DaemonSet reports Ready.
@@ -284,7 +284,7 @@ $pool104 = @(Invoke-Ch101 get nodes -l lab.example.com/pool=ch104-canary -o name
 if (!$pool104.Count) { throw 'No canary workers found' }
 $pool104
 Invoke-Ch101 get nodes -o wide
-Invoke-Ch101 create -n ch104 --dry-run=server --validate=strict -f ./canary.yaml
+Invoke-Ch101 create -n ch104 '--dry-run=server' '--validate=strict' -f ./canary.yaml
 ```
 
 Review the returned node identities. Dry-run does not create or schedule anything. Deliver the reviewed fixture through its dedicated GitOps path. Confirm assignment, readiness and image ID before expiry. The Pod deadline does not bound unscheduled time. Use an independent cleanup timer. Remove this standalone Pod before draining its worker. Run the full section 2 soak on persistent test workloads, not this short-lived fixture. Expand one failure domain at a time after the gates pass.
@@ -298,22 +298,23 @@ Confirm-Ch104
 $node104 = Read-Host 'Approved worker name'
 $nodeUid104 = Read-Host 'Expected worker UID'
 function Confirm-Worker104 {
+    param([Parameter(Mandatory)][bool]$Cordoned)
     Confirm-Ch104
     if ($node104 -notmatch '^[a-z0-9][a-z0-9.-]*$' -or !$nodeUid104) { throw 'Invalid worker record' }
     $node = Invoke-Ch101 get node $node104 -o json | ConvertFrom-Json
     if ($node.metadata.uid -cne $nodeUid104 -or $node.metadata.deletionTimestamp) { throw 'Worker identity changed' }
+    if ([bool]$node.spec.unschedulable -ne $Cordoned) { throw 'Unexpected cordon state' }
     $node
 }
-$worker104 = Confirm-Worker104
-if ($worker104.spec.unschedulable) { throw 'Worker already cordoned' }
+$worker104 = Confirm-Worker104 -Cordoned $false
 Invoke-Ch101 get pods -A "--field-selector=spec.nodeName=$node104" -o wide
 Invoke-Ch101 get pdb -A
 ```
 
 1. Resolve Pod owners, local data, attached volumes, PDB selectors, healthy counts, allowed disruptions and quorum. Stop for uncertain ownership, critical singletons, node pressure or insufficient placement capacity. A budget is a current observation, not a reservation.
-2. Follow [Chapter 099 section 11](099-production-change-management-and-sre-runbooks.md) with the Chapter 101 helpers. Recheck `Confirm-Worker104` immediately before `Invoke-Ch101 cordon $node104`. Record successful ownership of the cordon. Verify the node is unschedulable and still has the same UID.
-3. Immediately before drain run `$worker104 = Confirm-Worker104` and stop unless the same node is still cordoned by this exercise. For this approved manual exercise run `kubectl @target101 drain $node104 --ignore-daemonsets --timeout=5m` and immediately check `$LASTEXITCODE`. A nonzero result stops the wave. Inspect remaining Pods, eviction responses and replacement readiness. A timeout can leave a partially drained worker cordoned. Do not force deletion, discard local data or bypass eviction protection.
-4. If retaining the same worker, verify identity, Ready status, networking, storage and maintenance release before `Invoke-Ch101 uncordon $node104`. Only release a cordon owned by this exercise. For a retired worker leave replacement to its owner and validate the new node’s independent identity. A reused name is insufficient.
+2. Follow [Chapter 099 section 11](099-production-change-management-and-sre-runbooks.md) with the Chapter 101 helpers. Coordinate exclusive maintenance with the pool owner. Run `Confirm-Worker104 -Cordoned $false` immediately before `Invoke-Ch101 cordon $node104`. These separate commands cannot prevent a concurrent change. Stop on an already cordoned response, conflicting maintenance or uncertain ownership. Confirm the transition with `Confirm-Worker104 -Cordoned $true` and record the change ID and owner.
+3. Immediately before drain run `$worker104 = Confirm-Worker104 -Cordoned $true` and stop unless the same node is still cordoned by this exercise. For this approved manual exercise run `kubectl @target101 drain $node104 --ignore-daemonsets --timeout=5m` and immediately check `$LASTEXITCODE`. A nonzero result stops the wave. Inspect remaining Pods, eviction responses and replacement readiness. A timeout can leave a partially drained worker cordoned. Do not force deletion, discard local data or bypass eviction protection.
+4. If retaining the same worker, verify identity, Ready status, networking, storage and maintenance release before `Invoke-Ch101 uncordon $node104`. Run `Confirm-Worker104 -Cordoned $true` immediately before release. Only release a cordon owned by this exercise. Verify `Confirm-Worker104 -Cordoned $false` afterward. For a retired worker leave replacement to its owner and validate the new node’s independent identity. A reused name is insufficient.
 
 A PDB limits voluntary disruption through the eviction API. It cannot guarantee placement or prevent involuntary failures. Verify service health, zone redundancy and database continuity after each batch.
 
@@ -367,7 +368,7 @@ SELECT count(*) AS rows_seen, min(id) AS first_id, max(id) AS last_id,
 FROM ha102.sample;
 ```
 
-Expect exactly one matching marker, 1,000 sample rows, minimum ID 1, maximum ID 1000, sum 500500 and zero mismatches. The primary key enforces uniqueness. Count and sum alone can miss offsetting changes to the ID set. Keep the ID consistent across the insert and checks. On a connection loss during commit, reconcile the ID before retry. On a timeline change re-establish roles and evidence before comparing positions. Stop if fencing is uncertain. Check actual PVC attachments, client pool reconnection, operator health and the absence of lost acknowledged requests before continuing.
+Require the expected request ID **and** detail `canary verified` on each instance. Reject a NULL replay position or a changed writer during the barrier check. Expect exactly one matching marker, 1,000 sample rows, minimum ID 1, maximum ID 1000, sum 500500 and zero mismatches. The primary key enforces uniqueness. Count and sum alone can miss offsetting changes to the ID set. Keep the ID consistent across the insert and checks. On a connection loss during commit, reconcile the ID before retry. On a timeline change re-establish roles and evidence before comparing positions. Stop if fencing is uncertain. Check actual PVC attachments, client pool reconnection, operator health and the absence of lost acknowledged requests before continuing.
 
 ## 15. Lab 14 — Failure during upgrade: node pool regression
 
@@ -377,7 +378,7 @@ Simulate a pool-label mismatch without changing worker labels. Copy section 12�
 Confirm-Ch104
 $unexpected104 = Invoke-Ch101 get nodes -l lab.example.com/pool=ch104-absent -o name
 if ($unexpected104) { throw 'Unexpected matching pool' }
-Invoke-Ch101 create -n ch104 --dry-run=server --validate=strict -f ./mismatch.yaml
+Invoke-Ch101 create -n ch104 '--dry-run=server' '--validate=strict' -f ./mismatch.yaml
 ```
 
 Sync the actual negative fixture only after approval. Then inspect it.
@@ -398,14 +399,14 @@ Use an isolated staging webhook scoped to a dedicated namespace and resource typ
 Confirm-Ch104
 Invoke-Ch101 get 'validatingwebhookconfigurations,mutatingwebhookconfigurations'
 Invoke-Ch101 get apiservices
-Invoke-Ch101 get events -n ch104 --sort-by=.metadata.creationTimestamp
+Invoke-Ch101 get events -n ch104 '--sort-by=.metadata.creationTimestamp'
 ```
 
 Run this preview before the fault, during it and after restoring the reviewed configuration.
 
 ```powershell
 Confirm-Ch104
-kubectl @target101 '--request-timeout=15s' create configmap admission-probe -n ch104 --from-literal=probe=ok --dry-run=server
+kubectl @target101 '--request-timeout=15s' create configmap admission-probe -n ch104 '--from-literal=probe=ok' '--dry-run=server'
 $probeExit104 = $LASTEXITCODE
 "Admission preview exit=$probeExit104"
 ```
@@ -422,6 +423,8 @@ Distinguish:
 3. **Add-on rollback:** use vendor-supported version compatibility and migration procedures.
 4. **Control-plane forward-fix:** repair compatible components when downgrade is unsupported.
 5. **Cluster rebuild:** provision a new supported cluster, restore configuration and data, then validate traffic cutover.
+
+**Provider checks.** For EKS, verify eligibility for a control-plane rollback to the preceding minor version and initiate it within seven days of upgrade completion. For AKS, check the recorded previous node pool version and the seven-day window after that pool’s upgrade. A pool rollback leaves the AKS control plane in place. Check the current provider restrictions before selecting either path.
 
 For each path, document decision owner, last safe rollback point, data/schema compatibility, RTO/RPO and expected impact. **Do not claim `terraform apply` or Helm rollback can reverse a completed managed control-plane or database data-format upgrade.**
 
@@ -514,13 +517,15 @@ Keep a separate decision record for each upgrade wave. A successful version chan
 
 ## References
 
-- [Kubernetes version skew](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [Kubernetes version skew](https://kubernetes.io/releases/version-skew-policy/)
 - [Deprecated API migration](https://kubernetes.io/docs/reference/using-api/deprecation-guide/)
 - [CRD version migration](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/)
 - [Admission webhooks](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)
+- [EKS control-plane rollback](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html)
+- [AKS node pool rollback](https://learn.microsoft.com/en-us/azure/aks/roll-back-node-pool-version)
 - [EKS upgrades](https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html)
-- [AKS upgrades](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-cluster)
-- [GKE upgrades](https://cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster)
+- [AKS control-plane-only upgrade](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
+- [GKE upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster)
 - [kubeadm upgrades](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/)
 - [Safe node drain](https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/)
 - [Eviction API](https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/)

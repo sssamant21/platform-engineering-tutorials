@@ -554,15 +554,27 @@ spec:
 
 ```powershell
 Confirm-Ch076Namespace
-kubectl --kubeconfig $kube --context $ctx -n ch076 create -f .\ch076-check.yaml
-if ($LASTEXITCODE -ne 0) { throw 'Client creation failed' }
+$checkUid = kubectl --kubeconfig $kube --context $ctx -n ch076 create -f .\ch076-check.yaml -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$checkUid) { throw 'Client creation failed' }
 kubectl --kubeconfig $kube --context $ctx -n ch076 wait '--for=jsonpath={.status.phase}=Succeeded' pod/check '--timeout=120s'
 if ($LASTEXITCODE -ne 0) {
     kubectl --kubeconfig $kube --context $ctx -n ch076 describe pod check
     throw 'Inspect DNS, endpoints, network policy and client logs'
 }
+function Confirm-Ch076Client {
+    Confirm-Ch076Namespace
+    $raw = kubectl --kubeconfig $kube --context $ctx -n ch076 get pod check -o json
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot verify client' }
+    $client = $raw | ConvertFrom-Json -ErrorAction Stop
+    $state = @($client.status.containerStatuses | Where-Object name -eq client)
+    if (!$checkUid -or $client.metadata.uid -cne $checkUid -or $client.metadata.deletionTimestamp -or
+        $client.status.phase -ne 'Succeeded' -or $state.Count -ne 1 -or $state[0].restartCount -ne 0 -or
+        $state[0].state.terminated.exitCode -ne 0) { throw 'Client evidence changed' }
+}
+Confirm-Ch076Client
 $reply = kubectl --kubeconfig $kube --context $ctx -n ch076 logs check -c client
 if ($LASTEXITCODE -ne 0 -or @($reply).Count -ne 1 -or [string]$reply -cne 'ch076-ok') { throw 'Unexpected HTTP result' }
+Confirm-Ch076Client
 ```
 
 A pass proves one working in-cluster name and HTTP path. It does not establish traffic distribution, cross-AZ resilience, external ingress or storage durability. For a separate authorized storage check, use a disposable claim, verify the driver and zone, write a unique marker and verify it after remounting on a replacement Pod. Check reclaim policy and charges first. Record storage as untested until that succeeds.
@@ -726,7 +738,7 @@ Retire the dedicated local kubeconfig under the workstation policy when finished
 - [EKS VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
 - [EKS Add-ons](https://docs.aws.amazon.com/eks/latest/userguide/eks-add-ons.html)
 - [eksctl dry-run and profile selection](https://docs.aws.amazon.com/eks/latest/eksctl/dry-run.html)
-- [eksctl Documentation](https://eksctl.io/)
+- [eksctl Documentation](https://docs.aws.amazon.com/eks/latest/eksctl/what-is-eksctl.html)
 - [Karpenter Documentation](https://karpenter.sh/docs/)
 - [Terraform AWS Provider](https://registry.terraform.io/providers/hashicorp/aws/latest/docs)
 

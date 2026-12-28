@@ -464,16 +464,19 @@ function Wait-Ch026Targets {
         $ready = @($slices.items | ForEach-Object { $_.endpoints } | Where-Object {
             $_.conditions.ready -eq $true -and !$_.conditions.terminating
         })
-        $ids = @($ready | ForEach-Object { $_.targetRef.uid } | Sort-Object -Unique)
+        $ids = @($ready | ForEach-Object {
+            if ($_.targetRef.kind -ne 'Pod' -or !$_.targetRef.uid) { throw 'Ready endpoint lacks Pod identity' }
+            "$($_.targetRef.uid)/$($_.addresses[0])"
+        } | Sort-Object -Unique)
         if ($Count -eq 0 -and $ready.Count -eq 0) { return }
         if ($Count -eq 2 -and $ids.Count -eq 2 -and
-            !(Compare-Object @($a.metadata.uid,$b.metadata.uid) $ids)) {
+            !(Compare-Object @("$($a.metadata.uid)/$ipA","$($b.metadata.uid)/$ipB") $ids)) {
             $ready | ConvertTo-Json -Depth 8
             return
         }
         Start-Sleep 2
     } while ((Get-Date) -lt $deadline)
-    throw 'Inspect Pod labels, readiness and EndpointSlice targets'
+    throw 'Inspect labels, readiness and IPv4 endpoint UID/address pairs'
 }
 Wait-Ch026Targets 2
 Test-Ch026Http $vip
@@ -492,7 +495,7 @@ function Get-Ch026Probe {
     $script = 'wget -T 3 -S -O /dev/null "http://$1/" 2>&1; echo "result=$?"'
     $output = Invoke-Ch026Kubectl -n ch026 exec net-client '--' sh -c $script probe $Destination
     $detail = $output -join ' '
-    $state = if ($detail -match 'result=0$') { 'Success' }
+    $state = if (($output -match '^result=0$') -and ($output -match 'HTTP/\S+ 200\b')) { 'Success' }
              elseif ($output -match 'HTTP/\S+ [0-9]{3}\b') { 'Inconclusive' }
              elseif (($output -match '^result=[1-9][0-9]*$') -and ($detail -match 'timed out|refused|timeout|unreachable')) { 'Connection failure' }
              else { 'Inconclusive' }
@@ -848,8 +851,8 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [CNI specification](https://www.cni.dev/docs/spec/)
 - [Amazon VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
 - [AKS networking](https://learn.microsoft.com/en-us/azure/aks/concepts-network)
-- [GKE VPC-native addressing](https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
-- [GKE Dataplane V2](https://cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2)
+- [GKE VPC-native addressing](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
+- [GKE Dataplane V2](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2)
 - [kind network configuration](https://kind.sigs.k8s.io/docs/user/configuration/)
 
 ### Validation status

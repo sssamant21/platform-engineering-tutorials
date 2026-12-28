@@ -317,28 +317,35 @@ Record contributing conditions, detection gaps, mitigations and decisions withou
 
 ## 19. Lab 17 — Recovery automation and guardrails
 
-This read-only check targets the simple IPv4 or IPv6 demo Service with one address family. It requires exactly two distinct Ready Pod UIDs for this fixed-size demo. It checks the selector, Service ownership, port mapping and current Pod IPs. Hold during surge or stale observations. Use a different replica gate for a scaled workload. It deliberately treats absent readiness evidence as unknown. Run it on the healthy baseline, during the selector drill and after repair.
+This read-only check targets the simple IPv4 or IPv6 demo Service with one address family. It requires exactly two distinct Ready Pod UIDs for this fixed-size demo. It checks the selector, Service ownership, port mapping and current Pod IPs. Hold during surge or stale observations. Count matching Pods independently of EndpointSlices. A third Pending Pod may have no endpoint. Require one TCP port and a single address per endpoint for this fixture. Use a different replica gate for a scaled workload. It deliberately treats absent readiness evidence as unknown. Run it on the healthy baseline, during the selector drill and after repair.
 
 ```powershell
 function Test-Ch100Backends($target) {
     Confirm-Ch100 $target
     $svc = Invoke-Ch098Kube $target get service/demo-api -n $ns100 -o json | ConvertFrom-Json
     $slices = Invoke-Ch098Kube $target get endpointslices -n $ns100 -l kubernetes.io/service-name=demo-api -o json | ConvertFrom-Json
-    $valid = $svc.metadata.uid -and !$svc.metadata.deletionTimestamp -and !$svc.spec.publishNotReadyAddresses -and
+    $valid = $svc.spec.type -ceq 'ClusterIP' -and $svc.spec.clusterIP -and $svc.spec.clusterIP -cne 'None' -and
+        $svc.spec.ports[0].protocol -ceq 'TCP' -and $svc.metadata.uid -and !$svc.metadata.deletionTimestamp -and !$svc.spec.publishNotReadyAddresses -and
         $svc.spec.ipFamilies -and @($svc.spec.ipFamilies).Count -eq 1 -and @($svc.spec.ports).Count -eq 1 -and
         $svc.spec.ports[0].port -eq 80 -and $svc.spec.ports[0].targetPort -eq 8080
     $pods = Invoke-Ch098Kube $target get pods -n $ns100 -l app=ch099-demo -o json | ConvertFrom-Json
+    if ($pods.items.Count -ne 2 -or @($pods.items.status.podIP | Sort-Object -Unique).Count -ne 2) {
+        $valid = $false
+    }
     $ids = foreach ($slice in $slices.items) {
         $owner = @($slice.metadata.ownerReferences | Where-Object { $_.kind -eq 'Service' -and $_.uid -ceq $svc.metadata.uid })
         if ($owner.Count -ne 1 -or $slice.metadata.deletionTimestamp -or
-            $slice.addressType -cne $svc.spec.ipFamilies[0] -or $slice.ports.port -notcontains 8080) {
+            $slice.addressType -cne $svc.spec.ipFamilies[0] -or @($slice.ports).Count -ne 1 -or
+            $slice.ports[0].protocol -cne 'TCP' -or $slice.ports[0].port -ne 8080) {
             $valid = $false
             continue
         }
         foreach ($ep in $slice.endpoints) {
             if ($ep.conditions.ready -eq $true -and $ep.conditions.terminating -ne $true -and
-                $ep.targetRef.kind -eq 'Pod' -and $ep.targetRef.uid) {
+                $ep.targetRef.kind -ceq 'Pod' -and $ep.targetRef.namespace -ceq $ns100 -and
+                @($ep.addresses).Count -eq 1 -and $ep.targetRef.uid) {
                 $match = @($pods.items | Where-Object {
+                    $_.metadata.name -ceq $ep.targetRef.name -and
                     $_.metadata.uid -ceq $ep.targetRef.uid -and !$_.metadata.deletionTimestamp -and
                     $_.status.podIP -and $ep.addresses -contains $_.status.podIP -and
                     @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1

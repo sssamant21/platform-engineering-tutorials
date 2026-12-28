@@ -183,7 +183,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Check the lab file before replacement' }
 docker rm --force k8s-ch002-local
 if ($LASTEXITCODE -ne 0) { throw 'Check container removal' }
 docker run --detach --name k8s-ch002-local --publish 127.0.0.1:18080:80 k8s-ch002-web:v1
+if ($LASTEXITCODE -ne 0) { throw 'Replacement container failed to start' }
 docker exec k8s-ch002-local sh -c 'test ! -e /tmp/lab-note && echo ephemeral-file-absent'
+if ($LASTEXITCODE -ne 0) { throw 'Check the replacement container and its writable layer' }
 ```
 
 **Expected:** The same container prints `temporary` after restart. The replacement prints `ephemeral-file-absent`. The newly created container has a new writable layer; data not persisted externally is gone. This example is deliberately about container-local data, not Kubernetes persistent volumes.

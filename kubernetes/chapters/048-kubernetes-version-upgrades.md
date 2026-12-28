@@ -79,7 +79,10 @@ $versions.serverVersion.gitVersion
 $nodes = Invoke-Ch048Kubectl get nodes -o json | ConvertFrom-Json
 foreach ($node in $nodes.items) {
     $info = $node.status.nodeInfo
-    $ready = $node.status.conditions | Where-Object { $_.type -eq 'Ready' }
+    $ready = @($node.status.conditions | Where-Object { $_.type -eq 'Ready' })
+    $eligible = $node.metadata.uid -and !$node.metadata.deletionTimestamp -and
+        $ready.Count -eq 1 -and $ready[0].status -eq 'True' -and !$node.spec.unschedulable -and
+        ![string]::IsNullOrWhiteSpace($info.kubeletVersion)
     [pscustomobject]@{
         Name = $node.metadata.name
         UID = $node.metadata.uid
@@ -89,12 +92,14 @@ foreach ($node in $nodes.items) {
         OS = $info.osImage
         Architecture = $info.architecture
         Ready = $ready.status
+        ReviewRequired = !$eligible
+        Deleting = [bool]$node.metadata.deletionTimestamp
         Cordoned = ($node.spec.unschedulable -eq $true)
     }
 }
 ```
 
-A server version response identifies the API endpoint that answered. It cannot prove every HA replica has converged. Consult provider operation status or the self-managed control-plane inventory. Map nodes to pools using provider metadata and include pools scaled to zero, node templates and autoscaler launch settings. A Node list alone omits those pools.
+Reconcile missing workers against the expected pool inventory. Investigate every ReviewRequired row, including intentionally cordoned workers. A clear row still requires pressure, capacity, disruption and compatibility checks. A server version response identifies the API endpoint that answered. It cannot prove every HA replica has converged. Consult provider operation status or the self-managed control-plane inventory. Map nodes to pools using provider metadata and include pools scaled to zero, node templates and autoscaler launch settings. A Node list alone omits those pools.
 
 ### Record an upgrade inventory
 
@@ -304,8 +309,8 @@ For a Service-backed webhook, check EndpointSlices in the **webhook Service name
 | Platform | Upgrade checks | Recovery planning |
 |---|---|---|
 | [Amazon EKS](https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html) | Verify the next supported minor, node group prerequisites, upgrade insights, networking and add-on builds. | AWS documents a [conditional rollback](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html) to the previous minor. Initiate within seven days of upgrade completion. Check eligibility and rollback insights first. Return upgraded managed node groups to the previous version before rolling back the control plane. Check add-on and other compute responsibilities separately. |
-| [Azure AKS](https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster) | Confirm offered upgrades, node pool versions, surge quota, subnet capacity, PDBs and zone-bound disks. | Record the supported repair or replacement path. Surge capacity in the wrong zone may not help the affected workload. |
-| [Google GKE](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades) | Check release channel, maintenance policy, cluster mode and node pool strategy. | Verify the specific recovery options for that operation and mode. Do not infer control-plane reversibility from a node pool option. |
+| [Azure AKS](https://learn.microsoft.com/en-us/azure/aks/upgrade-options) | Confirm offered upgrades, node pool versions, surge quota, subnet capacity, PDBs and zone-bound disks. | Record the supported repair or replacement path. Surge capacity in the wrong zone may not help the affected workload. |
+| [Google GKE](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades) | Check release channel, maintenance policy, cluster mode and node pool strategy. | Verify the specific recovery options for that operation and mode. Do not infer control-plane reversibility from a node pool option. |
 | [kubeadm](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/) | Use the exact release instructions. Plan the first control-plane node separately, then additional control-plane nodes, then workers. Follow per-node package, kubeadm, drain and kubelet instructions. | Preserve etcd, configuration and key recovery evidence. Rehearse recovery outside production before relying on it. |
 
 A Deployment rollout undo changes a workload revision. It cannot reverse a cluster upgrade, restore a database or reconcile incompatible CRD storage. A provider rollback can leave add-ons, node images and application state requiring separate action. Recheck supported versions immediately before each step.
@@ -389,8 +394,8 @@ For failure, freeze subsequent upgrades, preserve evidence and choose a **provid
 - [EKS rollback responsibilities](https://docs.aws.amazon.com/eks/latest/best-practices/rollback-cluster-upgrades.html)
 - [Safely Drain a Node](https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/)
 - [Amazon EKS Update Cluster Version](https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html)
-- [Azure AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster)
-- [GKE Cluster Upgrades](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
+- [Azure AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-options)
+- [GKE Cluster Upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
 
 ---
 

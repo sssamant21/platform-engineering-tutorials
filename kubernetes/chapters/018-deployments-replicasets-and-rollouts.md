@@ -296,6 +296,7 @@ Invoke-Ch018Kubectl -n ch018 get endpointslices -l kubernetes.io/service-name=we
 ### Step A2 — Verify owner references and revision
 
 ```powershell
+# This lab uses a selector-based Service. Require Pod identity for every ready target.
 function Wait-Ch018Web {
     param([int]$Count = 3)
     $deadline = (Get-Date).AddSeconds(180)
@@ -309,8 +310,13 @@ function Wait-Ch018Web {
         })
         $ids = @($ready | ForEach-Object { $_.metadata.uid } | Sort-Object -Unique)
         $targets = @($slices.items | ForEach-Object { $_.endpoints } | Where-Object {
-            $_.conditions.ready -eq $true -and !$_.conditions.terminating -and $_.targetRef.kind -eq 'Pod'
-        } | ForEach-Object { $_.targetRef.uid } | Sort-Object -Unique)
+            $_.conditions.ready -eq $true -and !$_.conditions.terminating
+        } | ForEach-Object {
+            if ($_.targetRef.kind -ne 'Pod' -or !$_.targetRef.uid) {
+                throw 'Ready endpoint lacks an identifiable Pod target. Inspect the lab Service and all slices.'
+            }
+            $_.targetRef.uid
+        } | Sort-Object -Unique)
         if ($ids.Count -eq $Count -and $targets.Count -eq $Count -and
             !(Compare-Object $ids $targets)) {
             Invoke-Ch018Kubectl -n ch018 exec client '--' wget -T 5 -t 1 -qO- http://web/ | Out-Host
@@ -717,7 +723,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [API dry runs](https://kubernetes.io/docs/reference/using-api/api-concepts/)
 - [Disruptions and budgets](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [Field ownership](https://kubernetes.io/docs/reference/using-api/server-side-apply/)
-- [Horizontal Pod autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+- [Horizontal Pod autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 
 ### Validation status
 

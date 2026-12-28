@@ -166,7 +166,9 @@ With one initial Standard node in each of three selected zones, the initial tota
 
 ## 7. Lab 5 — VPC-native networking and IP capacity
 
-In a typical IPv4 VPC-native design, nodes use primary subnet addresses and Pods receive alias addresses from a secondary range. GKE Standard 1.29 and later and Autopilot 1.27 and later default to the GKE-managed Service range `34.118.224.0/20`. An explicitly selected subnet secondary range for Services is another option. Inspect the actual IP allocation policy. The section 10 template deliberately uses two preallocated secondary ranges.
+This worksheet assumes IPv4. In a typical IPv4 VPC-native design, nodes use primary subnet addresses and Pods receive alias addresses from a secondary range. Dual-stack clusters also use alias ranges for IPv4. In a single-stack IPv6 cluster, GKE allocates node and Pod subranges directly from the subnet CIDR. Do not apply the IPv4 secondary-range worksheet to that design.
+
+For IPv4 Services, GKE Standard 1.29 and later and Autopilot 1.27 and later default to the GKE-managed Service range `34.118.224.0/20`. An explicitly selected subnet secondary range for Services is another option. Inspect the actual IP allocation policy. The section 10 template deliberately uses two preallocated secondary ranges.
 
 ```powershell
 $network = Read-Host 'Approved VPC name in this project'
@@ -203,7 +205,7 @@ DNS and hybrid name resolution:
 
 ## 8. Lab 6 — Private control-plane access and DNS
 
-Private nodes have no external node IPs. The control plane has separate endpoint settings. This lab chooses an internal IP endpoint with external IP access disabled. Verify routes, TCP 443, source CIDRs and regional reachability from the operator and CI networks. Confirm private Google API access and an approved path such as Cloud NAT for necessary public destinations. A NAT gateway does not provide inbound access to the control plane.
+Private nodes have no external node IPs. Check for Standard node pool or Autopilot workload overrides before applying the cluster default to every workload. The control plane has separate endpoint settings. This lab chooses an internal IP endpoint with external IP access disabled. Verify routes, TCP 443, source CIDRs and regional reachability from the operator and CI networks. Confirm private Google API access and an approved path such as Cloud NAT for necessary public destinations. A NAT gateway does not provide inbound access to the control plane.
 
 ```powershell
 if ($existing.Count -eq 1) {
@@ -270,6 +272,8 @@ $nodeAccount = Read-Host 'Approved node service account email'
 $approvedCidrs = Read-Host 'Approved operator and CI source CIDRs, comma separated'
 if (!$plannedName -or !$nodeAccount -or !$approvedCidrs) { throw 'Check proposed inputs' }
 # This plan accepts canonical IPv4 network prefixes only. Compare the whole list with the approval.
+$networks = @()
+$totalAddresses = 0L
 foreach ($cidr in $approvedCidrs.Split(',')) {
     if ($cidr -cnotmatch '^([0-9.]+)/([1-9]|[12][0-9]|3[0-2])$') { throw 'Invalid or unrestricted source range' }
     $address = $Matches[1]
@@ -277,10 +281,20 @@ foreach ($cidr in $approvedCidrs.Split(',')) {
     $ip = [Net.IPAddress]::Parse($address)
     if ($ip.AddressFamily -ne 'InterNetwork' -or $ip.ToString() -cne $address) { throw 'Use canonical IPv4' }
     $bytes = $ip.GetAddressBytes()
+    $first = 0L
+    foreach ($octet in $bytes) { $first = $first * 256 + $octet }
+    $size = [long][Math]::Pow(2, 32 - $prefix)
+    $last = $first + $size - 1
+    foreach ($range in $networks) {
+        if ($first -le $range.Last -and $last -ge $range.First) { throw 'Overlapping source ranges' }
+    }
+    $networks += [pscustomobject]@{First=$first; Last=$last}
+    $totalAddresses += $size
     for ($bit = $prefix; $bit -lt 32; $bit++) {
         if ($bytes[$bit -shr 3] -band (128 -shr ($bit % 8))) { throw 'Host bits set in network address' }
     }
 }
+if ($totalAddresses -ge 4294967296L) { throw 'Combined ranges cover all IPv4 addresses' }
 if ($inventory | Where-Object { $_.location -eq $region -and $_.name -eq $plannedName }) { throw 'Name in use' }
 if ($zones.Count -ne 3 -or @($zones | Sort-Object -Unique).Count -ne 3) { throw 'Select three distinct zones' }
 foreach ($zone in $zones) {
@@ -303,6 +317,8 @@ $createArgs = @(
 )
 $createArgs
 ```
+
+The example rejects duplicate and overlapping prefixes and combinations that cover all IPv4 addresses, including two complementary /1 ranges. Check every remaining address range against the approved sources. A smaller list can still grant excessive access.
 
 One node in each selected zone means three initial VMs, 12 nominal vCPUs and 72 VM-hours over 24 hours without scaling. Allow for system reservations, disks, cluster fees, logs, NAT and surge. The cloud-platform OAuth scope still requires IAM grants. Confirm the Container API, version, zone availability, CIDR ownership and non-overlap, private endpoint address allocation, DNS endpoint policy, firewall paths, registry egress and maintenance windows before deployment.
 
@@ -500,17 +516,38 @@ function Confirm-Ch086Lab {
 }
 Confirm-Ch086Lab
 Invoke-Ch086Kube -n ch086 create '--dry-run=server' -f .\ch086-smoke.yaml
-Invoke-Ch086Kube -n ch086 create -f .\ch086-smoke.yaml
 $ids = @{}
-foreach ($obj in @('service/web','deployment/web')) {
-    $ids[$obj] = Invoke-Ch086Kube -n ch086 get $obj -o 'jsonpath={.metadata.uid}'
-    if (!$ids[$obj]) { throw 'Missing object identity' }
+$names = @('deployment/web','service/web')
+$records = Invoke-Ch086Kube -n ch086 create -f .\ch086-smoke.yaml -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+$seen = @{}
+foreach ($entry in (($records -join '') -split ';')) {
+    if (!$entry) { continue }
+    $key, $value = $entry -split '=', 2
+    $key = $key.ToLowerInvariant()
+    if (!$value -or $key -notin $names -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+    $seen[$key] = $value
 }
+if ($seen.Count -ne $names.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+foreach ($key in $names) { $ids[$key] = $seen[$key] }
 Invoke-Ch086Kube -n ch086 rollout status deployment/web '--timeout=180s'
 Invoke-Ch086Kube -n ch086 get pods -o wide
 Invoke-Ch086Kube -n ch086 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
+function Confirm-Ch086Web {
+    Confirm-Ch086Lab
+    $deployment = Invoke-Ch086Kube -n ch086 get deployment/web -o json | ConvertFrom-Json -ErrorAction Stop
+    $service = Invoke-Ch086Kube -n ch086 get service/web -o json | ConvertFrom-Json -ErrorAction Stop
+    if ($deployment.metadata.uid -cne $ids['deployment/web'] -or $deployment.metadata.deletionTimestamp -or
+        $service.metadata.uid -cne $ids['service/web'] -or $service.metadata.deletionTimestamp -or
+        $service.spec.type -ne 'ClusterIP' -or !$deployment.metadata.generation -or
+        $deployment.status.observedGeneration -ne $deployment.metadata.generation -or
+        $deployment.spec.replicas -ne 2 -or $deployment.status.replicas -ne 2 -or
+        $deployment.status.updatedReplicas -ne 2 -or $deployment.status.readyReplicas -ne 2 -or
+        $deployment.status.availableReplicas -ne 2) { throw 'Recheck the Service and current rollout' }
+}
+Confirm-Ch086Web
 $reply = Invoke-Ch086Kube -n ch086 exec deployment/web -c web '--' wget -T 5 -qO- http://web/
 if (@($reply).Count -ne 1 -or $reply -cne 'ch086-ok') { throw 'Unexpected Service response' }
+Confirm-Ch086Web
 ```
 
 Expect two Ready Pods, two distinct ready backend addresses on port 8080 and the expected body through Service port 80. Compare actual node and zone placement. One HTTP request cannot establish zone resilience or external ingress. This ClusterIP Service creates no external load balancer. On partial creation or timeout inspect events and reconcile remaining resources with the owner. Never adopt an existing namespace.
@@ -656,17 +693,17 @@ Do not automatically delete shared GKE clusters, node pools, VPCs, firewall rule
 
 ## 21. References
 
-- [GKE Overview](https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview)
-- [GKE Standard and Autopilot](https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode)
-- [GKE Regional Clusters](https://cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters)
-- [VPC-native Clusters](https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
-- [GKE Private Clusters](https://cloud.google.com/kubernetes-engine/docs/concepts/private-cluster-concept)
-- [GKE Workload Identity Federation](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
-- [GKE Authentication](https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl)
-- [GKE Release Channels](https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels)
-- [GKE Persistent Storage](https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes)
-- [GKE Logging and Monitoring](https://cloud.google.com/kubernetes-engine/docs/concepts/about-logs)
-- [gcloud container clusters](https://cloud.google.com/sdk/gcloud/reference/container/clusters)
+- [GKE Overview](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview)
+- [GKE Standard and Autopilot](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode)
+- [GKE Regional Clusters](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters)
+- [VPC-native Clusters](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
+- [GKE network isolation and private nodes](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/network-isolation)
+- [GKE Workload Identity Federation](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+- [GKE Authentication](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl)
+- [GKE Release Channels](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/release-channels)
+- [GKE Persistent Storage](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes)
+- [GKE Logging and Monitoring](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-logs)
+- [gcloud container clusters](https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters)
 - [Cluster creation flags](https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/create)
 - [Credential retrieval and endpoints](https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials)
 - [IAM and Kubernetes RBAC](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/access-control)

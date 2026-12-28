@@ -214,7 +214,7 @@ Review the admitted settings before creating the Pod. Restricted requires the ex
 Invoke-Ch043Kubectl create -f .\ch043-restricted.yaml
 Invoke-Ch043Kubectl -n ch043 wait --for=condition=Ready pod/security-demo --timeout=180s
 Invoke-Ch043Kubectl -n ch043 get pod security-demo -o jsonpath='{.status.containerStatuses[0].imageID}'
-Invoke-Ch043Kubectl -n ch043 exec security-demo '--' id
+Invoke-Ch043Kubectl -n ch043 exec security-demo -c app '--' id
 ```
 
 Expect UID and primary GID 10001. A numeric UID avoids ambiguity about a named image user. Image files still need compatible permissions. Record supplemental groups and the resolved image ID because the tag is mutable. This sleeping container has no readiness probe, so Ready says little about a real application's health.
@@ -253,7 +253,7 @@ if __name__ == "__main__":
 Stream the script directly to Python in the container. The earlier wrapper does not forward pipeline input.
 
 ```powershell
-Get-Content .\check_mount.py -Raw -ErrorAction Stop | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch043 -n ch043 exec -i security-demo -- python -
+Get-Content .\check_mount.py -Raw -ErrorAction Stop | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch043 -n ch043 exec -i security-demo -c app -- python -
 if ($LASTEXITCODE -ne 0) { throw 'Inspect UID, mount options and volume ownership' }
 ```
 
@@ -267,7 +267,7 @@ Compare the admitted specification with the running container's main process. In
 $pod = Invoke-Ch043Kubectl -n ch043 get pod security-demo -o json | ConvertFrom-Json
 $pod.spec.securityContext.seccompProfile
 $pod.spec.containers[0].securityContext
-Invoke-Ch043Kubectl -n ch043 exec security-demo '--' grep -E '^(Uid|Gid|CapEff|NoNewPrivs|Seccomp):' /proc/1/status
+Invoke-Ch043Kubectl -n ch043 exec security-demo -c app '--' grep -E '^(Uid|Gid|CapEff|NoNewPrivs|Seccomp):' /proc/1/status
 ```
 
 | Observation | Meaning for this Pod |
@@ -331,6 +331,13 @@ Invoke-Ch043Kubectl apply --dry-run=server --validate=strict -f .\rollout-fixed.
 Invoke-Ch043Kubectl apply -f .\rollout-fixed.json
 Invoke-Ch043Kubectl -n ch043 rollout status deployment/ch043-rollout --timeout=180s
 Invoke-Ch043Kubectl -n ch043 get 'replicasets,pods' -l app=ch043-rollout -o wide
+$live = Invoke-Ch043Kubectl -n ch043 get deployment ch043-rollout -o json | ConvertFrom-Json
+if ($live.metadata.deletionTimestamp -or !$live.metadata.generation -or
+    $live.status.observedGeneration -ne $live.metadata.generation -or $live.spec.replicas -ne 1 -or
+    $live.status.replicas -ne 1 -or $live.status.updatedReplicas -ne 1 -or
+    $live.status.availableReplicas -ne 1 -or $live.status.readyReplicas -ne 1) {
+    throw 'Recheck the current rollout before recording recovery'
+}
 $ns = Invoke-Ch043Kubectl get namespace ch043 -o json | ConvertFrom-Json
 if ($ns.metadata.uid -ne $nsUid -or $ns.metadata.labels.'pod-security.kubernetes.io/enforce' -ne 'restricted' -or
     $ns.metadata.labels.'pod-security.kubernetes.io/enforce-version' -ne $policy) {

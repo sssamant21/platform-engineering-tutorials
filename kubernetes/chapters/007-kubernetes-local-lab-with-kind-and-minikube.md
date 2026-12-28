@@ -221,7 +221,11 @@ In **PowerShell terminal 2**:
 
 ```powershell
 $before = (Invoke-Ch007Kind -n ch007-kind get pods -l app=web -o json | ConvertFrom-Json).items
-if ($before.Count -ne 2) { throw 'Wait for two stable web Pods' }
+$stable = @($before | Where-Object {
+    $_.metadata.uid -and !$_.metadata.deletionTimestamp -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+if ($before.Count -ne 2 -or $stable.Count -ne 2) { throw 'Wait for 2 Ready Pods with no deletion in progress, then repeat the baseline.' }
 $before.metadata | Select-Object name,uid
 $pod = $before[0].metadata.name
 Invoke-Ch007Kind -n ch007-kind delete pod $pod --timeout=90s

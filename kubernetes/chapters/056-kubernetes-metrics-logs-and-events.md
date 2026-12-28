@@ -131,12 +131,16 @@ $c | Select-Object name,ready,restartCount,imageID
 $c.state | ConvertTo-Json -Depth 4
 $c.lastState.terminated | Select-Object reason,exitCode,signal,startedAt,finishedAt
 kubectl --context $ctx -n $ns logs $pod -c $container --since=30m --timestamps --tail=200 --limit-bytes=65536
+if ($LASTEXITCODE -ne 0) { throw "Current log request failed. Record the evidence gap." }
 if ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps --tail=100 --limit-bytes=32768
+    if ($LASTEXITCODE -ne 0) { throw "Previous log request failed. Check log retention." }
 }
 $check = Get-Ch056Pod
 $latest = $check.status.containerStatuses | Where-Object { $_.name -eq $container }
-if ($check.metadata.uid -ne $podUid -or !$latest -or $latest.restartCount -ne $c.restartCount) {
+if ($check.metadata.uid -ne $podUid -or !$latest -or
+    $latest.lastState.terminated.containerID -cne $c.lastState.terminated.containerID -or
+    $latest.restartCount -ne $c.restartCount -or $latest.containerID -cne $c.containerID) {
     throw "Identity or restart count changed. Recheck log attribution."
 }
 ```
@@ -156,7 +160,7 @@ if ($LASTEXITCODE -ne 0) { throw "Event query failed" }
 ($events | ConvertFrom-Json).items | Select-Object type,reason,count,eventTime,lastTimestamp,series
 ```
 
-An Event series summarizes occurrences up to its latest report. Use `series.lastObservedTime` when present, then legacy `lastTimestamp`. If only `eventTime` exists it denotes the **first** observation. Creation time describes API storage. Never present it as exact incident onset. Missing Events can reflect expiry or incomplete reporting. Avoid adding counts from repeated reads of the same Event.
+An Event series summarizes occurrences up to its latest report. Use `series.lastObservedTime` when present, then legacy `lastTimestamp`. If only `eventTime` exists it denotes the **first** observation. Use legacy `firstTimestamp` when only the initial legacy observation is available. Creation time describes API storage. Never present it as exact incident onset. Missing Events can reflect expiry or incomplete reporting. Avoid adding counts from repeated reads of the same Event.
 
 ### Optional UTC timeline helper
 
@@ -181,6 +185,7 @@ def timeline(document, uid):
             ("series-last", series.get("lastObservedTime")),
             ("legacy-last", event.get("lastTimestamp")),
             ("first", event.get("eventTime")),
+            ("legacy-first", event.get("firstTimestamp")),
             ("created", event["metadata"].get("creationTimestamp")),
         ]
         label, raw = next(((k, v) for k, v in choices if v), ("unknown", None))
@@ -347,7 +352,7 @@ do {
 } until (($status.restartCount -ge 1 -and $status.lastState.terminated.exitCode -eq 42) -or $timer.Elapsed.TotalSeconds -ge 90)
 kubectl --context $lab -n ch056 get events --field-selector "involvedObject.uid=$demoUid"
 if ($timer.Elapsed.TotalSeconds -gt 90 -or $status.restartCount -lt 1 -or
-    $status.lastState.terminated.exitCode -ne 42) {
+    !$status.lastState.terminated.containerID -or $status.lastState.terminated.exitCode -ne 42) {
     throw "Restart evidence incomplete within 90 seconds. Inspect and clean up the lab."
 }
 if ($status.restartCount -ge 1) {
@@ -480,7 +485,7 @@ Capture timeline, contributing factors, root-cause confidence, missing telemetry
 - [kubectl top](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/)
 - [kubectl logs](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/)
 - [Debug Running Pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/)
-- [Kubernetes Events](https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/event-v1/)
+- [Kubernetes Events](https://kubernetes.io/docs/reference/kubernetes-api/core/event-v1/)
 - [Prometheus Documentation](https://prometheus.io/docs/introduction/overview/)
 - [Event field selectors](https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/)
 - [Container log retention](https://kubernetes.io/docs/concepts/cluster-administration/logging/)

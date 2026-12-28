@@ -347,10 +347,19 @@ spec:
 '@ | Set-Content -Encoding ascii .\secure.yaml
 Invoke-Ch029Kubectl apply -f .\secure.yaml
 function Test-Ch029Tls {
-    $status = curl.exe --noproxy '*' --cacert .\ch029.crt -sS --max-time 5 -o NUL -w '%{http_code}' `
-      --resolve web.ch029.test:8443:127.0.0.1 https://web.ch029.test:8443/index.html
-    if ($LASTEXITCODE -ne 0 -or $status -ne '200') { throw 'Check TLS trust, SAN, route and reconciliation' }
-    Write-Host "Verified HTTPS $status"
+    # The controller may still be serving its default certificate during reconciliation.
+    foreach ($attempt in 1..30) {
+        $status = curl.exe --noproxy '*' --cacert .\ch029.crt -sS --max-time 5 -o NUL -w '%{http_code}' `
+          --resolve web.ch029.test:8443:127.0.0.1 https://web.ch029.test:8443/index.html
+        $exit = $LASTEXITCODE
+        if ($exit -eq 0 -and $status -eq '200') {
+            Write-Host "Verified HTTPS $status"
+            return
+        }
+        if ($exit -notin 0,60) { throw "Inspect the local forward and curl exit $exit" }
+        Start-Sleep 2
+    }
+    throw 'Check TLS trust, SAN, route and reconciliation'
 }
 Test-Ch029Tls
 ```
@@ -407,7 +416,10 @@ function Wait-Ch029Route {
         $r = Invoke-Ch029Kubectl -n ch029 get httproute web-route -o json | ConvertFrom-Json
         $parent = @($r.status.parents | Where-Object {
             $_.controllerName -eq 'traefik.io/gateway-controller' -and
-            $_.parentRef.name -eq 'web-gateway' -and $_.parentRef.sectionName -eq 'http'
+            (!$_.parentRef.namespace -or $_.parentRef.namespace -ceq 'ch029') -and
+            (!$_.parentRef.kind -or $_.parentRef.kind -ceq 'Gateway') -and
+            ($null -eq $_.parentRef.group -or $_.parentRef.group -ceq 'gateway.networking.k8s.io') -and
+            $_.parentRef.name -ceq 'web-gateway' -and $_.parentRef.sectionName -eq 'http'
         })
         $listener = @($g.status.listeners | Where-Object name -eq 'http')
         $accepted = @($listener.conditions | Where-Object {
@@ -418,13 +430,13 @@ function Wait-Ch029Route {
             $_.observedGeneration -eq $g.metadata.generation -and $_.status -eq 'True'
         } | ForEach-Object { $_.type })
         $rc = @($parent.conditions | Where-Object { $_.observedGeneration -eq $r.metadata.generation })
-        $refs = $rc | Where-Object type -eq ResolvedRefs
+        $refs = @($rc | Where-Object type -eq ResolvedRefs)
         if ($listener.Count -eq 1 -and $listener[0].attachedRoutes -eq 1 -and $accepted.Count -eq 1 -and
             $parent.Count -eq 1 -and $gc -contains 'Accepted' -and $gc -contains 'Programmed' -and
             ($rc | Where-Object { $_.type -eq 'Accepted' -and $_.status -eq 'True' }) -and
-            $refs.status -eq $Resolved) {
+            $refs.Count -eq 1 -and $refs[0].status -eq $Resolved) {
             $rc | Format-Table type,status,reason,observedGeneration | Out-Host
-            if ($Resolved -eq 'False' -and $refs.reason -ne 'BackendNotFound') { throw 'Unexpected failure reason' }
+            if ($Resolved -eq 'False' -and $refs[0].reason -ne 'BackendNotFound') { throw 'Unexpected failure reason' }
             return
         }
         Start-Sleep 2
@@ -603,14 +615,14 @@ For each item record Pass, Fail, Blocked or Not Run, UTC time, versions, observe
 
 - [Kubernetes Ingress](https://kubernetes.io/docs/concepts/services-networking/ingress/)
 - [Kubernetes Ingress Controllers](https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/)
-- [Gateway API documentation](https://gateway-api.sigs.k8s.io/docs/)
-- [Gateway API HTTP routing](https://gateway-api.sigs.k8s.io/guides/http-routing/)
+- [Gateway API documentation](https://gateway-api.sigs.k8s.io/docs/introduction/)
+- [Gateway API HTTP routing](https://gateway-api.sigs.k8s.io/guides/user-guides/http-routing/)
 - [Kubernetes Services](https://kubernetes.io/docs/concepts/services-networking/service/)
 - [Kubernetes statement on Ingress NGINX retirement](https://kubernetes.io/blog/2026/01/29/ingress-nginx-statement/)
 - [Traefik chart 43.3.1 defaults](https://github.com/traefik/traefik-helm-chart/blob/v43.3.1/traefik/values.yaml)
 - [Traefik Gateway provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/kubernetes/kubernetes-gateway/)
 - [Gateway API status and conditions](https://gateway-api.sigs.k8s.io/geps/gep-1364/)
-- [Gateway API specification](https://gateway-api.sigs.k8s.io/reference/api-spec/)
+- [Gateway API specification](https://gateway-api.sigs.k8s.io/reference/api-spec/main/spec/)
 
 ---
 

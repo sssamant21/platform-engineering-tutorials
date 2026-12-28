@@ -293,14 +293,15 @@ function Confirm-Ch073Volume([string]$Resource, [string]$Selector, [string]$Name
     $items = @(($raw | ConvertFrom-Json).items | Where-Object {
         $_.spec.pod.namespace -eq $Namespace -and $_.spec.pod.name -eq 'file-demo' -and $_.spec.volume -eq 'data'
     })
-    if ($items.Count -ne 1 -or $items[0].status.phase -ne 'Completed') { throw 'Missing, ambiguous or incomplete volume operation' }
+    if ($items.Count -ne 1 -or $items[0].metadata.deletionTimestamp -or $items[0].status.phase -ne 'Completed') { throw 'Missing, ambiguous or incomplete volume operation' }
     $owners = @($items[0].metadata.ownerReferences | Where-Object { $_.controller })
     $podUid = kubectl --context $lab -n $Namespace get pod file-demo -o 'jsonpath={.metadata.uid}'
     if ($LASTEXITCODE -ne 0 -or !$podUid -or $items[0].spec.pod.uid -cne $podUid -or
         !$JobUid -or $owners.Count -ne 1 -or $owners[0].uid -cne $JobUid) { throw 'Volume evidence belongs to another Pod or job' }
-    $items[0].metadata.name
+    Write-Host $items[0].metadata.name
+    return $podUid
 }
-Confirm-Ch073Volume 'podvolumebackups.velero.io' "velero.io/backup-name=$backup" $src $backupUid
+$sourcePodUid = Confirm-Ch073Volume 'podvolumebackups.velero.io' "velero.io/backup-name=$backup" $src $backupUid
 kubectl --context $lab -n $vns get backuprepositories.velero.io
 ```
 
@@ -343,7 +344,7 @@ $restoreUid = $restoreRequest | ConvertTo-Json -Depth 8 | kubectl --context $lab
 if ($LASTEXITCODE -ne 0) { throw 'Restore submission failed' }
 $restoreResult = Wait-Ch073Job 'restores.velero.io' $restore $restoreUid
 $restoreResult.status
-Confirm-Ch073Volume 'podvolumerestores.velero.io' "velero.io/restore-name=$restore" $dst $restoreUid
+$restorePodUid = Confirm-Ch073Volume 'podvolumerestores.velero.io' "velero.io/restore-name=$restore" $dst $restoreUid
 kubectl --context $lab -n $dst wait '--for=condition=Ready' pod/file-demo '--timeout=300s'
 if ($LASTEXITCODE -ne 0) { throw 'Inspect init container and volume restore events' }
 ```
@@ -351,18 +352,35 @@ if ($LASTEXITCODE -ne 0) { throw 'Inspect init container and volume restore even
 ### Prove storage independence and point-in-time content
 
 ```powershell
+function Confirm-Ch073Mount($Namespace, $ExpectedUid) {
+    $raw = kubectl --context $lab -n $Namespace get pod file-demo -o json
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot confirm Pod' }
+    $pod = $raw | ConvertFrom-Json -ErrorAction Stop
+    $ready = @($pod.status.conditions | Where-Object type -eq Ready)
+    $vol = @($pod.spec.volumes | Where-Object name -eq data)
+    $demo = @($pod.spec.containers | Where-Object name -eq demo)
+    $mount = @($demo.volumeMounts | Where-Object mountPath -eq /data)
+    if (!$ExpectedUid -or $pod.metadata.uid -cne $ExpectedUid -or $pod.metadata.deletionTimestamp -or
+        $ready.Count -ne 1 -or $ready[0].status -ne 'True' -or $vol.Count -ne 1 -or
+        $vol[0].persistentVolumeClaim.claimName -cne 'app-data' -or $demo.Count -ne 1 -or
+        $mount.Count -ne 1 -or $mount[0].name -cne 'data') { throw 'Recheck Pod identity and mount' }
+}
 function Get-Ch073Volume([string]$Namespace) {
     $raw = kubectl --context $lab -n $Namespace get pvc app-data -o json
     if ($LASTEXITCODE -ne 0) { throw 'Cannot read claim' }
     $claim = $raw | ConvertFrom-Json
-    if ($claim.status.phase -ne 'Bound' -or !$claim.spec.volumeName) { throw 'Claim not bound' }
+    if (!$claim.metadata.uid -or $claim.metadata.deletionTimestamp -or $claim.status.phase -ne 'Bound' -or !$claim.spec.volumeName) { throw 'Claim not bound' }
     $pvName = $claim.spec.volumeName
     $pvRaw = kubectl --context $lab get pv $pvName -o json
     if ($LASTEXITCODE -ne 0) { throw 'Cannot verify PV' }
     $pv = $pvRaw | ConvertFrom-Json
-    if (!$pv.spec.csi.volumeHandle -or $pv.spec.claimRef.uid -ne $claim.metadata.uid) { throw 'Check CSI identity and binding' }
+    if (!$pv.metadata.uid -or $pv.metadata.deletionTimestamp -or $pv.status.phase -ne 'Bound' -or
+        $pv.spec.claimRef.namespace -cne $Namespace -or $pv.spec.claimRef.name -cne 'app-data' -or
+        !$pv.spec.csi.driver -or !$pv.spec.csi.volumeHandle -or $pv.spec.claimRef.uid -ne $claim.metadata.uid) { throw 'Check CSI identity and binding' }
     return $pv
 }
+Confirm-Ch073Mount $src $sourcePodUid
+Confirm-Ch073Mount $dst $restorePodUid
 $original = Get-Ch073Volume $src
 $recovered = Get-Ch073Volume $dst
 if ($original.metadata.uid -eq $recovered.metadata.uid -or $original.spec.csi.volumeHandle -eq $recovered.spec.csi.volumeHandle) { throw 'Volume isolation failed' }
@@ -372,6 +390,14 @@ kubectl --context $lab -n $src exec file-demo -c demo '--' test -f '/data/after-
 if ($LASTEXITCODE -ne 0) { throw 'Source control missing' }
 kubectl --context $lab -n $dst exec file-demo -c demo '--' test '!' -e '/data/after-backup'
 if ($LASTEXITCODE -ne 0) { throw 'Unexpected later file or check failed' }
+Confirm-Ch073Mount $src $sourcePodUid
+Confirm-Ch073Mount $dst $restorePodUid
+foreach ($entry in @(@{ns=$src; pv=$original}, @{ns=$dst; pv=$recovered})) {
+    $current = Get-Ch073Volume $entry.ns
+    if ($current.metadata.uid -cne $entry.pv.metadata.uid -or
+        $current.spec.claimRef.uid -cne $entry.pv.spec.claimRef.uid -or
+        $current.spec.csi.volumeHandle -cne $entry.pv.spec.csi.volumeHandle) { throw 'Binding changed during verification' }
+}
 ```
 
 Verify the CSI driver and backend allocation with the storage owner, especially for shared filesystems. A pass requires distinct backing storage, both completed volume operations, the matching pre-backup digest and the source-only later file. This proves recovery of the selected fixture on this cluster. It leaves database consistency and regional recovery untested.

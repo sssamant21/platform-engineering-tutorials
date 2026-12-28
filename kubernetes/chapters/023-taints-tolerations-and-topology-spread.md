@@ -278,7 +278,33 @@ $workers
 
 Keep the UTC time, Pod UID, scheduler, node name, PodScheduled condition and matching event for each exercise. These helpers wait for the expected reason so an unrelated Pending state cannot pass. Event wording and retention vary. If a check times out, inspect the full event and mark the result unverified until the cause is established.
 
+A taint removal using a trailing minus matches key and effect even when a value is supplied. For these disposable workers the helper checks the original node UID and the exact key, value and effect in a single JSON Patch. If the list changes position, inspect the current state before retrying. Keep the lab folder private.
+
 ```powershell
+# Read the original worker identity and test the live taint before removing it.
+function Remove-Ch023Taint {
+    param([int]$Index, [string]$Key, [string]$Value, [string]$Effect)
+    $original = $workerNodes[$Index]
+    $node = Invoke-Ch023Kubectl get node $workers[$Index] -o json | ConvertFrom-Json -ErrorAction Stop
+    if (!$original.metadata.uid -or $node.metadata.uid -cne $original.metadata.uid) { throw 'Worker identity changed' }
+    $positions = @(for ($j = 0; $j -lt $node.spec.taints.Count; $j++) {
+        $item = $node.spec.taints[$j]
+        if ($item.key -ceq $Key -and $item.effect -ceq $Effect) { $j }
+    })
+    if ($positions.Count -ne 1 -or $node.spec.taints[$positions[0]].value -cne $Value) {
+        throw 'Missing or changed lab taint. Inspect the worker before cleanup.'
+    }
+    $path = "/spec/taints/$($positions[0])"
+    $ops = @(
+        @{ op='test'; path='/metadata/uid'; value=$original.metadata.uid }
+        @{ op='test'; path="$path/key"; value=$Key }
+        @{ op='test'; path="$path/value"; value=$Value }
+        @{ op='test'; path="$path/effect"; value=$Effect }
+        @{ op='remove'; path=$path }
+    )
+    $ops | ConvertTo-Json -Depth 5 | Set-Content -Encoding ascii -ErrorAction Stop .\remove-taint.json
+    Invoke-Ch023Kubectl patch node $workers[$Index] --type=json --patch-file .\remove-taint.json
+}
 function Get-Ch023Pod {
     param([string]$Name)
     Invoke-Ch023Kubectl -n ch023 get pod $Name -o json | ConvertFrom-Json
@@ -330,7 +356,12 @@ spec:
 '@.Replace('PLACEHOLDER', $hostnames[0]) | Set-Content -Encoding ascii .\taint-blocked.yaml
 
 Invoke-Ch023Kubectl apply -f .\taint-blocked.yaml
-$blockedUid = Wait-Ch023Blocked taint-blocked 'workload\.example\.com/dedicated'
+# Some scheduler events report an untolerated taint without including its key.
+$targetNode = Invoke-Ch023Kubectl get node $workers[0] -o json | ConvertFrom-Json
+if (!($targetNode.spec.taints | Where-Object {
+    $_.key -eq 'workload.example.com/dedicated' -and $_.value -eq 'training' -and $_.effect -eq 'NoSchedule'
+})) { throw 'Expected NoSchedule taint missing on the selected worker' }
+$blockedUid = Wait-Ch023Blocked taint-blocked 'workload\.example\.com/dedicated|untolerated taint'
 Invoke-Ch023Kubectl -n ch023 get pod taint-blocked -o wide
 Invoke-Ch023Kubectl -n ch023 describe pod taint-blocked
 ```
@@ -407,7 +438,7 @@ Invoke-Ch023Kubectl apply -f .\soft-taint.yaml
 Invoke-Ch023Kubectl -n ch023 wait --for=condition=Ready pod/soft-taint --timeout=180s
 if ((Get-Ch023Pod soft-taint).spec.nodeName -ne $workers[1]) { throw 'Check hostname selector' }
 Invoke-Ch023Kubectl -n ch023 get pod soft-taint -o wide
-Invoke-Ch023Kubectl taint node $workers[1] workload.example.com/prefer-avoid=true:PreferNoSchedule-
+Remove-Ch023Taint 1 'workload.example.com/prefer-avoid' 'true' 'PreferNoSchedule'
 ```
 
 **Expected:** Pod can schedule on the softly tainted worker because `PreferNoSchedule` is not a hard exclusion. This does not imply the scheduler would prefer that node without the hostname selector.
@@ -458,17 +489,23 @@ $added = $false
 try {
     Invoke-Ch023Kubectl taint node $workers[2] workload.example.com/maintenance=planned:NoExecute
     $added = $true
+    Write-Host "Taint applied after $($start.ToString('o'))"
     Invoke-Ch023Kubectl -n ch023 wait --for=delete pod/finite-toleration --timeout=120s
     $end = [DateTime]::UtcNow
     $events = Invoke-Ch023Kubectl -n ch023 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
     $events.items | Format-Table reason,message -Wrap
     Write-Output "UID=$uid elapsed seconds=$(($end - $start).TotalSeconds)"
     if (!($events.items | Where-Object reason -eq TaintManagerEviction)) {
-        Write-Warning 'Deletion observed. Verify eviction cause before passing Lab D.'
+        # Some controller events omit the Pod UID. Keep these separate from UID matches.
+        $byName = Invoke-Ch023Kubectl -n ch023 get events --field-selector 'involvedObject.kind=Pod,involvedObject.name=finite-toleration,reason=TaintManagerEviction' -o json | ConvertFrom-Json
+        $byName.items | Select-Object reason,message,lastTimestamp,eventTime,
+            @{Name='Created';Expression={$_.metadata.creationTimestamp}},
+            @{Name='PodUID';Expression={$_.involvedObject.uid}} | Format-List
+        Write-Warning 'No UID match. Compare event times with the taint window and check for Pod name reuse. Leave the cause open if ambiguous.'
     }
 } finally {
     if ($added) {
-        Invoke-Ch023Kubectl taint node $workers[2] workload.example.com/maintenance=planned:NoExecute-
+        Remove-Ch023Taint 2 'workload.example.com/maintenance' 'planned' 'NoExecute'
     }
 }
 ```
@@ -557,7 +594,7 @@ while (Invoke-Ch023Kubectl -n ch023 get pods -l app=spread-hard -o name) {
     if ((Get-Date) -ge $deadline) { throw 'Old replicas still present' }
     Start-Sleep 2
 }
-Invoke-Ch023Kubectl taint node $workers[0] workload.example.com/dedicated=training:NoSchedule-
+Remove-Ch023Taint 0 'workload.example.com/dedicated' 'training' 'NoSchedule'
 Invoke-Ch023Kubectl -n ch023 scale deployment/spread-hard --replicas=3
 Invoke-Ch023Kubectl -n ch023 rollout status deployment/spread-hard --timeout=180s
 $three = @(Get-Ch023Counts spread-hard)
@@ -788,13 +825,14 @@ foreach ($worker in $workers) {
     $currentNode = Invoke-Ch023Kubectl get node $worker -o json | ConvertFrom-Json
     $original = $workerNodes | Where-Object { $_.metadata.name -eq $worker }
     if ($currentNode.metadata.uid -ne $original.metadata.uid) { throw 'Node identity changed' }
-    foreach ($taint in $currentNode.spec.taints) {
-        $entry = "$($taint.key)=$($taint.value):$($taint.effect)"
-        if ($entry -in @('workload.example.com/dedicated=training:NoSchedule',
-            'workload.example.com/prefer-avoid=true:PreferNoSchedule',
-            'workload.example.com/maintenance=planned:NoExecute')) {
-            Invoke-Ch023Kubectl taint node $worker "$entry-"
-        }
+    if ($worker -eq $workers[0] -and ($currentNode.spec.taints | Where-Object key -eq 'workload.example.com/dedicated')) {
+        Remove-Ch023Taint 0 'workload.example.com/dedicated' 'training' 'NoSchedule'
+    }
+    if ($worker -eq $workers[1] -and ($currentNode.spec.taints | Where-Object key -eq 'workload.example.com/prefer-avoid')) {
+        Remove-Ch023Taint 1 'workload.example.com/prefer-avoid' 'true' 'PreferNoSchedule'
+    }
+    if ($worker -eq $workers[2] -and ($currentNode.spec.taints | Where-Object key -eq 'workload.example.com/maintenance')) {
+        Remove-Ch023Taint 2 'workload.example.com/maintenance' 'planned' 'NoExecute'
     }
     if ($currentNode.metadata.labels.'workload.example.com/pool' -eq 'training') {
         Invoke-Ch023Kubectl label node $worker workload.example.com/pool-
@@ -870,7 +908,7 @@ Capture UTC times, cluster version and sanitized output. Use Pass, Fail, Blocked
 
 - [Taints and tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/)
 - [Pod topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
-- [Pod API and inclusion policies](https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/)
+- [Pod API and inclusion policies](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/)
 - [Node assignment](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
 - [kubectl taint](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_taint/)
 - [DaemonSet tolerations](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)

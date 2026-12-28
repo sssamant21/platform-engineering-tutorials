@@ -1,8 +1,94 @@
-# Kubernetes reference audit · 25 December 2026
+# Kubernetes external reference audit
+
+## 26 December 2026 recheck
+
+The [published chapter sources](https://github.com/sssamant21/platform-engineering-tutorials/tree/63464e2c28674011baeb186a0c82ebfac2301f62/kubernetes) and their published HTML contained the same 585 distinct reference destinations across 105 chapters. We excluded the site navigation and source footers. This check covers access and routing. It does not establish technical accuracy for every statement.
+
+| Test | Outcome |
+|---|---|
+| Web reader | 517 destinations returned content without a reported redirect. The reader can serve cached documents. |
+| Direct destinations | 64 redirects led to readable pages. We replaced 115 chapter links and 225 links in section reports. |
+| PyTorch | R162 and R163 led to the generated 2.16 API pages. We retained the stable URLs so they continue to follow the stable release. |
+| Terraform | R550 required JavaScript. Chrome displayed the HashiCorp AWS provider guide, version 6.75.0. |
+| GitHub | The web reader could not open R190, R203 or R212. GitHub returned the CloudNativePG CRD at v1.31.0, the cluster-autoscaler directory README on master and the Traefik values file at v43.3.1. These checks verified the underlying resources. |
+| Section targets | Chrome found all five fragment targets in the Kubernetes storage and SQLite documentation. These are part of the 585 destinations. |
+
+Eleven redirect targets already had reference IDs. The updated set contains 574 distinct destinations and preserves all 585 IDs. The section reports use the current URLs. The older inventory below preserves the originally tested links, line numbers and observations.
+
+### Direct link changes
+
+| ID | Previous destination in the published chapters | Verified destination | Existing ID |
+|---|---|---|---|
+| R015 | `https://cloud.google.com/kubernetes-engine/docs/best-practices` | [`https://docs.cloud.google.com/kubernetes-engine/docs/best-practices`](https://docs.cloud.google.com/kubernetes-engine/docs/best-practices) | — |
+| R016 | `https://cloud.google.com/kubernetes-engine/docs/concepts/about-logs` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-logs`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-logs) | — |
+| R017 | `https://cloud.google.com/kubernetes-engine/docs/concepts/about-security-posture-dashboard` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-security-posture-dashboard`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-security-posture-dashboard) | — |
+| R018 | `https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips) | — |
+| R019 | `https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview) | — |
+| R020 | `https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode) | — |
+| R021 | `https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler) | — |
+| R022 | `https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades) | — |
+| R023 | `https://cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2) | — |
+| R024 | `https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/gateway-api`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/gateway-api) | — |
+| R025 | `https://cloud.google.com/kubernetes-engine/docs/concepts/ingress` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/ingress`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/ingress) | — |
+| R026 | `https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview) | — |
+| R027 | `https://cloud.google.com/kubernetes-engine/docs/concepts/node-auto-upgrades` | [`https://docs.cloud.google.com/kubernetes-engine/docs/how-to/node-auto-upgrades`](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/node-auto-upgrades) | — |
+| R028 | `https://cloud.google.com/kubernetes-engine/docs/concepts/node-pools` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pools`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pools) | — |
+| R029 | `https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes) | — |
+| R030 | `https://cloud.google.com/kubernetes-engine/docs/concepts/private-cluster-concept` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/network-isolation`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/network-isolation) | — |
+| R031 | `https://cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters) | — |
+| R032 | `https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/release-channels`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/release-channels) | — |
+| R033 | `https://cloud.google.com/kubernetes-engine/docs/concepts/security-overview` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/security-overview`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/security-overview) | — |
+| R034 | `https://cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer) | — |
+| R035 | `https://cloud.google.com/kubernetes-engine/docs/concepts/shared-responsibility` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/shared-responsibility`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/shared-responsibility) | — |
+| R036 | `https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity` | [`https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity`](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity) | — |
+| R037 | `https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl` | [`https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl`](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl) | — |
+| R038 | `https://cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation` | [`https://docs.cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation`](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation) | — |
+| R039 | `https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/filestore-csi-driver` | [`https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/filestore-csi-driver`](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/filestore-csi-driver) | — |
+| R040 | `https://cloud.google.com/kubernetes-engine/docs/how-to/spot-vms` | [`https://docs.cloud.google.com/kubernetes-engine/docs/how-to/spot-vms`](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/spot-vms) | — |
+| R041 | `https://cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster` | [`https://docs.cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster`](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster) | R137 |
+| R042 | `https://cloud.google.com/logging/docs/audit` | [`https://docs.cloud.google.com/logging/docs/audit`](https://docs.cloud.google.com/logging/docs/audit) | — |
+| R043 | `https://cloud.google.com/sdk/gcloud/reference/container/clusters` | [`https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters`](https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters) | — |
+| R044 | `https://cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials` | [`https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials`](https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials) | R143 |
+| R045 | `https://cloud.google.com/sdk/gcloud/reference/container/node-pools` | [`https://docs.cloud.google.com/sdk/gcloud/reference/container/node-pools`](https://docs.cloud.google.com/sdk/gcloud/reference/container/node-pools) | — |
+| R046 | `https://cloud.google.com/secret-manager/docs/overview` | [`https://docs.cloud.google.com/secret-manager/docs/overview`](https://docs.cloud.google.com/secret-manager/docs/overview) | — |
+| R047 | `https://cloud.google.com/stackdriver/docs/managed-prometheus` | [`https://docs.cloud.google.com/stackdriver/docs/managed-prometheus`](https://docs.cloud.google.com/stackdriver/docs/managed-prometheus) | — |
+| R140 | `https://docs.cloud.google.com/kubernetes-engine/pricing` | [`https://cloud.google.com/kubernetes-engine/pricing`](https://cloud.google.com/kubernetes-engine/pricing) | — |
+| R165 | `https://docs.tigera.io/calico/latest/` | [`https://docs.tigera.io/calico/latest/about`](https://docs.tigera.io/calico/latest/about) | — |
+| R166 | `https://eksctl.io/` | [`https://docs.aws.amazon.com/eks/latest/eksctl/what-is-eksctl.html`](https://docs.aws.amazon.com/eks/latest/eksctl/what-is-eksctl.html) | — |
+| R185 | `https://gateway-api.sigs.k8s.io/docs/` | [`https://gateway-api.sigs.k8s.io/docs/introduction/`](https://gateway-api.sigs.k8s.io/docs/introduction/) | — |
+| R187 | `https://gateway-api.sigs.k8s.io/guides/http-routing/` | [`https://gateway-api.sigs.k8s.io/guides/user-guides/http-routing/`](https://gateway-api.sigs.k8s.io/guides/user-guides/http-routing/) | — |
+| R188 | `https://gateway-api.sigs.k8s.io/reference/api-spec/` | [`https://gateway-api.sigs.k8s.io/reference/api-spec/main/spec/`](https://gateway-api.sigs.k8s.io/reference/api-spec/main/spec/) | — |
+| R214 | `https://grafana.com/docs/grafana/latest/dashboards/variables/` | [`https://grafana.com/docs/grafana/latest/visualizations/dashboards/variables/`](https://grafana.com/docs/grafana/latest/visualizations/dashboards/variables/) | — |
+| R245 | `https://kubernetes.io/docs/concepts/cluster-administration/cluster-autoscaling/` | [`https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/`](https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/) | R248 |
+| R251 | `https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/` | [`https://kubernetes.io/docs/concepts/workloads/pods/probes/`](https://kubernetes.io/docs/concepts/workloads/pods/probes/) | R331 |
+| R279 | `https://kubernetes.io/docs/concepts/scheduling-eviction/dynamic-resource-allocation/` | [`https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/`](https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/) | — |
+| R369 | `https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/event-v1/` | [`https://kubernetes.io/docs/reference/kubernetes-api/core/event-v1/`](https://kubernetes.io/docs/reference/kubernetes-api/core/event-v1/) | — |
+| R370 | `https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/namespace-v1/` | [`https://kubernetes.io/docs/reference/kubernetes-api/core/namespace-v1/`](https://kubernetes.io/docs/reference/kubernetes-api/core/namespace-v1/) | — |
+| R371 | `https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/` | [`https://kubernetes.io/docs/reference/kubernetes-api/policy/pod-disruption-budget-v1/`](https://kubernetes.io/docs/reference/kubernetes-api/policy/pod-disruption-budget-v1/) | — |
+| R374 | `https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/horizontal-pod-autoscaler-v2/` | [`https://kubernetes.io/docs/reference/kubernetes-api/autoscaling/horizontal-pod-autoscaler-v2/`](https://kubernetes.io/docs/reference/kubernetes-api/autoscaling/horizontal-pod-autoscaler-v2/) | — |
+| R375 | `https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/` | [`https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/`](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/) | — |
+| R397 | `https://kubernetes.io/docs/setup/release/version-skew-policy/` | [`https://kubernetes.io/releases/version-skew-policy/`](https://kubernetes.io/releases/version-skew-policy/) | R441 |
+| R436 | `https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/` | [`https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/`](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/) | R315 |
+| R442 | `https://kyverno.io/docs/` | [`https://kyverno.io/docs/introduction/`](https://kyverno.io/docs/introduction/) | — |
+| R457 | `https://learn.microsoft.com/en-us/azure/aks/concepts-clusters-workloads` | [`https://learn.microsoft.com/en-us/azure/aks/core-aks-concepts`](https://learn.microsoft.com/en-us/azure/aks/core-aks-concepts) | R462 |
+| R466 | `https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id` | [`https://learn.microsoft.com/en-us/azure/aks/entra-id-control-plane-authentication`](https://learn.microsoft.com/en-us/azure/aks/entra-id-control-plane-authentication) | — |
+| R470 | `https://learn.microsoft.com/en-us/azure/aks/manage-azure-rbac` | [`https://learn.microsoft.com/en-us/azure/aks/entra-id-authorization`](https://learn.microsoft.com/en-us/azure/aks/entra-id-authorization) | — |
+| R473 | `https://learn.microsoft.com/en-us/azure/aks/node-image-upgrade` | [`https://learn.microsoft.com/en-us/azure/aks/upgrade-node-image`](https://learn.microsoft.com/en-us/azure/aks/upgrade-node-image) | R481 |
+| R474 | `https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region` | [`https://learn.microsoft.com/en-us/azure/aks/reliability-multi-region-deployment-models`](https://learn.microsoft.com/en-us/azure/aks/reliability-multi-region-deployment-models) | — |
+| R478 | `https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-cluster` | [`https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane`](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane) | R479 |
+| R480 | `https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster` | [`https://learn.microsoft.com/en-us/azure/aks/upgrade-options`](https://learn.microsoft.com/en-us/azure/aks/upgrade-options) | R482 |
+| R484 | `https://learn.microsoft.com/en-us/azure/aks/use-managed-identity` | [`https://learn.microsoft.com/en-us/azure/aks/managed-identity-overview`](https://learn.microsoft.com/en-us/azure/aks/managed-identity-overview) | — |
+| R485 | `https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools` | [`https://learn.microsoft.com/en-us/azure/aks/create-node-pools`](https://learn.microsoft.com/en-us/azure/aks/create-node-pools) | — |
+| R496 | `https://learn.microsoft.com/en-us/cli/azure/aks` | [`https://learn.microsoft.com/en-us/cli/azure/aks?view=azure-cli-latest`](https://learn.microsoft.com/en-us/cli/azure/aks?view=azure-cli-latest) | R498 |
+| R497 | `https://learn.microsoft.com/en-us/cli/azure/aks/nodepool` | [`https://learn.microsoft.com/en-us/cli/azure/aks/nodepool?view=azure-cli-latest`](https://learn.microsoft.com/en-us/cli/azure/aks/nodepool?view=azure-cli-latest) | — |
+| R499 | `https://learn.microsoft.com/en-us/cli/azure/identity/federated-credential` | [`https://learn.microsoft.com/en-us/cli/azure/identity/federated-credential?view=azure-cli-latest`](https://learn.microsoft.com/en-us/cli/azure/identity/federated-credential?view=azure-cli-latest) | — |
+| R583 | `https://www.rfc-editor.org/rfc/rfc6902` | [`https://www.rfc-editor.org/info/rfc6902/`](https://www.rfc-editor.org/info/rfc6902/) | — |
+
+## Historical audit · 25 December 2026
 
 [Reviewed revision](https://github.com/sssamant21/platform-engineering-tutorials/tree/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes)
 
-## Results
+## Historical results
 
 The 105 chapters cite 585 distinct HTTPS destinations on 62 hosts in 1,347 places. The audit covers Markdown links, excluding bare URLs in executable examples. Five links include fragments. All five targets exist in the retrieved HTML.
 

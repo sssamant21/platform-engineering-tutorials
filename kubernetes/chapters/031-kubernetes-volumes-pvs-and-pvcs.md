@@ -305,20 +305,29 @@ spec:
 ```powershell
 function Start-Ch031Writer {
     Assert-Ch031Binding
-    Invoke-Ch031Kubectl create -f .\ch031-pod.yaml | Out-Host
+    $created = Invoke-Ch031Kubectl create -f .\ch031-pod.yaml -o json | ConvertFrom-Json -ErrorAction Stop
     Invoke-Ch031Kubectl -n ch031 wait --for=condition=Ready pod/storage-writer --timeout=180s | Out-Host
     $pod = Invoke-Ch031Kubectl -n ch031 get pod storage-writer -o json | ConvertFrom-Json
-    if ($pod.spec.nodeName -ne $node -or !$pod.metadata.uid) { throw 'Check writer placement' }
+    $app = @($pod.spec.containers | Where-Object name -eq app)
+    $vol = @($pod.spec.volumes | Where-Object name -eq data)
+    $mount = @($app.volumeMounts | Where-Object mountPath -eq /data)
+    if (!$created.metadata.uid -or $pod.metadata.uid -ne $created.metadata.uid -or
+        $pod.metadata.deletionTimestamp -or $pod.spec.nodeName -ne $node -or
+        $app.Count -ne 1 -or $vol.Count -ne 1 -or $mount.Count -ne 1 -or
+        $mount[0].name -ne 'data' -or $mount[0].readOnly -or
+        $vol[0].persistentVolumeClaim.readOnly -or $vol[0].persistentVolumeClaim.claimName -ne 'data') { throw 'Check writer placement' }
     return $pod.metadata.uid
 }
 $oldWriter = Start-Ch031Writer
 $token = [guid]::NewGuid().ToString()
-Invoke-Ch031Kubectl -n ch031 exec storage-writer '--' sh -ec 'test ! -e /data/persist.txt && echo "$1" > /data/persist.txt' writer $token
-$before = Invoke-Ch031Kubectl -n ch031 exec storage-writer '--' cat /data/persist.txt
+Invoke-Ch031Kubectl -n ch031 exec storage-writer -c app '--' sh -ec 'test ! -e /data/persist.txt && echo "$1" > /data/persist.txt' writer $token
+$before = Invoke-Ch031Kubectl -n ch031 exec storage-writer -c app '--' cat /data/persist.txt
+$current = Invoke-Ch031Kubectl -n ch031 get pod storage-writer -o json | ConvertFrom-Json
+if ($current.metadata.uid -ne $oldWriter -or $current.metadata.deletionTimestamp) { throw 'Writer changed' }
 if ($before -ne $token) { throw 'Initial read failed' }
 Invoke-Ch031Kubectl -n ch031 delete pod storage-writer --timeout=120s
 $newWriter = Start-Ch031Writer
-$after = Invoke-Ch031Kubectl -n ch031 exec storage-writer '--' cat /data/persist.txt
+$after = Invoke-Ch031Kubectl -n ch031 exec storage-writer -c app '--' cat /data/persist.txt
 if ($newWriter -eq $oldWriter -or $after -ne $token) { throw 'Persistence check failed' }
 Write-Host "Writer $oldWriter replaced by $newWriter on $node, marker=$after"
 ```

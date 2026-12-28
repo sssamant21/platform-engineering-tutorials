@@ -267,6 +267,7 @@ function Test-Ch030Path {
         }
         $failed = ($lines -match '^result=[1-9][0-9]*$') -and ($lines -match 'timed out|refused|no servers could be reached')
         if ($Target -ne 'DNS' -and ($lines -match 'HTTP/\S+ [0-9]{3}\b')) { $failed = $false }
+        if ($Target -eq 'DNS' -and ($lines -match '^Name:|NXDOMAIN|SERVFAIL|NOERROR|server can.t find .*REFUSED')) { $failed = $false }
         $record = "$([DateTime]::UtcNow.ToString("o")) $Client $Target attempt=$attempt " + ($lines -join ' ')
         $record | Tee-Object -FilePath .\evidence\probes.txt -Append | Out-Host
         if (($ExpectOpen -and $ok) -or (!$ExpectOpen -and $failed)) { return }
@@ -281,8 +282,11 @@ function Test-Ch030Matrix {
     $ready = @($slices | ForEach-Object { $_.endpoints } | Where-Object {
         $_.conditions.ready -eq $true -and !$_.conditions.terminating
     })
-    if ($ready.Count -ne 1 -or $ready[0].targetRef.uid -ne $api.metadata.uid -or
-        $ready[0].addresses[0] -ne $direct) { throw 'Backend changed or unready. Recheck baseline.' }
+    $targets = @($ready | ForEach-Object {
+        if ($_.targetRef.kind -ne 'Pod' -or !$_.targetRef.uid) { throw 'Unexpected API endpoint target' }
+        "$($_.targetRef.uid)/$($_.addresses[0])"
+    } | Sort-Object -Unique)
+    if ($targets.Count -ne 1 -or $targets[0] -ne "$($api.metadata.uid)/$direct") { throw 'Backend changed or unready. Recheck baseline.' }
     foreach ($client in $clients.Keys) {
         Test-Ch030Path $client DNS $DnsOpen
         foreach ($address in $direct,$vip) {
@@ -295,7 +299,7 @@ $both = @('client-allowed','client-internal')
 Test-Ch030Matrix baseline $true $allClients
 ```
 
-Require the API A record and HTTP 200 on both paths for every client. If the EndpointSlice is still converging, inspect it and repeat the baseline. Record any retries. Repeat each phase after convergence and investigate inconsistent results. The helper assumes the supplied BusyBox output format and IPv4. An unfamiliar message, HTTP error or NXDOMAIN is not a policy denial.
+Require the API A record and HTTP 200 on both paths for every client. If the EndpointSlice is still converging, inspect it and repeat the baseline. Record any retries. Repeat each phase after convergence and investigate inconsistent results. The helper assumes the supplied BusyBox output format and IPv4. Count duplicate reports of the same Pod UID and IPv4 address once. A DNS reply followed by a timeout, an HTTP error or an unfamiliar diagnostic leaves denial unproven.
 
 ## 5. Lab 2 — Namespace default-deny ingress and egress
 
@@ -691,7 +695,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Kubernetes Services](https://kubernetes.io/docs/concepts/services-networking/service/)
 - [Cilium installation on kind](https://docs.cilium.io/en/stable/installation/kind/)
 - [kind networking configuration](https://kind.sigs.k8s.io/docs/user/configuration/)
-- [Calico documentation](https://docs.tigera.io/calico/latest/)
+- [Calico documentation](https://docs.tigera.io/calico/latest/about)
 
 **Part 06 checkpoint:** Chapters 026–030 received a first content review. Runtime validation remains pending.
 

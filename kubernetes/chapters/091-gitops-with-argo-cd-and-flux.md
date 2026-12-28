@@ -318,6 +318,15 @@ Run only after the approved live Argo CD path in this lab session. Skip after pr
 ```powershell
 Confirm-Ch091Lab
 $app = Invoke-Ch091Kube -n argocd get applications.argoproj.io ch091-demo -o json | ConvertFrom-Json
+$approvedRepo = Read-Host 'Exact approved HTTPS repository URL from the change record'
+if ($approvedRepo -cnotmatch '^https://[^/@ ]+/.+' -or $approvedRepo -match 'REPLACE_') { throw 'Check repository URL' }
+if ($app.spec.sources -or $app.spec.project -cne 'ch091-staging' -or
+    $app.spec.source.repoURL -cne $approvedRepo -or $app.spec.source.path -cne 'apps/demo/overlays/staging' -or
+    $app.spec.destination.server -cne 'https://kubernetes.default.svc' -or $app.spec.destination.name -or
+    $app.spec.destination.namespace -cne 'ch091' -or $app.spec.syncPolicy.automated -or
+    @($app.status.conditions | Where-Object { $_.type -match 'Error$' }).Count -gt 0) {
+    throw 'Review Argo CD source, project, manual sync, destination and errors'
+}
 $app.spec.source.targetRevision
 $app.status.sync.revision
 $app.status.sync.status
@@ -334,7 +343,7 @@ if ($pin -cnotmatch '^[a-f0-9]{40}$' -or $pin -match '^0+$' -or
 Invoke-Ch091Kube -n ch091 get 'deployments,services,pods'
 ```
 
-The sync revision identifies the comparison target. An OutOfSync comparison can already show the new revision while workloads still run the old one. Correlate the last successful operation or history entry with the desired SHA, Synced, Healthy and the live image. Check freshness and error conditions.
+The sync revision identifies the comparison target. An OutOfSync comparison can already show the new revision while workloads still run the old one. Correlate the last successful operation or history entry with the desired SHA, Synced, Healthy and the live image. Check freshness and error conditions. A successful operation against an earlier destination can cite the same commit. Verify the operation time follows the approved configuration change and inspect live resources in the intended cluster.
 
 ### Drift acceptance
 
@@ -426,6 +435,14 @@ $src = Invoke-Ch091Kube -n ch091 get gitrepositories.source.toolkit.fluxcd.io ch
 $ks = Invoke-Ch091Kube -n ch091 get kustomizations.kustomize.toolkit.fluxcd.io ch091-demo -o json | ConvertFrom-Json
 $src.spec.ref.commit
 $src.status.artifact.revision
+$approvedRepo = Read-Host 'Exact approved HTTPS repository URL from the change record'
+if ($approvedRepo -cnotmatch '^https://[^/@ ]+/.+' -or $approvedRepo -match 'REPLACE_') { throw 'Check repository URL' }
+if ($src.spec.url -cne $approvedRepo -or $ks.spec.path -cne './apps/demo/overlays/staging' -or
+    $ks.spec.kubeConfig -or $ks.spec.targetNamespace -cne 'ch091' -or
+    $ks.spec.serviceAccountName -cne 'ch091-reconciler' -or $ks.spec.prune -ne $false -or
+    $ks.spec.deletionPolicy -cne 'Orphan' -or $ks.spec.wait -ne $true) {
+    throw 'Review Flux repository, local target, reconciler and deletion settings'
+}
 $ks.spec.suspend
 $ks.status.lastAttemptedRevision
 $ks.status.lastAppliedRevision
@@ -504,7 +521,7 @@ Invoke-Ch091Kube -n ch091 get pods -l 'app=demo' -o 'custom-columns=NAME:.metada
 Invoke-Ch091Kube -n ch091 get endpointslices -l 'kubernetes.io/service-name=demo' -o yaml
 ```
 
-Expect two ready backend IPs on port 8080. From an authorized in-cluster test client in ch091, request http://demo:80/ and require HTTP 200 with body ch091-ok. If the client is unavailable, record the request as Not run. For a multi-platform image, map the runtime platform digest to the approved index before concluding that a difference is drift.
+Expect two ready backend IPs on port 8080. From an authorized in-cluster test client in ch091, request `http://demo:80/` and require HTTP 200 with body ch091-ok. If the client is unavailable, record the request as Not run. For a multi-platform image, map the runtime platform digest to the approved index before concluding that a difference is drift.
 
 Use immutable image digests or approved version pinning rather than floating tags for production. Promotion should preserve provenance, review, test evidence and change approvals.
 

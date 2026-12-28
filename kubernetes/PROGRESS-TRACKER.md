@@ -112,6 +112,34 @@
 
 **Documentation review — 105 / 105 chapters (100%)** across 21 parts as of 2026-12-25. The [section reports](QUALITY-AUDIT.md#section-reports) cover all 1,999 second-level headings. The log below preserves the initial reviews and their original test environments. Consult the reports for subsequent corrections.
 
+The [27 December capstone review](REVIEW-101-105.md) completes the follow-up content pass through Chapter 105. Local PostgreSQL replication and recovery checks supplemented the offline models. All chapters retain Draft status pending applicable live tests and independent acceptance.
+
+The 27 December regression covered all 105 evidence rows. The native Linux PowerShell parser accepted all examples. Four isolation exercises still require a successful live retest with an enforcing network plugin. See the [release review](QUALITY-AUDIT.md#release-review--27-december-2026) for remaining validation and deployment checks.
+
+## Lab records
+
+**Isolated execution for Chapters 001–010.** The [lab record](LAB-001-010.md) lists live Linux results, the BusyBox DNS correction, platform substitutions and outstanding acceptance steps. The historical log below records earlier runs.
+
+**Isolated execution for Chapters 011–020.** The [lab record](LAB-011-020.md) covers Linux workload tests, the Chapter 015 scale-down correction and remaining platform checks. Full acceptance stays open.
+
+**Isolated execution for Chapters 021–030.** The [lab record](LAB-021-030.md) covers scheduler event compatibility, TLS reconciliation and the open Cilium enforcement checks. Full platform acceptance stays open.
+
+**Isolated execution for Chapters 031–040.** The [lab record](LAB-031-040.md) covers storage, configuration, credential rotation and rollback exercises. Full platform acceptance stays open.
+
+**Isolated execution for Chapters 041–050.** The [lab record](LAB-041-050.md) covers identity, admission, maintenance, trust and recovery. The version upgrade remains a rehearsal.
+
+**Isolated execution for Chapters 051–060.** The [lab record](LAB-051-060.md) covers quorum, recovery, eviction, metrics, traces and local alert delivery. Physical zone loss and production acceptance remain open.
+
+**Isolated execution for Chapters 061–070.** The [lab record](LAB-061-070.md) covers startup faults, DNS, resource failures, two HPA load cycles and VPA recommendations. Cloud provisioning and production acceptance remain open.
+
+**Isolated execution for Chapters 071–080.** The [lab record](LAB-071-080.md) covers etcd recovery, marker transfers, recovery objectives, local workloads and authorization. Live Velero, CSI and AWS exercises remain open.
+
+**Isolated execution for Chapters 081–090.** The [lab record](LAB-081-090.md) covers eight Deployments, eviction and recovery, local storage, service accounts and monitoring queries. Live AKS and GKE validation remains open.
+
+**Isolated execution for Chapters 091–100.** The [lab record](LAB-091-100.md) covers policy evaluation, quotas, CRDs, two-cluster rollout and recovery. **Tenant isolation failed in Chapters 093 and 095** on the bridge CNI. Repeat with enforcement. Live GitOps, admission controllers, operator and GPU checks remain open.
+
+**Offline checks for Chapters 101–105.** The [capstone report](LAB-101-105.md) and [repeatable checks](check_capstones.py) cover manifest relationships, data recovery models, version arithmetic and assessment scoring. Live exercises and independent assessment remain open. All 105 chapters have review records, including partial and failed checks.
+
 **Final acceptance — 0 / 105 chapters.** All chapters remain Draft. Individual checks and limitations appear below. The [quality audit](QUALITY-AUDIT.md) records the offline results, limitations and release recommendation. The final assessment has not been administered.
 
 ## Validation log • 2026-12-22

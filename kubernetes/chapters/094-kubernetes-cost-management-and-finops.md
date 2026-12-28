@@ -104,7 +104,7 @@ Divide each team's requested core-hours by pool allocatable core-hours. Do the s
 | Unassigned transfer | — | — | 0 | 0 | 100 | 0 | 100 |
 | Total | 100% | 100% | 2,880 | 420 | 400 | 300 | 4,000 |
 
-Alpha receives 2,880 × (0.60 × 0.50 + 0.40 × 0.25) = 1,152 of compute. Idle here means allocatable capacity without requests. Requested but unused CPU stays with its owner. Missing telemetry is unknown and must never be silently classified as idle.
+The total can reconcile even when tenant shares are wrong because idle is the residual. Test each share independently. Alpha receives 2,880 × (0.60 × 0.50 + 0.40 × 0.25) = 1,152 of compute. Idle here means allocatable capacity without requests. Requested but unused CPU stays with its owner. Missing telemetry is unknown and must never be silently classified as idle.
 
 ```powershell
 $pool = [decimal]2880
@@ -114,7 +114,8 @@ $idle = $pool - $alphaCompute - $betaCompute
 $alphaTotal = $alphaCompute + 300 + 300
 $betaTotal = $betaCompute + 120
 $allocated = $alphaTotal + $betaTotal + $idle + 300 + 100
-if ($idle -lt 0 -or $allocated -ne 4000) { throw 'Review allocation inputs' }
+if ($alphaCompute -ne 1152 -or $betaCompute -ne 1008 -or $idle -ne 720 -or
+    $alphaTotal -ne 1752 -or $betaTotal -ne 1128 -or $allocated -ne 4000) { throw 'Review allocation inputs' }
 [pscustomobject]@{ Alpha=$alphaTotal; Beta=$betaTotal; Idle=$idle; Shared=300; Unassigned=100; Total=$allocated }
 ```
 
@@ -356,10 +357,13 @@ function Get-Ch094Forecast {
         USDPer1000Jobs = $unit
     }
 }
+$empty = Get-Ch094Forecast 'No successes' 7200 0.40d 420 400 300 0
+if ($empty.TotalUSD -ne 4000 -or $null -ne $empty.USDPer1000Jobs) { throw 'Undefined unit cost expected' }
 $base = Get-Ch094Forecast 'Current' 7200 0.40d 420 400 300 1000000
 $opt = Get-Ch094Forecast 'Consolidated' 6480 0.40d 420 400 300 1000000
 $peak = Get-Ch094Forecast 'Peak' 8640 0.40d 500 600 300 1200000
 if ($base.TotalUSD -ne 4000 -or $opt.TotalUSD -ne 3712 -or $peak.TotalUSD -ne 4856 -or
+    $base.USDPer1000Jobs -ne 4d -or $opt.USDPer1000Jobs -ne 3.712d -or
     $peak.USDPer1000Jobs -ne 4.0467d) { throw 'Check scenario totals and denominators' }
 @($base,$opt,$peak) | Format-Table -Property @('Scenario','ComputeUSD','TotalUSD',
     @{Label='USDPer1000Jobs'; Expression={ if ($null -ne $_.USDPer1000Jobs) { $_.USDPer1000Jobs.ToString('F4') } } })

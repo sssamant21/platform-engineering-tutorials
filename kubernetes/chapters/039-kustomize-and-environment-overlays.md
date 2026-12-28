@@ -220,7 +220,10 @@ function Set-Ch039Overlay($dir, $ns, $name, $count) {
     Invoke-Ch039Kubectl -n $ns apply -k $dir
     Invoke-Ch039Kubectl -n $ns rollout status deployment/$name --timeout=180s
     $d = Invoke-Ch039Kubectl -n $ns get deployment $name -o json | ConvertFrom-Json
-    if ($d.spec.replicas -ne $count -or $d.status.readyReplicas -ne $count -or
+    if ($d.metadata.deletionTimestamp -or !$d.metadata.generation -or
+        $d.status.observedGeneration -ne $d.metadata.generation -or
+        $d.status.replicas -ne $count -or $d.status.availableReplicas -ne $count -or
+        $d.spec.replicas -ne $count -or $d.status.readyReplicas -ne $count -or
         $d.status.updatedReplicas -ne $count) { throw 'Inspect rollout and replica counts' }
     Invoke-Ch039Kubectl -n $ns get 'deployment,service,pods' -o wide
     Invoke-Ch039Kubectl -n $ns get endpointslices -l "kubernetes.io/service-name=$name"
@@ -366,9 +369,23 @@ Show-Ch039Plan $prod ch039-production
 In each render compare the generated ConfigMap name with the Deployment reference. Both should have the environment prefix and matching hash suffix within that namespace. The following check reads only the two dummy variables. They demonstrate environment injection and do not configure nginx logging.
 
 ```powershell
+function Get-Ch039Runtime($pod) {
+    $ready = @($pod.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
+    $app = @($pod.status.containerStatuses | Where-Object name -eq nginx)
+    if (!$pod.metadata.uid -or $pod.metadata.deletionTimestamp -or $ready.Count -ne 1 -or
+        $app.Count -ne 1 -or !$app[0].ready -or !$app[0].containerID) { throw 'Check nginx readiness' }
+    return "$($pod.metadata.uid)/$($app[0].containerID)"
+}
 function Get-Ch039Settings($ns, $name, $mode, $level, $count) {
     $d = Invoke-Ch039Kubectl -n $ns get deployment $name -o json | ConvertFrom-Json
-    $ref = $d.spec.template.spec.containers[0].envFrom[0].configMapRef.name
+    $apps = @($d.spec.template.spec.containers | Where-Object name -eq nginx)
+    if ($apps.Count -ne 1) { throw 'Expected one nginx container' }
+    if ($d.metadata.deletionTimestamp -or !$d.metadata.generation -or
+        $d.status.observedGeneration -ne $d.metadata.generation -or
+        $d.status.replicas -ne $count -or $d.status.availableReplicas -ne $count -or
+        $d.spec.replicas -ne $count -or
+        $d.status.updatedReplicas -ne $count -or $d.status.readyReplicas -ne $count) { throw 'Rollout changed' }
+    $ref = $apps[0].envFrom[0].configMapRef.name
     if (!$ref) { throw 'Missing ConfigMap reference' }
     $cm = Invoke-Ch039Kubectl -n $ns get configmap $ref -o json | ConvertFrom-Json
     if ($cm.data.APP_MODE -cne $mode -or $cm.data.LOG_LEVEL -cne $level) { throw 'Wrong configuration' }
@@ -381,7 +398,10 @@ function Get-Ch039Settings($ns, $name, $mode, $level, $count) {
         if ($nginx.Count -ne 1 -or $nginx[0].envFrom[0].configMapRef.name -cne $ref) {
             throw "Stale or unexpected ConfigMap reference in $podName"
         }
+        $runtime = Get-Ch039Runtime $pod
         $actual = @(Invoke-Ch039Kubectl -n $ns exec $podName -c nginx '--' printenv APP_MODE LOG_LEVEL)
+        $fresh = Invoke-Ch039Kubectl -n $ns get pod $podName -o json | ConvertFrom-Json
+        if ((Get-Ch039Runtime $fresh) -cne $runtime) { throw 'nginx changed during inspection' }
         if ($actual.Count -ne 2 -or $actual[0] -cne $mode -or $actual[1] -cne $level) {
             throw "Unexpected environment in $podName"
         }

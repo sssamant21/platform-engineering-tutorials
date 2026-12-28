@@ -348,7 +348,7 @@ Read the Event or waiting message locally. Confirm that the error identifies the
 
 ### Controlled repair
 
-Use a single writer for this lab. The identity read and patch are separate operations. Stop on concurrent changes. Save `ch062-repair.yaml` as a merge patch. A file avoids native-command JSON quoting differences between PowerShell versions.
+Use a single writer for this lab. Review the intended data change below. The command generates a merge patch with the observed UID and resourceVersion so a concurrent edit or replacement cannot silently receive the repair. On conflict, recheck the object and the original error before proceeding.
 
 ```yaml
 data:
@@ -357,17 +357,34 @@ data:
 
 ```powershell
 Confirm-Ch062Namespace
-$mapUid = kubectl --context $lab -n ch062 get configmap demo-config -o 'jsonpath={.metadata.uid}'
-if ($LASTEXITCODE -ne 0 -or $mapUid -ne $ids['ConfigMap/demo-config']) { throw "ConfigMap changed" }
-kubectl --context $lab -n ch062 patch configmap demo-config --type merge --patch-file .\ch062-repair.yaml
-if ($LASTEXITCODE -ne 0) { throw "Patch failed" }
+$raw = kubectl --context $lab -n ch062 get configmap demo-config -o json
+if ($LASTEXITCODE -ne 0) { throw "Cannot read ConfigMap" }
+$map = $raw | ConvertFrom-Json -ErrorAction Stop
+if (!$map.metadata.uid -or $map.metadata.uid -ne $ids['ConfigMap/demo-config'] -or
+    !$map.metadata.resourceVersion -or $map.metadata.deletionTimestamp -or
+    $map.data.PSObject.Properties.Name -ccontains 'MISSING_KEY') { throw "ConfigMap changed" }
+$patch = @{
+    metadata = @{ uid = $map.metadata.uid; resourceVersion = $map.metadata.resourceVersion }
+    data = @{ MISSING_KEY = 'repaired' }
+} | ConvertTo-Json -Depth 4 -Compress
+$file = [IO.Path]::GetTempFileName()
+try {
+    [IO.File]::WriteAllText($file, $patch, [Text.UTF8Encoding]::new($false))
+    kubectl --context $lab -n ch062 patch configmap demo-config --type merge --patch-file $file
+    if ($LASTEXITCODE -ne 0) { throw "Patch failed. Recheck the ConfigMap before retrying." }
+} finally {
+    Remove-Item -LiteralPath $file
+}
 $fixed = Wait-Ch062Evidence -Name bad-config -Reasons @('Succeeded') -ExpectedUid $configPod.metadata.uid
 $done = $fixed.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
 if ($fixed.status.phase -ne 'Succeeded' -or $done.state.terminated.exitCode -ne 0) {
     throw "Recovery unverified. Inspect Events and the active deadline."
 }
-kubectl --context $lab -n ch062 logs bad-config -c demo '--tail=10'
-if ($LASTEXITCODE -ne 0) { throw "Recovery log unavailable" }
+$lines = @(kubectl --context $lab -n ch062 logs bad-config -c demo '--tail=10')
+if ($LASTEXITCODE -ne 0 -or $lines.Count -ne 1 -or $lines[0] -cne 'configuration verified') {
+    throw "Expected recovery log unavailable"
+}
+$lines
 $loggedUid = kubectl --context $lab -n ch062 get pod bad-config -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or $loggedUid -ne $fixed.metadata.uid) { throw "Recheck log attribution" }
 ```

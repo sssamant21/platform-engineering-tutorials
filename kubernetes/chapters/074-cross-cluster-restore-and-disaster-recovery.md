@@ -161,7 +161,7 @@ function Get-Ch074Object([string]$Namespace, [string]$Resource, [string]$Name) {
     return ($raw | ConvertFrom-Json)
 }
 $location = Get-Ch074Object $vns 'backupstoragelocations.velero.io' $bsl
-if ($location.spec.accessMode -ne 'ReadOnly' -or $location.status.phase -ne 'Available') { throw 'Check backup location' }
+if (!$location.metadata.uid -or $location.metadata.deletionTimestamp -or $location.spec.accessMode -ne 'ReadOnly' -or $location.status.phase -ne 'Available') { throw 'Check backup location' }
 kubectl --context $target -n $vns get backups.velero.io
 kubectl --context $target -n $vns get 'deployments,daemonsets,pods' -o wide
 ```
@@ -181,7 +181,8 @@ function Confirm-Ch074Backup {
         $live.spec.storageLocation -cne $bsl -or $live.status.phase -ne 'Completed' -or
         $live.status.errors -gt 0 -or $live.status.warnings -gt 0 -or
         !$live.status.expiration -or [DateTimeOffset]$live.status.expiration -le [DateTimeOffset]::UtcNow -or
-        $store.metadata.uid -cne $location.metadata.uid -or $store.spec.accessMode -ne 'ReadOnly' -or
+        ($live.spec.includedNamespaces -join ',') -cne 'ch073-source' -or
+        $store.metadata.deletionTimestamp -or $store.metadata.uid -cne $location.metadata.uid -or $store.spec.accessMode -ne 'ReadOnly' -or
         $store.status.phase -ne 'Available') { throw 'Backup or recovery location changed or expired' }
     $live.status.expiration
 }
@@ -300,27 +301,48 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot read volume restore evidence' }
 $operations = @(($raw | ConvertFrom-Json).items | Where-Object {
     $_.spec.pod.namespace -eq $dst -and $_.spec.pod.name -eq 'file-demo' -and $_.spec.volume -eq 'data'
 })
-if ($operations.Count -ne 1 -or $operations[0].status.phase -ne 'Completed') { throw 'Missing or ambiguous volume recovery' }
+if ($operations.Count -ne 1 -or $operations[0].metadata.deletionTimestamp -or $operations[0].status.phase -ne 'Completed') { throw 'Missing or ambiguous volume recovery' }
 $owners = @($operations[0].metadata.ownerReferences | Where-Object { $_.controller })
 $restoredPodUid = $operations[0].spec.pod.uid
 if (!$restoredPodUid -or $owners.Count -ne 1 -or $owners[0].uid -cne $restoreUid) { throw 'Unexpected transfer owner' }
-function Confirm-Ch074Pod {
+function Confirm-Ch074Pod([switch]$AllowStarting) {
     Confirm-Ch074Target
     $pod = Get-Ch074Object $dst 'pod' 'file-demo'
-    if (!$restoredPodUid -or $pod.metadata.uid -cne $restoredPodUid -or $pod.metadata.deletionTimestamp) {
+    $ready = @($pod.status.conditions | Where-Object type -eq Ready)
+    $volume = @($pod.spec.volumes | Where-Object name -eq data)
+    $demo = @($pod.spec.containers | Where-Object name -eq demo)
+    $mount = @($demo.volumeMounts | Where-Object mountPath -eq /data)
+    if ($volume.Count -ne 1 -or $volume[0].persistentVolumeClaim.claimName -cne 'app-data' -or
+        $demo.Count -ne 1 -or $mount.Count -ne 1 -or $mount[0].name -cne 'data' -or
+        (!$AllowStarting -and ($ready.Count -ne 1 -or $ready[0].status -ne 'True')) -or
+        !$restoredPodUid -or $pod.metadata.uid -cne $restoredPodUid -or $pod.metadata.deletionTimestamp) {
         throw 'Restored Pod changed'
     }
 }
-Confirm-Ch074Pod
+Confirm-Ch074Pod -AllowStarting
 kubectl --context $target -n $dst wait '--for=condition=Ready' pod/file-demo '--timeout=300s'
 if ($LASTEXITCODE -ne 0) { throw 'Check Pod startup' }
-$claim = Get-Ch074Object $dst 'pvc' 'app-data'
-if ($claim.status.phase -ne 'Bound' -or !$claim.spec.volumeName -or $claim.spec.storageClassName -ne $targetClass) { throw 'Check restored claim' }
-$pvName = $claim.spec.volumeName
-$pvRaw = kubectl --context $target get pv $pvName -o json
-if ($LASTEXITCODE -ne 0) { throw 'Check PV access' }
-$pv = $pvRaw | ConvertFrom-Json
-if (!$pv.spec.csi.volumeHandle -or $pv.spec.claimRef.uid -ne $claim.metadata.uid) { throw 'Unexpected CSI binding' }
+function Get-Ch074Binding {
+    $claim = Get-Ch074Object $dst 'pvc' 'app-data'
+    if (!$claim.metadata.uid -or $claim.metadata.deletionTimestamp -or $claim.status.phase -ne 'Bound' -or !$claim.spec.volumeName -or $claim.spec.storageClassName -ne $targetClass) { throw 'Check restored claim' }
+    $pvName = $claim.spec.volumeName
+    $pvRaw = kubectl --context $target get pv $pvName -o json
+    if ($LASTEXITCODE -ne 0) { throw 'Check PV access' }
+    $pv = $pvRaw | ConvertFrom-Json
+    if (!$pv.metadata.uid -or $pv.metadata.deletionTimestamp -or $pv.status.phase -ne 'Bound' -or
+        $pv.spec.claimRef.namespace -cne $dst -or $pv.spec.claimRef.name -cne 'app-data' -or
+        !$pv.spec.csi.driver -or !$pv.spec.csi.volumeHandle -or $pv.spec.claimRef.uid -ne $claim.metadata.uid) { throw 'Unexpected CSI binding' }
+    return $pv
+}
+$pv = Get-Ch074Binding
+$pvName = $pv.metadata.name
+function Confirm-Ch074Binding {
+    $fresh = Get-Ch074Binding
+    if ($fresh.metadata.uid -cne $pv.metadata.uid -or $fresh.spec.claimRef.uid -cne $pv.spec.claimRef.uid -or
+        $fresh.spec.csi.driver -cne $pv.spec.csi.driver -or $fresh.spec.csi.volumeHandle -cne $pv.spec.csi.volumeHandle) {
+        throw 'Storage changed during the drill'
+    }
+}
 $pv.spec.csi | Select-Object -Property @('driver', 'volumeHandle')
 ```
 
@@ -328,12 +350,15 @@ Compare the driver, backend account, region and volume identity with source inve
 
 ```powershell
 Confirm-Ch074Pod
+Confirm-Ch074Binding
 $line = kubectl --context $target -n $dst exec file-demo -c demo '--' sha256sum '/data/marker.txt'
 if ($LASTEXITCODE -ne 0 -or !$line) { throw 'Marker unreadable' }
-if (($line -split '\s+')[0] -ne $expected) { throw 'Recovered data mismatch' }
+if (@($line).Count -ne 1 -or [string]$line -notmatch '^([0-9a-f]{64})\s+/data/marker\.txt$' -or
+    $Matches[1] -ne $expected) { throw 'Recovered data mismatch' }
 kubectl --context $target -n $dst exec file-demo -c demo '--' test '!' -e '/data/after-backup'
 if ($LASTEXITCODE -ne 0) { throw 'Later file present or verification failed' }
 Confirm-Ch074Pod
+Confirm-Ch074Binding
 [DateTime]::UtcNow.ToString('o')
 ```
 
@@ -574,7 +599,7 @@ After staging owner approval, remove only the verified demo Pod and its target c
 - [Kubernetes Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Kubernetes Disaster Recovery Considerations](https://kubernetes.io/docs/concepts/cluster-administration/)
 - [Amazon EKS Best Practices](https://aws.github.io/aws-eks-best-practices/)
-- [Azure AKS Business Continuity and DR](https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region)
+- [Azure AKS Business Continuity and DR](https://learn.microsoft.com/en-us/azure/aks/reliability-multi-region-deployment-models)
 
 ---
 

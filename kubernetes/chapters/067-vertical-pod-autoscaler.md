@@ -221,7 +221,23 @@ This hypothetical busy worker needs review. Its raw CPU estimate of 650m exceeds
 | `uncappedTarget` | Recommendation before configured min/max policy caps |
 
 ```powershell
-kubectl --context $lab -n ch067 get vpa vpa-demo -o 'jsonpath={.status.recommendation.containerRecommendations}'
+Confirm-Ch067Namespace
+$raw = kubectl --context $lab -n ch067 get deployment vpa-demo -o json
+if ($LASTEXITCODE -ne 0) { throw "Cannot verify target" }
+$target = $raw | ConvertFrom-Json -ErrorAction Stop
+$raw = kubectl --context $lab -n ch067 get vpa vpa-demo -o json
+if ($LASTEXITCODE -ne 0) { throw "Cannot verify VPA" }
+$vpa = $raw | ConvertFrom-Json -ErrorAction Stop
+$ref = $vpa.spec.targetRef
+if (!$workloadUid -or $target.metadata.uid -ne $workloadUid -or $target.metadata.deletionTimestamp -or
+    !$vpaUid -or $vpa.metadata.uid -ne $vpaUid -or $vpa.metadata.deletionTimestamp -or
+    $vpa.spec.updatePolicy.updateMode -cne 'Off' -or $ref.apiVersion -cne 'apps/v1' -or
+    $ref.kind -cne 'Deployment' -or $ref.name -cne 'vpa-demo') { throw "Target or policy changed" }
+$worker = @($vpa.status.recommendation.containerRecommendations | Where-Object containerName -eq worker)
+if ($worker.Count -ne 1 -or !$worker[0].target.cpu -or !$worker[0].target.memory) {
+    throw "Worker recommendation incomplete. Check history and section 13 before scoring."
+}
+$worker[0] | ConvertTo-Json -Depth 6
 kubectl --context $lab -n ch067 describe vpa vpa-demo
 ```
 
@@ -494,7 +510,7 @@ Confirm the demo resources are gone. Do not uninstall cluster-wide VPA component
 - [Vertical Pod Autoscaler (Autoscaler repository)](https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler)
 - [VPA README and deployment guidance](https://github.com/kubernetes/autoscaler/blob/master/vertical-pod-autoscaler/README.md)
 - [Resource Management for Pods and Containers](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
-- [Horizontal Pod Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+- [Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [In-place Pod Resize](https://kubernetes.io/docs/tasks/configure-pod-container/resize-container-resources/)
 

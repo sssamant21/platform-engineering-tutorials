@@ -126,7 +126,7 @@ Use an approved load generator such as k6, Locust, or your organization's standa
 | Peak | 10 min | 3× | Measure SLO and capacity |
 | Recovery | 10 min | 1× | Observe scale-down and stabilization |
 
-For example, if 1× is 20 requests/s, the linear ramp averages 40 requests/s and peak is 60 requests/s. The four phases offer 18,000 + 24,000 + 36,000 + 12,000 = 90,000 requests in 45 minutes before retries. Disable retries for this example. Use one request per scheduled iteration and bound the number of simultaneous clients. If the generator drops iterations, report the shortfall separately. A low error rate at reduced demand cannot prove peak capacity.
+For example, if 1× is 20 requests/s, the linear ramp averages 40 requests/s and peak is 60 requests/s. The four phases offer 18,000 + 24,000 + 36,000 + 12,000 = 90,000 requests in 45 minutes before retries. Disable retries for this example. Use one request per scheduled iteration and bound the number of simultaneous clients. With a k6 arrival-rate executor, record `dropped_iterations` separately. A scheduled iteration that never started produced no HTTP attempt. For this one-request exercise, 90,000 scheduled iterations with 500 dropped and no other interruptions yield 89,500 attempts. Use actual attempts for the HTTP error fraction and report the 500-iteration load shortfall separately. A low error rate at reduced demand cannot prove peak capacity.
 
 **Abort immediately** if staging crosses agreed error, latency, memory, DB pool or spend limits; the thresholds must be set before execution. Keep test data isolated and clean up safely.
 
@@ -526,7 +526,9 @@ Wait for one Ready worker, a ready Service endpoint and numeric CPU utilization 
 
 ### Generate traffic and record recovery
 
-Save `ch070-load.yaml`. The client opens a fresh connection per request and stops after three cumulative errors, 900 attempts or about 180 seconds. Its Pod has a 210-second active deadline. The summary reports nearest-rank p95 for successful requests only. It excludes errors, which are counted separately.
+Save `ch070-load.yaml`. The client opens a fresh connection per request and stops after three cumulative errors, 900 attempts or about 180 seconds. The summary reports nearest-rank p95 for successful requests only. It excludes errors, which are counted separately.
+
+The load loop runs for up to about 180 seconds. The [Pod active deadline](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/) counts from the Pod start time on the node, including image preparation and Python startup. This lab allows 360 seconds in total so a slow start can still leave time for the request loop. Keep the deadline finite. If you see `DeadlineExceeded`, compare the Pod start time, container start time, Events and client summary. Record the run as incomplete if the summary is missing, even when the HPA added replicas.
 
 ```yaml
 apiVersion: v1
@@ -539,7 +541,7 @@ metadata:
 spec:
   restartPolicy: Never
   automountServiceAccountToken: false
-  activeDeadlineSeconds: 210
+  activeDeadlineSeconds: 360
   nodeSelector:
     kubernetes.io/os: linux
   containers:
@@ -603,8 +605,52 @@ spec:
 
 If unrelated workloads are affected or monitoring fails, interrupt polling and run the first cleanup block in section 20 immediately. Ctrl+C alone leaves the client running.
 
+The next block samples the named HPA and Deployment for 10 minutes unless a failure interrupts it. Keep the full output. It checks for high CPU and then at least two Ready replicas while the client is Running. It requires a healthy one-replica sample after client completion at the last observed point. If any required phase is missing, record the exercise as inconclusive. Confirm AbleToScale and ScalingActive are both true when scoring a sample. Polls are separate API reads and can miss short transitions. Check scaling Events, rollout history and other writers before attributing the change to the HPA. If any command fails during load, follow section 20 to stop the client.
+
 ```powershell
 Confirm-Ch070Namespace
+function Get-Ch070Scale {
+    $raw = kubectl --context $lab -n ch070 '--request-timeout=10s' get hpa scaling-demo -o json
+    if ($LASTEXITCODE -ne 0) { throw "HPA read failed. Follow section 20 if traffic is running." }
+    $h = $raw | ConvertFrom-Json -ErrorAction Stop
+    $raw = kubectl --context $lab -n ch070 '--request-timeout=10s' get deployment scaling-demo -o json
+    if ($LASTEXITCODE -ne 0) { throw "Deployment read failed. Follow section 20 if traffic is running." }
+    $d = $raw | ConvertFrom-Json -ErrorAction Stop
+    $ref = $h.spec.scaleTargetRef
+    $metric = @($h.spec.metrics)
+    if (!$h.metadata.uid -or !$d.metadata.uid -or $h.metadata.deletionTimestamp -or
+        $d.metadata.deletionTimestamp -or $ref.name -cne $d.metadata.name -or
+        $ref.kind -cne 'Deployment' -or $ref.apiVersion -cne 'apps/v1' -or
+        $metric.Count -ne 1 -or $metric[0].resource.name -ne 'cpu' -or
+        $metric[0].resource.target.averageUtilization -ne 60 -or
+        $h.spec.minReplicas -ne 1 -or $h.spec.maxReplicas -ne 3) {
+        throw "Unexpected HPA or target. Reassess the exercise."
+    }
+    $cpu = @($h.status.currentMetrics | Where-Object { $_.type -eq 'Resource' -and $_.resource.name -eq 'cpu' })
+    $pct = if ($cpu.Count -eq 1) { $cpu[0].resource.current.averageUtilization }
+    $active = @($h.status.conditions | Where-Object { $_.type -eq 'ScalingActive' -and $_.status -eq 'True' })
+    $able = @($h.status.conditions | Where-Object { $_.type -eq 'AbleToScale' -and $_.status -eq 'True' })
+    $healthy = $able.Count -eq 1 -and $active.Count -eq 1 -and $null -ne $pct -and $pct -ge 0
+    $current = $d.metadata.generation -and $d.status.observedGeneration -eq $d.metadata.generation
+    $idle = $healthy -and $pct -lt 60 -and $current -and $h.status.desiredReplicas -eq 1 -and
+        $h.status.currentReplicas -eq 1 -and $d.spec.replicas -eq 1 -and $d.status.replicas -eq 1 -and
+        $d.status.updatedReplicas -eq 1 -and $d.status.readyReplicas -eq 1 -and $d.status.availableReplicas -eq 1
+    [pscustomobject]@{
+        UTC = [DateTime]::UtcNow.ToString('o')
+        HpaUid = $h.metadata.uid
+        TargetUid = $d.metadata.uid
+        CPU = $pct
+        Desired = $h.status.desiredReplicas
+        Ready = $d.status.readyReplicas
+        HighCPU = ($healthy -and $pct -gt 60)
+        Expanded = ($healthy -and $current -and $h.status.desiredReplicas -ge 2 -and
+            $d.spec.replicas -ge 2 -and $d.status.readyReplicas -ge 2 -and $d.status.updatedReplicas -ge 2)
+        Idle = $idle
+    }
+}
+$baseline = Get-Ch070Scale
+$baseline
+if (!$baseline.Idle) { throw "Wait for a healthy one-replica baseline before starting traffic" }
 $clientUid = kubectl --context $lab -n ch070 create -f .\ch070-load.yaml -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$clientUid) { throw "Verify client creation and stop any partial run" }
 function Get-Ch070Client {
@@ -616,22 +662,38 @@ function Get-Ch070Client {
     }
     $client
 }
+$highSeen = $expandedSeen = $recovered = $false
 $timer = [Diagnostics.Stopwatch]::StartNew()
 do {
-    [DateTime]::UtcNow.ToString('o')
-    kubectl --context $lab -n ch070 '--request-timeout=10s' get 'hpa,deployment,pods'
-    if ($LASTEXITCODE -ne 0) { throw 'Stop client using section 20' }
+    $prior = Get-Ch070Client
+    $point = Get-Ch070Scale
     $sample = Get-Ch070Client
-    if ($sample.status.phase -eq 'Failed') { break }
+    if ($point.HpaUid -ne $baseline.HpaUid -or $point.TargetUid -ne $baseline.TargetUid) {
+        throw "Autoscaler or Deployment replaced. Stop traffic using section 20."
+    }
+    $phase = $sample.status.phase
+    $point | Select-Object UTC,CPU,Desired,Ready,Idle,@{Name='Client';Expression={$phase}} | Format-List
+    if ($phase -eq 'Failed') { break }
+    if ($prior.status.phase -eq 'Running' -and $phase -eq 'Running') {
+        if ($point.HighCPU) { $highSeen = $true }
+        if ($highSeen -and $point.Expanded) { $expandedSeen = $true }
+    }
+    if ($prior.status.phase -eq 'Succeeded' -and $phase -eq 'Succeeded') {
+        $recovered = $expandedSeen -and $point.Idle
+    }
     Start-Sleep -Seconds 15
 } while ($timer.Elapsed.TotalSeconds -lt 600)
-kubectl --context $lab -n ch070 logs load-client --timestamps
+$summary = @(kubectl --context $lab -n ch070 '--request-timeout=10s' logs load-client -c load '--tail=10')
 if ($LASTEXITCODE -ne 0) { throw "Missing client summary. Preserve evidence and clean up." }
+$summary
 $client = Get-Ch070Client
-$result = $client.status.containerStatuses | Where-Object { $_.name -eq 'load' }
-if ($client.status.phase -ne 'Succeeded' -or $result.state.terminated.exitCode -ne 0) {
-    throw "Load did not complete successfully. Inspect the client and follow cleanup."
+$result = @($client.status.containerStatuses | Where-Object name -eq load)
+if ($client.status.phase -ne 'Succeeded' -or $result.Count -ne 1 -or $result[0].restartCount -ne 0 -or
+    $result[0].state.terminated.exitCode -ne 0 -or $summary.Count -ne 1 -or
+    $summary[0] -cnotmatch '^success [1-9][0-9]* errors 0 seconds [0-9]+(?:\.[0-9]+)? success_rps [0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)? success_p95_ms [0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?$') {
+    throw "Client success unverified. Inspect the client and follow section 20."
 }
+if (!$recovered) { throw "Incomplete scaling evidence. Inspect samples and Events before cleanup." }
 kubectl --context $lab -n ch070 describe hpa scaling-demo
 kubectl --context $lab -n ch070 get events '--sort-by=.metadata.creationTimestamp'
 ```
@@ -814,7 +876,7 @@ Confirm no demo objects remain. Do not delete cluster autoscaler, Karpenter, VPA
 
 ## 21. References
 
-- [Horizontal Pod Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+- [Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Vertical Pod Autoscaler](https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler)
 - [Cluster Autoscaler](https://github.com/kubernetes/autoscaler/tree/master/cluster-autoscaler)
 - [Karpenter Documentation](https://karpenter.sh/docs/)

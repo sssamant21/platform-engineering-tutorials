@@ -182,17 +182,27 @@ function Confirm-Ch079Lab {
 }
 Confirm-Ch079Lab
 Invoke-Ch079Kube -n ch079 create '--dry-run=server' -f .\ch079-rbac.yaml
-Invoke-Ch079Kube -n ch079 create -f .\ch079-rbac.yaml
+$records = Invoke-Ch079Kube -n ch079 create -f .\ch079-rbac.yaml -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
 $objects = @('serviceaccount/readonly','role/pod-reader','rolebinding/pod-reader')
 $uids = @{}
-foreach ($obj in $objects) {
-    $uids[$obj] = Invoke-Ch079Kube -n ch079 get $obj -o 'jsonpath={.metadata.uid}'
+$seen = @{}
+foreach ($entry in (($records -join '') -split ';')) {
+    if (!$entry) { continue }
+    $key, $value = $entry -split '=', 2
+    $key = $key.ToLowerInvariant() -replace '^persistentvolumeclaim/', 'pvc/'
+    if (!$value -or $key -notin $objects -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+    $seen[$key] = $value
 }
+if ($seen.Count -ne $objects.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+foreach ($key in $objects) { $uids[$key] = $seen[$key] }
 function Test-Ch079Permission($verb, $resource, $ns, $expected) {
     $PSNativeCommandUseErrorActionPreference = $false
     $identity = '--as=system:serviceaccount:ch079:readonly'
     $extra = @()
-    if ($resource -eq 'pods/log') { $resource = 'pods'; $extra = @('--subresource=log') }
+    if ($resource -in 'pods/log','pods/exec') {
+        $extra = @("--subresource=$($resource.Split('/')[1])")
+        $resource = 'pods'
+    }
     $answer = kubectl --kubeconfig $kube --context $ctx auth can-i $verb $resource -n $ns $identity @extra
     $code = $LASTEXITCODE
     if (($expected -eq 'yes' -and $code -ne 0) -or ($expected -eq 'no' -and $code -ne 1) -or "$answer" -notmatch "^$expected(\s|$)") { throw "Unexpected result for $verb $resource in $ns" }
@@ -202,12 +212,16 @@ Test-Ch079Permission get pods ch079 yes
 Test-Ch079Permission list pods ch079 yes
 Test-Ch079Permission watch pods ch079 yes
 Test-Ch079Permission get pods/log ch079 no
+Test-Ch079Permission get pods/exec ch079 no
+Test-Ch079Permission create pods/exec ch079 no
 Test-Ch079Permission get secrets ch079 no
+Test-Ch079Permission list secrets ch079 no
+Test-Ch079Permission watch secrets ch079 no
 Test-Ch079Permission delete deployments.apps ch079 no
 Test-Ch079Permission get pods default no
 ```
 
-**Expected outcome.** Pod get, list and watch in ch079 succeed. Reading Pod logs requires a separate grant and should fail here. Secret reads, Deployment deletion and Pod reads in default are denied. Impersonation checks require the caller to have permission to impersonate the test identity; a failed impersonation request leaves the test unverified. Unexpected allows may come from other bindings. Never adopt an existing namespace. If creation stops partway, record the created objects and have the owner reconcile them before cleanup.
+**Expected outcome.** Pod get, list and watch in ch079 succeed. Reading Pod logs requires a separate grant and should fail here. Both get and create on pods/exec should be denied. Secret get, list and watch, Deployment deletion and Pod reads in default are denied. Impersonation checks require the caller to have permission to impersonate the test identity; a failed impersonation request leaves the test unverified. Unexpected allows may come from other bindings. Never adopt an existing namespace. If creation stops partway, record the created objects and have the owner reconcile them before cleanup.
 
 ## 7. Lab 5 — EKS Pod Identity versus IRSA
 

@@ -335,7 +335,7 @@ On this fresh cluster expect three Pods, two Pods, two namespaces and two Pods r
 ### Step C1 — Verify healthy endpoints
 
 ```powershell
-function Wait-Ch012Endpoints([int]$expected) {
+function Wait-Ch012Endpoints([int]$expected, [string[]]$OriginalUids) {
     for ($i = 0; $i -lt 30; $i++) {
         $slices = Invoke-Ch012Kubectl --request-timeout=10s -n ch012-dev get endpointslices -l kubernetes.io/service-name=web -o json | ConvertFrom-Json
         $addresses = @(foreach ($slice in $slices.items) {
@@ -347,15 +347,18 @@ function Wait-Ch012Endpoints([int]$expected) {
         })
         $unique = @($addresses | Sort-Object -Unique)
         $webPods = Invoke-Ch012Kubectl --request-timeout=10s -n ch012-dev get pods -l environment=dev -o json | ConvertFrom-Json -ErrorAction Stop
+        $uids = @($webPods.items | ForEach-Object { $_.metadata.uid } | Sort-Object -Unique)
         $ips = @($webPods.items | Where-Object {
             !$_.metadata.deletionTimestamp -and $_.status.podIP -and
             ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
         } | ForEach-Object { $_.status.podIP } | Sort-Object -Unique)
-        if ($ips.Count -eq 2 -and $unique.Count -eq $expected -and
+        if ($webPods.items.Count -eq 2 -and $uids.Count -eq 2 -and $ips.Count -eq 2 -and $unique.Count -eq $expected -and
             ($expected -eq 0 -or !(Compare-Object $ips $unique))) {
-            Write-Output "Ready addresses: $expected"
-            $unique
-            return
+            if ($OriginalUids -and (Compare-Object $OriginalUids $uids)) {
+                throw 'Pod identity changed. Restore the selector and record the isolation test as inconclusive.'
+            }
+            Write-Host "Ready addresses: $expected" $unique
+            return $uids
         }
         Start-Sleep -Seconds 2
     }
@@ -363,12 +366,15 @@ function Wait-Ch012Endpoints([int]$expected) {
 }
 Invoke-Ch012Kubectl -n ch012-dev get pods -o wide --show-labels
 Invoke-Ch012Kubectl -n ch012-dev describe service web
-Wait-Ch012Endpoints 2
+$originalWebUids = @(Wait-Ch012Endpoints 2)
+$originalWebUids
 ```
 
 Match the two unique ready addresses to the two development Pod IPs. This check assumes the default single-stack IPv4 kind network. Count addresses across slices because the number of slice objects can vary. Endpoint membership alone cannot prove a client request succeeded.
 
 ### Step C2 — Change only the Service selector
+
+Keep the two baseline UIDs for both the outage and recovery checks. A replacement can reuse a Pod IP. If the UID set changes, restore the original manifest before repeating the exercise. These samples establish identity at observation time only.
 
 Use a JSON file to preserve quoting across PowerShell versions. This deliberately interrupts routing for the disposable development Service. Keep C3 ready before applying the patch.
 
@@ -379,7 +385,8 @@ Invoke-Ch012Kubectl -n ch012-dev patch service web --type=merge --patch-file .\s
 Invoke-Ch012Kubectl -n ch012-dev get service web -o yaml
 Invoke-Ch012Kubectl -n ch012-dev get pods -o wide
 Invoke-Ch012Kubectl -n ch012-test get pods -o wide
-Wait-Ch012Endpoints 0
+if ($originalWebUids.Count -ne 2) { throw 'Missing original Pod UIDs. Restore the selector.' }
+Wait-Ch012Endpoints 0 -OriginalUids $originalWebUids
 ```
 
 The patch preserves the application label. Both dev Pods should remain Ready. The test Pod has matching labels but lives outside the Service namespace. Expect zero ready addresses. If the observation times out, record it as inconclusive and restore the manifest.
@@ -390,7 +397,7 @@ The patch preserves the application label. Both dev Pods should remain Ready. Th
 Invoke-Ch012Kubectl apply -f .\workloads.yaml
 Invoke-Ch012Kubectl -n ch012-dev get service web -o jsonpath='{.spec.selector.environment}'
 Invoke-Ch012Kubectl -n ch012-dev get pods -o wide
-Wait-Ch012Endpoints 2
+Wait-Ch012Endpoints 2 -OriginalUids $originalWebUids
 ```
 
 Confirm the selector is `dev` again and the ready addresses match the current dev Pod IPs. Compare this sequence with the original prediction. A Pod in a different namespace never became a backend for this selector-based Service.

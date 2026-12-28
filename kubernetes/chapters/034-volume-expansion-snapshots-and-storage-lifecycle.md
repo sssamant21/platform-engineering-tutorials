@@ -259,6 +259,8 @@ Write-Host "Baseline 1024-byte blocks $beforeBlocks"
 
 ## 6. Lab 2 — Expand the mounted filesystem
 
+For a directory-backed test volume, confirm that the driver can grow an independent filesystem. In the isolated lab the claim reached 2Gi while the mount still showed 6,291,456 KiB. That result leaves filesystem growth unverified. Keep the block-count check and use a suitable backend for this exercise.
+
 Run this exercise only for a driver and filesystem documented to support **online** expansion from 1Gi to 2Gi, with approved cost and quota. If offline expansion is required, record Skipped and follow the provider's maintenance procedure separately. Do not run this patch on an offline-only driver. A class flag alone does not guarantee success.
 
 ```powershell
@@ -369,7 +371,9 @@ function Assert-Ch034Snapshot {
         $s.metadata.deletionTimestamp -or $s.status.readyToUse -ne $true -or $s.status.error -or
         $s.spec.source.persistentVolumeClaimName -ne 'source-data' -or
         $s.spec.volumeSnapshotClassName -ne $snapClass -or $s.status.boundVolumeSnapshotContentName -ne $contentName -or
-        $v.metadata.deletionTimestamp -or $v.metadata.uid -ne $contentUid -or $ref.uid -ne $snapUid -or
+        $v.metadata.deletionTimestamp -or $v.metadata.uid -ne $contentUid -or
+        $v.status.readyToUse -ne $true -or $v.status.error -or !$v.status.snapshotHandle -or
+        $ref.uid -ne $snapUid -or
         $ref.name -ne 'source-snapshot' -or $ref.namespace -ne 'ch034' -or
         $v.spec.driver -cne $driver -or $v.spec.source.volumeHandle -cne $handle -or
         $v.spec.deletionPolicy -ne $snapPolicy -or $snapPolicy -ne $vsClass.deletionPolicy) {
@@ -577,11 +581,18 @@ if ($restoreUid) {
     Write-Host "Restored PV $restorePv policy=$restorePolicy"
 }
 function Confirm-Ch034Disposition {
-    param([string]$Name, [string]$Reclaim)
+    param([string]$Name, [string]$Reclaim, $Original, $ClaimId)
     if ($Reclaim -eq 'Delete') {
         Invoke-Ch034Kubectl wait --for=delete "pv/$Name" --timeout=300s
     } elseif ($Reclaim -eq 'Retain') {
         Invoke-Ch034Kubectl wait '--for=jsonpath={.status.phase}=Released' "pv/$Name" --timeout=180s
+        $retained = Invoke-Ch034Kubectl get pv $Name -o json | ConvertFrom-Json -ErrorAction Stop
+        if ($retained.metadata.deletionTimestamp -or $retained.status.phase -ne 'Released' -or
+            $retained.metadata.uid -ne $Original.metadata.uid -or $retained.spec.claimRef.uid -ne $ClaimId -or
+            $retained.spec.persistentVolumeReclaimPolicy -ne 'Retain' -or
+            $retained.spec.csi.volumeHandle -cne $Original.spec.csi.volumeHandle) {
+            throw 'Retained volume changed. Stop and reconcile the provider inventory.'
+        }
     } else { throw 'Unrecognized PV policy' }
 }
 ```
@@ -602,7 +613,7 @@ if ($restoreUid) {
         }
     }
     Invoke-Ch034Kubectl -n ch034 delete pvc restored-data --timeout=180s
-    Confirm-Ch034Disposition $restorePv $restorePolicy
+    Confirm-Ch034Disposition $restorePv $restorePolicy $rv $restoreUid
 }
 ```
 
@@ -628,7 +639,7 @@ Invoke-Ch034Kubectl -n ch034 delete pod writer --timeout=180s
 Assert-Ch034Volume
 if (Invoke-Ch034Kubectl -n ch034 get pods -o name) { throw 'Unexpected consumers remain' }
 Invoke-Ch034Kubectl -n ch034 delete pvc source-data --timeout=180s
-Confirm-Ch034Disposition $pvName $policy
+Confirm-Ch034Disposition $pvName $policy $pv $claimUid
 ```
 
 Confirm provider-side deletion for Delete assets. Assign an owner, deadline and cost review for retained assets. Do not report full cleanup with unwanted storage outstanding. Check for other resource types in the namespace before removing it. Leave shared classes, controllers and drivers intact.

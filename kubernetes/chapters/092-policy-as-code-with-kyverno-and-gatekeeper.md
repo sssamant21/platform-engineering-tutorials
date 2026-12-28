@@ -204,16 +204,21 @@ Invoke-Ch092Kube apply '--dry-run=server' -f '.\kyverno-deny.yaml'
 Confirm-Ch092Object $ky
 Invoke-Ch092Kube apply -f '.\kyverno-deny.yaml'
 Confirm-Ch092Object $ky
+$activePolicy = $ky
 Invoke-Ch092Kube get $ky -o yaml
 ```
 
-Wait for the current configuration to propagate. For either engine first test the positive control and then run the negative cases individually. Use the explicit context for the expected failures so a nonzero exit remains available for inspection.
+Wait for the current configuration to propagate. Repeat the valid request after the denial matrix. If either control fails or the policy changes, discard the run and investigate. For either engine first test the positive control and then run the negative cases individually. Use the explicit context for the expected failures so a nonzero exit remains available for inspection.
 
 ```powershell
-Confirm-Ch092Lab
-Invoke-Ch092Kube -n policy-lab create '--dry-run=server' -f '.\valid.yaml'
+if (!$activePolicy -or !$ids.ContainsKey($activePolicy)) { throw 'Unknown policy' }
+function Test-Ch092Control {
+    Confirm-Ch092Object $activePolicy
+    Invoke-Ch092Kube -n policy-lab create '--dry-run=server' -f '.\valid.yaml'
+}
+Test-Ch092Control
 foreach ($file in @('missing.yaml','unrelated.yaml','empty.yaml')) {
-    Confirm-Ch092Lab
+    Confirm-Ch092Object $activePolicy
     $response = kubectl --kubeconfig $kube --context $ctx -n policy-lab create '--dry-run=server' -f $file 2>&1
     $code = $LASTEXITCODE
     if ($code -eq 0) { throw "Unexpected admission of $file" }
@@ -222,6 +227,7 @@ foreach ($file in @('missing.yaml','unrelated.yaml','empty.yaml')) {
     if (!$message.Contains('ch092 requires a nonempty team label')) { throw 'Inconclusive denial' }
     "$file returned $code. Confirm the intended policy identity in the response or audit event."
 }
+Test-Ch092Control
 ```
 
 Require the intended policy or constraint identity and `ch092 requires a nonempty team label` for each denial. A timeout, RBAC failure, unsupported dry run or different webhook denial is inconclusive. Save the actual response. Denied creates do not persist a Pod. Repeat separately for updates and controller-created Pods before claiming coverage. Enforcement does not evict existing violations.
@@ -337,6 +343,7 @@ Invoke-Ch092Kube apply '--dry-run=server' -f '.\constraint-deny.yaml'
 Confirm-Ch092Object $con
 Invoke-Ch092Kube apply -f '.\constraint-deny.yaml'
 Confirm-Ch092Object $con
+$activePolicy = $con
 Invoke-Ch092Kube get $con -o yaml
 ```
 

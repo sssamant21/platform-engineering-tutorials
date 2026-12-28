@@ -285,7 +285,7 @@ Invoke-Ch015Kubectl -n ch015 exec client '--' wget -T 8 -S -O - http://web/
 Use the single-stack IPv4 kind network. Count unique ready addresses across all slices and compare them with the web Pod IPs.
 
 ```powershell
-function Wait-Ch015Endpoints([int]$expected) {
+function Wait-Ch015Endpoints([int]$expected, [string[]]$OriginalUids) {
     for ($i = 0; $i -lt 30; $i++) {
         $slices = Invoke-Ch015Kubectl --request-timeout=10s -n ch015 get endpointslices -l kubernetes.io/service-name=web -o json | ConvertFrom-Json
         $addresses = @(foreach ($slice in $slices.items) {
@@ -297,26 +297,32 @@ function Wait-Ch015Endpoints([int]$expected) {
         })
         $unique = @($addresses | Sort-Object -Unique)
         $webPods = Invoke-Ch015Kubectl --request-timeout=10s -n ch015 get pods -l app.kubernetes.io/name=web -o json | ConvertFrom-Json -ErrorAction Stop
+        $uids = @($webPods.items | ForEach-Object { $_.metadata.uid } | Sort-Object -Unique)
         $ips = @($webPods.items | Where-Object {
             !$_.metadata.deletionTimestamp -and $_.status.podIP -and
             ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
         } | ForEach-Object { $_.status.podIP } | Sort-Object -Unique)
-        if ($ips.Count -eq 2 -and $unique.Count -eq $expected -and
+        if ($webPods.items.Count -eq 2 -and $uids.Count -eq 2 -and $ips.Count -eq 2 -and $unique.Count -eq $expected -and
             ($expected -eq 0 -or !(Compare-Object $ips $unique))) {
-            Write-Output "Ready addresses: $expected"
-            $unique
-            return
+            if ($OriginalUids -and (Compare-Object $OriginalUids $uids)) {
+                throw 'Pod identity changed. Restore the selector and record the isolation test as inconclusive.'
+            }
+            Write-Host "Ready addresses: $expected" $unique
+            return $uids
         }
         Start-Sleep -Seconds 2
     }
-    throw 'Inspect Service selector, Pod labels and EndpointSlice conditions'
+    throw 'Inspect extra or terminating Pods, Service selector, Pod labels and EndpointSlice conditions'
 }
 Invoke-Ch015Kubectl -n ch015 get service web -o yaml
 Invoke-Ch015Kubectl -n ch015 get pods -o wide --show-labels
-Wait-Ch015Endpoints 2
+$originalWebUids = @(Wait-Ch015Endpoints 2)
+$originalWebUids
 ```
 
 ### Step D2 — Introduce a selector mismatch
+
+Keep the two baseline UIDs for both the outage and recovery checks. A replacement can reuse a Pod IP. If the UID set changes, restore the original manifest before repeating the exercise. These samples establish identity at observation time only.
 
 The patch changes only the Service. Run D3 even if a test fails, after capturing the evidence.
 
@@ -324,7 +330,8 @@ The patch changes only the Service. Run D3 even if a test fails, after capturing
 '{"spec":{"selector":{"app.kubernetes.io/name":"not-web"}}}' |
     Set-Content -ErrorAction Stop -Encoding ascii .\selector.json
 Invoke-Ch015Kubectl -n ch015 patch service web --type=merge --patch-file .\selector.json
-Wait-Ch015Endpoints 0
+if ($originalWebUids.Count -ne 2) { throw 'Missing original Pod UIDs. Restore the selector.' }
+Wait-Ch015Endpoints 0 -OriginalUids $originalWebUids
 Invoke-Ch015Kubectl -n ch015 describe service web
 Invoke-Ch015Kubectl -n ch015 get pods -o wide --show-labels
 Invoke-Ch015Kubectl -n ch015 exec client '--' nslookup web.ch015.svc.cluster.local.
@@ -339,7 +346,7 @@ A06 requires two healthy web Pods, zero ready addresses and a connection failure
 ```powershell
 Invoke-Ch015Kubectl apply -f .\application.yaml
 Invoke-Ch015Kubectl -n ch015 get service web -o yaml
-Wait-Ch015Endpoints 2
+Wait-Ch015Endpoints 2 -OriginalUids $originalWebUids
 Invoke-Ch015Kubectl -n ch015 exec client '--' wget -T 8 -S -O - http://web/
 ```
 
@@ -459,8 +466,12 @@ Wait-Ch015Endpoints 2
 ```powershell
 Invoke-Ch015Kubectl -n ch015 scale deployment/web --current-replicas=2 --replicas=3
 Invoke-Ch015Kubectl -n ch015 rollout status deployment/web --timeout=180s
-& kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch015 diff -f .\application.yaml
-$code = $LASTEXITCODE
+# Scope native exit handling to this diff. Exit 1 means a proposed change.
+$code = & {
+    $PSNativeCommandUseErrorActionPreference = $false
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch015 diff -f .\application.yaml | Out-Host
+    $LASTEXITCODE
+}
 if ($code -eq 0) { throw 'No drift found. Check the replica counts.' }
 if ($code -ne 1) { throw 'Diff failed. Check the executable and API access.' }
 ```
@@ -473,6 +484,8 @@ Invoke-Ch015Kubectl -n ch015 rollout status deployment/web --timeout=180s
 Invoke-Ch015Kubectl -n ch015 get deployment web
 Wait-Ch015Endpoints 2
 ```
+
+After scale-down, two ready endpoints can coexist with a third Pod that is still terminating. The helper waits for exactly two matching Pods, both Ready, before Lab G takes its UID snapshot. If it times out, inspect the remaining Pods and their events before retrying.
 
 ## 12. Lab G — Resource lifecycle and reconciliation
 
@@ -492,7 +505,11 @@ Take a fresh snapshot immediately before deletion. Compare UIDs to confirm exact
 
 ```powershell
 $before = (Invoke-Ch015Kubectl -n ch015 get pods -l app.kubernetes.io/name=web -o json | ConvertFrom-Json -ErrorAction Stop).items
-if ($before.Count -ne 2) { throw 'Wait for two stable Pods' }
+$stable = @($before | Where-Object {
+    $_.metadata.uid -and !$_.metadata.deletionTimestamp -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+if ($before.Count -ne 2 -or $stable.Count -ne 2) { throw 'Repeat the baseline with two Ready Pods and no pending deletion' }
 $before.metadata | Select-Object name,uid
 $pod = $before[0].metadata.name
 Invoke-Ch015Kubectl -n ch015 delete pod $pod --timeout=90s
@@ -767,7 +784,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Deployment revisions](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 - [Owners and dependents](https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/)
 - [kind configuration](https://kind.sigs.k8s.io/docs/user/quick-start/)
-- [RFC 6902 JSON Patch](https://www.rfc-editor.org/rfc/rfc6902)
+- [RFC 6902 JSON Patch](https://www.rfc-editor.org/info/rfc6902/)
 
 ## 20. Part 03 checkpoint and next chapter
 

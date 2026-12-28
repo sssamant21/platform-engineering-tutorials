@@ -294,16 +294,21 @@ Invoke-Ch040Helm install capstone $chart --wait --timeout 3m
 Invoke-Ch040Kubectl -n ch040 run observer --image=busybox:1.36.1 --restart=Never --command '--' sleep 10800
 Invoke-Ch040Kubectl -n ch040 wait --for=condition=Ready pod/observer --timeout=180s
 function Test-Ch040Http {
-    $body = Invoke-Ch040Kubectl -n ch040 exec observer '--' wget -T 5 -qO- http://capstone-app/
-    if ($body -cne 'lab') { throw 'Unexpected Service response' }
+    $body = Invoke-Ch040Kubectl -n ch040 exec observer -c observer '--' wget -T 5 -qO- http://capstone-app/
+    if (@($body).Count -ne 1 -or $body -cne 'lab') { throw 'Unexpected Service response' }
     Get-Date -AsUTC -Format o
     'HTTP response matched lab'
 }
 function Test-Ch040Recovery {
     Invoke-Ch040Kubectl -n ch040 rollout status deployment/capstone-app --timeout=180s
     $d = Invoke-Ch040Kubectl -n ch040 get deployment capstone-app -o json | ConvertFrom-Json
-    $container = $d.spec.template.spec.containers[0]
-    if ($d.spec.replicas -ne 2 -or $d.status.updatedReplicas -ne 2 -or
+    $apps = @($d.spec.template.spec.containers | Where-Object name -eq app)
+    if ($apps.Count -ne 1) { throw 'Expected one app container' }
+    $container = $apps[0]
+    if ($d.metadata.deletionTimestamp -or !$d.metadata.generation -or
+        $d.status.observedGeneration -ne $d.metadata.generation -or
+        $d.status.replicas -ne 2 -or $d.status.availableReplicas -ne 2 -or
+        $d.spec.replicas -ne 2 -or $d.status.updatedReplicas -ne 2 -or
         $d.status.readyReplicas -ne 2 -or $container.image -ne 'busybox:1.36.1' -or
         $container.imagePullPolicy -ne 'IfNotPresent') { throw 'Inspect rollout state' }
     Invoke-Ch040Kubectl -n ch040 get 'deployment,replicaset,pods' -o wide
@@ -353,12 +358,37 @@ Invoke-Ch040Kubectl -n ch040 apply -k $fault
 $settings = Invoke-Ch040Kubectl -n ch040 get configmap ch040-settings -o json | ConvertFrom-Json
 if ($null -ne $settings.data.REQUIRED_SETTING -or $settings.data.APP_MODE -ne 'lab') { throw 'Inspect the fault overlay' }
 Test-Ch040Http
+$before = Invoke-Ch040Kubectl -n ch040 get pods -l app=capstone-app -o json | ConvertFrom-Json
+$previousPodIds = @($before.items.metadata.uid)
 Invoke-Ch040Kubectl -n ch040 rollout restart deployment/capstone-app
 ```
 
-Repeat the following observations for up to 90 seconds. Save the new Pod name and its event before restoring the key.
+Poll for up to 90 seconds for a new Pod with the expected waiting reason and a matching event for its UID. Save the output. If either check is missing, leave the fault unverified and restore the key.
 
 ```powershell
+$deadline = (Get-Date).AddSeconds(90)
+$missingKeyObserved = $false
+do {
+    $pods = Invoke-Ch040Kubectl -n ch040 get pods -l app=capstone-app -o json | ConvertFrom-Json
+    foreach ($pod in $pods.items) {
+        if ($pod.metadata.deletionTimestamp -or $pod.metadata.uid -in $previousPodIds) { continue }
+        $app = $pod.status.containerStatuses | Where-Object name -eq app
+        if ($app.state.waiting.reason -ne 'CreateContainerConfigError') { continue }
+        $uid = $pod.metadata.uid
+        $events = Invoke-Ch040Kubectl -n ch040 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+        $failure = $events.items | Where-Object {
+            $_.reason -eq 'Failed' -and $_.message -cmatch 'REQUIRED_SETTING' -and
+            $_.message -match 'ch040-settings'
+        } | Select-Object -First 1
+        if ($failure) {
+            Write-Host "$($pod.metadata.name) $uid CreateContainerConfigError $($failure.message)"
+            $missingKeyObserved = $true
+            break
+        }
+    }
+    if (!$missingKeyObserved) { Start-Sleep -Seconds 3 }
+} while (!$missingKeyObserved -and (Get-Date) -lt $deadline)
+if (!$missingKeyObserved) { Write-Warning 'Missing-key failure unverified. Restore the healthy overlay.' }
 Invoke-Ch040Kubectl -n ch040 get 'deployment,replicaset,pods' -o wide
 Invoke-Ch040Kubectl -n ch040 describe pods -l app=capstone-app
 Invoke-Ch040Kubectl -n ch040 get events --sort-by=.metadata.creationTimestamp

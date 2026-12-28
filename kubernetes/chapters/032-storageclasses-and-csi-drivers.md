@@ -237,8 +237,11 @@ function Assert-Ch032Writer {
     Assert-Ch032Volume
     $w = Invoke-Ch032Kubectl -n ch032 get pod writer -o json | ConvertFrom-Json
     $dataVolume = @($w.spec.volumes | Where-Object name -eq data)
-    $dataMount = @($w.spec.containers[0].volumeMounts | Where-Object mountPath -eq /data)
-    if (!$writerUid -or $w.metadata.uid -ne $writerUid -or $dataVolume.Count -ne 1 -or
+    $app = @($w.spec.containers | Where-Object name -eq writer)
+    $dataMount = @($app.volumeMounts | Where-Object mountPath -eq /data)
+    if ($w.metadata.deletionTimestamp -or $app.Count -ne 1 -or
+        $dataMount[0].readOnly -or $dataVolume[0].persistentVolumeClaim.readOnly -or
+        !$writerUid -or $w.metadata.uid -ne $writerUid -or $dataVolume.Count -ne 1 -or
         $dataMount.Count -ne 1 -or $dataMount[0].name -ne 'data' -or
         $dataVolume[0].persistentVolumeClaim.claimName -ne 'dynamic-data') { throw 'Unexpected writer' }
 }
@@ -254,11 +257,11 @@ Correlate the new PV UID and CSI handle with a successful provisioning event or 
 ```powershell
 Assert-Ch032Writer
 $token = [guid]::NewGuid().ToString()
-Invoke-Ch032Kubectl -n ch032 exec writer '--' sh -ec 'test ! -e /data/probe.txt && echo "$1" > /data/probe.txt' writer $token
+Invoke-Ch032Kubectl -n ch032 exec writer -c writer '--' sh -ec 'test ! -e /data/probe.txt && echo "$1" > /data/probe.txt' writer $token
 function Test-Ch032Marker {
-    $value = Invoke-Ch032Kubectl -n ch032 exec writer '--' cat /data/probe.txt
+    $value = Invoke-Ch032Kubectl -n ch032 exec writer -c writer '--' cat /data/probe.txt
     if (!$token -or $value -cne $token) { throw 'Marker mismatch' }
-    Invoke-Ch032Kubectl -n ch032 exec writer '--' df -Pk /data
+    Invoke-Ch032Kubectl -n ch032 exec writer -c writer '--' df -Pk /data
 }
 Test-Ch032Marker
 ```
@@ -341,6 +344,8 @@ Test-Ch032Marker
 
 ## 10. Lab 6 — Optional online expansion
 
+Check the backing filesystem before patching. A directory on a shared filesystem can report the same total block count for both a 1Gi and a 2Gi claim. If the driver only changes the reported capacity, skip the online growth test and record why.
+
 Run this exercise only for a driver and filesystem documented to support **online** expansion from 1Gi to 2Gi, with approved cost and quota. If offline expansion is required, record Skipped and follow the provider's maintenance procedure separately. Do not run this patch on an offline-only driver. A class flag alone does not guarantee success.
 
 ```powershell
@@ -353,7 +358,7 @@ if ($liveClass.allowVolumeExpansion -ne $true -or $current.spec.resources.reques
     throw 'Skip this fixed-size exercise for a different capacity or unsupported class'
 }
 function Get-Ch032Blocks {
-    $lines = @(Invoke-Ch032Kubectl -n ch032 exec writer '--' df -Pk /data)
+    $lines = @(Invoke-Ch032Kubectl -n ch032 exec writer -c writer '--' df -Pk /data)
     $columns = $lines[-1].Trim() -split '\s+'
     if ($columns.Count -ne 6 -or $columns[-1] -ne '/data' -or $columns[1] -notmatch '^\d+$') {
         throw 'Inspect filesystem mount and df format'
@@ -472,6 +477,13 @@ if ($policy -eq 'Delete') {
     Invoke-Ch032Kubectl wait --for=delete "pv/$pvName" --timeout=300s
 } elseif ($policy -eq 'Retain') {
     Invoke-Ch032Kubectl wait '--for=jsonpath={.status.phase}=Released' "pv/$pvName" --timeout=180s
+    $retained = Invoke-Ch032Kubectl get pv $pvName -o json | ConvertFrom-Json -ErrorAction Stop
+    if ($retained.metadata.deletionTimestamp -or $retained.status.phase -ne 'Released' -or
+        $retained.metadata.uid -ne $pvUid -or $retained.spec.claimRef.uid -ne $claimUid -or
+        $retained.spec.persistentVolumeReclaimPolicy -ne 'Retain' -or
+        $retained.spec.csi.volumeHandle -cne $handle) {
+        throw 'Retained volume changed. Stop and reconcile the provider inventory.'
+    }
     Invoke-Ch032Kubectl get pv $pvName -o wide
 }
 Assert-Ch032Lab

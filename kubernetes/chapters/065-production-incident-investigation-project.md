@@ -222,9 +222,11 @@ $node = Get-Ch065Object node $nodeName
 $node.status.conditions | Select-Object -Property @('type','status','reason','lastTransitionTime')
 $lease = Get-Ch065Object lease $nodeName 'kube-node-lease'
 $owners = @($lease.metadata.ownerReferences | Where-Object { $_.kind -eq 'Node' })
-if (!$node.metadata.uid -or $node.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
+if (!$lease.metadata.uid -or $lease.metadata.deletionTimestamp -or !$lease.spec.renewTime -or
+    $lease.spec.holderIdentity -cne $nodeName -or
+    !$node.metadata.uid -or $node.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
     $owners[0].uid -ne $node.metadata.uid -or $owners[0].name -ne $nodeName) {
-    throw "Node and Lease identity unconfirmed. Check replacement history."
+    throw "Lease sample incomplete. Check the holder, replacement history and platform conventions."
 }
 $lease.metadata.uid
 $lease.spec.renewTime
@@ -534,7 +536,7 @@ do {
     foreach ($item in ($raw | ConvertFrom-Json).items) {
         $name = $item.metadata.name
         if ($name -notin @('pending-demo','crash-demo','bad-image-demo')) { continue }
-        if ($ids["Pod/$name"] -ne $item.metadata.uid) { throw "Pod replaced" }
+        if ($item.metadata.deletionTimestamp -or $ids["Pod/$name"] -ne $item.metadata.uid) { throw "Pod replaced" }
         $state = $item.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
         $scheduled = $item.status.conditions | Where-Object { $_.type -eq 'PodScheduled' }
         $observed[$name] = [pscustomobject]@{
@@ -544,6 +546,7 @@ do {
             Scheduling = $scheduled.reason
             Scheduled = $scheduled.status
             Waiting = $state.state.waiting.reason
+            PreviousId = $state.lastState.terminated.containerID
             LastExit = $state.lastState.terminated.exitCode
             Restarts = $state.restartCount
         }
@@ -562,6 +565,7 @@ foreach ($id in $ids.Values) {
     kubectl --context $lab -n ch065 get events --field-selector "involvedObject.uid=$id"
 }
 if ($crash.Restarts -ge 1) {
+    $previousId = $crash.PreviousId
     kubectl --context $lab -n ch065 logs crash-demo -c demo --previous --timestamps '--tail=30'
     if ($LASTEXITCODE -ne 0) { throw "Record missing previous logs and proceed to cleanup" }
     $raw = kubectl --context $lab -n ch065 get pod crash-demo -o json
@@ -569,7 +573,8 @@ if ($crash.Restarts -ge 1) {
     $check = $raw | ConvertFrom-Json
     $last = $check.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
     if ($check.metadata.uid -ne $ids['Pod/crash-demo'] -or $last.restartCount -ne $crash.Restarts -or
-        $last.lastState.terminated.exitCode -ne 42) { throw "Recollect evidence for the same restart" }
+        $check.metadata.deletionTimestamp -or !$previousId -or
+        $last.lastState.terminated.containerID -cne $previousId -or $last.lastState.terminated.exitCode -ne 42) { throw "Recollect evidence for the same restart" }
 }
 ```
 
