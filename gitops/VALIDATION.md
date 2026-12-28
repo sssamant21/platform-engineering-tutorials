@@ -558,7 +558,15 @@ Eight Bash examples passed syntax checks. Checked the GitLab schema and artifact
 
 Offline checks only. No live registry, Cosign OIDC or KMS signing, DSSE and transparency-log verification, Grype database scan, CI execution, admission enforcement or recovery trial. Synthetic signatures do not establish supply-chain trust.
 
-Next review starts at Chapter 065.
+## Chapter 065 findings · 2026-12-28
+
+Reviewed sections 1–42 including all 15 lab procedures in [d0c930c](https://github.com/sssamant21/platform-engineering-tutorials/commit/d0c930c43391193b20cd470eea3da152bccb6d9d). Separated provider and application identities, removed observer Secret reads, scoped the admission binding, added protected CI artifact handoffs and required evidence for all labs and critical controls.
+
+Seven resources passed offline Kubernetes v1.32 and ESO v2.4.0 schema checks. Checked resource relationships, GitLab schema and job dependencies, four Bash blocks and five chapter links. Five CEL-Go owner cases, 12 simulated observer cases and 107 assessment checks passed.
+
+Part 13 content review complete. No live IAM, ESO refresh, signature verification, admission, pipeline, key restore or disaster recovery execution. Offline results do not award a capstone score or operational sign-off.
+
+Next review starts at Chapter 066.
 
 ## Chapter status
 
@@ -628,7 +636,7 @@ Next review starts at Chapter 065.
 | [062](13-secrets-policy-workload-identity/062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md) | Reviewed and corrected | Offline SOPS rotation and strict sealing passed, live integration pending |
 | [063](13-secrets-policy-workload-identity/063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md) | Reviewed and corrected | Offline CEL, gator and Kyverno tests passed, live admission pending |
 | [064](13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md) | Reviewed and corrected | Offline claims, SBOM and CI checks passed, live verification pending |
-| [065](13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.md) | Pending | Unverified |
+| [065](13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.md) | Reviewed and corrected | Offline security capstone checks passed, live acceptance pending |
 | [066](14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) | Pending | Unverified |
 | [067](14-amazon-eks/067-eks-managed-node-groups-karpenter-production-capacity-automation.md) | Pending | Unverified |
 | [068](14-amazon-eks/068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md) | Pending | Unverified |
