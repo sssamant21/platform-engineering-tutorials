@@ -75,7 +75,7 @@ Common GitLab roles include Guest, Planner (where available), Reporter, Develope
 | Role | Illustrative purpose | Guidance |
 | --- | --- | --- |
 | Guest | Issue collaboration | Standard Guest access does not permit cloning a private project |
-| Planner | Planning and tracking | Check repository permissions separately for the installed version |
+| Planner | Planning and tracking | From GitLab 18.7, Planners can view private repository content. Verify the installed version before granting this role |
 | Reporter | Read source, create issues and view reports | Review artifact and registry exposure |
 | Developer | Branch development and merge requests | No direct protected production push |
 | Maintainer | Project administration and approvals | Small, accountable set |
@@ -85,7 +85,7 @@ Common GitLab roles include Guest, Planner (where available), Reporter, Develope
 
 ### Worked example — two routes to one project
 
-Suppose Mina has Developer access in `applications` and Reporter access through a group invited to `demo-app`. She retains Developer capabilities through the parent. Removing the invitation will not remove her inherited access. To reduce access, change the grant at its source after reviewing the impact on every descendant.
+Suppose Mina has Developer access in `applications` and Reporter access through a group invited to `demo-app`. She retains Developer capabilities through the parent. Removing the invitation will not remove her inherited access. Read-only access to repository content is still data access, especially for roles such as Planner. To reduce access, change the grant at its source after reviewing the impact on every descendant.
 
 For a project shared with a group, the share contributes the lower of the member’s role in that group and the share’s maximum role. An independent, stronger grant still applies. Check specialized and custom roles by capability. A protected branch can restrict writes even when the user has project-level Developer access.
 
@@ -125,7 +125,7 @@ For each sensitive project, review:
 | Deploy token | Repository reads or registry operations within granted scopes | Expiration, consumers and allowed registries |
 | Deploy key | SSH repository access, optionally writable | Enabled projects, branch grants and key revocation |
 
-Removing the person who created a deploy key can leave that key usable. Inventory these credentials separately. Confirm replacement consumers are working before retiring a shared credential during routine offboarding.
+Removing a deploy key owner from a project or group can leave the key usable. Blocking the owner causes GitLab to reject the key. Check every project where the key is enabled, and explicitly revoke obsolete access. Inventory these credentials separately. Confirm replacement consumers are working before retiring a shared credential during routine offboarding.
 
 ### Why CI identities need special treatment
 
@@ -249,7 +249,7 @@ git diff --cached
 After reviewing the change, run the following from the same directory.
 
 ```bash
-git commit -m "docs: exercise application review"
+git commit -m "docs: exercise application review" &&
 git push -u origin feature/ch006-access-check
 ```
 
@@ -309,7 +309,7 @@ Use the numeric ID of the relevant project or group. Encode the branch as one UR
 
 - `members` lists direct members. `members/all` adds inherited and visible invited memberships. Duplicate ancestor grants can collapse to the highest access level, so inspect the ancestor groups and shares to reconstruct the routes.
 - The project access-token list covers project tokens only. Review group tokens, personal credentials, deploy tokens, deploy keys and job token permissions separately. Never publish raw membership or token inventories.
-- Use the following offline example to compare two **synthetic** membership lists. It highlights accounts needing investigation. It cannot identify a particular ancestor, detect every equal-level grant or establish branch permissions.
+- Use the following offline example to compare two **synthetic** membership lists. It highlights accounts needing investigation. Compare snapshots from the same project and principal. This helper checks integer shape and duplicate IDs, without ranking specialized roles or deciding access from the numbers. It cannot identify a particular ancestor, detect every equal-level grant or establish branch permissions.
 
 ```python
 def compare_members(direct, effective):
@@ -317,7 +317,8 @@ def compare_members(direct, effective):
         result = {}
         for row in rows:
             uid, level = row["id"], row["access_level"]
-            if type(uid) is not int or type(level) is not int or uid in result:
+            if (type(uid) is not int or uid <= 0 or type(level) is not int
+                    or level < 0 or uid in result):
                 raise ValueError("Invalid or duplicate membership row")
             result[uid] = level
         return result
@@ -389,6 +390,8 @@ Keep the lab open if a required control is unverified. Distinguish observed oper
 
 ## Official references
 
+- [GitLab MR pipeline eligibility](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- [GitLab overlapping protection rules](https://docs.gitlab.com/user/project/repository/branches/protection_rules/)
 - [Roles and permissions](https://docs.gitlab.com/user/permissions/)
 - [Membership sources](https://docs.gitlab.com/user/project/members/)
 - [Visibility levels](https://docs.gitlab.com/user/public_access/)

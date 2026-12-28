@@ -31,7 +31,7 @@ After completing this chapter, you will be able to:
 
 **GitOps** describes how the system is managed. Desired state is declarative, versioned with immutable history, pulled automatically by an agent and continuously reconciled. Here GitLab hosts the history and runs CI. Argo CD uses Helm to render manifests and compares them with live resources. Sync compares desired and live state. Health assesses the managed resources. A difference can appear as `OutOfSync` while the application remains healthy.
 
-For example, Git declares three replicas and someone manually changes the live count to two. With manual sync, an operator can review and apply the change back to three. Automated sync handles eligible revision changes. Enable `selfHeal` with automated sync to correct live-only drift automatically. Automatic deletion of resources removed from Git requires separate pruning configuration. Review diffs and ownership before enabling either option.
+For example, Git declares three replicas and someone manually changes the live count to two. With manual sync, an operator can review and apply the change back to three. Automated sync handles eligible revision changes. Enable `selfHeal` with automated sync for automatic correction of live-only drift. Automatic sync normally attempts a given commit and parameter set once. After a failed sync, investigate the operation and configured retry policy before expecting another attempt with unchanged inputs. Automatic deletion of resources removed from Git requires separate pruning configuration. Review diffs and ownership before enabling either option.
 
 ## 2. Production reference architecture
 
@@ -158,10 +158,20 @@ LAB_CONTEXT='REPLACE_WITH_LAB_CONTEXT'
 kubectl --context="$LAB_CONTEXT" config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
 ```
 
-Only after confirming the displayed server, continue.
+Continue only after matching the displayed HTTPS server to an independently recorded lab URL. Enter that inventory value below. The helper rechecks the selected context before each request. Use a dedicated trusted kubeconfig and keep it unchanged throughout the session. A URL match alone cannot validate the certificate authority or prevent concurrent edits.
 
 ```bash
-labctl() { kubectl --context="${LAB_CONTEXT:?Set the verified lab context}" "$@"; }
+LAB_SERVER='https://REPLACE_WITH_LAB_SERVER'
+labctl() {
+  local actual
+  actual=$(kubectl --context="${LAB_CONTEXT:?Set the verified lab context}" \
+    config view --minify -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  if [[ $actual != https://?* || $actual != "${LAB_SERVER:?Set the verified lab server}" ]]; then
+    echo "Stop. Check the lab context and API server." >&2
+    return 1
+  fi
+  kubectl --context="$LAB_CONTEXT" "$@"
+}
 labctl get namespaces
 ```
 

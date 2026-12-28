@@ -71,12 +71,12 @@ release_metadata:
     - when: never
   script:
     - test -n "${CLOUD_ID_TOKEN:-}"
-    - echo "Token obtained; do not print it"
+    - echo "Token variable is nonempty. Issuer and claims remain unverified."
     # Exchange the token with a configured trusted broker.
     # No broker call is made in this educational example.
 ```
 
-**Do not deploy this skeleton as an authorization system.** The broker must verify the signature with the trusted issuer’s keys, validate issuer, exact audience, subject and validity period, and restrict the project, pipeline source and protected ref independently of YAML. On GitLab 18.4 and later, brokers that support custom claims can match `job_project_id` as well as `ref_protected` and the expected ref. Map restrictions to the claims your provider actually checks. Test that an unexpected project or ref is denied before granting access. Configure cloud-specific identity federation for EKS/AWS, AKS/Azure and GKE/Google Cloud; use distinct trust policies and least-privilege roles. A manual job alone is not an approval boundary.
+**Do not deploy this skeleton as an authorization system.** The presence check accepts any nonempty string. Do not infer that token issuance or authentication succeeded from this job alone. The broker must verify the signature with the trusted issuer’s keys, validate issuer, exact audience, subject and validity period, and restrict the project, pipeline source and protected ref independently of YAML. On GitLab 18.4 and later, brokers that support custom claims can match `job_project_id` as well as `ref_protected` and the expected ref. Map restrictions to the claims your provider actually checks. Test that an unexpected project or ref is denied before granting access. Configure cloud-specific identity federation for EKS/AWS, AKS/Azure and GKE/Google Cloud; use distinct trust policies and least-privilege roles. A manual job alone is not an approval boundary.
 
 For Kubernetes workloads, use External Secrets Operator or a comparable approved secret integration with cloud workload identity, rather than embedding application secrets in Git.
 
@@ -101,11 +101,17 @@ GitLab enables separate caches for protected branches by default. That setting d
 
 Use a fresh disposable project initialized with a README on `main`, a clean clone, Bash and an isolated Docker or Kubernetes runner that accepts untagged jobs. Keep existing tutorial projects intact. Use no production credentials or Kubernetes privileges. Check the remote and clean status before continuing. Stop on any error.
 
+Confirm the intended project before running this block. Stop on any nonzero result. A clean status alone cannot detect local commits ahead of main. The comparison with the fetched commit catches that case.
+
 ```bash
 git remote -v &&
-git status --short &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+{ test -z "$lab_state" || { echo "Stop. Use a clean training checkout." >&2; false; }; } &&
 git switch main &&
 git pull --ff-only origin main &&
+lab_head=$(git rev-parse HEAD) &&
+lab_remote=$(git rev-parse FETCH_HEAD) &&
+test "$lab_head" = "$lab_remote" &&
 git switch -c feature/ch004-secure-ci &&
 mkdir -p src tests &&
 touch src/__init__.py tests/__init__.py
@@ -241,13 +247,13 @@ The validation job checks the channel and reads a line from the file path. Missi
 Check the complete configuration in GitLab CI Lint. A default-branch simulation cannot prove MR behavior. Review the staged changes before committing.
 
 ```bash
-git add .gitlab-ci.yml src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py
-git diff --cached --check
+git add .gitlab-ci.yml src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py &&
+git diff --cached --check &&
 git diff --cached
 ```
 
 ```bash
-git commit -m "ci: demonstrate variables artifacts and cache controls"
+git commit -m "ci: demonstrate variables artifacts and cache controls" &&
 git push -u origin feature/ch004-secure-ci
 ```
 
@@ -358,6 +364,7 @@ The release artifact is built once and identified by a digest. Promote the **sam
 
 ## Official references
 
+- [Git status and porcelain output](https://git-scm.com/docs/git-status)
 - [Python import resolution for namespace packages](https://peps.python.org/pep-0420/)
 - [Variable types, protection and precedence](https://docs.gitlab.com/ci/variables/)
 - [OIDC ID tokens and claims](https://docs.gitlab.com/ci/secrets/id_token_authentication/)
