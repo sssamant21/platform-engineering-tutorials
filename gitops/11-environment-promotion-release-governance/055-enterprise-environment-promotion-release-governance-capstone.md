@@ -182,6 +182,7 @@ Place CODEOWNERS at the GitOps project root. GitLab evaluates sections independe
 /argocd/                           @platform/argocd-admins
 /CODEOWNERS                         @platform/argocd-admins
 /.gitlab-ci.yml                     @platform/argocd-admins
+/ci/                                @platform/argocd-admins
 
 [Security]
 /apps/demo-web/overlays/prod/      @security/reviewers
@@ -189,6 +190,7 @@ Place CODEOWNERS at the GitOps project root. GitLab evaluates sections independe
 /argocd/                           @security/reviewers
 /CODEOWNERS                         @security/reviewers
 /.gitlab-ci.yml                     @security/reviewers
+/ci/                                @security/reviewers
 /changes/                           @security/reviewers
 /runbooks/                          @security/reviewers
 /policies/                          @security/reviewers

@@ -371,10 +371,12 @@ spec:
               sum(increase(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}"}[2m])) >= 100)
+              and (time() - min(timestamp(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}"})) <= 45)
+              and (time() - min(timestamp(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."})) <= 45)
             ) or vector(-1)
 ~~~
 
-The comparison filters out small denominators. An absent numerator or insufficient total volume returns −1. A present 2xx counter with zero increase and enough total traffic returns 0. Both fail. Partial loss of error series can inflate the ratio. The first failed measurement exceeds the zero failure limit. Provider errors have separate retry and error handling. Investigate Error or Inconclusive results and block release. The five windows overlap. They are correlated observations. A historical sample can persist after scraping stops, so verify target availability, scrape freshness, complete status coverage, actual request volume and stable comparison independently before every manual advance.
+With a 15-second scrape interval, require a visible sample no older than 45 seconds for both the total and 2xx series. The comparison filters out small denominators. An absent numerator or insufficient total volume returns −1. A present 2xx counter with zero increase and enough total traffic returns 0. Both fail. Partial loss of error series can inflate the ratio. The first failed measurement exceeds the zero failure limit. Provider errors have separate retry and error handling. Investigate Error or Inconclusive results and block release. The five windows overlap. They are correlated observations. A historical sample can persist after scraping stops, so verify target availability, scrape freshness, complete status coverage, actual request volume and stable comparison independently before every manual advance.
 
 Replace only `spec.strategy.canary.steps` in Lab A with the following mapping’s steps. The controller supplies the latest ReplicaSet hash. Use a new candidate digest to trigger the update.
 
@@ -560,7 +562,7 @@ Evidence location (redacted):
 | 3 | Canary stuck at pause | Manual gate or analysis pending | Review approval and metrics |
 | 4 | Weight not equal to HTTP percentage | Replica-based canary | Configure supported traffic router |
 | 5 | Candidate unhealthy | Image, readiness, resources | Abort and inspect Pod events |
-| 6 | AnalysisRun inconclusive | Low traffic or stale metrics | Improve metric/sample policy |
+| 6 | AnalysisRun Failed | Low volume or stale samples produced −1 | Verify coverage and volume before retrying |
 | 7 | Metrics show success despite errors | Service-wide query masks canary | Add candidate-specific labels |
 | 8 | Blue-green preview unreachable | Service selectors/endpoints | Inspect Services and ReplicaSets |
 | 9 | Cutover causes session errors | Connection draining/state | Review ingress and app sessions |
@@ -612,6 +614,8 @@ Clean up only disposable test namespaces, Rollouts, AnalysisRuns and Services. F
 8. GitLab builds and governs changes, Argo CD syncs desired resources and Rollouts manages progression.
 
 ## 22. References
+
+- [PromQL comparison and set operators](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 
 - [Initial deployment and updates](https://argo-rollouts.readthedocs.io/en/stable/getting-started/)
 - [Prometheus metric provider](https://argo-rollouts.readthedocs.io/en/stable/analysis/prometheus/)

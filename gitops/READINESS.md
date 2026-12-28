@@ -8,7 +8,7 @@
 
 ## Detailed verification in progress
 
-**2026-12-28 · Baseline [cecce70](https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654).** The previous source table samples one claim per chapter. The expanded review includes course-wide checks with [detailed evidence for Chapters 001–010](#governance-and-recovery-evidence), [Chapters 011–020](#gitlab-ci-and-runner-verification), [Chapters 021–030](#container-supply-chain-and-kubernetes-delivery-verification), [Chapters 031–040](#helm-and-argo-cd-verification) and [Chapters 041–050](#applicationsets-and-fleet-verification). Live control validation remains open. Detailed verification of Chapters 051–100 is pending. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.
+**2026-12-28 · Baseline [cecce70](https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654).** The previous source table samples one claim per chapter. The expanded review includes course-wide checks with [detailed evidence for Chapters 001–010](#governance-and-recovery-evidence), [Chapters 011–020](#gitlab-ci-and-runner-verification), [Chapters 021–030](#container-supply-chain-and-kubernetes-delivery-verification), [Chapters 031–040](#helm-and-argo-cd-verification), [Chapters 041–050](#applicationsets-and-fleet-verification) and [Chapters 051–060](#promotion-and-progressive-delivery-verification). Live control validation remains open. Detailed verification of Chapters 061–100 is pending. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.
 
 ### Foundations evidence
 
@@ -145,6 +145,32 @@ The original counts above describe the first run. The expanded suite below repla
 
 Open checks include server-side ApplicationSet generation, controller policy and finalizers, live Git and chart fetches, SSO claims, effective cluster permissions, credential rotation, admission, synchronization, traffic, disruption and failover timing, and remote recovery. No registration, credential, workload or cluster was changed.
 
+### Promotion and progressive delivery verification
+
+Reviewed Chapters 051–060 against [d187138](https://github.com/sssamant21/platform-engineering-tutorials/commit/d187138849aca7b283af4aeb0e3d4e301ab195ef). The inventory covers 249 second-level sections (231 numbered and 18 unnumbered) and 143 fences. The checks below cover selected claims and operational paths. They do not establish independent proof of every sentence.
+
+| Chapter | Verification and corrections |
+| --- | --- |
+| 051 | Built four [Kustomize overlays](https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/) with kubectl 1.35.0 and checked eight rendered objects. Compared each overlay with its Application and Project. Rejected an incorrect digest, token automount and loss of the non-root requirement. Added MR unit tests, protected CI script paths and distinguished auto-sync eligibility from dispatch time. |
+| 052 | Seven release records and seven mocked [MR API](https://docs.gitlab.com/api/merge_requests/) cases passed. Re-read both branch tips after resolving an MR. A new protected merge decision is still required because those reads cannot lock either branch. Ran the local sequence and stale-base exercise. |
+| 053 | Ran five window test methods against each of two historical policies. Tested eight evidence records, including boolean and unsupported schema versions, extra fields, expired authorization and mismatched revisions. A [deployment approval](https://docs.gitlab.com/ci/environments/deployment_approvals/) alone does not initiate the job. |
+| 054 | Ran the documented [no-commit revert](https://git-scm.com/docs/git-revert) against local Git history. A mode change alongside a digest edit now fails before revert. Mixed changes, a later Staging edit and an untracked file also blocked recovery. A later unrelated file survived the successful recovery commit. Data restoration requires a separate drill. |
+| 055 | Compared both overlay examples and the promotion pipeline with 051–052. Both local evidence integrity drills detected alteration and verified restoration. Across 051, 053, 054 and 055, 36 synthetic snapshot checks exercised the applicable ownership, operation, revision, image, deletion, generation and availability conditions. |
+| 056 | Checked the two Rollouts and their Service selectors and ports. The example now checks both total and 2xx sample ages. Its low-volume fallback fails the measurement under the [zero failure budget](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/). An inconclusive result needs a separate fixture. |
+| 057 | Checked the [Istio route](https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/istio/), initial 100/0 weights, named destinations, 5/20/50/100 steps and three inline analysis references. At 5% of 20 requests per second over 120 seconds the expected count is 120. At five requests per second it is 30, below the example threshold. The manual gate is at 50%. |
+| 058 | Checked preview and active arguments, absence of an explicit [scale-down delay](https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/), and four simulated HTTP probe outcomes. The query now requires visible 2xx samples even when another status series is fresh. Six Pods at 100m and 128Mi each request 600m and 768Mi in aggregate before overhead. |
+| 059 | Included validation and both feature tests explicitly in [MR pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/). Required fixed-width UTC expiry. Two processes agreed on 10,000 assignments with nested cohorts. Ran 12 flag cases across 059–060 and both [exact binomial](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.binomtest.html) fixtures. Balanced counts produced no alert and 5,500/4,500 produced a hold. |
+| 060 | Verified both strategy configurations against their Services, analysis templates and argument bindings. Repeated the freshness correction for blue-green. The canary requires independent full-load checks after the final weight change. Twelve rubric cases covered 84 and 85 points and every missing or false critical control. |
+
+Run `python scripts/test_gitops_releases.py /path/to/crd-directory` from a trusted checkout in an isolated Linux environment. The script executes extracted lesson code. Use the course-wide dependencies below, the complete pinned CRD set, Python 3.12, SciPy, Git, Bash, jq, GNU coreutils and kubectl 1.35.0. Git operations use a temporary local repository. The test suite requires no live credentials.
+
+- Parsed 58 Bash, nine Python, six JSON and 34 YAML blocks (41 documents). Checked 23 GitLab job mappings for stage order, local dependencies, selected rules and shell syntax. The 31 text fences include layouts and checklists.
+- Checked 14 native objects against strict Kubernetes 1.35 schemas and 15 custom objects against repository-pinned CRD schemas, including six Rollouts. The eight overlay render checks are separate. CRD schema checks do not exercise admission or reconciliation.
+- Parsed five standalone PromQL examples and nine instantiated analysis queries, including both blue-green phases. [PromQL set operators](https://prometheus.io/docs/prometheus/latest/querying/operators/) filter missing inputs. A successful parse cannot prove sample coverage, freshness or a controller outcome.
+- Matched 71 relative link occurrences to chapter index paths or the index itself. Reviewed 57 distinct external targets using web retrieval and the versioned GitHub manifest. The reference inventory records links, not a claim-by-claim certification.
+
+**Open validation.** Run GitLab CI Lint and protected-project tests with actual approval, race and denial evidence. Check live sync windows, admission, reconciliation, metric results, Istio traffic, blue-green draining, provider failure, feature shutdown and recovery against measured objectives. No deployment, external MR creation, traffic shift or state restoration was performed.
+
 ### Course-wide example checks
 
 - Enumerated 1,542 fenced blocks and 20,760 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.
@@ -200,7 +226,7 @@ Separately ran the reviewed Python examples from Chapters 093–100 in an isolat
 
 ## Reference coverage
 
-The final chapters contain 1,464 external link occurrences across 581 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
+The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
 
 | Method | Distinct URLs | Limitation |
 |---|---:|---|

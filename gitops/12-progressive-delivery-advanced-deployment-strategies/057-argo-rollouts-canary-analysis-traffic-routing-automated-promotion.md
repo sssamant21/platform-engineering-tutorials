@@ -327,6 +327,8 @@ A false success condition alone counts as a failed measurement. With zero failur
 
 ## 10. Metric design: volume, errors and latency
 
+The 5% and 20% stages can advance automatically. If policy requires human review at either weight, insert an indefinite pause after its analysis and test the revised sequence. The 50% pause is the last manual gate. After the 100% step, verify full-load behavior separately because this example has no inline analysis at that weight.
+
 At 5% weight and 20 requests per second, the expected candidate volume in two minutes is 120 requests. Actual volume varies. At 5 requests per second it is only 30. Increase isolated test load within the approved capacity budget or redesign the window before starting. Prometheus increase extrapolates counter changes, so this is an estimate.
 
 ### Diagnostic queries
@@ -594,6 +596,8 @@ Delete only disposable staging resources. Inspect Services, VirtualServices, fin
 8. Verify identity, routing, fresh and complete telemetry, SLOs, recovery readiness and current approval.
 
 ## 26. References
+
+- [PromQL comparison and set operators](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 
 - [Argo Rollouts Canary Strategy](https://argo-rollouts.readthedocs.io/en/stable/features/canary/)
 - [Argo Rollouts Traffic Management](https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/)

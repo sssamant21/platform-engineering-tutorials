@@ -276,6 +276,10 @@ def propose(pipeline, base, head):
             and mr["source_branch"] == branch and mr["target_branch"] == "main"
             and mr["state"] == "opened" and mr.get("sha") == head
             and type(mr["iid"]) is int and mr["iid"] > 0, "Review MR state or revision")
+    # A concurrent merge or force update can invalidate the earlier snapshot.
+    for ref, expected in (("main", base), (branch, head)):
+        current = api("GET", "repository/branches/" + quote(ref, safe=""))
+        require(current["commit"]["id"] == expected, "Branch moved during proposal")
     print("Staging proposal IID", mr["iid"])
 
 if __name__ == "__main__":
@@ -283,7 +287,7 @@ if __name__ == "__main__":
     propose(*sys.argv[1:])
 ```
 
-The client checks both tips before proposal. It cannot atomically lock either branch or guarantee exactly-once creation. It stops on ambiguous, closed or merged records, mismatched commits, redirects and unexpected responses. If GitLab has not populated the MR SHA yet, inspect the existing record after a bounded delay. A timeout after POST can mean the MR already exists. Reconcile by branch, project, IID and recorded commit before any retry. After branch removal consult the ledger first. Never recreate a completed release automatically.
+The client checks both branch tips before and after the proposal. It cannot atomically lock either branch or guarantee exactly-once creation. It stops on ambiguous, closed or merged records, mismatched commits, redirects and unexpected responses. If GitLab has not populated the MR SHA yet, inspect the existing record after a bounded delay. A timeout after POST can mean the MR already exists. Reconcile by branch, project, IID and recorded commit before any retry. After branch removal consult the ledger first. Never recreate a completed release automatically.
 
 ## 9. Protected branches, CODEOWNERS and approvals
 
@@ -309,7 +313,7 @@ The protected GitOps MR controls desired state. A protected GitLab deployment en
 
 Use GitLab `resource_group` for promotion proposal jobs that target the same environment. This serializes those jobs within the relevant project; it does **not** serialize independent Argo CD reconciliations or jobs in other projects.
 
-The group lock ends when the job finishes. Require a protected merge-time check tied to the latest source and target commits. Use a tested merge train or coordinated release controller where available. A successful branch comparison during proposal cannot close the race at merge time.
+The final branch reads can detect movement during the API call. They cannot lock either branch. If they fail after creation, inspect the existing MR and block its merge until reviewed. The group lock ends when the job finishes. Require a protected merge-time check tied to the latest source and target commits. Use a tested merge train or coordinated release controller where available. A successful branch comparison during proposal cannot close the race at merge time.
 
 Additional safeguards include the following.
 

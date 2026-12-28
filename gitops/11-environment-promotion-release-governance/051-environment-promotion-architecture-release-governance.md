@@ -227,6 +227,10 @@ for obj in objects:
 dep = by_kind["Deployment"]["spec"]
 svc = by_kind["Service"]["spec"]
 pod = dep["template"]["spec"]
+require(by_kind["Deployment"]["apiVersion"] == "apps/v1" and
+        by_kind["Service"]["apiVersion"] == "v1", "Unexpected API")
+require(pod.get("automountServiceAccountToken") is False and
+        pod.get("securityContext", {}).get("runAsNonRoot") is True, "Pod policy changed")
 require(dep["replicas"] == counts[env], "Replica mismatch")
 require(dep["selector"]["matchLabels"] == dep["template"]["metadata"]["labels"]
         == svc["selector"] == {"app": "demo-web"}, "Selector mismatch")
@@ -287,7 +291,7 @@ spec:
     namespace: demo-staging
 ```
 
-Use a separate production AppProject with approved source repository, destination cluster and namespace. Keep production sync manual where release governance requires explicit approval; if auto-sync is used, the **Git merge** becomes the effective deployment approval boundary. Argo CD RBAC is not a native two-person approval workflow.
+Use a separate production AppProject with approved source repository, destination cluster and namespace. Keep production sync manual where release governance requires explicit approval; with auto-sync, merging can make the change eligible for deployment. A later comparison, sync window or retry can move execution outside the approved period. Enforce any time limit at dispatch too. Argo CD RBAC is not a native two-person approval workflow.
 
 For every environment, verify the Application's expected Git revision, image digest, sync state and health. A Healthy application can still be running an older revision if synchronization has not occurred.
 
@@ -299,6 +303,9 @@ Example conceptual CI pipeline; adapt tools, authentication and registry names t
 stages: [test, build, verify, propose]
 
 unit_tests:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   stage: test
   image: python:3.12-slim
   script:
@@ -343,7 +350,7 @@ propose_dev:
 
 **Important:** The `./ci/` scripts and internal runner images above are interfaces to implement, not built-in GitLab commands. Production CI must use approved isolated runners, least-privilege GitLab API credentials or job-token-based access where supported, protected variables and reviewed merge requests. The proposal job must **not auto-merge production**.
 
-The builder must write the exact pushed digest from its build result. Verify its association with the source commit and require the verifier to exit nonzero on policy failure. Pin trusted job images by digest for live use. Protect the source pipeline, runner and release variables independently. The example proposes Dev only. Later gates consume the same durable release record after evidence from the preceding deployment. Retain the artifact and signed release evidence beyond the rollback window. The seven-day job artifact is temporary transport.
+Run unit tests on merge requests and default-branch pushes. Keep MR runners isolated from release credentials. The builder must write the exact pushed digest from its build result. Verify its association with the source commit and require the verifier to exit nonzero on policy failure. Pin trusted job images by digest for live use. Protect the source pipeline, runner and release variables independently. The example proposes Dev only. Later gates consume the same durable release record after evidence from the preceding deployment. Retain the artifact and signed release evidence beyond the rollback window. The seven-day job artifact is temporary transport.
 
 ### Promotion MR requirements
 
@@ -367,6 +374,7 @@ Example `CODEOWNERS`:
 /argocd/                           @platform/argocd-admins
 /CODEOWNERS                         @platform/argocd-admins
 /.gitlab-ci.yml                     @platform/argocd-admins
+/ci/                                @platform/argocd-admins
 
 [Security]
 /apps/demo-web/overlays/prod/      @security/reviewers
@@ -374,6 +382,7 @@ Example `CODEOWNERS`:
 /argocd/                           @security/reviewers
 /CODEOWNERS                         @security/reviewers
 /.gitlab-ci.yml                     @security/reviewers
+/ci/                                @security/reviewers
 /policies/                          @security/reviewers
 ```
 
@@ -413,6 +422,8 @@ verify_gate() {
         targetRevision:"main",path:("apps/demo-web/overlays/" + $env)} and
       (.spec.sources // []) == [] and (.spec.syncPolicy // {}) == {} and
       (.spec.ignoreDifferences // []) == [] and .operation == null and
+      (.metadata.finalizers // []) == [] and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
       .status.sync.revision == $rev and
       (.status.sync.status == "Synced" or .status.sync.status == "OutOfSync") and
       ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0' >/dev/null
@@ -446,6 +457,9 @@ lab_argo app get "$app" --app-namespace argocd -o json |
 lab_kube -n "$app" rollout status deployment/demo-web --timeout=5m
 lab_kube -n "$app" get deployment demo-web -o json |
   jq -e --arg image "registry.example.internal/demo/web@$digest" --argjson n "$count" '
+    .metadata.name == "demo-web" and .metadata.deletionTimestamp == null and
+    .metadata.generation != null and .status.observedGeneration == .metadata.generation and
+    .status.replicas == $n and .status.availableReplicas == $n and
     .spec.replicas == $n and .status.updatedReplicas == $n and .status.readyReplicas == $n and
     [.spec.template.spec.containers[] | select(.name == "web") | .image] == [$image]'
 lab_kube -n "$app" get pods -l app=demo-web -o json |

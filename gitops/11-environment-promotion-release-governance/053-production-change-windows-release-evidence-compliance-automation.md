@@ -265,6 +265,13 @@ from check_window import load, evaluate, utc, require
 
 policy = load("approval.json")
 record = load("evidence/release.json")
+expected = {"schemaVersion", "changeId", "environment", "application", "namespace",
+            "workload", "sourceCommit", "gitopsCommit", "image", "approvalReference",
+            "actor", "operation", "startedAt", "collectedAt", "sync", "health",
+            "runtimeEvidence", "smokeEvidence"}
+require(type(record) is dict and set(record) == expected and
+        type(record["schemaVersion"]) is int and record["schemaVersion"] == 1,
+        "unexpected evidence schema")
 candidate = policy["release"].copy()
 for key in ("changeId", "environment", "application", "namespace", "workload",
             "sourceCommit", "gitopsCommit", "image"):
@@ -296,6 +303,8 @@ verify_target() {
       .metadata.name == "demo-prod" and .metadata.namespace == "argocd" and
       .metadata.deletionTimestamp == null and (.metadata.ownerReferences // []) == [] and
       .spec.project == "demo-prod" and .operation == null and
+      (.metadata.finalizers // []) == [] and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
       .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-prod"} and
       .spec.source == {repoURL:"https://gitlab.example.internal/platform/gitops-config.git",
         targetRevision:"main",path:"apps/demo-web/overlays/prod"} and
@@ -402,7 +411,10 @@ lab_argo app get demo-prod --app-namespace argocd -o json |
 lab_kube -n demo-prod rollout status deployment/demo-web --timeout=180s
 lab_kube -n demo-prod get deployment demo-web -o json |
   jq -e --arg image "registry.example.internal/demo/web@$digest" '
+    .metadata.namespace == "demo-prod" and .metadata.name == "demo-web" and
+    .metadata.deletionTimestamp == null and .metadata.generation != null and
     .metadata.generation == .status.observedGeneration and
+    .status.replicas == 3 and .status.availableReplicas == 3 and
     .spec.replicas == 3 and .status.updatedReplicas == 3 and .status.readyReplicas == 3 and
     [.spec.template.spec.containers[] | select(.name == "web") | .image] == [$image]'
 lab_kube -n demo-prod get pods -l app=demo-web -o json |

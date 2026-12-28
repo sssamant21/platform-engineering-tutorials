@@ -373,6 +373,8 @@ spec:
         - setWeight: 100
 ~~~
 
+The 5% and 20% stages can advance automatically. If policy requires human review at either weight, insert an indefinite pause after its analysis and test the revised sequence. The 50% pause is the last manual gate. After the 100% step, verify full-load behavior separately because this example has no inline analysis at that weight.
+
 The first installation skips upgrade steps. On an update, every weight increase through 50% is followed by inline analysis. At 50% a successful result leads to a manual pause. Verify actual exposure through the Gateway and repeat service checks after full promotion.
 
 ## 9. Candidate-specific Prometheus analysis
@@ -563,11 +565,12 @@ spec:
               sum(increase(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) >= 100)
+              and (time() - min(timestamp(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."})) <= 45)
               and (time() - min(timestamp(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"})) <= 45)
             ) or vector(-1)
 ~~~
 
-Run synthetic traffic through both Services before the upgrade and through post-promotion analysis. Pre-promotion success leads to a manual pause. After cutover the active path must pass before declaring the new revision stable. Leave the explicit scale-down delay unset to avoid cancelling the analysis prematurely. A failed or errored post-promotion run can switch traffic back. Require compatible writes before permitting this behavior. Measure connection continuity independently.
+Require fresh total and 2xx samples separately for each phase. Run synthetic traffic through both Services before the upgrade and through post-promotion analysis. Pre-promotion success leads to a manual pause. After cutover the active path must pass before declaring the new revision stable. Leave the explicit scale-down delay unset to avoid cancelling the analysis prematurely. A failed or errored post-promotion run can switch traffic back. Require compatible writes before permitting this behavior. Measure connection continuity independently.
 
 ## 11. Feature-flag contract
 
@@ -907,6 +910,8 @@ Test 85 and 84 points with all controls confirmed. Then remove recovery evidence
 10. Correlate signed digest, applied commit, serving Pod ownership, runtime image IDs and verified registry metadata.
 
 ## 31. References
+
+- [PromQL comparison and set operators](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 
 - [Argo Rollouts Canary](https://argo-rollouts.readthedocs.io/en/stable/features/canary/)
 - [Argo Rollouts Blue-Green](https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/)

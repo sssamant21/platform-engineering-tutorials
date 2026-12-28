@@ -147,6 +147,7 @@ Save this narrow staging validator as `ci/validate_flags.py`. It checks a single
 
 ~~~python
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -172,6 +173,9 @@ def validate(obj, now):
     bps = obj["enabledBps"]
     if type(bps) is not int or not 0 <= bps <= 10000:
         raise ValueError("invalid allocation")
+    if type(obj["expiresAt"]) is not str or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", obj["expiresAt"]):
+        raise ValueError("expected whole-second UTC expiry")
     end = datetime.strptime(obj["expiresAt"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     if end <= now:
         raise ValueError("flag expired")
@@ -289,13 +293,20 @@ Use the section 7 validator in this integration skeleton. Provide the two applic
 ~~~yaml
 stages: [validate, test, promote]
 
+.flag_checks:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
 validate_flags:
+  extends: .flag_checks
   stage: validate
   image: python:3.12-slim
   script:
     - python3 ci/validate_flags.py flags/staging.json
 
 test_feature_off:
+  extends: .flag_checks
   stage: test
   image: python:3.12-slim
   script:
@@ -303,6 +314,7 @@ test_feature_off:
     - python3 -m pytest tests/test_feature_disabled.py -q
 
 test_feature_on:
+  extends: .flag_checks
   stage: test
   image: python:3.12-slim
   script:
@@ -318,7 +330,7 @@ propose_promotion:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
 ~~~
 
-The proposal job may open an MR only. Keep mutation credentials out of test and proposal jobs. Run CI Lint against the target GitLab instance. A pipeline passing does not itself enforce production approvals, and changing a flag in a remote SaaS provider may bypass GitOps if permissions are too broad. Apply provider RBAC, change logs and approval policy at the actual flag mutation boundary.
+The validation and both test jobs explicitly include merge request pipelines. Require them on the reviewed head. The proposal job may open an MR only. Keep flag-provider write credentials out of test and proposal jobs. Run CI Lint against the target GitLab instance. A pipeline passing does not itself enforce production approvals, and changing a flag in a remote SaaS provider may bypass GitOps if permissions are too broad. Apply provider RBAC, change logs and approval policy at the actual flag mutation boundary.
 
 ## 14. Flag lifecycle governance
 
@@ -584,6 +596,7 @@ Cleanup owner and due date:
 - [Argo Rollouts Analysis](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)
 - [Argo CD Automated Sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 - [Prometheus Querying](https://prometheus.io/docs/prometheus/latest/querying/basics/)
+- [GitLab merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
 - [GitLab Protected Branches](https://docs.gitlab.com/user/project/repository/branches/protected/)
 
 ---
