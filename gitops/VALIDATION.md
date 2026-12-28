@@ -662,7 +662,15 @@ Passed seven Bash syntax checks, four mocked node inventories, 576 synthetic cap
 
 Full Terraform provider validation remains blocked by the Chapter 076 socket restriction. Argo CD reconciliation, Kubernetes admission, live GKE scaling, scheduling, zone loss, Spot, GPU, storage, upgrades and operational acceptance remain pending. No infrastructure changes.
 
-Next review starts at Chapter 078.
+## Chapter 078 findings · 2026-12-28
+
+Reviewed sections 1–52, fifteen lab procedures, eighteen troubleshooting scenarios and five runbooks in [2aca568](https://github.com/sssamant21/platform-engineering-tutorials/commit/2aca568dbb0e7bf445f4f230fe0dc94259f26016). Added separate Ingress and Gateway backend Services, HTTPS listeners, explicit health probes and namespace delegation. Corrected DNS and NetworkPolicy assumptions and added Persistent Disk and Filestore consumers, retained snapshots and isolated restore checks.
+
+Parsed 19 objects. Validated 17 against Kubernetes, Gateway API v1.3.0 and snapshot schemas. Compared BackendConfig and HealthCheckPolicy with GKE documentation and checked their Service references and probe settings against Chapter 077. Passed six Bash syntax checks, nine mocked EndpointSlice and HTTPS cases and 22 negative manifest consistency cases. Checked CIDR arithmetic, section numbering, fences, scoring and adjacent links.
+
+GKE-specific CRD admission, live DNS, NetworkPolicy, TLS, load balancing, CSI provisioning, NFS permissions, restore integrity and incident drills remain pending. No infrastructure changes.
+
+Next review starts at Chapter 079.
 
 ## Chapter status
 
@@ -745,7 +753,7 @@ Next review starts at Chapter 078.
 | [075](15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Reviewed and corrected | Offline recovery and release checks passed, live regional DR pending |
 | [076](16-google-gke/076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) | Reviewed and corrected | Offline checks passed, full provider validation and live labs pending |
 | [077](16-google-gke/077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) | Reviewed and corrected | Offline checks passed, provider and live tests pending |
-| [078](16-google-gke/078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md) | Pending | Unverified |
+| [078](16-google-gke/078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md) | Reviewed and corrected | Offline checks passed, GKE admission and live labs pending |
 | [079](16-google-gke/079-gke-security-workload-identity-federation-observability-upgrade-operations.md) | Pending | Unverified |
 | [080](16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Pending | Unverified |
 | [081](17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.md) | Pending | Unverified |
