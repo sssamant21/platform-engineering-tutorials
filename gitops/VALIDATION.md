@@ -502,7 +502,15 @@ Six Bash blocks passed syntax checks. Checked five objects against Kubernetes v1
 
 Offline only. Freshness checks cannot prove complete target coverage. Live Istio traffic, admission, actual telemetry, authorization, controller progression, abort and recovery timing remain unverified.
 
-Next review starts at Chapter 058.
+## Chapter 058 findings · 2026-12-27
+
+Reviewed 18 main sections including seven lab procedures in [2eee93c](https://github.com/sssamant21/platform-engineering-tutorials/commit/2eee93c6dd85f7e6ce557186ffbed60b7c6a2a38). Wired pre- and post-promotion analysis to the latest revision and separate preview and active paths. Removed the fixed scale-down delay that could interrupt post-promotion analysis. Corrected plugin ordering, isolated the namespace and clarified safe traffic reversal and capacity.
+
+Nine Bash blocks passed syntax checks. Checked two Services, a Rollout and an AnalysisTemplate against Kubernetes v1.32 and Rollouts v1.8.3 schemas. Lint, selector, port, probe and analysis references passed. Promtool 3.5.0 passed 22 cases with competing revision and traffic labels. Expr passed nine condition cases. Nine local HTTP trials checked status and version handling using loopback addresses. Both adjacent chapter links resolved.
+
+No live cluster execution. Controller behavior, telemetry completeness, promotion authorization, connection draining, capacity under failure, rollback timing and continuity remain unverified.
+
+Next review starts at Chapter 059.
 
 ## Chapter status
 
@@ -565,7 +573,7 @@ Next review starts at Chapter 058.
 | [055](11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.md) | Reviewed and corrected | Offline capstone checks passed, live acceptance pending |
 | [056](12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.md) | Reviewed and corrected | Offline schema, lint and metric checks passed, live rollouts pending |
 | [057](12-progressive-delivery-advanced-deployment-strategies/057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md) | Reviewed and corrected | Offline routing, schema and metric checks passed, live canary pending |
-| [058](12-progressive-delivery-advanced-deployment-strategies/058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md) | Pending | Unverified |
+| [058](12-progressive-delivery-advanced-deployment-strategies/058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md) | Reviewed and corrected | Offline blue-green, HTTP and analysis checks passed, live cutover pending |
 | [059](12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.md) | Pending | Unverified |
 | [060](12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md) | Pending | Unverified |
 | [061](13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md) | Pending | Unverified |
