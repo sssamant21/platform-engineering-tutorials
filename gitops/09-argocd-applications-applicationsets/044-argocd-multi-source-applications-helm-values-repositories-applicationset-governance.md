@@ -281,7 +281,8 @@ verify_pair() {
         {repoURL:"https://gitlab.example.com/platform/demo-gitops-values.git",
          targetRevision:$rev,ref:"values"}] and
       (.spec.syncPolicy // {}) == {} and (.spec.ignoreDifferences // []) == [] and
-      .operation == null and .metadata.deletionTimestamp == null and
+      .operation == null and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and .metadata.deletionTimestamp == null and
       .status.sync.revisions == ["0.1.0",$rev] and
       (.status.sync.status == "Synced" or .status.sync.status == "OutOfSync") and
       ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0

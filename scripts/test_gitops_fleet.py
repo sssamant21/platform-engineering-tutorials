@@ -240,8 +240,10 @@ def guards():
         prefix = 'created_uid=parent\nlab_kube(){ if [[ "$*" == *applicationsets.* ]]; then echo parent; else cat response.json; fi; }\n'
         if n == 45:
             prefix += 'exec <<< "' + SHA + '"\n'
-        for case in ("ok", "missing", "wrong", "auto", "owner", "extra"):
+        for case in ("ok", "missing", "wrong", "auto", "owner", "extra", "active"):
             data = json.loads(json.dumps(apps))
+            if case == "active":
+                data[0]["status"]["operationState"]["phase"] = "Running"
             if case == "missing":
                 data.pop()
             if case == "owner":
@@ -277,8 +279,12 @@ def guards():
             + "'\n"
             + script
         )
-        for case in ("ok", "source", "revision", "owner", "warning"):
+        for case in ("ok", "source", "revision", "owner", "warning", "active", "finalizer"):
             app = json.loads(json.dumps(data))
+            if case == "active":
+                app["status"]["operationState"]["phase"] = "Terminating"
+            if case == "finalizer":
+                app["metadata"]["finalizers"] = ["resources-finalizer.argocd.argoproj.io"]
             if case == "source":
                 app["spec"]["sources"][0]["repoURL"] = "https://wrong.invalid"
             if case == "revision":
@@ -289,7 +295,7 @@ def guards():
                 app["status"]["conditions"] = [dict(type="SharedResourceWarning")]
             put("response.json", json.dumps(app))
             run(script, case != "ok")
-    print("32 simulated child, owner and revision checks")
+    print("39 simulated child, owner and revision checks")
 
 
 def tenants():
@@ -309,7 +315,8 @@ def tenants():
  remote_kube() {
  case "$*" in
  *"get deploy "*) cat deployment.json ;;
- *"rollout status "*|*"get endpointslices "*) return 0 ;;
+ *"rollout status "*) return 0 ;;
+ *"get endpointslices "*) cat slices.json ;;
  *) return 3 ;;
  esac
  }
@@ -372,9 +379,32 @@ def tenants():
             + one(50, "verify_app()")
             + one(50, "lab_argo app sync")
         )
-        for case in ("ok", "api", "project", "stale", "image", "health"):
+        for case in (
+            "ok", "api", "project", "stale", "image", "health", "active", "finalizer",
+            "empty", "duplicate", "unready", "terminating", "port", "namespace",
+        ):
             obj = json.loads(json.dumps(app))
             live = json.loads(json.dumps(dep))
+            endpoints = [
+                dict(conditions=dict(ready=True, terminating=False),
+                     targetRef=dict(kind="Pod", namespace=ns, uid=uid))
+                for uid in ["one", "two"]
+            ]
+            if case == "active":
+                obj["status"]["operationState"]["phase"] = "Running"
+            if case == "finalizer":
+                obj["metadata"]["finalizers"] = ["resources-finalizer.argocd.argoproj.io"]
+            if case == "duplicate":
+                endpoints[1] = endpoints[0]
+            if case == "unready":
+                endpoints[0]["conditions"]["ready"] = False
+            if case == "terminating":
+                endpoints[0]["conditions"]["terminating"] = True
+            if case == "namespace":
+                endpoints[0]["targetRef"]["namespace"] = "other"
+            port = 8081 if case == "port" else 8080
+            item = dict(ports=[dict(port=port, protocol="TCP")], endpoints=endpoints)
+            put("slices.json", json.dumps(dict(items=[] if case == "empty" else [item, item])))
             if case == "project":
                 obj["spec"]["project"] = "other"
             if case == "stale":
@@ -388,7 +418,7 @@ def tenants():
             put("app.json", json.dumps(obj))
             put("deployment.json", json.dumps(live))
             run(cmd, case != "ok", endpoint="wrong" if case == "api" else endpoint)
-    print("Two Kustomize overlays and 12 simulated tenant workflows")
+    print("Two Kustomize overlays and 28 simulated tenant workflows")
 
 
 def operations():
@@ -471,7 +501,16 @@ def operations():
             ),
         )
         run(script, bool(spec))
-    print("Four remote identity and four canary checks")
+    put("cm.json", json.dumps(dict(metadata=dict(uid="uid", resourceVersion="5"),
+                                   data=dict(marker="baseline"))))
+    fixture["status"]["operationState"] = dict(phase="Terminating")
+    put("canary.json", json.dumps(fixture))
+    run(script, True)
+    fixture["status"].pop("operationState")
+    fixture["metadata"]["finalizers"] = ["resources-finalizer.argocd.argoproj.io"]
+    put("canary.json", json.dumps(fixture))
+    run(script, True)
+    print("Four remote identity and six canary checks")
 
 
 def disruptions():
@@ -549,7 +588,7 @@ def disruptions():
     }
     """
     cmd = cluster_stub + "exec <<< 'parent\n" + SHA + "'\n" + one(49, "check_fleet()")
-    for case in ("ok", "owner", "extra", "missing", "endpoint", "sync"):
+    for case in ("ok", "owner", "extra", "missing", "endpoint", "sync", "active"):
         apps = []
         for provider in ("eks", "aks"):
             app = json.loads(
@@ -577,11 +616,13 @@ def disruptions():
             apps.pop()
         if case == "endpoint":
             apps[0]["spec"]["destination"] = apps[1]["spec"]["destination"]
+        if case == "active":
+            apps[0]["status"]["operationState"] = dict(phase="Running")
         if case == "sync":
             apps[0]["spec"]["syncPolicy"] = {"automated": {}}
         put("response.json", json.dumps({"items": apps}))
         run(cmd, case != "ok")
-    print("Five eviction and six fleet scenarios")
+    print("Five eviction and seven fleet scenarios")
 
 
 if __name__ == "__main__":

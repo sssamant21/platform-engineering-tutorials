@@ -260,8 +260,9 @@ for env in ("dev", "test", "staging", "prod"):
             "unexpected chart or values")
     chart = Path(src["path"]).resolve(strict=True)
     overlay = (chart / src["helm"]["valueFiles"][0]).resolve(strict=True)
-    require(chart.is_relative_to(Path.cwd()) and overlay.is_relative_to(Path.cwd()),
-            "path outside repository")
+    require(chart == Path.cwd() / "charts/demo-app" and
+            overlay == Path.cwd() / "environments" / env / "values.yaml",
+            "redirected chart or environment values")
     result = subprocess.run(["helm", "template", release, str(chart), "--namespace", ns,
                              "--include-crds", "-f", str(overlay)],
                             capture_output=True, text=True)

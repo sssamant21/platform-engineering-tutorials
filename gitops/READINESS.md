@@ -132,6 +132,17 @@ Reviewed Chapters 041–050 against [1c3628f](https://github.com/sssamant21/plat
 
 Run `python scripts/test_gitops_fleet.py /path/to/argo-cd-10.20.14.tgz` with a trusted checkout in an isolated Linux workspace. The script imports the Chapter 031–040 harness and executes lesson code. Use Python 3.12, PyYAML, Bash, jq, kubectl 1.35.0, Argo CD CLI 3.6.7 and Helm 3.22.0 or 4.0.0. The strict HA schema checks ran separately with kubernetes-validate 1.34.1. The 164 file-based RBAC checks used the actual CLI. Shell fixtures supplied synthetic API responses for the operational checks. The 40 ShellCheck warnings in this batch concern variables passed between snippets or supplied by the session.
 
+#### Follow-up regression on [6542014](https://github.com/sssamant21/platform-engineering-tutorials/commit/6542014d5676146925cfe7abf07c65d0df717b04)
+
+The original counts above describe the first run. The expanded suite below replaces overlapping scenarios. These checks cover the example configurations and selected operational claims. They do not certify every statement or a live installation.
+
+- Parsed 90 Bash snippets, 43 YAML blocks containing 47 documents and six Python examples across 239 numbered sections. The other 19 fences contain prose, diagrams or other examples.
+- 041–045 · Rejected two in-repository redirects before rendering, one for the chart and one for Dev values. Rechecked List and Git fixtures, malformed inventory, ordered sources and Project boundaries with local overlays. The release check used synthetic environment markers. Helm packaging and the HA chart render were not repeated.
+- 042–045 and 047 · 39 simulated inventory, owner and revision checks passed. The lab now stops when status still reports Running or Terminating even if the operation field is absent. Staging also rejects unexpected finalizers.
+- 046, 048 and 050 · Checked all 164 expectations using exact subject, group, action, resource and object matches in these literal policies. The earlier CLI run remains the evidence for Argo CD policy evaluation. Rechecked the Project fixtures and namespace Role grants.
+- 047–049 · Five eviction, four remote identity, six canary and seven fleet cases passed using synthetic responses. No request reached a cluster.
+- 050 · kubectl 1.35.0 built both Kustomize overlays. All 28 simulated tenant workflows passed. The lab now checks distinct ready Pod UIDs across [EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/). Empty, duplicate-only, unready, terminating, wrong-port and wrong-namespace fixtures failed as expected. Verify Pod ownership, Service configuration and HTTP traffic separately.
+
 Open checks include server-side ApplicationSet generation, controller policy and finalizers, live Git and chart fetches, SSO claims, effective cluster permissions, credential rotation, admission, synchronization, traffic, disruption and failover timing, and remote recovery. No registration, credential, workload or cluster was changed.
 
 ### Course-wide example checks

@@ -289,6 +289,7 @@ lab_kube get applications.argoproj.io -n argocd -o json |
       (.metadata.name | sub("^demo-app-"; "")) as $e |
       .metadata.namespace == "argocd" and .metadata.deletionTimestamp == null and
       (.metadata.ownerReferences | length) == 1 and .operation == null and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
       .spec.project == "demo-platform" and
       .spec.destination == {server:"https://kubernetes.default.svc",namespace:("demo-" + $e)} and
       .spec.source == {repoURL:"https://gitlab.example.com/platform/demo-gitops.git",

@@ -385,11 +385,12 @@ verify_app() {
     jq -e --arg app "$app" --arg team "$team" --arg server "$tenant_api" \
       --arg ns "$ns" --arg repo "$repo" --arg rev "$rev" '
       .metadata.name == $app and .metadata.namespace == "argocd" and
-      (.metadata.ownerReferences // []) == [] and .metadata.deletionTimestamp == null and
+      (.metadata.ownerReferences // []) == [] and .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and
       .spec.project == $team and .spec.destination == {server:$server,namespace:$ns} and
       .spec.source == {repoURL:$repo,targetRevision:$rev,path:"apps/demo-web/overlays/staging"} and
       (.spec.sources // []) == [] and (.spec.syncPolicy // {}) == {} and
       (.spec.ignoreDifferences // []) == [] and .operation == null and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
       .status.sync.revision == $rev and
       (.status.sync.status == "Synced" or .status.sync.status == "OutOfSync") and
       ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0
@@ -431,8 +432,18 @@ remote_kube -n "$ns" get deploy demo-web -o json |
     .spec.template.spec.containers[0].image == $image and
     .spec.replicas == 2 and .status.readyReplicas == 2 and
     .status.updatedReplicas == 2 and .status.availableReplicas == 2'
-remote_kube -n "$ns" get endpointslices -l kubernetes.io/service-name=demo-web
+remote_kube -n "$ns" get endpointslices -l kubernetes.io/service-name=demo-web -o json |
+  jq -e --arg ns "$ns" '
+    [.items[] | select(.metadata.deletionTimestamp == null) |
+      select(any(.ports[]?; .port == 8080 and .protocol == "TCP")) |
+      .endpoints[]? | select(.conditions.ready == true and
+        .conditions.terminating != true and .conditions.serving != false and
+        .targetRef.kind == "Pod" and .targetRef.namespace == $ns and
+        (.targetRef.uid | type == "string" and length > 0)) |
+      .targetRef.uid] | unique | length == 2'
 ```
+
+This lab requires two distinct ready Pod UIDs on TCP port 8080. Counting UIDs avoids double counting across [EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/). The operator needs permission to list EndpointSlices. Keep the reconciliation Role scoped as shown. Verify the UIDs against the current Deployment’s Pods and confirm the Service has `publishNotReadyAddresses` disabled. If discovery is still converging, repeat the read checks before proceeding.
 
 Confirm ready endpoints, actual image digest and HTTP probes for both tenants. If no diff was reported, verify actual applied history and runtime health separately. Do not force a sync to manufacture evidence. After any error or timeout inspect operation state and peer impact before retrying.
 

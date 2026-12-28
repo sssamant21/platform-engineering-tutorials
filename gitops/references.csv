@@ -419,7 +419,7 @@ url,chapters,method,alternate_source
 "https://kubernetes.io/docs/concepts/security/secrets-good-practices/","Ch027 Ch061 Ch065","web",""
 "https://kubernetes.io/docs/concepts/security/service-accounts/","Ch027 Ch046","web",""
 "https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/","Ch028 Ch030","web",""
-"https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/","Ch026 Ch028 Ch029 Ch030 Ch055 Ch058 Ch076 Ch078 Ch088 Ch099","web",""
+"https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/","Ch026 Ch028 Ch029 Ch030 Ch050 Ch055 Ch058 Ch076 Ch078 Ch088 Ch099","web",""
 "https://kubernetes.io/docs/concepts/services-networking/ingress/","Ch028 Ch073","web",""
 "https://kubernetes.io/docs/concepts/services-networking/network-policies/","Ch001 Ch017 Ch027 Ch028 Ch030 Ch032 Ch068 Ch073 Ch078 Ch081 Ch083 Ch085 Ch093 Ch096 Ch098","web",""
 "https://kubernetes.io/docs/concepts/services-networking/service/","Ch026 Ch028 Ch058 Ch060 Ch068 Ch073 Ch098","web",""

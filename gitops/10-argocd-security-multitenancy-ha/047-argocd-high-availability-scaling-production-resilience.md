@@ -253,7 +253,7 @@ check_staging() {
       .metadata.name == "demo-app-staging" and .metadata.namespace == "argocd" and
       .spec.project == "demo-platform" and
       .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-staging"} and
-      .metadata.deletionTimestamp == null and .spec.source == null and
+      .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and .spec.source == null and
       (.metadata.ownerReferences | length) == 1 and
       (.metadata.ownerReferences[0] | .name == "demo-multisource" and
        .kind == "ApplicationSet" and .controller == true and .uid == $uid) and

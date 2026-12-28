@@ -382,8 +382,9 @@ check_app() {
   lab_argo app get "$app" --app-namespace argocd --refresh --timeout 60 -o json |
     jq -e --arg rev "$rev" --arg state "$1" '
       .metadata.name == "tenant-dev-demo" and .metadata.namespace == "argocd" and
-      .metadata.deletionTimestamp == null and (.metadata.ownerReferences // []) == [] and
+      .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and (.metadata.ownerReferences // []) == [] and
       .operation == null and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
       .spec.project == "tenant-dev" and (.spec.syncPolicy // {}) == {} and
       (.spec.ignoreDifferences // []) == [] and (.spec.sources // []) == [] and
       .spec.source == {repoURL:"https://gitlab.example.internal/platform/team-dev-gitops.git",

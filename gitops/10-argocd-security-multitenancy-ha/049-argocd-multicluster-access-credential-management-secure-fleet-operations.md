@@ -375,7 +375,8 @@ check_fleet() {
         .metadata.namespace == "argocd" and (.metadata.ownerReferences | length) == 1 and
         .metadata.ownerReferences[0].name == "team-a-staging-fleet" and
         .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and
-        .operation == null and .spec.project == "team-a-staging" and
+        .operation == null and
+        (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and .spec.project == "team-a-staging" and
         .spec.destination == {server:$targets[$name],namespace:"demo-dev"} and
         .spec.source == {repoURL:"https://gitlab.example.internal/platform/team-a-gitops.git",
                          targetRevision:$rev,path:"apps/demo/overlays/staging"} and
