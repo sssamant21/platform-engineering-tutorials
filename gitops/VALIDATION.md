@@ -614,7 +614,15 @@ Terraform 1.12.2 formatting and backend-disabled initialization passed using che
 
 Full terraform validate was blocked by provider socket restrictions. No remote backend, plan, apply, live Azure CLI, AKS, Entra, registry, CI or Argo CD operations were executed.
 
-Next review starts at Chapter 072.
+## Chapter 072 findings · 2026-12-28
+
+Reviewed sections 1–49, fifteen lab procedures, eighteen troubleshooting scenarios and five runbooks in [563d008](https://github.com/sssamant21/platform-engineering-tutorials/commit/563d008cc9f53ae327c39d9af7e1ad607a247814). Aligned Terraform with Chapter 071, separated HPA replica ownership, corrected autoscaler update flags and added preview-only CLI changes. Replaced the bare Spot Pod with a retryable Job. Clarified zonal storage, PDB limits and the difference between a pool ceiling and Azure quota exhaustion.
+
+Passed 657 Python capacity cases, 16 selector and toleration combinations and 12 simulated CLI cases. Checked four Kubernetes objects against 1.33 schemas, GitLab CI schema, five Bash blocks, Markdown fences, 18 reference destinations and two neighboring chapter links. Terraform 1.12.2 formatting and backend-disabled initialization passed with the Chapter 071 configuration and AzureRM 4.40.0. Parsed combined HCL and checked pool argument names against tagged provider documentation.
+
+Full terraform validate was blocked by the local provider socket restriction. No Azure plan, apply, CI execution, live AKS scaling, Spot eviction, drain, storage or recovery tests were performed.
+
+Next review starts at Chapter 073.
 
 ## Chapter status
 
@@ -691,7 +699,7 @@ Next review starts at Chapter 072.
 | [069](14-amazon-eks/069-eks-security-workload-identity-observability-upgrade-operations.md) | Reviewed and corrected | Offline authorization, alert and inventory checks passed, live EKS testing pending |
 | [070](14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Reviewed and corrected | Offline recovery and delivery checks passed, live capstone pending |
 | [071](15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) | Reviewed and corrected | Offline checks passed, full provider and live AKS validation pending |
-| [072](15-azure-aks/072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md) | Pending | Unverified |
+| [072](15-azure-aks/072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md) | Reviewed and corrected | Offline capacity, placement and CLI checks passed, full provider and live tests pending |
 | [073](15-azure-aks/073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md) | Pending | Unverified |
 | [074](15-azure-aks/074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md) | Pending | Unverified |
 | [075](15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Pending | Unverified |
