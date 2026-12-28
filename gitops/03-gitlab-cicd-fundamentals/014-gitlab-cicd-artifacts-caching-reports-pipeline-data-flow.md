@@ -617,4 +617,6 @@ For enterprise use, classify artifacts, enforce access, review retention, and au
 - [Python hashlib](https://docs.python.org/3.12/library/hashlib.html)
 - [ElementTree XML](https://docs.python.org/3.12/library/xml.etree.elementtree.html)
 
-[Previous — Chapter 013](013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md) · [Next — Chapter 015 · Pipeline reliability capstone](015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md)
+---
+
+[← Previous · 013](013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md) · [GitOps index](../README.md) · [Next · 015 →](015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md)

@@ -132,7 +132,7 @@ Omitting automated sync leaves this Application manual. Namespace creation is al
 
 ## 8. Offline lab — Trace the four Applications
 
-Use the assembled Chapter 033 checkout with the following layout. Save section 7 and section 9 under the indicated paths. Use Python 3.10 or newer. Install PyYAML in your isolated Python environment and use either Helm version from Part 07.
+Use the assembled [Chapter 033](../07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) checkout with the following layout. Save section 7 and section 9 under the indicated paths. Use Python 3.10 or newer. Install PyYAML in your isolated Python environment and use either Helm version from Part 07.
 
 ```text
 demo-gitops/
@@ -570,10 +570,12 @@ Open risks/owners:
 - [Helm integration](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
 - [Projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
 - [Automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
-- [Resource health](https://argo-cd.readthedocs.io/en/stable/user-guide/health/)
+- [Resource health](https://argo-cd.readthedocs.io/en/stable/operator-manual/health/)
 - [High availability](https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/)
 - [Application specification](https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/)
 - [Sync options](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/)
 - [Application history](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_history/)
 
-**Next: Chapter 037 — Argo CD Installation, Namespaces, RBAC and Initial Configuration.**
+---
+
+[← Previous · 035](../07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md) · [GitOps index](../README.md) · [Next · 037 →](037-argocd-installation-namespaces-rbac-initial-configuration.md)

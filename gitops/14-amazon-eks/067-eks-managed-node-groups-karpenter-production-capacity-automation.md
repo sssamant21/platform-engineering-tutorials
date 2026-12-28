@@ -81,7 +81,7 @@ Autoscaling cannot compensate for incorrect Pod resource requests, missing subne
 
 ## 5. Prerequisites
 
-- Existing healthy EKS staging cluster from Chapter 066.
+- Existing healthy EKS staging cluster from [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md).
 - Approved EKS and Karpenter compatibility matrix.
 - Terraform-managed VPC, IAM, security groups and bootstrap node group.
 - Approved IAM roles for Karpenter controller and provisioned nodes.
@@ -119,7 +119,7 @@ The comparison rechecks the endpoint and CA against the earlier verified target.
 
 Use a small, highly available managed node group for platform-critical controllers. Spread nodes across approved AZs and use On-Demand capacity where appropriate.
 
-Within the Chapter 066 EKS module (21.0.0), add the system entry alongside the existing general entry. This excerpt shows only the new entry. Preserve the existing map and review the plan for unintended replacements and extra cost.
+Within the [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) EKS module (21.0.0), add the system entry alongside the existing general entry. This excerpt shows only the new entry. Preserve the existing map and review the plan for unintended replacements and extra cost.
 
 ~~~hcl
 eks_managed_node_groups = {
@@ -329,7 +329,7 @@ spec:
               memory: 1Gi
 ~~~
 
-Use an approved non-root image with a real digest and a working /ready endpoint on port 8080. The selector excludes Chapter 066 managed nodes. Ensure no other autoscaler advertises this label. ScheduleAnyway is a preference. Three replicas request 1.5 CPU and 1536 MiB. If a node has 1800m and 3072 MiB left after reservations and DaemonSets, it fits at most min(floor(1800/500), floor(3072/512)) = 3 replicas before other constraints. Seven replicas require at least three such nodes. Check Pod slots, subnet IPs and actual instance sizes separately. Hard zone constraints can cause Pods to remain Pending when EC2 capacity is unavailable in one AZ; choose strict versus preferred spread intentionally.
+Use an approved non-root image with a real digest and a working /ready endpoint on port 8080. The selector excludes [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) managed nodes. Ensure no other autoscaler advertises this label. ScheduleAnyway is a preference. Three replicas request 1.5 CPU and 1536 MiB. If a node has 1800m and 3072 MiB left after reservations and DaemonSets, it fits at most min(floor(1800/500), floor(3072/512)) = 3 replicas before other constraints. Seven replicas require at least three such nodes. Check Pod slots, subnet IPs and actual instance sizes separately. Hard zone constraints can cause Pods to remain Pending when EC2 capacity is unavailable in one AZ; choose strict versus preferred spread intentionally.
 
 ## 14. Capacity limits and safety rails
 
@@ -761,4 +761,4 @@ Evidence archive and owner:
 
 ---
 
-[Chapter 066 — EKS bootstrap](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) · [Chapter 068 — EKS networking and storage](068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md)
+[← Previous · 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) · [GitOps index](../README.md) · [Next · 068 →](068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md)

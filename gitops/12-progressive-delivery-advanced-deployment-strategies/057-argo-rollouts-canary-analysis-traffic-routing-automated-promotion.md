@@ -609,4 +609,4 @@ Delete only disposable staging resources. Inspect Services, VirtualServices, fin
 
 ---
 
-**Chapter 057 complete.** Next — [Chapter 058 — Blue-Green Deployment, Preview Validation and Zero-Downtime Cutover Operations](058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md).
+[← Previous · 056](056-progressive-delivery-fundamentals-canary-blue-green-release-risk.md) · [GitOps index](../README.md) · [Next · 058 →](058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md)

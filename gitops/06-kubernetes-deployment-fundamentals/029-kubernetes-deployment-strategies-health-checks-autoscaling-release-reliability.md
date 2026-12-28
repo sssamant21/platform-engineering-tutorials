@@ -371,7 +371,7 @@ CPU utilization is calculated relative to container **CPU requests**, not CPU li
 
 For this single-container Pod the 70% target corresponds to 70m CPU against a 100m request. With complete metrics, three ready Pods and mean utilization of 105%, the simplified recommendation is `ceil(3 × 105 / 70) = 5`. Tolerance, missing samples, unready Pods, scaling policies and stabilization can alter the outcome. Include CPU requests for relevant sidecars. The 300-second downscale window considers recent recommendations. It is not a guarantee of a scale-down exactly five minutes later.
 
-At six replicas plus one surge Pod the sample requests **700m CPU and 448Mi memory** with aggregate limits of **3500m CPU and 1792Mi memory**. The Chapter 026 example quota of four CPU cores in limits leaves only 500m before other workloads, terminating Pods and injected containers. Check both quota and placement.
+At six replicas plus one surge Pod the sample requests **700m CPU and 448Mi memory** with aggregate limits of **3500m CPU and 1792Mi memory**. The [Chapter 026](026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) example quota of four CPU cores in limits leaves only 500m before other workloads, terminating Pods and injected containers. Check both quota and placement.
 
 ```bash
 lab top pods -l app.kubernetes.io/name=demo-app
@@ -668,4 +668,6 @@ Open risks and owners:
 - [Rollout status](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/)
 - [Kubernetes 1.34 strict schemas](https://github.com/yannh/kubernetes-json-schema/tree/master/v1.34.0-standalone-strict)
 
-**Next: Chapter 030 — Kubernetes Deployment, Connectivity and Release Reliability Capstone**, completing Part 06.
+---
+
+[← Previous · 028](028-kubernetes-services-ingress-dns-application-connectivity-gitops.md) · [GitOps index](../README.md) · [Next · 030 →](030-kubernetes-deployment-connectivity-release-reliability-capstone.md)

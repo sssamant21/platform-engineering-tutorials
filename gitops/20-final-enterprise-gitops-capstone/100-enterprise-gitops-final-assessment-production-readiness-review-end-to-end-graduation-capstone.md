@@ -9,7 +9,7 @@
 
 ## 1. Graduation mission
 
-Defend the design from Chapter 096, reproduce the Chapter 097 release, demonstrate the controls from Chapter 098 and present measured recovery evidence from Chapter 099. Treat each chapter’s live acceptance record separately from its tutorial review status.
+Defend the design from [Chapter 096](096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md), reproduce the [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) release, demonstrate the controls from [Chapter 098](098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md) and present measured recovery evidence from [Chapter 099](099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md). Treat each chapter’s live acceptance record separately from its tutorial review status.
 
 **Graduation requires independently reviewed evidence of service delivery and recovery.**
 
@@ -60,9 +60,9 @@ Keep source, chart and platform bootstrap revisions distinct. Record their relat
 
 ## 5. Final exam environment
 
-Start with Chapter 099 Section 6. Have the assessor compare both site inventories, trusted endpoints, namespace UIDs, change window and safety contacts with the ticket. Run the standalone preflight under read-only credentials. Reject shared or production targets. Stop on unknown authority, failed user checks, lost telemetry or unexpected scope. Verify fault removal independently and preserve evidence before cleanup.
+Start with [Chapter 099](099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md) Section 6. Have the assessor compare both site inventories, trusted endpoints, namespace UIDs, change window and safety contacts with the ticket. Run the standalone preflight under read-only credentials. Reject shared or production targets. Stop on unknown authority, failed user checks, lost telemetry or unexpected scope. Verify fault removal independently and preserve evidence before cleanup.
 
-Chapter 097 supplies the synthetic-api Deployment and ClusterIP Service in enterprise-gitops-lab. Its /ready and /live probes do not exercise business writes. Require separate staging facilities for authenticated orders, progressive routing, telemetry, PostgreSQL recovery and failback. Reuse prior evidence only when the target, relevant versions, controls and approved validity window still match. Otherwise repeat the affected test under fresh authorization.
+[Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) supplies the synthetic-api Deployment and ClusterIP Service in enterprise-gitops-lab. Its /ready and /live probes do not exercise business writes. Require separate staging facilities for authenticated orders, progressive routing, telemetry, PostgreSQL recovery and failback. Reuse prior evidence only when the target, relevant versions, controls and approved validity window still match. Otherwise repeat the affected test under fresh authorization.
 
 ### Evidence contract
 
@@ -86,7 +86,7 @@ The assessor selects a release and follows it through all applicable tests. Reco
 
 ### Assessment Lab 03 — Terraform design and state
 
-**G0, G4.** Compare the CLI version, provider checksums and exact module revisions. Repeat Chapter 097 Labs 03–05 in separate validation and remote planning workspaces. Inspect backend identity, state key, locking and drift.
+**G0, G4.** Compare the CLI version, provider checksums and exact module revisions. Repeat [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) Labs 03–05 in separate validation and remote planning workspaces. Inspect backend identity, state key, locking and drift.
 
 **Pass evidence.** Show an independently reviewed plan without exposing state. The dependency lock file covers providers. Pin modules separately.
 
@@ -104,7 +104,7 @@ The assessor selects a release and follows it through all applicable tests. Reco
 
 ### Assessment Lab 06 — Helm release validation
 
-**G4.** From a clean checkout of the approved chart commit, repeat Chapter 097 lint and render with release capstone-lab, namespace enterprise-gitops-lab and chart defaults. Run its verifier against the approved digest.
+**G4.** From a clean checkout of the approved chart commit, repeat [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) lint and render with release capstone-lab, namespace enterprise-gitops-lab and chart defaults. Run its verifier against the approved digest.
 
 **Pass evidence.** Compare the two expected objects with Argo CD output. Include server dry-run results from a separately authorized lab identity and explain admission changes.
 
@@ -122,7 +122,7 @@ The assessor selects a release and follows it through all applicable tests. Reco
 
 ### Assessment Lab 09 — Network and secret boundary
 
-**G3.** Repeat Chapter 098 client and namespace tests over new connections. Rotate a synthetic provider marker and verify controller refresh, process adoption and denial for an unrelated identity.
+**G3.** Repeat [Chapter 098](098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md) client and namespace tests over new connections. Rotate a synthetic provider marker and verify controller refresh, process adoption and denial for an unrelated identity.
 
 **Pass evidence.** Record actual network outcomes and marker versions without revealing secret content.
 
@@ -140,7 +140,7 @@ The assessor selects a release and follows it through all applicable tests. Reco
 
 ### Assessment Lab 12 — Release canary and rollback
 
-**G5, G6.** Compare matched cohorts using Chapter 098. Challenge stale evidence and observe a controlled abort. Check schema compatibility before restoring traffic or repinning the prior approved chart.
+**G5, G6.** Compare matched cohorts using [Chapter 098](098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md). Challenge stale evidence and observe a controlled abort. Check schema compatibility before restoring traffic or repinning the prior approved chart.
 
 **Pass evidence.** Prove the prior digest serves the transaction without duplicate effects. A rolling Deployment alone cannot demonstrate weighted canary routing.
 
@@ -164,7 +164,7 @@ The assessor selects a release and follows it through all applicable tests. Reco
 
 ### Assessment Lab 16 — Regional DR and failback
 
-**G8.** Use Chapter 099’s independent timeline, authenticated secondary transactions and verified checkpoint. Compare measured duration and gap to the approved limits. Reconcile recovery-site writes before reverse promotion.
+**G8.** Use [Chapter 099](099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md)’s independent timeline, authenticated secondary transactions and verified checkpoint. Compare measured duration and gap to the approved limits. Reconcile recovery-site writes before reverse promotion.
 
 **Pass evidence.** Show both objectives met, verified reverse fencing, parity and sustained service after failback.
 
@@ -294,7 +294,7 @@ assert assess(rows, gates, 1, True) == (100, "BLOCKED")
 assert assess(rows, gates, 0, False) == (100, "AWAITING SIGNOFF")
 ```
 
-For example, the Chapter 099 timeline gives 19 minutes of interruption and a two-minute recovery gap against illustrative limits of 20 and five minutes. Replacing the checkpoint with 11:57 UTC moves the gap to seven minutes. G8 then fails even with perfect documentation. A successful offline calculation alone leaves the live gate unverified.
+For example, the [Chapter 099](099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md) timeline gives 19 minutes of interruption and a two-minute recovery gap against illustrative limits of 20 and five minutes. Replacing the checkpoint with 11:57 UTC moves the gap to seven minutes. G8 then fails even with perfect documentation. A successful offline calculation alone leaves the live gate unverified.
 
 ## 10. Practical oral-board questions
 
@@ -402,3 +402,7 @@ This chapter concludes the **100-chapter Enterprise GitOps curriculum**. Graduat
 - [PostgreSQL failover](https://www.postgresql.org/docs/current/warm-standby-failover.html)
 - [Disaster recovery objectives](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
 - [SLO alerting](https://sre.google/workbook/alerting-on-slos/)
+
+---
+
+[← Previous · 099](099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md) · [GitOps index](../README.md)

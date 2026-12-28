@@ -205,13 +205,13 @@ lab_kube get clusterrolebindings -o json |
     [.metadata.name,.roleRef.name] | @tsv'
 ```
 
-Inspect namespace RoleBindings and follow role references to the actual verbs and resources. Use Chapter 046 section 13 to verify destination identity and group impersonation. Test the ability to manage ConfigMaps in the dedicated namespace and absence of unauthorized rights elsewhere. A failed impersonation request is inconclusive. An allowed authorization decision does not guarantee admission.
+Inspect namespace RoleBindings and follow role references to the actual verbs and resources. Use [Chapter 046](046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md) section 13 to verify destination identity and group impersonation. Test the ability to manage ConfigMaps in the dedicated namespace and absence of unauthorized rights elsewhere. A failed impersonation request is inconclusive. An allowed authorization decision does not guarantee admission.
 
 Map ingress and egress for Git, charts, DNS, Kubernetes API, Redis, identity, telemetry and inter-component traffic before enforcing NetworkPolicy. Verify CNI enforcement and test both permitted and blocked paths. Review non-root execution, capability drops, seccomp, volume permissions and read-only root filesystems against each image and its required writable paths.
 
 ## 8. Repository, Helm and plugin supply-chain security
 
-For the existing Chapter 045 release, use an authorized platform review session, separate from the tenant user. Privately verify both ordered sources, the immutable package digest, values commit, signed image and rendered target resources. Inspect repository credential template prefixes and overlapping matches. Verify trust roots and host keys. Protect plugin definitions and isolate plugin processes, filesystem access, egress and credentials.
+For the existing [Chapter 045](../09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md) release, use an authorized platform review session, separate from the tenant user. Privately verify both ordered sources, the immutable package digest, values commit, signed image and rendered target resources. Inspect repository credential template prefixes and overlapping matches. Verify trust roots and host keys. Protect plugin definitions and isolate plugin processes, filesystem access, egress and credentials.
 
 ```bash
 lab_argo app get demo-app-staging --app-namespace argocd -o json |
@@ -542,4 +542,6 @@ Record each control as PASS, FAIL or NOT TESTED with an owner, UTC time and reda
 - [Diff customization](https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/)
 - [Private repository credentials](https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/)
 
-**Next — [Chapter 049, Argo CD Multi-Cluster Access, Credential Management and Secure Fleet Operations](049-argocd-multicluster-access-credential-management-secure-fleet-operations.md).**
+---
+
+[← Previous · 047](047-argocd-high-availability-scaling-production-resilience.md) · [GitOps index](../README.md) · [Next · 049 →](049-argocd-multicluster-access-credential-management-secure-fleet-operations.md)

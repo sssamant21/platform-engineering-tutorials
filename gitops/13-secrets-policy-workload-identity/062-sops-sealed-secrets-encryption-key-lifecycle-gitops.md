@@ -644,4 +644,4 @@ Never include private keys, plaintext secret values or decrypted manifests in ev
 
 ---
 
-**Chapter 062 complete.** Next — [Chapter 063 — Kubernetes Admission Policies, OPA Gatekeeper and Kyverno for GitOps Security](063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md).
+[← Previous · 061](061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md) · [GitOps index](../README.md) · [Next · 063 →](063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md)

@@ -234,13 +234,13 @@ Run the manual job with a valid upstream artifact. Match its commit and change I
 
 ### Lab 11 — Clean-room restore
 
-Use the isolated ConfigMap exercise from Chapter 092. Select the exact backup and explicitly limit source namespace and resource types. Exclude cluster resources. Verify the empty destination, distinct storage and blocked production connectivity before a separately approved restore.
+Use the isolated ConfigMap exercise from [Chapter 092](092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md). Select the exact backup and explicitly limit source namespace and resource types. Exclude cluster resources. Verify the empty destination, distinct storage and blocked production connectivity before a separately approved restore.
 
 **Acceptance.** Namespace mapping renames targets but does not filter the backup. Check skipped items, errors, warnings and marker contents. Record database recovery separately.
 
 ### Lab 12 — Data consistency verification
 
-At a common checkpoint compare ordered committed IDs against the independent ledger from Chapter 093. Compare canonical row hashes, totals and referential invariants. Inject a changed amount while keeping counts equal.
+At a common checkpoint compare ordered committed IDs against the independent ledger from [Chapter 093](093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md). Compare canonical row hashes, totals and referential invariants. Inject a changed amount while keeping counts equal.
 
 **Acceptance.** Detect the alteration and quarantine the result. Obtain data-owner signoff only after reconciliation.
 
@@ -437,4 +437,6 @@ Remove only explicitly labeled disposable resources after verifying original tra
 - [Velero restore behavior (check installed version)](https://velero.io/docs/main/restore-reference/)
 - [Google Cloud recovery planning](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
 
-**Next:** Chapter 095 — Enterprise GitOps Reliability, Disaster Recovery and Operational Resilience Capstone.
+---
+
+[← Previous · 093](093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md) · [GitOps index](../README.md) · [Next · 095 →](095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md)

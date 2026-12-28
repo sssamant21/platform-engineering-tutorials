@@ -73,7 +73,7 @@ namespace: demo-staging
 team: platform-sre
 ~~~
 
-Use Chapter 082 inventory IDs. This is a bounded metric label example. Map OpenTelemetry service.name to service_name at the metrics boundary when needed. Keep commit SHAs in release events, traces or controlled logs. Exclude secrets and personal data from all signals. Estimate series growth across label combinations and histogram buckets.
+Use [Chapter 082](082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md) inventory IDs. This is a bounded metric label example. Map OpenTelemetry service.name to service_name at the metrics boundary when needed. Keep commit SHAs in release events, traces or controlled logs. Exclude secrets and personal data from all signals. Estimate series growth across label combinations and histogram buckets.
 
 ## 5. OpenTelemetry collection strategy
 
@@ -361,7 +361,7 @@ For a single-writer drill use an independent ledger of sequenced synthetic commi
 
 - Observed recovery gap equals disruption time minus the verified recovery point for this stopped-write drill. Backup completion time can overstate freshness.
 - Observed downtime equals validated client recovery time minus disruption time. Include approval, provisioning, restore and cutover delays.
-- With a 09:48 point, 10:00 interruption and 10:52 validated recovery on the same UTC day, the gap is 12 minutes and downtime is 52 minutes. These meet Chapter 080's illustrative 15- and 60-minute limits. Missing timestamps, clock ambiguity or failed integrity checks prevent acceptance.
+- With a 09:48 point, 10:00 interruption and 10:52 validated recovery on the same UTC day, the gap is 12 minutes and downtime is 52 minutes. These meet [Chapter 080](../16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md)'s illustrative 15- and 60-minute limits. Missing timestamps, clock ambiguity or failed integrity checks prevent acceptance.
 
 A snapshot may be crash-consistent rather than application-consistent. Use database-native backups, WAL/binlog/oplog or approved replication as appropriate.
 
@@ -763,4 +763,4 @@ Never include secret values, bearer tokens, privileged kubeconfigs or private ke
 
 ---
 
-**Chapter 084 complete.** Next: **Chapter 085 — Multi-Cloud GitOps Enterprise Operations, Reliability and Disaster Recovery Capstone**, completing Part 17.
+[← Previous · 083](083-multicloud-workload-identity-secrets-network-security-policy-enforcement.md) · [GitOps index](../README.md) · [Next · 085 →](085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md)

@@ -78,7 +78,7 @@ Use one test identity per row. These are the entire intended Application grants 
 | `platform-demo-release-operators` | Staging | Staging |
 | Unmapped user | None | None |
 
-No listed identity can sync Production, edit Applications or manage the platform. Keep privileged administration and emergency recovery separate. The platform owner must preserve a tested recovery route. This policy replaces the earlier training example for offline testing. Combining it with Chapter 037's production grant would change the expected results.
+No listed identity can sync Production, edit Applications or manage the platform. Keep privileged administration and emergency recovery separate. The platform owner must preserve a tested recovery route. This policy replaces the earlier training example for offline testing. Combining it with [Chapter 037](../08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.md)'s production grant would change the expected results.
 
 Sync permission alone does not enforce a change approval, select a safe revision or constrain the destination namespace. Review who can alter Git, the parent template and child specs. Protect explicit revision syncs using the installed version's override controls and an authorized workflow. Never grant extra permissions simply to make a lab pass.
 
@@ -558,4 +558,6 @@ Mark live checks NOT TESTED until verified with real test identities. Offline po
 - [kubectl auth can-i](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
 - [Kubernetes service accounts](https://kubernetes.io/docs/concepts/security/service-accounts/)
 
-**Next — [Chapter 047, Argo CD High Availability, Scaling and Production Resilience](047-argocd-high-availability-scaling-production-resilience.md).**
+---
+
+[← Previous · 045](../09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md) · [GitOps index](../README.md) · [Next · 047 →](047-argocd-high-availability-scaling-production-resilience.md)

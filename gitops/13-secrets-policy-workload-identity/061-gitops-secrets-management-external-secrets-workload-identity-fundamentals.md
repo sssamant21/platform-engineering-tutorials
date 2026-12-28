@@ -703,4 +703,4 @@ Do not archive plaintext credentials, Secret YAML with data, tokens, or unredact
 
 ---
 
-**Chapter 061 complete.** Next — [Chapter 062 — SOPS, Sealed Secrets and Encryption Key Lifecycle for GitOps](062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md).
+[← Previous · 060](../12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md) · [GitOps index](../README.md) · [Next · 062 →](062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md)

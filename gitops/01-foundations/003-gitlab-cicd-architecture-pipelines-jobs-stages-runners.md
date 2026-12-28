@@ -345,4 +345,6 @@ Useful diagnostics:
 - [Python compileall](https://docs.python.org/3.12/library/compileall.html)
 - [Python tarfile CLI](https://docs.python.org/3.12/library/tarfile.html#command-line-interface)
 
-[Previous — Chapter 002](002-git-gitlab-repositories-branching-merge-request-governance.md) · [Next — Chapter 004 · Variables, secrets, artifacts and caching](004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md)
+---
+
+[← Previous · 002](002-git-gitlab-repositories-branching-merge-request-governance.md) · [GitOps index](../README.md) · [Next · 004 →](004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md)

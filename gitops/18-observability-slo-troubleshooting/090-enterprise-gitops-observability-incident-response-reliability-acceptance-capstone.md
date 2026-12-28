@@ -130,7 +130,7 @@ Do not commit kubeconfigs, CI secrets, cloud tokens, decoded Kubernetes Secrets,
 
 ## 6. Preflight and evidence capture
 
-Use the incident-context.sh helper from Chapter 088 Section 5 in a trusted directory. Set LAB_CONFIG to a trusted kubeconfig and supply MGMT_CONTEXT, MGMT_UID, WORKLOAD_CONTEXT and WORKLOAD_UID from independently approved inventory. Each UID identifies the corresponding kube-system namespace. Verify cloud identity and TLS separately. Run the Bash script once per workload cluster. The example assumes a central management cluster.
+Use the incident-context.sh helper from [Chapter 088](088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) Section 5 in a trusted directory. Set LAB_CONFIG to a trusted kubeconfig and supply MGMT_CONTEXT, MGMT_UID, WORKLOAD_CONTEXT and WORKLOAD_UID from independently approved inventory. Each UID identifies the corresponding kube-system namespace. Verify cloud identity and TLS separately. Run the Bash script once per workload cluster. The example assumes a central management cluster.
 
 ~~~bash
 source ./incident-context.sh || exit 1
@@ -181,7 +181,7 @@ service.version: demo-2026-12
 k8s.namespace.name: demo-staging
 ~~~
 
-These resource attributes describe logs and traces. Reuse Chapter 086's Service and ServiceMonitor for the bounded Prometheus labels service_name, environment, cluster_id, provider and region. Keep revision and trace IDs out of high-volume metric dimensions.
+These resource attributes describe logs and traces. Reuse [Chapter 086](086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md)'s Service and ServiceMonitor for the bounded Prometheus labels service_name, environment, cluster_id, provider and region. Keep revision and trace IDs out of high-volume metric dimensions.
 
 ## 9. Prometheus metrics
 
@@ -294,11 +294,11 @@ Consumed budget = 25%
 Remaining budget = 750 bad requests
 ~~~
 
-Here availability is 99.975%. Remaining allowance changes as the rolling population changes. Divide the observed bad fraction by 0.001 for burn. Use Chapter 087's matching 30-day increases and check complete coverage. Never present a short replay as 30 days of compliance. Missing counters or zero traffic leave the SLI unknown.
+Here availability is 99.975%. Remaining allowance changes as the rolling population changes. Divide the observed bad fraction by 0.001 for burn. Use [Chapter 087](087-gitops-slis-slos-error-budgets-reliability-alerting.md)'s matching 30-day increases and check complete coverage. Never present a short replay as 30 days of compliance. Missing counters or zero traffic leave the SLI unknown.
 
 ## 14. Burn-rate alert
 
-Save as capstone.yml for an isolated Prometheus test instance. These rules reuse Chapter 087 names. Do not load duplicate recording or alert rules alongside existing groups. Each ratio is scoped to a cluster. Both windows must exceed 14.4 times the 0.001 allowance. No denominator floor is applied.
+Save as capstone.yml for an isolated Prometheus test instance. These rules reuse [Chapter 087](087-gitops-slis-slos-error-budgets-reliability-alerting.md) names. Do not load duplicate recording or alert rules alongside existing groups. Each ratio is scoped to a cluster. Both windows must exceed 14.4 times the 0.001 allowance. No denominator floor is applied.
 
 ~~~yaml
 groups:
@@ -401,7 +401,7 @@ SLO + synthetic + data checks
   promote  stop and investigate
 ~~~
 
-Use Chapter 087's protected collector and canary validator. Verify the candidate revision, runtime digest, pipeline, cluster and complete observation period. Require independent approval before advancing. If evidence is missing, stale or mismatched, stop. An emergency exception needs separate authorization, expiry, compensating controls and an audit trail. Keep the original failed result.
+Use [Chapter 087](087-gitops-slis-slos-error-budgets-reliability-alerting.md)'s protected collector and canary validator. Verify the candidate revision, runtime digest, pipeline, cluster and complete observation period. Require independent approval before advancing. If evidence is missing, stale or mismatched, stop. An emergency exception needs separate authorization, expiry, compensating controls and an audit trail. Keep the original failed result.
 
 ## 16. Argo CD drift and release evidence
 
@@ -415,7 +415,7 @@ Dashboards must show source freshness, owner, affected environment and runbook.
 
 ## 18. Alerting and escalation
 
-Route severity=page and severity=ticket to designated test receivers. Inspect grouping and inhibition by service, environment and cluster. Verify human acknowledgement and escalation through the on-call integration using Chapter 089. Record notification delivery and acknowledgement separately. Test resolved messages on a receiver configured to send them.
+Route severity=page and severity=ticket to designated test receivers. Inspect grouping and inhibition by service, environment and cluster. Verify human acknowledgement and escalation through the on-call integration using [Chapter 089](089-gitops-production-incident-response-oncall-operations-reliability-game-days.md). Record notification delivery and acknowledgement separately. Test resolved messages on a receiver configured to send them.
 
 Do not silence broad alert groups to make a game day appear successful.
 
@@ -463,7 +463,7 @@ This plan needs a separate fault harness with a tested independent stop and auto
 
 Start with 60 healthy minutes. At 100 eligible requests per minute, each rolling hour contains 6,000 requests. Four minutes of evenly distributed faults yield 80/6,000 = 1.33% in the long window, below the 1.44% threshold. At five minutes the long window reaches 100/6,000 = 1.67% and the short window reaches 100/500 = 20%. Both exceed the threshold. These are ledger estimates. Scrape alignment, rate extrapolation and evaluation timing can shift the actual firing time. A 2% fault lasting only ten minutes would yield just 20/6,000 = 0.33% in the long window, unlike the sustained Section 14 fixture.
 
-Stop injection immediately on any abort condition, once firing is confirmed, or if detection misses seven minutes. Ten minutes is a hard safety ceiling. Do not keep faults active while waiting for human acknowledgement. Verify removal through independent probes and inspect controls in both unaffected clusters. A missed deadline fails the exercise. Treat slow successful requests separately using Chapter 089's latency drill.
+Stop injection immediately on any abort condition, once firing is confirmed, or if detection misses seven minutes. Ten minutes is a hard safety ceiling. Do not keep faults active while waiting for human acknowledgement. Verify removal through independent probes and inspect controls in both unaffected clusters. A missed deadline fails the exercise. Treat slow successful requests separately using [Chapter 089](089-gitops-production-incident-response-oncall-operations-reliability-game-days.md)'s latency drill.
 
 ## 22. Root cause analysis model
 
@@ -471,7 +471,7 @@ Separate trigger, technical failure mechanism, contributing conditions, detectio
 
 ## 23. Data safety
 
-Backups must be application-consistent where required. A snapshot success is not equivalent to a verified restore. Verify a restore to separate storage using a commit ledger, logical checksum and application invariants. If a single-writer recovery is required, follow Chapter 085. Verify the former writer cannot commit after reconnecting before promotion. Remain read-only on uncertainty. Keep the Section 21 drill free of database failover.
+Backups must be application-consistent where required. A snapshot success is not equivalent to a verified restore. Verify a restore to separate storage using a commit ledger, logical checksum and application invariants. If a single-writer recovery is required, follow [Chapter 085](../17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md). Verify the former writer cannot commit after reconnecting before promotion. Remain read-only on uncertainty. Keep the Section 21 drill free of database failover.
 
 ## 24. FinOps and telemetry governance
 
@@ -672,7 +672,7 @@ All mandatory controls must pass: customer-impacting regression detected, releas
 
 1. Deploy signed synthetic release through GitLab.
 2. Verify the placement guard offline with Lab N. Keep the real fleet unchanged.
-3. Run the successful-but-slow latency exercise from Chapter 089 and restore baseline.
+3. Run the successful-but-slow latency exercise from [Chapter 089](089-gitops-production-incident-response-oncall-operations-reliability-game-days.md) and restore baseline.
 4. Separately run the Section 21 failure drill. Verify both burn windows and the test page.
 5. Declare the exercise incident, hold wave two and trace the affected requests.
 6. Stop faults under the agreed limits and restore the approved canary through reviewed GitOps.
@@ -881,4 +881,6 @@ Record each mandatory control from Section 25 with its evidence link and reviewe
 
 **Chapter 090 complete — Part 18: Observability, SLOs and Troubleshooting complete (086–090).**
 
-**Next:** Chapter 091 — Enterprise GitOps Reliability Engineering, High Availability and Resilience Architecture, beginning Part 19.
+---
+
+[← Previous · 089](089-gitops-production-incident-response-oncall-operations-reliability-game-days.md) · [GitOps index](../README.md) · [Next · 091 →](../19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.md)

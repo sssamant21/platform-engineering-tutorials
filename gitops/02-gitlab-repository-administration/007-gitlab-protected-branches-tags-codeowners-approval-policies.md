@@ -390,4 +390,6 @@ Use protected paths, appropriate reviewer separation, automated policy validatio
 - [Git tags](https://git-scm.com/docs/git-tag)
 - [Git push refspecs](https://git-scm.com/docs/git-push)
 
-[Previous — Chapter 006](006-enterprise-gitlab-groups-projects-access-control.md) · [Next — Chapter 008 · Merge requests, branching strategies and release governance](008-gitlab-merge-request-workflows-branching-strategies-release-governance.md)
+---
+
+[← Previous · 006](006-enterprise-gitlab-groups-projects-access-control.md) · [GitOps index](../README.md) · [Next · 008 →](008-gitlab-merge-request-workflows-branching-strategies-release-governance.md)

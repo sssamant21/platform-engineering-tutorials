@@ -648,4 +648,6 @@ Open issues and owners:
 - [Merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
 - [Job artifacts](https://docs.gitlab.com/ci/jobs/job_artifacts/)
 
-**Next: Chapter 019 — GitLab CI/CD Pipeline Testing, Quality Gates, Security Scanning and Failure Recovery.**
+---
+
+[← Previous · 017](017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md) · [GitOps index](../README.md) · [Next · 019 →](019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md)

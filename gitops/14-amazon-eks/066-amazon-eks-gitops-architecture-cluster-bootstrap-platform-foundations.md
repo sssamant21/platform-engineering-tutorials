@@ -1029,4 +1029,4 @@ Evidence archive and owner:
 
 ---
 
-**Chapter 066 complete.** Next — [Chapter 067 — EKS Managed Node Groups, Karpenter and Production Capacity Automation](067-eks-managed-node-groups-karpenter-production-capacity-automation.md).
+[← Previous · 065](../13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.md) · [GitOps index](../README.md) · [Next · 067 →](067-eks-managed-node-groups-karpenter-production-capacity-automation.md)

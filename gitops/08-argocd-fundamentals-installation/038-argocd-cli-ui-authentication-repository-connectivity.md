@@ -125,7 +125,7 @@ lab_argo version
 lab_argo account can-i get applications demo-platform/demo-app-dev
 ```
 
-Expect the Chapter 037 Dev operator to receive permission for this Application. Stop if the account, groups or server are unexpected. Keep identity output private. The Kubernetes context and Argo CD CLI context are independent. Avoid passwords in arguments and never share the CLI config file. After completing the API exercises follow section 20 for logout.
+Expect the [Chapter 037](037-argocd-installation-namespaces-rbac-initial-configuration.md) Dev operator to receive permission for this Application. Stop if the account, groups or server are unexpected. Keep identity output private. The Kubernetes context and Argo CD CLI context are independent. Avoid passwords in arguments and never share the CLI config file. After completing the API exercises follow section 20 for logout.
 
 ## 7. Read-only Application operations
 
@@ -193,7 +193,7 @@ An operator may be allowed to view an Application but not sync it. A GitLab main
 
 ## 10. Inspect RBAC configuration safely
 
-The Chapter 037 groups have no Project or repository grants and no implied Kubernetes permissions. Authorized platform administrators can check the default policy and claim scopes without dumping entire ConfigMaps.
+The [Chapter 037](037-argocd-installation-namespaces-rbac-initial-configuration.md) groups have no Project or repository grants and no implied Kubernetes permissions. Authorized platform administrators can check the default policy and claim scopes without dumping entire ConfigMaps.
 
 ```bash
 lab_kube get configmap argocd-rbac-cm -n argocd \
@@ -352,7 +352,7 @@ The source path is relative to the Git repository root; Helm `valueFiles` paths 
 
 ## 17. Validate the chart offline
 
-In a disposable copy of the reviewed Chapter 033 checkout, run from the repository root. The local commands use repository-root paths. Section 16 uses chart-relative paths. Record the source commit and compare it with the Application's resolved revision.
+In a disposable copy of the reviewed [Chapter 033](../07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) checkout, run from the repository root. The local commands use repository-root paths. Section 16 uses chart-relative paths. Record the source commit and compare it with the Application's resolved revision.
 
 ```bash
 (
@@ -370,7 +370,7 @@ In a disposable copy of the reviewed Chapter 033 checkout, run from the reposito
 )
 ```
 
-The final command uses the Chapter 036 trace script, example Application and Project, Python 3.10+ and PyYAML. It expects the training URL and branch. Run it against the training fixtures before adapting those literals to an approved repository. Keep the sibling library available and confirm the lock and source revision. A remote dependency would require a separate verified cache or registry.
+The final command uses the [Chapter 036](036-argocd-architecture-gitops-reconciliation-core-components.md) trace script, example Application and Project, Python 3.10+ and PyYAML. It expects the training URL and branch. Run it against the training fixtures before adapting those literals to an approved repository. Keep the sibling library available and confirm the lock and source revision. A remote dependency would require a separate verified cache or registry.
 
 If this fails, fix the chart or values before investigating Kubernetes. If offline rendering passes but Argo CD fails, focus on repo-server environment, credentials, network access, dependency registry access, plugin/tool versions or Application configuration.
 
@@ -559,4 +559,6 @@ Final decision: PASS / NOT READY / NOT TESTED
 - [GitLab deploy tokens](https://docs.gitlab.com/user/project/deploy_tokens/)
 - [GitLab deploy keys](https://docs.gitlab.com/user/project/deploy_keys/)
 
-**Next: Chapter 039 — Argo CD Application Creation, Synchronization, Health and Drift Detection.**
+---
+
+[← Previous · 037](037-argocd-installation-namespaces-rbac-initial-configuration.md) · [GitOps index](../README.md) · [Next · 039 →](039-argocd-application-creation-synchronization-health-drift-detection.md)

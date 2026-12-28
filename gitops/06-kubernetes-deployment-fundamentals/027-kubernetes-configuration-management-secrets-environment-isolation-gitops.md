@@ -56,7 +56,7 @@ Ordinary ConfigMap and Secret volume updates propagate eventually. A `subPath` m
 ## 4. Hands-on lab prerequisites
 
 - Use a fresh, authorized `demo-dev` sandbox, Bash, Python 3.12, curl and kubectl. Use a separate checkout for this chapter. Create `src/`, `tests/` and `k8s/`.
-- Verify the namespace controls from Chapter 026. Stop if any lab names or matching Pod labels are already in use. Do not update Chapter 026 or GitOps-managed resources in place.
+- Verify the namespace controls from [Chapter 026](026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md). Stop if any lab names or matching Pod labels are already in use. Do not update [Chapter 026](026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) or GitOps-managed resources in place.
 - Use the new image built in section 5. Private registries need approved pull access for the dedicated ServiceAccount.
 - Use one Bash session for cluster commands. Compare the displayed API endpoint to your training inventory and keep kubeconfig unchanged.
 
@@ -721,4 +721,6 @@ Open risks and owners:
 - [AKS workload identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
 - [GKE workload identity](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 
-**Next: Chapter 028 — Kubernetes Services, Ingress, DNS and Application Connectivity for GitOps.**
+---
+
+[← Previous · 026](026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) · [GitOps index](../README.md) · [Next · 028 →](028-kubernetes-services-ingress-dns-application-connectivity-gitops.md)

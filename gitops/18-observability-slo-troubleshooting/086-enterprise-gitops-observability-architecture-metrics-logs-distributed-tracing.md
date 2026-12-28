@@ -76,7 +76,7 @@ service.version: git-sha-placeholder
 team: platform-sre
 ~~~
 
-Use these OpenTelemetry resource attributes for logs and traces. The team field is a local convention. Treat service.version as the deployed build version. Record the separate GitOps revision in deployment events. For Prometheus use the bounded Chapter 084 labels service_name, environment, cluster_id, provider and region. Map them explicitly using the Service in Section 12. Do not assume automatic renaming. Keep service.version, commit hashes, trace IDs, request IDs, raw URLs and Pod UIDs out of high-volume metric dimensions. Access-control logs and traces and exclude customer data.
+Use these OpenTelemetry resource attributes for logs and traces. The team field is a local convention. Treat service.version as the deployed build version. Record the separate GitOps revision in deployment events. For Prometheus use the bounded [Chapter 084](../17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) labels service_name, environment, cluster_id, provider and region. Map them explicitly using the Service in Section 12. Do not assume automatic renaming. Keep service.version, commit hashes, trace IDs, request IDs, raw URLs and Pod UIDs out of high-volume metric dimensions. Access-control logs and traces and exclude customer data.
 
 ## 6. GitLab CI/CD observability
 
@@ -170,7 +170,7 @@ spec:
       path: /metrics
 ~~~
 
-Reuse Chapter 084 resources if already present. Avoid a second scrape of the same endpoint. Substitute approved per-cluster labels. The demo-api Pod must expose /metrics on TCP 9090. This example uses HTTP on an isolated synthetic network. Restrict traffic to approved scrapers and configure trusted HTTPS when required.
+Reuse [Chapter 084](../17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) resources if already present. Avoid a second scrape of the same endpoint. Substitute approved per-cluster labels. The demo-api Pod must expose /metrics on TCP 9090. This example uses HTTP on an isolated synthetic network. Restrict traffic to approved scrapers and configure trusted HTTPS when required.
 
 1. Verify the installed Prometheus instance selects the monitoring namespace and ServiceMonitor labels. Add any required release label to the monitor.
 2. The monitor selects Services in demo-staging by observability. The Service selects Pods by app. The endpoint references the Service port name.
@@ -231,7 +231,7 @@ The batch trigger is 256 spans and the maximum batch size is 512 spans. Neither 
 
 ## 15. PromQL essentials
 
-Use the Chapter 084 demo_requests_total counter. Initialize both good and bad outcome series for every target, increment exactly once per eligible request, and include timeouts in the bad outcome at the chosen measurement boundary. The classic latency histogram below is an additional application metric in seconds. Run each query separately.
+Use the [Chapter 084](../17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) demo_requests_total counter. Initialize both good and bad outcome series for every target, increment exactly once per eligible request, and include timeouts in the bad outcome at the chosen measurement boundary. The classic latency histogram below is an additional application metric in seconds. Run each query separately.
 
 **Eligible requests per second**
 
@@ -264,7 +264,7 @@ Apply rate before aggregation to handle counter resets per target. Keep le for c
 
 ## 16. Alert rule example
 
-This native Prometheus rule warns when the five-minute bad fraction stays above 5% with at least 100 estimated requests per window. It complements Chapter 084's multi-window SLO alert. Save the groups document as rules.yml. With Prometheus Operator, place groups under spec of a selected PrometheusRule.
+This native Prometheus rule warns when the five-minute bad fraction stays above 5% with at least 100 estimated requests per window. It complements [Chapter 084](../17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md)'s multi-window SLO alert. Save the groups document as rules.yml. With Prometheus Operator, place groups under spec of a selected PrometheusRule.
 
 ~~~yaml
 groups:
@@ -749,4 +749,6 @@ Cost, owner and approval:
 
 **Chapter 086 complete — Part 18 started.**
 
-**Next:** Chapter 087 — GitOps Service-Level Indicators, SLOs, Error Budgets and Reliability Alerting.
+---
+
+[← Previous · 085](../17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md) · [GitOps index](../README.md) · [Next · 087 →](087-gitops-slis-slos-error-budgets-reliability-alerting.md)

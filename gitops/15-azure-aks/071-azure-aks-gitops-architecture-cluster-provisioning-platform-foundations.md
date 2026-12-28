@@ -933,4 +933,4 @@ Owner and reviewer:
 
 ---
 
-[Chapter 070 — EKS recovery capstone](../14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) · [Chapter 072 — AKS capacity management](072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md)
+[← Previous · 070](../14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) · [GitOps index](../README.md) · [Next · 072 →](072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md)

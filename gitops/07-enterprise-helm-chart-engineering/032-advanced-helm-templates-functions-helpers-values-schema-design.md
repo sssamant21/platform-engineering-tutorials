@@ -42,7 +42,7 @@ Helm template functions generate text, not validated Kubernetes objects. A chart
 
 ## 3. Lab directory
 
-Extend Chapter 031's chart:
+Extend [Chapter 031](031-helm-architecture-charts-templates-values-fundamentals.md)'s chart:
 
 ```text
 charts/demo-app/
@@ -70,7 +70,7 @@ tests/
     └── invalid-network.yaml
 ```
 
-Use the Chapter 031 chart as the starting point; keep its Service and ServiceAccount templates. Append section 6 to the defaults, replace the named files and prepend section 13 to the new Deployment before running any checks. Work in a separate copy with synthetic values.
+Use the [Chapter 031](031-helm-architecture-charts-templates-values-fundamentals.md) chart as the starting point; keep its Service and ServiceAccount templates. Append section 6 to the defaults, replace the named files and prepend section 13 to the new Deployment before running any checks. Work in a separate copy with synthetic values.
 
 ## 4. Understand template context and scope
 
@@ -118,7 +118,7 @@ Helm template functions generate text, not validated Kubernetes objects. A chart
 
 ## 3. Lab directory
 
-Extend Chapter 031's chart:
+Extend [Chapter 031](031-helm-architecture-charts-templates-values-fundamentals.md)'s chart:
 
 ```text
 charts/demo-app/
@@ -146,7 +146,7 @@ tests/
     └── invalid-network.yaml
 ```
 
-Use the Chapter 031 chart as the starting point; keep its Service and ServiceAccount templates. Append section 6 to the defaults, replace the named files and prepend section 13 to the new Deployment before running any checks. Work in a separate copy with synthetic values.
+Use the [Chapter 031](031-helm-architecture-charts-templates-values-fundamentals.md) chart as the starting point; keep its Service and ServiceAccount templates. Append section 6 to the defaults, replace the named files and prepend section 13 to the new Deployment before running any checks. Work in a separate copy with synthetic values.
 
 ## 4. Understand template context and scope
 
@@ -975,4 +975,6 @@ Open risks and owners:
 - [Argo CD Helm integration](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
 - [Helm chart schemas](https://helm.sh/docs/topics/charts/)
 
-**Next: Chapter 033 — Helm Dependencies, OCI Registries, Chart Packaging and Supply-Chain Security.**
+---
+
+[← Previous · 031](031-helm-architecture-charts-templates-values-fundamentals.md) · [GitOps index](../README.md) · [Next · 033 →](033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md)

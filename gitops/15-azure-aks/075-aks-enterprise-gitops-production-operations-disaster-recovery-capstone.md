@@ -128,7 +128,7 @@ With the example timestamps the data age is 12 minutes and the outage lasts 52 m
 
 ## 6. Environment preflight
 
-Use the Chapter 071 private operator session from sections 5 and 17, including jq, private71, k71 and the temporary kubeconfig. Start a separate session for each cluster. For the recovery environment replace the staging defaults before creating any context and verify the full resource ID against its own change record. The following read-only inventory assumes a healthy, already bootstrapped target.
+Use the [Chapter 071](071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) private operator session from sections 5 and 17, including jq, private71, k71 and the temporary kubeconfig. Start a separate session for each cluster. For the recovery environment replace the staging defaults before creating any context and verify the full resource ID against its own change record. The following read-only inventory assumes a healthy, already bootstrapped target.
 
 ~~~bash
 set -eu -o pipefail
@@ -264,9 +264,9 @@ For disaster recovery, verify:
 
 | Path | Check before relying on it |
 | --- | --- |
-| CSI snapshot in the staging cluster | Follow Chapter 073. Wait for readyToUse, request sufficient capacity in a new claim in the snapshot namespace, attach a separate consumer and verify a distinct volume ID. |
+| CSI snapshot in the staging cluster | Follow [Chapter 073](073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md). Wait for readyToUse, request sufficient capacity in a new claim in the snapshot namespace, attach a separate consumer and verify a distinct volume ID. |
 | Azure Disk regional recovery | Verify supported size, encryption and networking for every disk. Azure Backup cross-region restore requires eligible vaulted data, geo-redundant vault storage, Cross Region Restore and an Azure paired region. Test with the intended identity and target cluster. |
-| Azure Files | Azure Backup for AKS supports eligible SMB shares in the Operational Tier only. It excludes NFS and private endpoint shares and cannot restore those share snapshots across regions or subscriptions. Preserve Chapter 073 private networking and test an independent application export and import to a fresh share. |
+| Azure Files | Azure Backup for AKS supports eligible SMB shares in the Operational Tier only. It excludes NFS and private endpoint shares and cannot restore those share snapshots across regions or subscriptions. Preserve [Chapter 073](073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md) private networking and test an independent application export and import to a fresh share. |
 | Application backup | Restore a verified base copy, replay ordered changes, validate application invariants and compare the independent transaction ledger before traffic moves. |
 
 Reconcile the full PVC inventory with protected volume IDs and restore results. Unsupported resources can be skipped. Never weaken disk or file network restrictions to qualify for backup. Rebuild excluded platform components from approved sources. For a different namespace use a supported import or remapping operation. A namespace-local snapshot reference alone cannot transfer data to another cluster.
@@ -380,7 +380,7 @@ Correlate role changes through Azure Activity Log, token exchange through Entra 
 
 Before an AKS upgrade, inventory Kubernetes APIs, node images, CNI/CSI drivers, ingress, admission, Argo CD and autoscaling. Confirm surge capacity, PDBs, topology, backup and forward-repair procedures.
 
-Rehearse the node image change in Lab N and the control-plane upgrade in Chapter 074 Lab N as separate operations. Use an offered upgrade path, advance the control plane before target-version pools and hold the next batch on SLO breach. Do not rely on control-plane downgrade. Test compatible forward repair or replacement-cluster recovery in staging.
+Rehearse the node image change in Lab N and the control-plane upgrade in [Chapter 074](074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md) Lab N as separate operations. Use an offered upgrade path, advance the control plane before target-version pools and hold the next batch on SLO breach. Do not rely on control-plane downgrade. Test compatible forward repair or replacement-cluster recovery in staging.
 
 ## 17. Disaster recovery design
 
@@ -432,7 +432,7 @@ For each lab capture a baseline, test owner, spend and time limits, stop criteri
 1. Create staging observer role assignment.
 2. Authenticate using kubelogin.
 3. Verify permitted namespace read.
-4. Use the Chapter 074 authorization reviews for Secret and mutation denials without reading Secret values.
+4. Use the [Chapter 074](074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md) authorization reviews for Secret and mutation denials without reading Secret values.
 5. Capture the role assignment in Activity Log. Request a harmless test ConfigMap outside the allowed namespace and verify an actual 403 in Kubernetes audit. Distinguish transport errors from denial.
 6. Revoke test access.
 
@@ -832,4 +832,4 @@ Missing live evidence or required independent approval leaves readiness pending.
 
 ---
 
-[Chapter 074 — AKS security and operations](074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md) · [Chapter 076 — Google Kubernetes Engine foundations](../16-google-gke/076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md)
+[← Previous · 074](074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md) · [GitOps index](../README.md) · [Next · 076 →](../16-google-gke/076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md)

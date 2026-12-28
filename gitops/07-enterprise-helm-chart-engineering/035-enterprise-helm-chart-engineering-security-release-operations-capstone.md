@@ -102,7 +102,7 @@ enterprise-helm-capstone/
     └── EVIDENCE.md
 ```
 
-Reuse the **complete, tested chart from Chapters 031–033** rather than creating a new, incompatible chart. Chapter 032 adds conditional HPA/PDB/NetworkPolicy and validation guards; Chapter 033 adds the local library dependency. Chapter 034 provides the standalone Helm release exercises.
+Reuse the **complete, tested chart from Chapters 031–033** rather than creating a new, incompatible chart. [Chapter 032](032-advanced-helm-templates-functions-helpers-values-schema-design.md) adds conditional HPA/PDB/NetworkPolicy and validation guards; [Chapter 033](033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) adds the local library dependency. [Chapter 034](034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) provides the standalone Helm release exercises.
 
 ## 4. Preflight and operational safety
 
@@ -362,7 +362,7 @@ python tests/verify-render.py offline
 
 Offline mode accepts the Chapter 031 synthetic digest. For the release candidate, supply the approved real image through the reviewed values files, render again and run `python tests/verify-render.py release` with `APPROVED_IMAGE` set independently from verified release evidence. This matrix represents a single candidate across all environments, even when live promotion is staggered.
 
-The script checks this chart's baseline. It checks checksum format only. Repeat the Chapter 034 comparison to verify checksum changes. Run Kubernetes API schema validation, secret scanning and admission policy checks separately. Neither mode authenticates a signer or tests traffic.
+The script checks this chart's baseline. It checks checksum format only. Repeat the [Chapter 034](034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) comparison to verify checksum changes. Run Kubernetes API schema validation, secret scanning and admission policy checks separately. Neither mode authenticates a signer or tests traffic.
 
 ## 10. Phase 6 — Negative tests and guardrails
 
@@ -381,7 +381,7 @@ Create malformed values files or use approved overrides to prove rejection:
 | Missing config | Set `config.appEnv` to null to remove the inherited value | Schema or template failure |
 | Secret in values | Synthetic sentinel string matching secret-scan rule | Policy failure |
 
-Run the six Chapter 032 tests. Exercise the additional matrix cases separately. Also test the verifier by changing one namespace and adding an unexpected resource in separate disposable renders. Regenerate clean output after each failure.
+Run the six [Chapter 032](032-advanced-helm-templates-functions-helpers-values-schema-design.md) tests. Exercise the additional matrix cases separately. Also test the verifier by changing one namespace and adding an unexpected resource in separate disposable renders. Regenerate clean output after each failure.
 
 ```bash
 sh tests/negative.sh
@@ -472,7 +472,7 @@ Configure separate protected signing and publication environments as in Chapter 
 
 ## 12. Phase 8 — OCI publication and artifact evidence
 
-Use the protected Chapter 033 publication procedure once. Do not push the unsigned offline archive. After authorized publication, retrieve the exact signed package in a fresh job with read-only registry access. Supply the original signed package, independently trusted public keyring and verified image reference. Use an isolated authenticated profile and log out on exit.
+Use the protected [Chapter 033](033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) publication procedure once. Do not push the unsigned offline archive. After authorized publication, retrieve the exact signed package in a fresh job with read-only registry access. Supply the original signed package, independently trusted public keyring and verified image reference. Use an isolated authenticated profile and log out on exit.
 
 ```bash
 set -eu
@@ -520,7 +520,7 @@ Follow [Chapter 034, sections 4–13](034-helm-release-lifecycle-upgrades-rollba
 
 - Set `ns=demo-helm-capstone-lab` and `rel=demo-app-helm-capstone` in the setup block. Set `fullnameOverride: demo-app-helm-capstone` in the dedicated lab values. Keep the approved repository and digest in those values.
 - Verify the endpoint, permissions and absence of existing owners. Install the signed package with a fresh release name. Confirm baseline health and a successful configuration upgrade before injecting the fault.
-- Render the isolated fault copy and confirm only the readiness path changes. Use the Chapter 034 fault command against that copy. Record the failed revision and readiness events. Restore the reviewed healthy revision, verify ready replicas, EndpointSlices, HTTP health and SLO recovery, then exercise the appropriate automatic rollback flag.
+- Render the isolated fault copy and confirm only the readiness path changes. Use the [Chapter 034](034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) fault command against that copy. Record the failed revision and readiness events. Restore the reviewed healthy revision, verify ready replicas, EndpointSlices, HTTP health and SLO recovery, then exercise the appropriate automatic rollback flag.
 
 If live testing is unavailable, record **Not Tested** and keep acceptance incomplete. Do not assume rollback reverses database changes, CRD changes, PersistentVolume contents, hooks or external side effects.
 
@@ -703,7 +703,7 @@ Final decision: PASS / NOT READY / INCOMPLETE
 
 ## 22. Cleanup
 
-For a standalone disposable Helm release, preserve evidence and follow Chapter 034 section 23 using the same pinned context, namespace and release from section 14. Stop if ownership changed.
+For a standalone disposable Helm release, preserve evidence and follow [Chapter 034](034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) section 23 using the same pinned context, namespace and release from section 14. Stop if ownership changed.
 
 Delete only lab-owned local render artifacts after evidence capture. Keep reviewed chart source, `Chart.lock`, change records and accepted evidence. Do not delete shared namespaces, CRDs, registries, cluster metrics or Argo CD-managed resources.
 
@@ -739,4 +739,6 @@ Part 07 now covers:
 - [Kubernetes Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
 - [GitLab protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
 
-**Next: Chapter 036 — Argo CD Architecture, GitOps Reconciliation and Core Components**, beginning Part 08 — Argo CD Fundamentals and Installation.
+---
+
+[← Previous · 034](034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) · [GitOps index](../README.md) · [Next · 036 →](../08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.md)

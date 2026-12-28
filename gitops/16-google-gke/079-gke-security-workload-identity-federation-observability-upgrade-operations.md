@@ -190,7 +190,7 @@ spec:
               drop: ["ALL"]
 ~~~
 
-This example targets the Chapter 076 Standard apps pool with GKE_METADATA. Use a verified digest, numeric nonroot user and a test client with bounded retries during metadata startup. Check the workload pool and both node labels. On Autopilot remove these Standard placement selectors and validate its managed constraints.
+This example targets the [Chapter 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) Standard apps pool with GKE_METADATA. Use a verified digest, numeric nonroot user and a test client with bounded retries during metadata startup. Check the workload pool and both node labels. On Autopilot remove these Standard placement selectors and validate its managed constraints.
 
 ## 10. IAM service account impersonation
 
@@ -210,8 +210,8 @@ Replace PROJECT_ID before sync. Enable the IAM Service Account Credentials API. 
 
 | Target | Role | Member |
 | --- | --- | --- |
-| demo-reader@PROJECT_ID.iam.gserviceaccount.com | roles/iam.workloadIdentityUser | serviceAccount:PROJECT_ID.svc.id.goog[demo-staging/reader-linked-79] |
-| Synthetic bucket | roles/storage.objectViewer | serviceAccount:demo-reader@PROJECT_ID.iam.gserviceaccount.com |
+| `demo-reader@PROJECT_ID.iam.gserviceaccount.com` | roles/iam.workloadIdentityUser | serviceAccount:PROJECT_ID.svc.id.goog[demo-staging/reader-linked-79] |
+| Synthetic bucket | roles/storage.objectViewer | `serviceAccount:demo-reader@PROJECT_ID.iam.gserviceaccount.com` |
 
 Use a separate copy of the Section 9 Deployment with a unique name and matching selector/template labels and serviceAccountName reader-linked-79. Leave this KSA without a direct bucket grant. Verify the expected principal in available audit evidence. Test the negative case with an unbound KSA. Remove temporary trust and resource grants after testing. Never export a service account key.
 
@@ -406,7 +406,7 @@ Monitor:
 - Argo CD reconciliation drift.
 - Upgrade progress and SLO regression.
 
-For a synthetic app labeled app=demo-api in demo-staging, expose a named container port metrics for /metrics using an instrumented image. Restrict it to authorized scrapers. Ensure the endpoint exports demo_api_requests_total with a bounded code label. The Chapter 077 readiness endpoint alone does not provide metrics.
+For a synthetic app labeled app=demo-api in demo-staging, expose a named container port metrics for /metrics using an instrumented image. Restrict it to authorized scrapers. Ensure the endpoint exports demo_api_requests_total with a bounded code label. The [Chapter 077](077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) readiness endpoint alone does not provide metrics.
 
 ~~~yaml
 apiVersion: monitoring.googleapis.com/v1
@@ -850,4 +850,6 @@ Do not archive access tokens, secret payloads, private keys or privileged kubeco
 
 [Chapter 078](./078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md) · [Chapter 080](./080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md)
 
-**Chapter 079 complete.** Next: **Chapter 080 — GKE Enterprise GitOps Production Operations and Disaster Recovery Capstone**, completing Part 16.
+---
+
+[← Previous · 078](078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md) · [GitOps index](../README.md) · [Next · 080 →](080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md)

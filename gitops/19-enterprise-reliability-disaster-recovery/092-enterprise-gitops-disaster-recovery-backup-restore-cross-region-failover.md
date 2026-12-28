@@ -498,4 +498,6 @@ The team can rebuild a clean isolated GitOps control plane from pinned sources, 
 - [Argo CD disaster recovery](https://argo-cd.readthedocs.io/en/stable/operator-manual/disaster_recovery/)
 - [Recovery objectives](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
 
-**Next:** Chapter 093 — Enterprise GitOps Business Continuity, Chaos Engineering and Disaster Recovery Game Days.
+---
+
+[← Previous · 091](091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.md) · [GitOps index](../README.md) · [Next · 093 →](093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md)

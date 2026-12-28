@@ -591,4 +591,6 @@ Open risks and owners:
 - [Build secrets](https://docs.docker.com/build/building/secrets/)
 - [Pulling by digest](https://docs.docker.com/reference/cli/docker/image/pull/)
 
-**Next: Chapter 022 — Container Image Vulnerability Scanning, SBOM Generation and Dependency Security.**
+---
+
+[← Previous · 020](../04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md) · [GitOps index](../README.md) · [Next · 022 →](022-container-image-vulnerability-scanning-sbom-dependency-security.md)

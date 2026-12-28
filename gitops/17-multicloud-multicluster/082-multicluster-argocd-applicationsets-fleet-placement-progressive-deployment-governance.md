@@ -100,7 +100,7 @@ clusters:
 
 This is a governance input, not an ApplicationSet manifest. Validate it against actual registered cluster identity, server endpoint, approval state and ownership. Cluster labels are mutable metadata, not a security boundary.
 
-Use a fresh, isolated management installation for this exercise, with the Chapter 081 registration convention. Do not run both chapters' controllers against the same demo resources. Provision the three demo-staging namespaces and Section 12 project first. Replace reserved example endpoints, repository and synthetic 40-character commits consistently. Verify each registration name, cloud resource ID and TLS identity against a separate trusted record. Mirror cohort, tenant, lifecycle and environment as labels and serialize approved as the string "true". Keep inventory changes and label writes under independent review.
+Use a fresh, isolated management installation for this exercise, with the [Chapter 081](081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.md) registration convention. Do not run both chapters' controllers against the same demo resources. Provision the three demo-staging namespaces and Section 12 project first. Replace reserved example endpoints, repository and synthetic 40-character commits consistently. Verify each registration name, cloud resource ID and TLS identity against a separate trusted record. Mirror cohort, tenant, lifecycle and environment as labels and serialize approved as the string "true". Keep inventory changes and label writes under independent review.
 
 ## 5. Cluster generator
 
@@ -299,7 +299,7 @@ cluster: eks-staging
 generated: demo-eks-staging
 ~~~
 
-Use the Chapter 081 short DNS label convention for IDs. The environment is already in the ID. Reject duplicate names after normalization and check the cluster identity even when the name is unchanged.
+Use the [Chapter 081](081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.md) short DNS label convention for IDs. The environment is already in the ID. Reject duplicate names after normalization and check the cluster identity even when the name is unchanged.
 
 ## 15. Placement constraints
 
@@ -742,4 +742,4 @@ Rollback, approval and cost evidence:
 
 ---
 
-**Chapter 082 complete.** Next: **Chapter 083 — Multi-Cloud Workload Identity, Secrets, Network Security and Policy Enforcement**.
+[← Previous · 081](081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.md) · [GitOps index](../README.md) · [Next · 083 →](083-multicloud-workload-identity-secrets-network-security-policy-enforcement.md)

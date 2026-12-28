@@ -152,7 +152,7 @@ lab_kube -n demo-staging get pods -l app=demo-web -o wide
 
 Use a fresh, disposable checkout of the approved GitOps repository with Bash, Git, Python 3.10+, PyYAML and kubectl. Verify the origin, complete history and trusted validation scripts. Freeze competing releases. Start from the current protected branch tip, even when another environment has advanced. Identify the **actual single-parent promotion commit** that changed the Staging digest. The failed Argo CD revision may be a later merge commit. Confirm their relationship using release evidence.
 
-The following exercise accepts exactly one digest substitution in the Chapter 051 overlay. It stops on merge commits, mixed changes, a dirty checkout or a later Staging edit. It permits unrelated later changes elsewhere. Use an individually reviewed corrective MR for cases outside these constraints. Never guess a merge parent.
+The following exercise accepts exactly one digest substitution in the [Chapter 051](051-environment-promotion-architecture-release-governance.md) overlay. It stops on merge commits, mixed changes, a dirty checkout or a later Staging edit. It permits unrelated later changes elsewhere. Use an individually reviewed corrective MR for cases outside these constraints. Never guess a merge parent.
 
 ```bash
 set -eu -o pipefail
@@ -274,10 +274,10 @@ Require the approved revision, signed artifact, independent review, compatible d
 Use two reversible, approved builds in the disposable Staging namespace. Simulate an alert after the second release. Keep an intentionally broken image outside the normal promotion chain. A simulated alert only tests the recovery workflow.
 
 1. Record the original approved digest, GitOps commit, healthy workload and HTTP baseline. Set an observation window, error and latency limits and recovery deadline.
-2. Deploy the second build under the Chapter 051 gates. Record the new applied revision, simulated failure and UTC timestamps. Freeze later promotions.
+2. Deploy the second build under the [Chapter 051](051-environment-promotion-architecture-release-governance.md) gates. Record the new applied revision, simulated failure and UTC timestamps. Freeze later promotions.
 3. Confirm data compatibility, artifact availability and absence of a running sync. Execute section 7, approve the recovery MR and merge. Capture the **new merged rollback SHA** and the **previous good image digest**.
 4. In a clean checkout of that SHA, follow Chapter 051 section 10 with `staging` and the approved recovery digest. Inspect the pinned diff and obtain authorization before manual sync. Recheck the gate if the branch moves. A clean diff requires separate history verification.
-5. Verify the operation and rollout independently in the same session using the recorded revision and digest. The check below assumes a new successful sync, the Chapter 051 Application and two Staging replicas.
+5. Verify the operation and rollout independently in the same session using the recorded revision and digest. The check below assumes a new successful sync, the [Chapter 051](051-environment-promotion-architecture-release-governance.md) Application and two Staging replicas.
 
 ```bash
 set -eu -o pipefail
@@ -510,4 +510,6 @@ For production, every rollback requires an explicit data-compatibility decision.
 - [Argo CD revision diff](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/)
 - [Argo CD disaster recovery](https://argo-cd.readthedocs.io/en/stable/operator-manual/disaster_recovery/)
 
-**Next — [Chapter 055, Enterprise Environment Promotion and Release Governance Capstone](055-enterprise-environment-promotion-release-governance-capstone.md)**, completing Part 11.
+---
+
+[← Previous · 053](053-production-change-windows-release-evidence-compliance-automation.md) · [GitOps index](../README.md) · [Next · 055 →](055-enterprise-environment-promotion-release-governance-capstone.md)

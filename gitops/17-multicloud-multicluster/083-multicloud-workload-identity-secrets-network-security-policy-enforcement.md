@@ -761,4 +761,4 @@ Never record secret values, identity tokens, private keys or privileged kubeconf
 
 ---
 
-**Chapter 083 complete.** Next: **Chapter 084 — Multi-Cluster Observability, SLOs, Incident Response and Cross-Cloud Disaster Recovery**.
+[← Previous · 082](082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md) · [GitOps index](../README.md) · [Next · 084 →](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md)

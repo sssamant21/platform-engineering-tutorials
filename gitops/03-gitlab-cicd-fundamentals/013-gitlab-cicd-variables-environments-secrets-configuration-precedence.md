@@ -419,4 +419,6 @@ Do not assume creating a GitLab environment creates a namespace, cluster role or
 - [Pipeline security](https://docs.gitlab.com/ci/pipeline_security/)
 - [Dotenv reports](https://docs.gitlab.com/ci/variables/dotenv_variables/)
 
-[Previous — Chapter 012](012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md) · [Next — Chapter 014 · Artifacts, caching and reports](014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md)
+---
+
+[← Previous · 012](012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md) · [GitOps index](../README.md) · [Next · 014 →](014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md)

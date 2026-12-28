@@ -235,7 +235,7 @@ for env in dev test staging prod; do
 done
 ```
 
-Compare the objects with the Chapter 043 baseline. Expect four resources each for Dev and Test and six each for Staging and Prod. Check namespace, release identity, selectors, probes, image, security context and resource limits. Block unexpected hooks, Secrets, cluster resources or duplicate ownership. Keep renders private and dispose of them according to policy. This test cannot verify the remote package, Git checkout, repo-server path resolution or cluster admission.
+Compare the objects with the [Chapter 043](043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md) baseline. Expect four resources each for Dev and Test and six each for Staging and Prod. Check namespace, release identity, selectors, probes, image, security context and resource limits. Block unexpected hooks, Secrets, cluster resources or duplicate ownership. Keep renders private and dispose of them according to policy. This test cannot verify the remote package, Git checkout, repo-server path resolution or cluster admission.
 
 ## 11. Lab C — Validate the standalone Application
 
@@ -587,4 +587,6 @@ Decision: PASS / NOT READY / NOT TESTED
 - [Deletion and retention](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/)
 - [List generator](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-List/)
 
-**Next: Chapter 045 — Argo CD Applications and ApplicationSets Production Operations Capstone**, completing Part 09.
+---
+
+[← Previous · 043](043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md) · [GitOps index](../README.md) · [Next · 045 →](045-argocd-applications-applicationsets-production-operations-capstone.md)

@@ -22,7 +22,7 @@ Validate the architecture built in Chapters 096–098 against realistic failures
 | Database and recovery storage | Data owner | Backup chain, verified ledger and continuous fencing |
 | Synthetic clients | Service owner | Authenticated order results, latency, responding site and downstream effects |
 
-Chapter 097 supplies a rolling Deployment and ClusterIP Service. Chapter 098 describes additional routing, telemetry and security requirements. A second region, PostgreSQL, backup tooling, an order client and independent alert delivery are separate prerequisites. Record missing components explicitly. Keep the stop channel and evidence store available even when the system under test loses identity or connectivity.
+[Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) supplies a rolling Deployment and ClusterIP Service. [Chapter 098](098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md) describes additional routing, telemetry and security requirements. A second region, PostgreSQL, backup tooling, an order client and independent alert delivery are separate prerequisites. Record missing components explicitly. Keep the stop channel and evidence store available even when the system under test loses identity or connectivity.
 
 No cluster should be considered recovered solely because Pods are Running or Argo CD reports Healthy. Validate authenticated, end-to-end business transactions and the authoritative database recovery point.
 
@@ -52,7 +52,7 @@ Check A1–A4 before each experiment. For the regional exercise verify A5 and A7
 - Measure interruption from first business impact through sustained transaction recovery. Compare it with the recovery time objective (RTO). Record incident declaration and first successful transaction separately.
 - Compare the verified recovery point with the last possible original-site write. This gap must fit the recovery point objective (RPO). Reconcile acknowledgements against an independent ledger. A recent row cannot establish that earlier transactions survived.
 - Measure reconciliation lag from approval of a Git change to the correct revision running healthy on the intended target. Keep this separate from interruption.
-- For the Chapter 098 rolling 30-day objective of 99.9%, 200,000 eligible requests permit 200 failures. If 150 failures already occurred and the drill accounts for 20 additional failures within that same total, 30 remain. The drill consumed 10% of the original budget. A five-minute interval with 15 failures in 1,000 requests burns at 15 times the allowed fraction. Check the longer window independently. Keep synthetic and production accounting separate. Zero volume or missing telemetry leaves health unknown.
+- For the [Chapter 098](098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md) rolling 30-day objective of 99.9%, 200,000 eligible requests permit 200 failures. If 150 failures already occurred and the drill accounts for 20 additional failures within that same total, 30 remain. The drill consumed 10% of the original budget. A five-minute interval with 15 failures in 1,000 requests burns at 15 times the allowed fraction. Check the longer window independently. Keep synthetic and production accounting separate. Zero volume or missing telemetry leaves health unknown.
 
 ### Replay the Chapter 095 incident offline
 
@@ -104,7 +104,7 @@ This retrospective model assumes a fenced primary before promotion. Invalid inpu
 
 ## 6. Safe preflight
 
-Use a trusted directory and immutable inventory maintained independently of the operator. Supply PRIMARY_CONFIG and DR_CONFIG as absolute paths to separate trusted kubeconfigs with contexts capstone-primary and capstone-secondary. Verify the approved account, API URL, TLS trust, read-only identity and role for each site before running. Set PRIMARY_UID and DR_UID to the expected kube-system namespace UIDs and PRIMARY_NS_UID and DR_NS_UID to the corresponding workload namespace UIDs. Both clusters use enterprise-gitops-lab for the application. The Chapter 092 restore fixture uses its own separate namespaces.
+Use a trusted directory and immutable inventory maintained independently of the operator. Supply PRIMARY_CONFIG and DR_CONFIG as absolute paths to separate trusted kubeconfigs with contexts capstone-primary and capstone-secondary. Verify the approved account, API URL, TLS trust, read-only identity and role for each site before running. Set PRIMARY_UID and DR_UID to the expected kube-system namespace UIDs and PRIMARY_NS_UID and DR_NS_UID to the corresponding workload namespace UIDs. Both clusters use enterprise-gitops-lab for the application. The [Chapter 092](../19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) restore fixture uses its own separate namespaces.
 
 ```bash
 set -euo pipefail
@@ -141,7 +141,7 @@ Run the two-site preflight and compare the injection allowlist with the ticket. 
 
 ### Lab 02 — Capture steady state
 
-Use the Chapter 098 authorized client path. Verify a unique synthetic order, read-back and idempotent retry. Capture latency, service errors, Git revision, image digest, database replay and alert delivery.
+Use the [Chapter 098](098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md) authorized client path. Verify a unique synthetic order, read-back and idempotent retry. Capture latency, service errors, Git revision, image digest, database replay and alert delivery.
 
 **Acceptance.** Require one durable order and one downstream effect. The /ready and /live probes test narrower conditions.
 
@@ -159,13 +159,13 @@ Follow Section 3 on a dedicated replica. Record its UID and the replacement UID,
 
 ### Lab 05 — Node/AZ failure tabletop
 
-Remove the largest zone on paper. Recalculate Chapter 096 capacity using allocatable resources, requests, topology, volume constraints and rollout surge.
+Remove the largest zone on paper. Recalculate [Chapter 096](096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md) capacity using allocatable resources, requests, topology, volume constraints and rollout surge.
 
 **Acceptance.** Distinguish a voluntary eviction from abrupt failure. Disruption budgets cannot prevent involuntary loss. The tabletop supports a design assessment only.
 
 ### Lab 06 — Git provider outage
 
-Use the Chapter 093 mock Git failure with an uncached approved commit. Protect existing traffic and compare repository fetch, render and sync timestamps.
+Use the [Chapter 093](../19-enterprise-reliability-disaster-recovery/093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md) mock Git failure with an uncached approved commit. Protect existing traffic and compare repository fetch, render and sync timestamps.
 
 **Acceptance.** Require detection within the agreed deadline, trusted fetch after repair and convergence to the approved revision.
 
@@ -197,7 +197,7 @@ Use an isolated marker consumer with a mock provider. Simulate grant expiry and 
 
 Agree request-rate, cost and duration ceilings. Increase disposable load incrementally. Observe p95, errors, throttling, available endpoints and any configured autoscaler.
 
-**Acceptance.** Stop at the first limit. Confirm load removal and stable recovery. Chapter 097 does not install autoscaling.
+**Acceptance.** Stop at the first limit. Confirm load removal and stable recovery. [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) does not install autoscaling.
 
 ### Lab 12 — Backup inventory and restore point
 
@@ -207,7 +207,7 @@ Record backup UID, contents, errors, exclusions, retention, accessible keys and 
 
 ### Lab 13 — Clean-room restore
 
-Repeat Chapter 092’s dedicated ConfigMap exercise using gitops-dr-lab and gitops-dr-restored with its original checks. Explicitly restrict source namespace and resource kinds, exclude cluster resources and verify the destination is isolated. Namespace mapping only changes the destination.
+Repeat [Chapter 092](../19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md)’s dedicated ConfigMap exercise using gitops-dr-lab and gitops-dr-restored with its original checks. Explicitly restrict source namespace and resource kinds, exclude cluster resources and verify the destination is isolated. Namespace mapping only changes the destination.
 
 **Acceptance.** Verify exact marker contents and inspect warnings, skipped objects and collisions. This exercise cannot certify volume or database restoration.
 
@@ -364,7 +364,7 @@ Approvers / next drill:
 
 Stop all injections and confirm removal. Verify the approved active Git revision, one authoritative writer, client routes and durable transactions. Return traffic to the original site only after verified failback. Remove only disposable resources under the retention policy. Preserve the last good backup and redacted evidence.
 
-The final project is ready for Chapter 100 only when the team can reproduce its recovery workflow, explain observed failure modes, measure RPO/RTO, close critical safety gaps and present an auditable resilience report.
+The final project is ready for [Chapter 100](100-enterprise-gitops-final-assessment-production-readiness-review-end-to-end-graduation-capstone.md) only when the team can reproduce its recovery workflow, explain observed failure modes, measure RPO/RTO, close critical safety gaps and present an auditable resilience report.
 
 ### Primary references
 
@@ -377,4 +377,6 @@ The final project is ready for Chapter 100 only when the team can reproduce its 
 - [Recovery planning and objectives](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
 - [Kubernetes resource metrics](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/)
 
-**Next:** Chapter 100 — Enterprise GitOps Final Assessment, Production Readiness Review and End-to-End Graduation Capstone.
+---
+
+[← Previous · 098](098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md) · [GitOps index](../README.md) · [Next · 100 →](100-enterprise-gitops-final-assessment-production-readiness-review-end-to-end-graduation-capstone.md)

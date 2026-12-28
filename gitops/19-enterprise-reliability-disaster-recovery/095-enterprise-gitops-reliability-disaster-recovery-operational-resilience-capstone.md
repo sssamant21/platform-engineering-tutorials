@@ -66,7 +66,7 @@ Suppose the first successful order completes at 12:14 and the agreed five-minute
 
 Use two disposable clusters with independent inventory entries, accounts or project identifiers, API endpoints, trusted CAs and read-only identities. Record the incident ticket, approved private routes, namespace owners, rollback operator, safety officer and independent stop channel. Rehearse automatic fault expiry and confirm the last good backup remains protected. A separate change record must authorize any isolated lab mutation. Use tabletop decisions for promotion and failback. To claim operational acceptance, attach independent evidence from a separately authorized staging exercise on the same configuration. The examples below perform inspection and local evaluation only.
 
-Use Chapter 094 Section 5 separately for each target with its own trusted inventory and kubeconfig. In each reviewed copy replace the fixed context and namespace throughout, including the evidence line. For example use capstone-primary with gitops-capstone-lab and capstone-secondary with gitops-capstone-restored. Verify the secondary after bootstrap. Never reuse primary credentials or accept an unknown namespace UID. Require distinct cluster identities and fresh evidence directories. Provision the restore namespace empty of application objects and verify system-created objects separately.
+Use [Chapter 094](094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md) Section 5 separately for each target with its own trusted inventory and kubeconfig. In each reviewed copy replace the fixed context and namespace throughout, including the evidence line. For example use capstone-primary with gitops-capstone-lab and capstone-secondary with gitops-capstone-restored. Verify the secondary after bootstrap. Never reuse primary credentials or accept an unknown namespace UID. Require distinct cluster identities and fresh evidence directories. Provision the restore namespace empty of application objects and verify system-created objects separately.
 
 ## 6. Hands-on capstone labs (18)
 
@@ -145,13 +145,13 @@ Install compatible CRDs and controllers, then restricted AppProjects and reposit
 
 ### Lab 10 — Kubernetes clean-room restore
 
-Repeat the Chapter 092 marker restore with a dedicated backup. Explicitly filter the source namespace and ConfigMaps, exclude cluster-scoped resources and map to the verified destination. Keep reconciliation from overwriting the marker.
+Repeat the [Chapter 092](092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) marker restore with a dedicated backup. Explicitly filter the source namespace and ConfigMaps, exclude cluster-scoped resources and map to the verified destination. Keep reconciliation from overwriting the marker.
 
 **Acceptance.** Inspect restored content, exact object inventory, exclusions, skips and warnings. Namespace mapping alone does not restrict scope.
 
 ### Lab 11 — Database integrity
 
-Recover the synthetic PostgreSQL base backup on independent storage with no client access. Replay WAL to the chosen point under the database runbook. Compare the ordered ledger from Chapter 093, row hashes, totals and foreign keys at a common boundary.
+Recover the synthetic PostgreSQL base backup on independent storage with no client access. Replay WAL to the chosen point under the database runbook. Compare the ordered ledger from [Chapter 093](093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md), row hashes, totals and foreign keys at a common boundary.
 
 **Acceptance.** Detect a changed amount even when counts match. Record the checkpoint, latest possible write, missing acknowledgements and owner decision.
 
@@ -163,7 +163,7 @@ Present a disconnected primary, an expired lease with a stale client and a confi
 
 ### Lab 13 — Git outage game day
 
-Use the bounded mock outage from Chapter 093 with an uncached approved commit. Measure the alert, client success and convergence after removal.
+Use the bounded mock outage from [Chapter 093](093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md) with an uncached approved commit. Measure the alert, client success and convergence after removal.
 
 **Acceptance.** Require detection within 90 seconds and convergence within five minutes of removal. Abort on any failed or missing client check.
 
@@ -361,4 +361,6 @@ Return synthetic routing only after approved failback and confirmed authority. O
 - [Google Cloud recovery objectives](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
 - [Git SSH trust configuration](https://git-scm.com/docs/git-config)
 
-**Next:** Chapter 096 — Enterprise GitOps Final Project: Platform Architecture, Requirements and Production Design, beginning Part 20 — Final Enterprise GitOps Capstone.
+---
+
+[← Previous · 094](094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md) · [GitOps index](../README.md) · [Next · 096 →](../20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md)

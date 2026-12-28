@@ -4,6 +4,8 @@
 
 This track teaches production-oriented platform engineering using GitLab CI/CD for continuous integration and artifact publishing, Helm for Kubernetes packaging, and Argo CD for GitOps reconciliation.
 
+[Validation tracker](VALIDATION.md) · [Readiness report](READINESS.md)
+
 ## Reference architecture
 
 - Shared Kubernetes cluster with separate `demo-dev`, `demo-test`, `demo-staging` and `demo-prod` namespaces (training baseline).
@@ -12,32 +14,43 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 - Immutable artifacts and reviewed GitOps promotions; Argo CD manages Kubernetes desired state.
 - All examples use generic, organization-neutral application names.
 
+## Using the labs
+
+- Start each module with its own prerequisites. The shared demo namespaces, provider-specific staging clusters and final capstone are separate environments. Never transfer a context or identity between exercises by assumption.
+- A protected branch such as `main` is a moving target. For branch-tracking exercises, protect the merge before automatic reconciliation and record the resolved commit. For the final project, pin the reviewed chart commit and promote the verified image digest.
+- Use the platform-owned project and workload settings from Chapters 096–098 together. The release name is `capstone-lab`, the application namespace is `enterprise-gitops-lab` and the Service targets port `http`. The earlier recovery marker exercise has separate namespaces.
+- Record observed recovery time and the verified data gap against approved RTO and RPO targets. An offline score, health probe or dry run does not certify live recovery.
+
 ## Master module plan (5 chapters per module)
 
 | Module | Chapters | Focus |
 | --- | --- | --- |
-| 01 | 001–005 | DevOps, Git, GitLab and GitOps foundations |
-| 02 | 006–010 | GitLab repository governance and branching |
-| 03 | 011–015 | GitLab CI/CD fundamentals and runners |
-| 04 | 016–020 | Pipeline design, testing and artifacts |
-| 05 | 021–025 | Container builds and software supply-chain security |
-| 06 | 026–030 | Kubernetes deployment fundamentals |
-| 07 | 031–035 | Enterprise Helm chart engineering |
-| 08 | 036–040 | Argo CD fundamentals and installation |
-| 09 | 041–045 | Argo CD Applications and ApplicationSets |
-| 10 | 046–050 | Argo CD security, multi-tenancy and HA |
-| 11 | 051–055 | Environment promotion and release governance |
-| 12 | 056–060 | Progressive delivery, rollback and Argo Rollouts |
-| 13 | 061–065 | Secrets, policy and workload identity |
-| 14 | 066–070 | GitOps on Amazon EKS |
-| 15 | 071–075 | GitOps on Azure AKS |
-| 16 | 076–080 | GitOps on Google GKE |
-| 17 | 081–085 | Multi-cloud, multi-cluster and fleet operations |
-| 18 | 086–090 | Observability, SLOs and troubleshooting |
-| 19 | 091–095 | Reliability, disaster recovery and FinOps |
-| 20 | 096–100 | Enterprise end-to-end capstone and SRE assessment |
+| [01](#module-01) | 001–005 | DevOps, Git, GitLab and GitOps foundations |
+| [02](#module-02) | 006–010 | GitLab repository governance and branching |
+| [03](#module-03) | 011–015 | GitLab CI/CD fundamentals and runners |
+| [04](#module-04) | 016–020 | Pipeline design, testing and artifacts |
+| [05](#module-05) | 021–025 | Container builds and software supply-chain security |
+| [06](#module-06) | 026–030 | Kubernetes deployment fundamentals |
+| [07](#module-07) | 031–035 | Enterprise Helm chart engineering |
+| [08](#module-08) | 036–040 | Argo CD fundamentals and installation |
+| [09](#module-09) | 041–045 | Argo CD Applications and ApplicationSets |
+| [10](#module-10) | 046–050 | Argo CD security, multi-tenancy and HA |
+| [11](#module-11) | 051–055 | Environment promotion and release governance |
+| [12](#module-12) | 056–060 | Progressive delivery, rollback and Argo Rollouts |
+| [13](#module-13) | 061–065 | Secrets, policy and workload identity |
+| [14](#module-14) | 066–070 | GitOps on Amazon EKS |
+| [15](#module-15) | 071–075 | GitOps on Azure AKS |
+| [16](#module-16) | 076–080 | GitOps on Google GKE |
+| [17](#module-17) | 081–085 | Multi-cloud, multi-cluster and fleet operations |
+| [18](#module-18) | 086–090 | Observability, SLOs and troubleshooting |
+| [19](#module-19) | 091–095 | Reliability, disaster recovery and resilience |
+| [20](#module-20) | 096–100 | Enterprise end-to-end capstone and SRE assessment |
 
 ## Chapters
+
+### Module 01
+
+**DevOps, Git, GitLab and GitOps foundations**
 
 - [001 — Enterprise DevOps, GitLab CI/CD, GitOps, Helm and Argo CD Fundamentals](01-foundations/001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.md)
 
@@ -47,7 +60,11 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 
 - [004 — GitLab CI/CD Variables, Secrets, Artifacts, Caching and Secure Pipeline Configuration](01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md)
 
-- [005 — Enterprise GitLab CI/CD Foundations Capstone](01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md)
+- [005 — Enterprise GitLab CI/CD Foundations Capstone: Secure Pipeline and Release Governance](01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md)
+
+### Module 02
+
+**GitLab repository governance and branching**
 
 - [006 — Enterprise GitLab Repository Administration, Groups, Projects and Access Control](02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md)
 
@@ -59,6 +76,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 
 - [010 — GitLab Repository Administration, Security and Governance Capstone](02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md)
 
+### Module 03
+
+**GitLab CI/CD fundamentals and runners**
+
 - [011 — GitLab CI/CD YAML Fundamentals, Pipeline Structure and Execution Rules](03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md)
 
 - [012 — GitLab CI/CD Jobs, Stages, Dependencies and DAG Optimization](03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md)
@@ -68,6 +89,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 - [014 — GitLab CI/CD Artifacts, Caching, Reports and Pipeline Data Flow](03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md)
 
 - [015 — GitLab CI/CD Fundamentals and Pipeline Reliability Capstone](03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md)
+
+### Module 04
+
+**Pipeline design, testing and artifacts**
 
 - [016 — GitLab Runner Architecture, Executors, Registration and Lifecycle](04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md)
 
@@ -79,6 +104,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 
 - [020 — Enterprise GitLab Pipeline Design, Testing and Runner Operations Capstone](04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md)
 
+### Module 05
+
+**Container builds and software supply-chain security**
+
 - [021 — Secure Container Image Builds, Registries and Immutable Tags](05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md)
 
 - [022 — Container Image Vulnerability Scanning, SBOM Generation and Dependency Security](05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.md)
@@ -88,6 +117,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 - [024 — Secure CI/CD Supply-Chain Policies, Artifact Promotion and Registry Governance](05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md)
 
 - [025 — Enterprise Container Supply-Chain Security and Artifact Promotion Capstone](05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md)
+
+### Module 06
+
+**Kubernetes deployment fundamentals**
 
 - [026 — Kubernetes Deployment Fundamentals for GitLab CI/CD and GitOps](06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md)
 
@@ -99,6 +132,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 
 - [030 — Kubernetes Deployment, Connectivity and Release Reliability Capstone](06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.md)
 
+### Module 07
+
+**Enterprise Helm chart engineering**
+
 - [031 — Helm Architecture, Charts, Templates and Values Fundamentals](07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md)
 
 - [032 — Advanced Helm Templates, Functions, Helpers and Values Schema Design](07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.md)
@@ -108,6 +145,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 - [034 — Helm Release Lifecycle, Upgrades, Rollbacks and Production Troubleshooting](07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md)
 
 - [035 — Enterprise Helm Chart Engineering, Security and Release Operations Capstone](07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md)
+
+### Module 08
+
+**Argo CD fundamentals and installation**
 
 - [036 — Argo CD Architecture, GitOps Reconciliation and Core Components](08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.md)
 
@@ -119,6 +160,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 
 - [040 — Argo CD Installation, Application Operations and Recovery Capstone](08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md)
 
+### Module 09
+
+**Argo CD Applications and ApplicationSets**
+
 - [041 — Argo CD Application Architecture, Sources, Destinations and Multi-Environment Design](09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.md)
 
 - [042 — Argo CD ApplicationSets, Generators, Templates and Automated Application Provisioning](09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.md)
@@ -128,6 +173,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 - [044 — Argo CD Multi-Source Applications, Helm Values Repositories and ApplicationSet Governance](09-argocd-applications-applicationsets/044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md)
 
 - [045 — Argo CD Applications and ApplicationSets Production Operations Capstone](09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md)
+
+### Module 10
+
+**Argo CD security, multi-tenancy and HA**
 
 - [046 — Argo CD Enterprise RBAC, SSO, AppProject Security and Multi-Tenancy](10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md)
 
@@ -139,6 +188,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 
 - [050 — Argo CD Security, Multi-Tenancy and High Availability Production Capstone](10-argocd-security-multitenancy-ha/050-argocd-security-multitenancy-high-availability-production-capstone.md)
 
+### Module 11
+
+**Environment promotion and release governance**
+
 - [051 — Environment Promotion Architecture and Release Governance](11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.md)
 
 - [052 — GitLab Promotion Pipelines, Approval Gates and Release Automation](11-environment-promotion-release-governance/052-gitlab-promotion-pipelines-approval-gates-release-automation.md)
@@ -148,6 +201,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 - [054 — GitOps Release Rollback, Disaster Recovery and Deployment Safety Controls](11-environment-promotion-release-governance/054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.md)
 
 - [055 — Enterprise Environment Promotion and Release Governance Capstone](11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.md)
+
+### Module 12
+
+**Progressive delivery, rollback and Argo Rollouts**
 
 - [056 — Progressive Delivery Fundamentals: Canary, Blue-Green and Release Risk](12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.md)
 
@@ -159,6 +216,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 
 - [060 — Enterprise Progressive Delivery and Automated Recovery Capstone](12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md)
 
+### Module 13
+
+**Secrets, policy and workload identity**
+
 - [061 — GitOps Secrets Management, External Secrets and Workload Identity Fundamentals](13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md)
 
 - [062 — SOPS, Sealed Secrets and Encryption Key Lifecycle for GitOps](13-secrets-policy-workload-identity/062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md)
@@ -168,6 +229,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 - [064 — Policy-as-Code Supply Chain Security, Image Signing and Provenance Enforcement](13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md)
 
 - [065 — Enterprise GitOps Security, Secrets and Policy Compliance Capstone](13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.md)
+
+### Module 14
+
+**GitOps on Amazon EKS**
 
 - [066 — Amazon EKS GitOps Architecture, Cluster Bootstrap and Platform Foundations](14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md)
 
@@ -179,6 +244,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 
 - [070 — EKS Enterprise GitOps Production Operations and Disaster Recovery Capstone](14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md)
 
+### Module 15
+
+**GitOps on Azure AKS**
+
 - [071 — Azure AKS GitOps Architecture, Cluster Provisioning and Platform Foundations](15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md)
 
 - [072 — AKS Node Pools, Autoscaling, Scheduling and Production Capacity Management](15-azure-aks/072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md)
@@ -188,6 +257,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 - [074 — AKS Security, Microsoft Entra Workload Identity, Observability and Upgrade Operations](15-azure-aks/074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md)
 
 - [075 — AKS Enterprise GitOps Production Operations and Disaster Recovery Capstone](15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md)
+
+### Module 16
+
+**GitOps on Google GKE**
 
 - [076 — Google Kubernetes Engine GitOps Architecture, Cluster Provisioning and Platform Foundations](16-google-gke/076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md)
 
@@ -199,6 +272,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 
 - [080 — GKE Enterprise GitOps Production Operations and Disaster Recovery Capstone](16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md)
 
+### Module 17
+
+**Multi-cloud, multi-cluster and fleet operations**
+
 - [081 — Multi-Cloud and Multi-Cluster GitOps Architecture, Governance and Platform Foundations](17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.md)
 
 - [082 — Multi-Cluster Argo CD ApplicationSets, Fleet Placement and Progressive Deployment Governance](17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md)
@@ -208,6 +285,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 - [084 — Multi-Cluster Observability, SLOs, Incident Response and Cross-Cloud Disaster Recovery](17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md)
 
 - [085 — Multi-Cloud GitOps Enterprise Operations, Reliability and Disaster Recovery Capstone](17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md)
+
+### Module 18
+
+**Observability, SLOs and troubleshooting**
 
 - [086 — Enterprise GitOps Observability Architecture, Metrics, Logs and Distributed Tracing](18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md)
 
@@ -219,6 +300,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 
 - [090 — Enterprise GitOps Observability, Incident Response and Reliability Acceptance Capstone](18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md)
 
+### Module 19
+
+**Reliability, disaster recovery and resilience**
+
 - [091 — Enterprise GitOps Reliability Engineering, High Availability and Resilience Architecture](19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.md)
 
 - [092 — Enterprise GitOps Disaster Recovery, Backup, Restore and Cross-Region Failover](19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md)
@@ -228,6 +313,10 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 - [094 — Enterprise GitOps Operational Readiness, Resilience Testing and Recovery Automation](19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md)
 
 - [095 — Enterprise GitOps Reliability, Disaster Recovery and Operational Resilience Capstone](19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md)
+
+### Module 20
+
+**Enterprise end-to-end capstone and SRE assessment**
 
 - [096 — Enterprise GitOps Final Project: Platform Architecture, Requirements and Production Design](20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md)
 
@@ -241,6 +330,6 @@ This track teaches production-oriented platform engineering using GitLab CI/CD f
 
 ## Tutorial format
 
-Every chapter will include learning objectives, architecture, concepts, working commands and configuration examples, safe hands-on labs, validation, troubleshooting, rollback/cleanup and production acceptance criteria.
+Use the chapter footers to move between lessons. Each module ends with a capstone. Review prerequisites and safety limits before using examples. Cloud accounts, trusted identities, verified artifacts and disposable clusters are required for live exercises.
 
 This is an educational reference architecture, not an assertion that any specific organization has implemented these controls.

@@ -436,4 +436,6 @@ Record each drill as **PASS**, **FAIL** or **NOT TESTED**, with the actual obser
 - [Kubernetes Eviction API](https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/)
 - [Safely drain a node](https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/)
 
-**Next — [Chapter 048, Argo CD Security Hardening, Auditability and Operational Governance](048-argocd-security-hardening-auditability-operational-governance.md).**
+---
+
+[← Previous · 046](046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md) · [GitOps index](../README.md) · [Next · 048 →](048-argocd-security-hardening-auditability-operational-governance.md)

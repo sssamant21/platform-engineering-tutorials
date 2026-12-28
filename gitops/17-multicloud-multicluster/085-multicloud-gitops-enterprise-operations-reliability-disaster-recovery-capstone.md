@@ -113,7 +113,7 @@ multi-cloud-capstone/
     acceptance-report.md
 ~~~
 
-This is a project layout to implement. Supply the overlays, scripts, policy and application in a separate approved capstone repository. The following examples use the central topology and Chapter 082 IDs. Use fresh staging targets so earlier examples cannot own the same resources. The isolated recovery cluster uses its own approved registration and release path. Keep the single-writer database and recovery environment under separate platform control, outside both rollout selectors.
+This is a project layout to implement. Supply the overlays, scripts, policy and application in a separate approved capstone repository. The following examples use the central topology and [Chapter 082](082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md) IDs. Use fresh staging targets so earlier examples cannot own the same resources. The isolated recovery cluster uses its own approved registration and release path. Keep the single-writer database and recovery environment under separate platform control, outside both rollout selectors.
 
 Do not commit kubeconfigs, tokens, private keys, Terraform state, decoded Secrets or database dumps.
 
@@ -360,7 +360,7 @@ Measure registry egress, image pull time and failure behavior. A digest in Git i
 | AKS | Microsoft Entra Workload ID | Azure Key Vault |
 | GKE | Workload Identity Federation | Google Secret Manager |
 
-Grant only required synthetic resource reads. Test unauthorized writes and cross-namespace access denial. Identify the actual caller from audit evidence. Separate failed credential exchange, denied resource access and private network errors. Check for node credential fallback, shared workload pools and same-name KSAs across clusters as in Chapter 083.
+Grant only required synthetic resource reads. Test unauthorized writes and cross-namespace access denial. Identify the actual caller from audit evidence. Separate failed credential exchange, denied resource access and private network errors. Check for node credential fallback, shared workload pools and same-name KSAs across clusters as in [Chapter 083](083-multicloud-workload-identity-secrets-network-security-policy-enforcement.md).
 
 ## 15. Kubernetes authorization
 
@@ -388,7 +388,7 @@ Use nonsecret version markers to measure refresh and application adoption. Recre
 
 ## 19. Multi-cloud telemetry
 
-Use the bounded Chapter 084 labels including provider, cluster_id, region, environment, namespace and service_name. Keep commit IDs in deployment events. Review tenant cardinality and residency. Use provider-local alerts, independent external probes and aggregate dashboards.
+Use the bounded [Chapter 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) labels including provider, cluster_id, region, environment, namespace and service_name. Keep commit IDs in deployment events. Review tenant cardinality and residency. Use provider-local alerts, independent external probes and aggregate dashboards.
 
 Avoid a single central observability endpoint as the only outage detection path. Preserve audit records in approved jurisdictions.
 
@@ -408,7 +408,7 @@ Sum successful and eligible counts across the same interval before dividing. Ins
 
 Promotion must halt on unexpected target count, unauthorized destination, untrusted digest, failed synthetic check, elevated error-budget burn, missing data backup, degraded dependency or unreconciled drift.
 
-Use Chapter 082's wave_ready check with capstone Application names and independently approved URLs. Require fresh successful evidence for the candidate digest and Git revision over the agreed window. For this lab retain the illustrative ten-minute canary gate, at least 100 probes per target, less than 1% failed probes and evidence at most 60 seconds old. This release check complements the rolling SLO and Chapter 084 burn alerts. Measure reconciliation time from approval to successful sync separately from the post-sync observation window.
+Use [Chapter 082](082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md)'s wave_ready check with capstone Application names and independently approved URLs. Require fresh successful evidence for the candidate digest and Git revision over the agreed window. For this lab retain the illustrative ten-minute canary gate, at least 100 probes per target, less than 1% failed probes and evidence at most 60 seconds old. This release check complements the rolling SLO and [Chapter 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) burn alerts. Measure reconciliation time from approval to successful sync separately from the post-sync observation window.
 
 After approval, change only the wave-2 pin to the verified candidate, review both overlays and manually sync those two Applications. Check the same gates again. If a target fails, stop remaining work. Confirm data compatibility before reverting the affected pins and manually synchronizing. Do not assume Git reversion reverses a migration.
 
@@ -418,7 +418,7 @@ Select application-consistent backup methods appropriate for the database, files
 
 Keep a UTC ledger of sequenced durable synthetic commits outside the source failure domain. Compare a canonical logical checksum and invariants at the last contiguous recovered point. Investigate gaps, duplicates and any acknowledgements during the interruption. Test access to copies, credentials and encryption keys without the primary provider. A provider-specific snapshot may require an application-native export to restore across clouds.
 
-For the stopped-write drill, measure the gap from the verified recovery point to service disruption. Measure downtime from disruption through validated client service after cutover. Include detection, approval and provisioning time. Report restore duration separately. Follow Chapter 084 for clock checks and evidence.
+For the stopped-write drill, measure the gap from the verified recovery point to service disruption. Measure downtime from disruption through validated client service after cutover. Include detection, approval and provisioning time. Report restore duration separately. Follow [Chapter 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) for clock checks and evidence.
 
 ## 23. Cross-cloud recovery dependencies
 
@@ -607,7 +607,7 @@ Give each drill an owner, healthy baseline, scope, time limit and rollback. Use 
 2. Configure aggregated dashboards.
 3. Run synthetic API checks.
 4. Trigger controlled 5xx errors.
-5. Exercise both Chapter 084 alert windows and a missing-counter case. Confirm cluster attribution and routing.
+5. Exercise both [Chapter 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) alert windows and a missing-counter case. Confirm cluster attribution and routing.
 6. Restore and record recovery.
 
 **Pass:** user impact is detected.
@@ -881,4 +881,6 @@ Do not include secret values, tokens, private keys or privileged kubeconfigs.
 
 **Chapter 085 complete — Part 17: Multi-Cloud and Multi-Cluster GitOps complete (081–085).**
 
-**Next:** Chapter 086 — Enterprise GitOps Observability Architecture, Metrics, Logs and Distributed Tracing, beginning Part 18.
+---
+
+[← Previous · 084](084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) · [GitOps index](../README.md) · [Next · 086 →](../18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md)

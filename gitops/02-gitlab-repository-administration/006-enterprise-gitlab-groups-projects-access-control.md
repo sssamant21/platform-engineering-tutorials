@@ -414,4 +414,6 @@ Keep the lab open if a required control is unverified. Distinguish observed oper
 - [Group sharing and role limits](https://docs.gitlab.com/user/project/members/sharing_projects_groups/)
 - [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
 
-[Previous — Chapter 005](../01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) · [Next — Chapter 007 · Protected branches, tags, Code Owners and approval policies](007-gitlab-protected-branches-tags-codeowners-approval-policies.md)
+---
+
+[← Previous · 005](../01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) · [GitOps index](../README.md) · [Next · 007 →](007-gitlab-protected-branches-tags-codeowners-approval-policies.md)

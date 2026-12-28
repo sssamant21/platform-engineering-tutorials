@@ -129,7 +129,7 @@ In the root `properties` object of `charts/demo-app/values.schema.json`, add thi
 }
 ```
 
-Run in a fresh disposable copy of Chapter 032 with Bash, Helm 4 or Helm 3.22 and GNU coreutils. Use an isolated Helm configuration without remote repositories. Run update only when intentionally resolving dependencies. Start at the repository root.
+Run in a fresh disposable copy of [Chapter 032](032-advanced-helm-templates-functions-helpers-values-schema-design.md) with Bash, Helm 4 or Helm 3.22 and GNU coreutils. Use an isolated Helm configuration without remote repositories. Run update only when intentionally resolving dependencies. Start at the repository root.
 
 ```bash
 set -eu
@@ -594,4 +594,6 @@ Open risks / owners:
 - [Argo CD private repositories](https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/)
 - [GitLab protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
 
-**Next: Chapter 034 — Helm Release Lifecycle, Upgrades, Rollbacks and Production Troubleshooting.**
+---
+
+[← Previous · 032](032-advanced-helm-templates-functions-helpers-values-schema-design.md) · [GitOps index](../README.md) · [Next · 034 →](034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md)

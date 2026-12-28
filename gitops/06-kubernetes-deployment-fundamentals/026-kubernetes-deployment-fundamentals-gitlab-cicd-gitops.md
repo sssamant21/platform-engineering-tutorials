@@ -74,7 +74,7 @@ A Pod in `Running` phase is not necessarily `Ready`. Deployment rollout status m
 
 - Kubernetes cluster with authorized access to create resources in a disposable namespace.
 - `kubectl` configured with the **correct** context.
-- An OCI image from Chapter 021/025 with an actual digest, reachable by the cluster.
+- An OCI image from [Chapter 021](../05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md)/025 with an actual digest, reachable by the cluster.
 - The sample image listens on port 8080 and responds to `GET /healthz`.
 - Namespace policies permitting the chosen workload.
 - Bash, curl and Python 3.12. Use a fresh `k8s/` directory and a dedicated unmanaged lab namespace. Do not run manual writes or failure injections on GitOps-managed objects.
@@ -642,4 +642,6 @@ Open risks and owners:
 - [Kubeconform schema locations](https://github.com/yannh/kubeconform)
 - [Kubernetes JSON schemas for offline validation](https://github.com/yannh/kubernetes-json-schema/tree/master/v1.34.0-standalone-strict)
 
-**Next: Chapter 027 — Kubernetes Configuration Management, Secrets and Environment Isolation for GitOps.**
+---
+
+[← Previous · 025](../05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md) · [GitOps index](../README.md) · [Next · 027 →](027-kubernetes-configuration-management-secrets-environment-isolation-gitops.md)

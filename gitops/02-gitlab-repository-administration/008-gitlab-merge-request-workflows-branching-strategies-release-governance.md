@@ -481,4 +481,6 @@ Record the observed evidence for each control. The source lab does not publish a
 - [Python compileall](https://docs.python.org/3.12/library/compileall.html)
 - [Argo CD automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 
-[Previous — Chapter 007](007-gitlab-protected-branches-tags-codeowners-approval-policies.md) · [Next — Chapter 009 · Security, audit and secret protection](009-gitlab-repository-security-audit-compliance-secret-protection.md)
+---
+
+[← Previous · 007](007-gitlab-protected-branches-tags-codeowners-approval-policies.md) · [GitOps index](../README.md) · [Next · 009 →](009-gitlab-repository-security-audit-compliance-secret-protection.md)

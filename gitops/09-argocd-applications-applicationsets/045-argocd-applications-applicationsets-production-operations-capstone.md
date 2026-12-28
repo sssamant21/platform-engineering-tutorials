@@ -260,7 +260,7 @@ for env in dev test staging prod; do
 done
 ```
 
-Compare the objects with the Chapter 043 baseline. Expect four resources each for Dev and Test and six each for Staging and Prod. Check namespace, release identity, selectors, probes, image, security context and resource limits. Block unexpected hooks, Secrets, cluster resources or duplicate ownership. Keep renders private and dispose of them according to policy. This test cannot verify the remote package, Git checkout, repo-server path resolution or cluster admission.
+Compare the objects with the [Chapter 043](043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md) baseline. Expect four resources each for Dev and Test and six each for Staging and Prod. Check namespace, release identity, selectors, probes, image, security context and resource limits. Block unexpected hooks, Secrets, cluster resources or duplicate ownership. Keep renders private and dispose of them according to policy. This test cannot verify the remote package, Git checkout, repo-server path resolution or cluster admission.
 
 ## 9. Phase 6 — Dry-run and ownership review
 
@@ -325,7 +325,7 @@ Stop on false, missing output or errors. Investigate unexpected defaults and pen
 
 ## 11. Phase 8 — Manual Dev deployment
 
-Use Chapter 044 section 12 in the same verified session. Run its diff and approval steps for the generated Dev child only. Skip standalone creation. Confirm both compared revisions and inspect the exact diff. A clean diff requires no sync. Recheck ownership, pins and permissions before the approved operation. Verify the successful operation's applied revision pair, rollout, ready endpoints and HTTP behavior. Investigate timeouts before retrying.
+Use [Chapter 044](044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) section 12 in the same verified session. Run its diff and approval steps for the generated Dev child only. Skip standalone creation. Confirm both compared revisions and inspect the exact diff. A clean diff requires no sync. Recheck ownership, pins and permissions before the approved operation. Verify the successful operation's applied revision pair, rollout, ready endpoints and HTTP behavior. Investigate timeouts before retrying.
 
 Before testing, record request path, expected response, minimum sample size, observation window, latency and error thresholds. Report failed requests separately and compute latency percentiles on the stated population. Missing traffic cannot establish an SLO pass.
 
@@ -604,4 +604,6 @@ Part 09 — Argo CD Applications and ApplicationSets:
 - [Deletion and retention](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/)
 - [List generator](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-List/)
 
-**Next: Chapter 046 — Argo CD Enterprise RBAC, SSO, AppProject Security and Multi-Tenancy**, beginning Part 10 — Argo CD Security, Multi-Tenancy and High Availability.
+---
+
+[← Previous · 044](044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) · [GitOps index](../README.md) · [Next · 046 →](../10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md)

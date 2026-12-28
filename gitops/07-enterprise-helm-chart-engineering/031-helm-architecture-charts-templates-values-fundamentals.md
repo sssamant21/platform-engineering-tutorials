@@ -812,4 +812,6 @@ Open risks and owners:
 - [Helm 3 support timeline](https://docs.helm.sh/blog/helm-v3-end-of-life/)
 - [Helm 3 chart compatibility](https://helm.sh/docs/v3/topics/charts/)
 
-**Next: Chapter 032 — Advanced Helm Templates, Functions, Helpers and Values Schema Design.**
+---
+
+[← Previous · 030](../06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.md) · [GitOps index](../README.md) · [Next · 032 →](032-advanced-helm-templates-functions-helpers-values-schema-design.md)

@@ -317,4 +317,6 @@ Record the evidence for each gate, including any tier limitations. Claim an enfo
 - [GitLab revert options](https://docs.gitlab.com/user/project/merge_requests/revert_changes/)
 - [Argo CD Projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
 
-[Previous — Chapter 001](001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.md) · [Next — Chapter 003 · Pipelines, jobs, stages and runners](003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md)
+---
+
+[← Previous · 001](001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.md) · [GitOps index](../README.md) · [Next · 003 →](003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md)

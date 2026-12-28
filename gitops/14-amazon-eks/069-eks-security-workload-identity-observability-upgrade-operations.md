@@ -377,7 +377,7 @@ k66 get apiservices
 k66 get validatingwebhookconfigurations,mutatingwebhookconfigurations
 ~~~
 
-This inventory assumes the Chapter 066 managed add-ons. Empty results require investigation. A nonempty catalog does not establish installed compatibility. Compare each pinned build, architecture, compute type, configuration and platform version. Inventory Helm and GitOps components separately. Review insight timestamps and status, including unknown results, and check actual deprecated clients as well as manifests.
+This inventory assumes the [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) managed add-ons. Empty results require investigation. A nonempty catalog does not establish installed compatibility. Compare each pinned build, architecture, compute type, configuration and platform version. Inventory Helm and GitOps components separately. Review insight timestamps and status, including unknown results, and check actual deprecated clients as well as manifests.
 
 Use AWS EKS upgrade insights where supported to identify deprecated API use and upgrade blockers. Review current AWS compatibility documentation rather than hard-coding a version matrix in a long-lived tutorial.
 
@@ -792,4 +792,4 @@ Audit archive:
 
 ---
 
-[Chapter 068 — EKS networking and storage](068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md) · [Chapter 070 — EKS operations and disaster recovery capstone](070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md)
+[← Previous · 068](068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md) · [GitOps index](../README.md) · [Next · 070 →](070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md)

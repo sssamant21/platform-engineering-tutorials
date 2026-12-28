@@ -624,4 +624,6 @@ Close the stage comparison MR without merging and remove its branch. Remove temp
 - [Python compileall](https://docs.python.org/3.12/library/compileall.html)
 - [Python hashlib](https://docs.python.org/3.12/library/hashlib.html)
 
-[Previous — Chapter 011](011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md) · [Next — Chapter 013 · Variables, environments and secrets](013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md)
+---
+
+[← Previous · 011](011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md) · [GitOps index](../README.md) · [Next · 013 →](013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md)

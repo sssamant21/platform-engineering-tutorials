@@ -891,4 +891,6 @@ Chapters 026–030 establish a practical Kubernetes deployment foundation: workl
 - [Python signal handlers](https://docs.python.org/3.12/library/signal.html)
 - [Kubernetes 1.34 strict schemas](https://github.com/yannh/kubernetes-json-schema/tree/master/v1.34.0-standalone-strict)
 
-**Next: Chapter 031 — Helm Architecture, Charts, Templates and Values Fundamentals**, beginning Part 07 — Enterprise Helm Chart Engineering.
+---
+
+[← Previous · 029](029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.md) · [GitOps index](../README.md) · [Next · 031 →](../07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md)

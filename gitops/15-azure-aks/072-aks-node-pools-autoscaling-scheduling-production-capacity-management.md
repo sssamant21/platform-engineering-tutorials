@@ -84,7 +84,7 @@ Verify that resource groups, cluster names, Azure region and subscription match 
 
 ## 6. Terraform system pool
 
-Retain this block inside the existing azurerm_kubernetes_cluster.aks resource from Chapter 071. Do not declare the cluster a second time.
+Retain this block inside the existing azurerm_kubernetes_cluster.aks resource from [Chapter 071](071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md). Do not declare the cluster a second time.
 
 ~~~hcl
   default_node_pool {
@@ -101,7 +101,7 @@ With AzureRM 4.40.0 this setting applies CriticalAddonsOnly=true:NoSchedule. Che
 
 ## 7. Terraform user pool with Cluster Autoscaler
 
-Update the existing apps resource in place in source control. This exercise increases the Chapter 071 ceiling from six to eight nodes. Review the plan for replacements and approve the additional quota and cost before applying.
+Update the existing apps resource in place in source control. This exercise increases the [Chapter 071](071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) ceiling from six to eight nodes. Review the plan for replacements and approve the additional quota and cost before applying.
 
 ~~~hcl
 resource "azurerm_kubernetes_cluster_node_pool" "apps" {
@@ -405,7 +405,7 @@ az aks nodepool list --subscription "$sub" -g "$rg" --cluster-name "$cluster" -o
 k71 get events -A --sort-by=.metadata.creationTimestamp
 ~~~
 
-For the section 7 maximum, three system and eight application nodes at four vCPUs each need 44 regular vCPUs. One surge node per pool adds eight if both overlap. Include other consumers and check regional and family quotas independently. Account for Spot quota separately. With the Chapter 071 Overlay design, these 13 nodes plus one Spot node need 14 /24 blocks. Quota does not guarantee SKU availability. Investigate the precise Azure operation error before changing instance sizes or quotas.
+For the section 7 maximum, three system and eight application nodes at four vCPUs each need 44 regular vCPUs. One surge node per pool adds eight if both overlap. Include other consumers and check regional and family quotas independently. Account for Spot quota separately. With the [Chapter 071](071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) Overlay design, these 13 nodes plus one Spot node need 14 /24 blocks. Quota does not guarantee SKU availability. Investigate the precise Azure operation error before changing instance sizes or quotas.
 
 ## 18. AKS node auto-provisioning (NAP)
 
@@ -516,7 +516,7 @@ For each lab, record owner, baseline, spend and time limits, recovery revision a
 
 ## 25. Lab B — Create a user pool with Terraform
 
-1. Update the existing apps resource from Chapter 071 or create it once if absent.
+1. Update the existing apps resource from [Chapter 071](071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) or create it once if absent.
 2. Configure autoscaling min/max and AZs.
 3. Run Terraform fmt, validate and plan.
 4. Obtain reviewed staging approval.
@@ -843,4 +843,4 @@ Recovery time, owner and approver:
 
 ---
 
-[Chapter 071 — AKS foundations](071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) · [Chapter 073 — AKS networking and storage](073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md)
+[← Previous · 071](071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) · [GitOps index](../README.md) · [Next · 073 →](073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md)

@@ -706,4 +706,4 @@ Never include private keys, OIDC tokens, cloud credentials or raw secrets in rel
 
 ---
 
-**Chapter 064 complete.** Next — [Chapter 065 — Enterprise GitOps Security, Secrets and Policy Compliance Capstone](065-enterprise-gitops-security-secrets-policy-compliance-capstone.md), completing Part 13.
+[← Previous · 063](063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md) · [GitOps index](../README.md) · [Next · 065 →](065-enterprise-gitops-security-secrets-policy-compliance-capstone.md)

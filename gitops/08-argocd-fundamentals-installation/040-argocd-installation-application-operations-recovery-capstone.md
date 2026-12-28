@@ -93,7 +93,7 @@ lab_kube get deployments,statefulsets,services -n argocd
 argocd version --client
 ```
 
-If Argo CD is not installed, do not install it without approved cluster-scoped change authorization. Follow Chapter 037 using a pinned, reviewed artifact and compatibility matrix.
+If Argo CD is not installed, do not install it without approved cluster-scoped change authorization. Follow [Chapter 037](037-argocd-installation-namespaces-rbac-initial-configuration.md) using a pinned, reviewed artifact and compatibility matrix.
 
 Record:
 
@@ -156,7 +156,7 @@ Repeat the file-based permission checks in [Chapter 037](037-argocd-installation
 
 ## 7. Phase 4 — Validate GitLab and Helm rendering
 
-The Chapter 036 trace derives the other Applications from Dev. This capstone also checks all four saved files. Use the training repository URL with the offline fixtures. When adapting to a real repository, review and replace the URL in the Project, Applications and both test scripts together. Keep an independent record of the approved URL.
+The [Chapter 036](036-argocd-architecture-gitops-reconciliation-core-components.md) trace derives the other Applications from Dev. This capstone also checks all four saved files. Use the training repository URL with the offline fixtures. When adapting to a real repository, review and replace the URL in the Project, Applications and both test scripts together. Keep an independent record of the approved URL.
 
 Save as `tests/check-apps.py` with Python 3.10+ and PyYAML.
 
@@ -253,7 +253,7 @@ spec:
     - {group: policy, kind: PodDisruptionBudget}
 ```
 
-The allowlist covers the baseline resources. Enabling NetworkPolicy or adding Job hooks requires policy review. All four namespaces are allowed by this Project, so the file check must also enforce the environment pairing. Protect Project changes separately. Inspect an existing Project without reapplying it. Only an authorized bootstrap operator may create a missing Project using Chapter 037 section 12.
+The allowlist covers the baseline resources. Enabling NetworkPolicy or adding Job hooks requires policy review. All four namespaces are allowed by this Project, so the file check must also enforce the environment pairing. Protect Project changes separately. Inspect an existing Project without reapplying it. Only an authorized bootstrap operator may create a missing Project using [Chapter 037](037-argocd-installation-namespaces-rbac-initial-configuration.md) section 12.
 
 ## 9. Phase 6 — Define four Applications
 
@@ -294,7 +294,7 @@ Save each definition as `apps/NAME.yaml`, replacing NAME with the Application na
 
 Use [Chapter 039](039-argocd-application-creation-synchronization-health-drift-detection.md) sections 7–10 in order. Confirm the approved repository and namespace, the real image digest and the exact reviewed commit. Skip creation for an existing approved Application. Stop on ownership uncertainty, a comparison error, an unapproved change or unexpected deletion. The operator must have permission for the specific sync. Do not fall back to an unreviewed branch tip if revision-specific synchronization is denied.
 
-After the authorized sync, use the verified Chapter 038 helpers.
+After the authorized sync, use the verified [Chapter 038](038-argocd-cli-ui-authentication-repository-connectivity.md) helpers.
 
 ```bash
 lab_argo app get demo-app-dev --app-namespace argocd --show-operation
@@ -409,7 +409,7 @@ PY
 1. Record the last healthy SHA, chart, verified image digest, configuration and service baseline. Confirm a compatible backout path.
 2. Observe the regression, pause promotion and preserve sanitized operation, health, endpoint and SLO evidence.
 3. Submit a GitLab revert MR limited to the faulty change. Review the actual diff for intervening changes, obtain approval and merge.
-4. Repeat Chapter 039 sections 9–10 against the **new revert commit**. Confirm successful synchronization, restored configuration, readiness, routing and user-facing recovery.
+4. Repeat [Chapter 039](039-argocd-application-creation-synchronization-health-drift-detection.md) sections 9–10 against the **new revert commit**. Confirm successful synchronization, restored configuration, readiness, routing and user-facing recovery.
 5. Record detection and recovery times, unresolved data or migration effects and preventive changes.
 
 Argo CD history rollback is unavailable with automated sync enabled. An independent Helm rollback cannot restore Git desired state. Keep live recovery **Not Tested** until it is observed.
@@ -654,4 +654,6 @@ Part 08 covers the following chapters. Finishing the reading and offline work le
 - [Kubernetes Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 - [Git revert](https://git-scm.com/docs/git-revert)
 
-**Next: Chapter 041 — Argo CD Application Architecture, Sources, Destinations and Multi-Environment Design**, beginning Part 09 — Argo CD Applications and ApplicationSets.
+---
+
+[← Previous · 039](039-argocd-application-creation-synchronization-health-drift-detection.md) · [GitOps index](../README.md) · [Next · 041 →](../09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.md)

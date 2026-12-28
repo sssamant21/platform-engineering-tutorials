@@ -9,7 +9,7 @@
 
 ## 1. Learning objectives
 
-Turn the Chapter 096 architecture into a reproducible implementation: pinned Terraform and cloud identities, Kubernetes prerequisites, GitLab CI/CD with protected runners, tested Helm charts, signed OCI images, Argo CD AppProjects/Applications, secret delivery, environment promotion, rollback and acceptance evidence.
+Turn the [Chapter 096](096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md) architecture into a reproducible implementation: pinned Terraform and cloud identities, Kubernetes prerequisites, GitLab CI/CD with protected runners, tested Helm charts, signed OCI images, Argo CD AppProjects/Applications, secret delivery, environment promotion, rollback and acceptance evidence.
 
 ## 2. Implementation architecture
 
@@ -257,7 +257,7 @@ if __name__ == "__main__":
 
 ## 8. Argo CD project and application
 
-Save the two documents separately at the paths in Section 4. Replace the Git URL consistently, including in Chapter 096’s checker. Replace the revision placeholder with the full 40-character SHA-1 of the approved chart commit from Section 6. Reject placeholders before bootstrap.
+Save the two documents separately at the paths in Section 4. Replace the Git URL consistently, including in [Chapter 096](096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md)’s checker. Replace the revision placeholder with the full 40-character SHA-1 of the approved chart commit from Section 6. Reject placeholders before bootstrap.
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
@@ -303,7 +303,7 @@ The local server means the cluster hosting Argo CD. Never point this example at 
 
 ## 9. Safe implementation preflight
 
-Adapt Chapter 094 Section 5 to the approved lab inventory. Replace its context, namespace and evidence label consistently. Mount a trusted immutable kubeconfig, verify cloud account, TLS endpoint, cluster and namespace UIDs, then perform the read-only checks. Do not reuse that identity for dry runs or sync. Stop on any discrepancy.
+Adapt [Chapter 094](../19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md) Section 5 to the approved lab inventory. Replace its context, namespace and evidence label consistently. Mount a trusted immutable kubeconfig, verify cloud account, TLS endpoint, cluster and namespace UIDs, then perform the read-only checks. Do not reuse that identity for dry runs or sync. Stop on any discrepancy.
 
 ## 10. Hands-on labs — 18 implementation exercises
 
@@ -424,7 +424,7 @@ Compare installed CRDs with the pinned release. Check controller readiness, repo
 
 ### Lab 14 — AppProject boundary
 
-Run Chapter 096 review.py with the two expanded documents, rendered.yaml and the independently approved commit. Have the platform owner install only the reviewed project first.
+Run [Chapter 096](096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md) review.py with the two expanded documents, rendered.yaml and the independently approved commit. Have the platform owner install only the reviewed project first.
 
 **Acceptance.** Test rejected alternate repositories, foreign namespaces and additional kinds. Compare the live project with the reviewed version.
 
@@ -565,4 +565,6 @@ The team has a version-pinned and peer-reviewed IaC plan, an auditable CI pipeli
 - [Helm template functions](https://helm.sh/docs/chart_template_guide/function_list/)
 - [AWS provider configuration](https://registry.terraform.io/providers/hashicorp/aws/latest/docs)
 
-**Next:** Chapter 098 — Enterprise GitOps Final Project: Production Deployment, Security, Observability and Release Operations.
+---
+
+[← Previous · 096](096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md) · [GitOps index](../README.md) · [Next · 098 →](098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md)

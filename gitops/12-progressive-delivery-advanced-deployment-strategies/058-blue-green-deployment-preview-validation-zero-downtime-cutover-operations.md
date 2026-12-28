@@ -496,4 +496,4 @@ Audit archive reference:
 
 ---
 
-**Chapter 058 complete.** Next — [Chapter 059 — Feature Flags, Experimentation and Progressive Release Observability](059-feature-flags-experimentation-progressive-release-observability.md).
+[← Previous · 057](057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md) · [GitOps index](../README.md) · [Next · 059 →](059-feature-flags-experimentation-progressive-release-observability.md)

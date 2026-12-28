@@ -80,7 +80,7 @@ This inventories assignments at the two scopes and ancestors. Review nested grou
 
 ## 5. AKS access via kubelogin
 
-Use a **separate observer session** with the approved observer account. Repeat the Chapter 071 setup but omit the operator-only node listing. Use user credentials and a fresh private kubeconfig. The Azure Kubernetes Service Cluster User Role permits credential retrieval. Separately scope Azure Kubernetes Service RBAC Reader to the demo-staging namespace. Check for broader inherited permissions. This example requires an English kubectl client.
+Use a **separate observer session** with the approved observer account. Repeat the [Chapter 071](071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) setup but omit the operator-only node listing. Use user credentials and a fresh private kubeconfig. The Azure Kubernetes Service Cluster User Role permits credential retrieval. Separately scope Azure Kubernetes Service RBAC Reader to the demo-staging namespace. Check for broader inherited permissions. This example requires an English kubectl client.
 
 ~~~bash
 set -eu -o pipefail
@@ -108,7 +108,7 @@ A private cluster requires approved network and DNS connectivity. Avoid distribu
 
 ## 6. Kubernetes RBAC baseline
 
-This alternative illustrates an Entra-integrated cluster using native Kubernetes RBAC for human authorization. Replace the group placeholder with the Entra group object ID. Use the Azure role path in section 5 for the Chapter 071 human observer. Do not grant both paths just to make a check pass.
+This alternative illustrates an Entra-integrated cluster using native Kubernetes RBAC for human authorization. Replace the group placeholder with the Entra group object ID. Use the Azure role path in section 5 for the [Chapter 071](071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) human observer. Do not grant both paths just to make a check pass.
 
 ~~~yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -879,4 +879,4 @@ Recovery time and approver:
 
 ---
 
-[Chapter 073 — AKS networking and storage](073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md) · [Chapter 075 — AKS operations and recovery capstone](075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md)
+[← Previous · 073](073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md) · [GitOps index](../README.md) · [Next · 075 →](075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md)

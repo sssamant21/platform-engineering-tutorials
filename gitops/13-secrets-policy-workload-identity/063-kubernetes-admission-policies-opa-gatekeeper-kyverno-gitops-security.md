@@ -731,4 +731,4 @@ Evidence archive reference:
 
 ---
 
-**Chapter 063 complete.** Next — [Chapter 064 — Policy-as-Code Supply Chain Security, Image Signing and Provenance Enforcement](064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md).
+[← Previous · 062](062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md) · [GitOps index](../README.md) · [Next · 064 →](064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md)

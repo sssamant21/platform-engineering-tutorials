@@ -116,7 +116,7 @@ gitops/
     release-template.md
 ~~~
 
-This layout illustrates GitOps ownership. The direct lab uses standalone files. Render each overlay independently and check the image explicitly because custom resource fields may need Kustomize transformer configuration. Use separate restricted Applications and allow the required namespaced Rollout and AnalysisTemplate kinds only where needed. The Chapter 051 Project is insufficient unchanged.
+This layout illustrates GitOps ownership. The direct lab uses standalone files. Render each overlay independently and check the image explicitly because custom resource fields may need Kustomize transformer configuration. Use separate restricted Applications and allow the required namespaced Rollout and AnalysisTemplate kinds only where needed. The [Chapter 051](../11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.md) Project is insufficient unchanged.
 
 Treat traffic-routing resources and AnalysisTemplates as privileged release controls. Protect their Git paths with CODEOWNERS, policy validation and independent review.
 
@@ -628,4 +628,4 @@ Clean up only disposable test namespaces, Rollouts, AnalysisRuns and Services. F
 
 ---
 
-**Chapter 056 complete.** Next — [Chapter 057 — Argo Rollouts Canary Analysis, Traffic Routing and Automated Promotion](057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md).
+[← Previous · 055](../11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.md) · [GitOps index](../README.md) · [Next · 057 →](057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md)

@@ -728,4 +728,6 @@ Record Part 04 as complete only after scoring the live lab and verifying every c
 - [Jobs API](https://docs.gitlab.com/api/jobs/)
 - [Merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
 
-**Next: Chapter 021 — Secure Container Image Builds, Registries and Immutable Tags**, beginning Part 05 — Container Builds and Software Supply-Chain Security.
+---
+
+[← Previous · 019](019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md) · [GitOps index](../README.md) · [Next · 021 →](../05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md)

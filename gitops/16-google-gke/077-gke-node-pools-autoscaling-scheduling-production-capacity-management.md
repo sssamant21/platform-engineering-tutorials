@@ -42,7 +42,7 @@ This chapter uses Standard for explicit node pool labs. For Autopilot, use suppo
 
 ## 4. Regional capacity math
 
-Count the zones assigned to each pool. In Chapter 076, three platform nodes stay fixed. The apps pool starts with one node per zone. Its per-zone minimum of one and maximum of four yield 3–12 application nodes across three zones and 6–15 nodes overall during normal operation. Two nodes per zone would mean six for that pool alone.
+Count the zones assigned to each pool. In [Chapter 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md), three platform nodes stay fixed. The apps pool starts with one node per zone. Its per-zone minimum of one and maximum of four yield 3–12 application nodes across three zones and 6–15 nodes overall during normal operation. Two nodes per zone would mean six for that pool alone.
 
 Pool-wide total_min_node_count and total_max_node_count are an alternative pair. A total minimum of three does not guarantee a node in every zone. Never mix total and per-zone bounds. A quota permits consumption. Verify actual zonal stock and any matching reservation separately.
 
@@ -178,7 +178,7 @@ resource "google_container_node_pool" "apps" {
 }
 ~~~
 
-This is the same apps resource as Chapter 076 with hashicorp/google 6.49.2. Keep a single declaration in that root. Preserve the node identity, metadata server and placement labels. Omit node_count and avoid blanket drift suppression. Treat initial_node_count as creation input. Reject unexpected replacement or size resets in the plan and inspect a second plan after a scale event.
+This is the same apps resource as [Chapter 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) with hashicorp/google 6.49.2. Keep a single declaration in that root. Preserve the node identity, metadata server and placement labels. Omit node_count and avoid blanket drift suppression. Treat initial_node_count as creation input. Reject unexpected replacement or size resets in the plan and inspect a second plan after a scale event.
 
 ## 10. HPA fundamentals
 
@@ -350,7 +350,7 @@ Suppose each apps node has 3000m CPU, 6 GiB and 20 Pod slots left after baseline
 | One zone lost, 25% rollout surge | ceil(15 per surviving zone ÷ 4) | 4 per surviving zone |
 | 33 workers with two zones and four nodes each | 33 requested vs 32 slots | At least one Pending |
 
-For immediate survival of any one-zone loss at 24 workers, preposition three apps nodes in each zone, nine total, before counting the three platform nodes. The Chapter 076 minimum of one per zone cannot guarantee this. The rollout case requires four per zone for immediate failover. These are packing estimates assuming movable workers, no strict three-domain rule, no extra terminating Pods and sufficient storage, network and quota. Measure actual recovery time and application throughput.
+For immediate survival of any one-zone loss at 24 workers, preposition three apps nodes in each zone, nine total, before counting the three platform nodes. The [Chapter 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) minimum of one per zone cannot guarantee this. The rollout case requires four per zone for immediate failover. These are packing estimates assuming movable workers, no strict three-domain rule, no extra terminating Pods and sufficient storage, network and quota. Measure actual recovery time and application throughput.
 
 ## 22. FinOps model
 
@@ -733,4 +733,6 @@ GitLab/Argo CD revision and approver:
 
 [Chapter 076](./076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) · [Chapter 078](./078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md)
 
-**Chapter 077 complete.** Next: **Chapter 078 — GKE Networking, Ingress, Gateway API and Persistent Storage Integration for GitOps**.
+---
+
+[← Previous · 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) · [GitOps index](../README.md) · [Next · 078 →](078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md)

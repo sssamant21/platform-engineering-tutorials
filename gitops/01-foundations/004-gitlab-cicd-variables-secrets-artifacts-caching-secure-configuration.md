@@ -371,4 +371,6 @@ The release artifact is built once and identified by a digest. Promote the **sam
 - [Python tarfile](https://docs.python.org/3.12/library/tarfile.html)
 - [Python compileall](https://docs.python.org/3.12/library/compileall.html)
 
-[Previous — Chapter 003](003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md) · [Next — Chapter 005 · Enterprise GitLab CI/CD Foundations Capstone](005-enterprise-gitlab-cicd-foundations-capstone.md)
+---
+
+[← Previous · 003](003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md) · [GitOps index](../README.md) · [Next · 005 →](005-enterprise-gitlab-cicd-foundations-capstone.md)

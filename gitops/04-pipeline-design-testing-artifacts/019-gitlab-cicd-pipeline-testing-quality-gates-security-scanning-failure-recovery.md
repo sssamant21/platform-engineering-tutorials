@@ -681,4 +681,6 @@ Open risks and owners:
 - [Protected branches](https://docs.gitlab.com/user/project/repository/branches/protected/)
 - [Python 3.12 unittest](https://docs.python.org/3.12/library/unittest.html)
 
-**Next: Chapter 020 — Enterprise GitLab Pipeline Design, Testing and Runner Operations Capstone**, completing Part 04.
+---
+
+[← Previous · 018](018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md) · [GitOps index](../README.md) · [Next · 020 →](020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md)

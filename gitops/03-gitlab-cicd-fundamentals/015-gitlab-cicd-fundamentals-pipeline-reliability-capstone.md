@@ -681,4 +681,6 @@ Keep Part 03 open until the live controls and recovery evidence are verified. La
 - [Python hashlib](https://docs.python.org/3.12/library/hashlib.html)
 - [Git revert](https://git-scm.com/docs/git-revert)
 
-[Previous — Chapter 014](014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md) · [Next — Chapter 016 · Runner architecture and lifecycle](../04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md)
+---
+
+[← Previous · 014](014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md) · [GitOps index](../README.md) · [Next · 016 →](../04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md)

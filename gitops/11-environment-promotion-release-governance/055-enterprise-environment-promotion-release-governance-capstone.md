@@ -234,7 +234,7 @@ Keep the reviewed MR head with the proposal. Bind the final merged GitOps revisi
 
 ## 9. Phase 5 — CI/CD promotion pipeline
 
-Use the source project skeleton from Chapter 052. Supply the reviewed scripts, pin every job image by verified digest and lint the expanded pipeline on the target GitLab instance before enabling credentials.
+Use the source project skeleton from [Chapter 052](052-gitlab-promotion-pipelines-approval-gates-release-automation.md). Supply the reviewed scripts, pin every job image by verified digest and lint the expanded pipeline on the target GitLab instance before enabling credentials.
 
 ~~~yaml
 stages: [test, build, verify, propose]
@@ -305,7 +305,7 @@ Only protected default-branch push pipelines may build, verify and propose Dev. 
 4. Validate dev deployment and smoke tests.
 5. Promote the same digest through Test and retain passing integration results.
 6. Propose Staging only after Test passes. Obtain required staging approval.
-7. Use Chapter 051 section 10 for each gate in a fresh session. Verify the merged revision, target identity and exact diff before the authorized revision-specific sync. Exit code 42 means differences only with the example’s configured diff flag. Stop on errors. A clean diff requires verification of the existing deployment.
+7. Use [Chapter 051](051-environment-promotion-architecture-release-governance.md) section 10 for each gate in a fresh session. Verify the merged revision, target identity and exact diff before the authorized revision-specific sync. Exit code 42 means differences only with the example’s configured diff flag. Stop on errors. A clean diff requires verification of the existing deployment.
 8. Record compared and successfully applied revisions separately. Require a successful operation for a claimed new deployment.
 
 **Pass** when Staging is Synced and Healthy, the intended artifact is serving traffic and all earlier evidence matches the build.
@@ -321,7 +321,7 @@ Only protected default-branch push pipelines may build, verify and propose Dev. 
 7. Validate rollout, application smoke tests and SLOs.
 8. Archive redacted release evidence.
 
-Use Chapter 053 sections 10–13 for the protected deployment and evidence checks. Only the authorized deployment service may initiate the reviewed sync. Stop on stale approvals, concurrent changes, uncertain operation results or unavailable policy data.
+Use [Chapter 053](053-production-change-windows-release-evidence-compliance-automation.md) sections 10–13 for the protected deployment and evidence checks. Only the authorized deployment service may initiate the reviewed sync. Stop on stale approvals, concurrent changes, uncertain operation results or unavailable policy data.
 
 After a successful operation, check the Deployment snapshot using the independently verified release digest. Run in the verified lab session.
 
@@ -615,4 +615,6 @@ Follow-up owner and due date:
 
 **Chapter 055 complete — Part 11 complete (Chapters 051–055).**
 
-**Next:** [Chapter 056](../12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.md) — Progressive Delivery Fundamentals: Canary, Blue-Green and Release Risk, beginning Part 12: Progressive Delivery and Advanced Deployment Strategies.
+---
+
+[← Previous · 054](054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.md) · [GitOps index](../README.md) · [Next · 056 →](../12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.md)

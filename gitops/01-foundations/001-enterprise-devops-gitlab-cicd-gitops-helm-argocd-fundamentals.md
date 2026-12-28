@@ -256,4 +256,6 @@ You can explain the complete delivery chain, verify a Kubernetes context, inspec
 - [GitLab CI/CD](https://docs.gitlab.com/ci/)
 - [kubectl create namespace](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_namespace/)
 
-[Next — Chapter 002 · Git and merge request governance](002-git-gitlab-repositories-branching-merge-request-governance.md)
+---
+
+[GitOps index](../README.md) · [Next · 002 →](002-git-gitlab-repositories-branching-merge-request-governance.md)

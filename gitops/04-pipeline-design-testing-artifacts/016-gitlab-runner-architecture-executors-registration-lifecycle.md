@@ -443,4 +443,6 @@ Risks and follow-up:
 - [AKS workload identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
 - [GKE Workload Identity Federation](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 
-[Previous — Chapter 015](../03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md) · [Next — Chapter 017 · Security, isolation and autoscaling](017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md)
+---
+
+[← Previous · 015](../03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md) · [GitOps index](../README.md) · [Next · 017 →](017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md)

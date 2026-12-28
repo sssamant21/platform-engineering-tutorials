@@ -180,7 +180,7 @@ Create `CODEOWNERS`:
 
 Replace placeholders with actual authorized training groups. Verify effective CODEOWNERS enforcement; a file alone does not create mandatory approval.
 
-Protect main as in Chapter 007. On Premium or Ultimate require independent approval and enforce Code Owner review on the target. On Free, record review as manual. Enable **Pipelines must succeed** and keep skipped pipelines from counting as successful. If a required setup pipeline already exists, integrate its jobs instead of replacing them.
+Protect main as in [Chapter 007](007-gitlab-protected-branches-tags-codeowners-approval-policies.md). On Premium or Ultimate require independent approval and enforce Code Owner review on the target. On Free, record review as manual. Enable **Pipelines must succeed** and keep skipped pipelines from counting as successful. If a required setup pipeline already exists, integrate its jobs instead of replacing them.
 
 ### Step B — Add a safe repository policy check
 
@@ -439,4 +439,6 @@ Remove the synthetic marker, merge or close the training MR, and delete only dis
 - [Pipeline security](https://docs.gitlab.com/ci/pipeline_security/)
 - [Secret detection overview](https://docs.gitlab.com/user/application_security/secret_detection/)
 
-[Previous — Chapter 008](008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) · [Next — Chapter 010 · Repository administration and security capstone](010-gitlab-repository-administration-security-governance-capstone.md)
+---
+
+[← Previous · 008](008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) · [GitOps index](../README.md) · [Next · 010 →](010-gitlab-repository-administration-security-governance-capstone.md)

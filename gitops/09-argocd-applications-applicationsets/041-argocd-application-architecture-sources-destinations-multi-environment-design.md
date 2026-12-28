@@ -294,7 +294,7 @@ Server dry run exercises API validation and admission. It does not run the Argo 
 
 Use [Chapter 039](../08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md) sections 7–10 for the single-source Dev Application. Check the approved SHA and real image digest. Inspect ownership, hook side effects, deletion candidates and the exact diff. Stop if another controller owns the Application, the branch advances during review or the operator lacks permission. Keep prune off.
 
-After the approved sync, record the operation phase and applied revision, comparison revision, sync and health status, ready Pods, Service EndpointSlices and HTTP error rate and latency. Repeat the reviewed Git revert procedure from Chapter 040 if recovery is necessary. No live deployment is required for the offline checks.
+After the approved sync, record the operation phase and applied revision, comparison revision, sync and health status, ready Pods, Service EndpointSlices and HTTP error rate and latency. Repeat the reviewed Git revert procedure from [Chapter 040](../08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md) if recovery is necessary. No live deployment is required for the offline checks.
 
 ## 13. Multi-source Applications
 
@@ -316,7 +316,7 @@ spec:
 
 The `$values` prefix must start the entry and correspond to `ref: values`. The remainder is relative to that Git repository's root. The reference source must not specify `chart`. Omitting its `path` keeps it values-only. Adding `path` requests manifest generation there too, while the prefix still resolves from the repository root.
 
-Pin and verify the chart package and capture the resolved values commit independently. A single Git SHA does not identify this pair. The Chapter 039 single-source guard intentionally rejects this design. Review every source revision and the combined output before any separately authorized deployment.
+Pin and verify the chart package and capture the resolved values commit independently. A single Git SHA does not identify this pair. The [Chapter 039](../08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md) single-source guard intentionally rejects this design. Review every source revision and the combined output before any separately authorized deployment.
 
 Use multiple sources sparingly; they are not a substitute for ApplicationSet generators when managing many Applications.
 
@@ -496,4 +496,6 @@ Decision: PASS / NOT READY / NOT TESTED
 - [Application deletion](https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/)
 - [Private repositories](https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/)
 
-**Next: Chapter 042 — Argo CD ApplicationSets, Generators, Templates and Automated Application Provisioning.**
+---
+
+[← Previous · 040](../08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md) · [GitOps index](../README.md) · [Next · 042 →](042-argocd-applicationsets-generators-templates-automated-application-provisioning.md)

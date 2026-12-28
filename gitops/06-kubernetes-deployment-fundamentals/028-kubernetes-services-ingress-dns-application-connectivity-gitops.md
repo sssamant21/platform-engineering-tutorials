@@ -711,4 +711,6 @@ Open risks / owners:
 - [Kubernetes 1.34 strict schemas](https://github.com/yannh/kubernetes-json-schema/tree/master/v1.34.0-standalone-strict)
 - [HTTPRoute v1.4.0 CRD](https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/config/crd/standard/gateway.networking.k8s.io_httproutes.yaml)
 
-**Next: Chapter 029 — Kubernetes Deployment Strategies, Health Checks, Autoscaling and Release Reliability.**
+---
+
+[← Previous · 027](027-kubernetes-configuration-management-secrets-environment-isolation-gitops.md) · [GitOps index](../README.md) · [Next · 029 →](029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.md)

@@ -253,7 +253,7 @@ Admission dry run cannot evaluate Git. The preview needs an Argo CD server and r
 
 ## 10. Lab C — Apply in a disposable cluster
 
-Only after explicit approval and a fresh conflict check, create the new parent once. Never replace the Chapter 042 parent in place as part of this exercise.
+Only after explicit approval and a fresh conflict check, create the new parent once. Never replace the [Chapter 042](042-argocd-applicationsets-generators-templates-automated-application-provisioning.md) parent in place as part of this exercise.
 
 ```bash
 lab_kube create -n argocd -f "$setfile"
@@ -587,4 +587,6 @@ Decision: PASS / NOT READY / NOT TESTED
 - [ApplicationSet security](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Security/)
 - [Preview command](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_appset_generate/)
 
-**Next: Chapter 044 — Argo CD Multi-Source Applications, Helm Values Repositories and ApplicationSet Governance.**
+---
+
+[← Previous · 042](042-argocd-applicationsets-generators-templates-automated-application-provisioning.md) · [GitOps index](../README.md) · [Next · 044 →](044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md)

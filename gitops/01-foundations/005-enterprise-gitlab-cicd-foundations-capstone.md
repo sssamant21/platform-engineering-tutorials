@@ -508,4 +508,6 @@ Record the result and evidence for each control. Leave Part 01 open until all ei
 - [Python gzip](https://docs.python.org/3.12/library/gzip.html)
 - [Python hashlib](https://docs.python.org/3.12/library/hashlib.html)
 
-[Previous — Chapter 004](004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md) · [Next — Chapter 006 · Groups, projects and access control](../02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md)
+---
+
+[← Previous · 004](004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md) · [GitOps index](../README.md) · [Next · 006 →](../02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md)

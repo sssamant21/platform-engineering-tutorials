@@ -9,7 +9,7 @@
 
 ## 1. Learning objectives
 
-Operate the Chapter 097 platform through a secure release lifecycle: signed image provenance, GitLab protected CI gates, Argo CD policy, Kubernetes least privilege, network/secret security, Helm validation, progressive delivery, service-level monitoring, incident response and reversible rollback.
+Operate the [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) platform through a secure release lifecycle: signed image provenance, GitLab protected CI gates, Argo CD policy, Kubernetes least privilege, network/secret security, Helm validation, progressive delivery, service-level monitoring, incident response and reversible rollback.
 
 ## 2. End-to-end release control plane
 
@@ -22,7 +22,7 @@ Operate the Chapter 097 platform through a secure release lifecycle: signed imag
 | Observe | Compare candidate and stable cohorts under matched load | Missing telemetry, transaction failure or regression |
 | Expand | Recheck controls before each traffic change | Expired evidence or unresolved incident |
 
-Chapter 097 provides a rolling Deployment behind one ClusterIP Service. A weighted canary requires separate stable and candidate backends with disjoint selectors, version-labelled telemetry and a controller or router that can split traffic. Do not reuse the stable Service selector on candidate Pods. Platform owners manage routing outside the restricted application project. Without this infrastructure, run the offline exercise and leave live progressive delivery pending.
+[Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) provides a rolling Deployment behind one ClusterIP Service. A weighted canary requires separate stable and candidate backends with disjoint selectors, version-labelled telemetry and a controller or router that can split traffic. Do not reuse the stable Service selector on candidate Pods. Platform owners manage routing outside the restricted application project. Without this infrastructure, run the offline exercise and leave live progressive delivery pending.
 
 **Never** allow a generic CI runner to bypass protected GitOps state by applying directly to production. Separate application developers, release approvers, Argo CD controller identities and incident responders.
 
@@ -45,7 +45,7 @@ A release cannot pass with a high numeric score if a hard-stop gate fails.
 
 ### Restricted workload security context
 
-Compare this expected render with Chapter 097. Maintain the Helm chart as the sole workload source. Do not apply a second copy. The Service targets the named port http. The image must implement /ready and /live on 8080, run as a numeric non-root user and support read-only storage. Replace the placeholder with the verified digest before rendering.
+Compare this expected render with [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md). Maintain the Helm chart as the sole workload source. Do not apply a second copy. The Service targets the named port http. The image must implement /ready and /live on 8080, run as a numeric non-root user and support read-only storage. Replace the placeholder with the verified digest before rendering.
 
 ```yaml
 apiVersion: apps/v1
@@ -86,7 +86,7 @@ spec:
 
 ### Platform-owned network controls
 
-The Chapter 097 AppProject allows only Deployments and Services. Review the following pair separately with the platform team. Scope isolation to the API Pods in a disposable namespace. The sample assumes a dedicated client namespace with tightly controlled labels and no API-initiated connections.
+The [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) AppProject allows only Deployments and Services. Review the following pair separately with the platform team. Scope isolation to the API Pods in a disposable namespace. The sample assumes a dedicated client namespace with tightly controlled labels and no API-initiated connections.
 
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -233,7 +233,7 @@ Example offline fixture with Unix seconds. For a deterministic unit test call de
 
 ## 6. GitLab protected promotion pattern
 
-Use this separate review pipeline on the approved chart commit after the staging canary has started. The default branch tip must still match the deployed chart commit. In this workflow the platform bootstrap definition lives in a separate protected project. Require Chapter 097 build, provenance and policy evidence before starting. Independently authenticate the observer and validate its report against the deployed stable and candidate identities. Supply WINDOW_FILE as a protected GitLab file variable containing that JSON and APPROVED_DIGEST as the protected verified candidate digest. Restrict pipeline and manual variable overrides. Only trusted automation should update the evidence. Never accept a report from the candidate repository itself.
+Use this separate review pipeline on the approved chart commit after the staging canary has started. The default branch tip must still match the deployed chart commit. In this workflow the platform bootstrap definition lives in a separate protected project. Require [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) build, provenance and policy evidence before starting. Independently authenticate the observer and validate its report against the deployed stable and candidate identities. Supply WINDOW_FILE as a protected GitLab file variable containing that JSON and APPROVED_DIGEST as the protected verified candidate digest. Restrict pipeline and manual variable overrides. Only trusted automation should update the evidence. Never accept a report from the candidate repository itself.
 
 ```yaml
 workflow:
@@ -262,7 +262,7 @@ Pin the Python image, restrict the runner and protect staging-review with author
 
 ## 7. Lab preflight
 
-Follow Chapter 097 Section 9 with trusted inventory and the dedicated read-only identity. Match the staging account, API endpoint, cluster and namespace UIDs, Argo CD destination and private client route. Require independent monitoring, a change ticket, an active rollback owner and a tested stop path. Keep write-capable dry-run credentials separate. Stop on any mismatch.
+Follow [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) Section 9 with trusted inventory and the dedicated read-only identity. Match the staging account, API endpoint, cluster and namespace UIDs, Argo CD destination and private client route. Require independent monitoring, a change ticket, an active rollback owner and a tested stop path. Keep write-capable dry-run credentials separate. Stop on any mismatch.
 
 ## 8. Eighteen hands-on release and operations labs
 
@@ -288,7 +288,7 @@ Verify the expected signer and issuer against the exact immutable digest. Check 
 
 ### Lab 04 — Argo CD project policy
 
-Compare the capstone-lab project and Application to Chapter 097. Review generated destinations, project selection, permitted kinds and override privileges.
+Compare the capstone-lab project and Application to [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md). Review generated destinations, project selection, permitted kinds and override privileges.
 
 **Acceptance.** Require rejection of an unrelated repository, cluster resource and foreign namespace.
 
@@ -312,7 +312,7 @@ Test a new TCP connection from the labelled client, an unlabelled client in the 
 
 ### Lab 08 — Secret rotation rehearsal
 
-Chapter 097’s minimal API has no secret consumer. Use a dedicated test consumer with an isolated provider. Rotate a synthetic credential and track provider, controller and process versions. Restart environment-variable consumers under change control.
+[Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md)’s minimal API has no secret consumer. Use a dedicated test consumer with an isolated provider. Rotate a synthetic credential and track provider, controller and process versions. Restart environment-variable consumers under change control.
 
 **Acceptance.** Verify new access and old credential rejection without displaying secret values.
 
@@ -324,7 +324,7 @@ Provision an approved private gateway separately. Check hostname, certificate ch
 
 ### Lab 10 — Helm pre-release validation
 
-Repeat Chapter 097 Section 6 with release name capstone-lab and the chart defaults. Compare the exact render with Argo CD output and follow its Lab 12 server dry run using the separate scoped identity.
+Repeat [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) Section 6 with release name capstone-lab and the chart defaults. Compare the exact render with Argo CD output and follow its Lab 12 server dry run using the separate scoped identity.
 
 **Acceptance.** Block unexpected hooks, images, destinations and admission errors.
 
@@ -489,4 +489,6 @@ The release is ready only when a protected GitOps change produces a verified imm
 - [Argo CD Helm releases](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
 - [Kubernetes probes](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)
 
-**Next:** Chapter 099 — Enterprise GitOps Final Project: Failure Simulation, Disaster Recovery and Production Reliability Validation.
+---
+
+[← Previous · 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) · [GitOps index](../README.md) · [Next · 099 →](099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md)

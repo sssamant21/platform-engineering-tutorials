@@ -26,10 +26,10 @@ One management installation in `argocd` serves two isolated staging destinations
 
 | Tenant | Group | Application | API endpoint fixture | Namespace |
 | --- | --- | --- | --- | --- |
-| team-a | capstone-team-a | team-a-demo | https://cluster-a-staging.example.invalid | team-a-dev |
-| team-b | capstone-team-b | team-b-demo | https://cluster-b-staging.example.invalid | team-b-dev |
+| team-a | capstone-team-a | team-a-demo | `https://cluster-a-staging.example.invalid` | team-a-dev |
+| team-b | capstone-team-b | team-b-demo | `https://cluster-b-staging.example.invalid` | team-b-dev |
 
-Use one standalone Application per tenant. Do not deploy an ApplicationSet over these names. This exercise adapts Chapter 049 to separate trust domains.
+Use one standalone Application per tenant. Do not deploy an ApplicationSet over these names. This exercise adapts [Chapter 049](049-argocd-multicluster-access-credential-management-secure-fleet-operations.md) to separate trust domains.
 
 The central control plane, Git provider, identity provider, Kubernetes API endpoints and secret-management system are independent failure domains. An Argo CD outage normally stops reconciliation rather than directly stopping healthy running workloads. A compromise of an overly privileged controller identity, however, can affect multiple clusters; use least-privilege registration and defense in depth.
 
@@ -79,7 +79,7 @@ lab_kube -n argocd top pods
 lab_kube -n argocd get events --sort-by=.lastTimestamp | tail -25
 ```
 
-Use Chapter 047's pinned chart 10.20.14 and Argo CD v3.6.7 for reproducible offline review. Verify support for your actual deployment. That example has five disruption budgets and singleton application, Dex and notification controllers. Budget for controller recovery time. The two destinations can be assigned to shards, but replica count alone cannot prove balance.
+Use [Chapter 047](047-argocd-high-availability-scaling-production-resilience.md)'s pinned chart 10.20.14 and Argo CD v3.6.7 for reproducible offline review. Verify support for your actual deployment. That example has five disruption budgets and singleton application, Dex and notification controllers. Budget for controller recovery time. The two destinations can be assigned to shards, but replica count alone cannot prove balance.
 
 Review the following conditions.
 
@@ -444,10 +444,10 @@ Perform these one at a time. Establish baseline health and a recovery owner befo
 
 ### Execution and recovery
 
-- **F1–F3:** Follow Chapter 047 sections 9 and 11. For F2 independently check the repo-server Deployment, selector, Pod name, UID, budget and ready endpoints. Use a separately reviewed adaptation of the eviction procedure. A fresh render must reach repo-server. Never reuse the API server selector for F2. Stop on any budget rejection, local storage concern or missing spare capacity. Inspect node schedulability even after a failed drain.
+- **F1–F3:** Follow [Chapter 047](047-argocd-high-availability-scaling-production-resilience.md) sections 9 and 11. For F2 independently check the repo-server Deployment, selector, Pod name, UID, budget and ready endpoints. Use a separately reviewed adaptation of the eviction procedure. A fresh render must reach repo-server. Never reuse the API server selector for F2. Stop on any budget rejection, local storage concern or missing spare capacity. Inspect node schedulability even after a failed drain.
 - **F4–F5:** Use the isolated dependency procedures in Chapters 049 and 047 with these tenant-specific names and revisions. Require independent restoration access and a time limit. Verify actual failed and recovered requests, peer health and queue recovery. Cached comparisons cannot establish fault coverage.
 - **F6–F7:** Use the identity and rotation checks in Chapters 046 and 049. Test fresh and existing sessions and distinguish expiry from revocation. Restore only approved membership.
-- **F8:** Use the isolated ConfigMap exercise in Chapter 048 section 13 with its own Project, credentials and tracked marker. Keep the two workload Projects restricted to Deployments and Services. A new unmanaged annotation may produce no drift signal.
+- **F8:** Use the isolated ConfigMap exercise in [Chapter 048](048-argocd-security-hardening-auditability-operational-governance.md) section 13 with its own Project, credentials and tracked marker. Keep the two workload Projects restricted to Deployments and Services. A new unmanaged annotation may produce no drift signal.
 
 Record UTC fault, detection, restoration and sustained recovery times, failed requests, error rates and workload impact. No traffic or an observation gap cannot demonstrate zero downtime.
 
@@ -470,7 +470,7 @@ Repeat S01–S06 in both directions using distinct test identities. Use permissi
 | S11 | Test credential rotated | New credential works; old is revoked |
 | S12 | Production sync without required approval | Blocked by governance workflow |
 
-Verify Kubernetes authorization and admission independently for S06 and S08. For S07–S09 use disposable negative fixtures and preserve the actual rejection reason. Syntax errors, authentication failures or missing objects do not prove enforcement. Adapt the exact-policy approach in Chapter 048 to these Projects. A permissive Project can be schema-valid.
+Verify Kubernetes authorization and admission independently for S06 and S08. For S07–S09 use disposable negative fixtures and preserve the actual rejection reason. Syntax errors, authentication failures or missing objects do not prove enforcement. Adapt the exact-policy approach in [Chapter 048](048-argocd-security-hardening-auditability-operational-governance.md) to these Projects. A permissive Project can be schema-valid.
 
 ## 13. Phase 9 — Observability and SLO design
 
@@ -654,4 +654,6 @@ Waivers apply only to noncritical supporting gaps, never required tests. Require
 
 This concludes Part 10.
 
-**Next — [Chapter 051, Environment Promotion Architecture and Release Governance](../11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.md).**
+---
+
+[← Previous · 049](049-argocd-multicluster-access-credential-management-secure-fleet-operations.md) · [GitOps index](../README.md) · [Next · 051 →](../11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.md)

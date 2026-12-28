@@ -521,4 +521,6 @@ For a suspected real secret exposure, **revoke and rotate immediately**; deletin
 - [Git revert](https://git-scm.com/docs/git-revert)
 - [Python unittest](https://docs.python.org/3.12/library/unittest.html)
 
-[Previous — Chapter 009](009-gitlab-repository-security-audit-compliance-secret-protection.md) · [Next — Chapter 011 · GitLab CI/CD YAML fundamentals](../03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md)
+---
+
+[← Previous · 009](009-gitlab-repository-security-audit-compliance-secret-protection.md) · [GitOps index](../README.md) · [Next · 011 →](../03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md)

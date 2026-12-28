@@ -834,7 +834,9 @@ Passed 512 score combinations, 1,024 Boolean gate combinations, 54 additional no
 
 All 100 chapter rows now record content review and corrections. Each of the 100 distinct tracker paths matched a GitOps README link and a retrievable chapter with the corresponding chapter number. This inventory does not establish live lab success or publication readiness.
 
-Next review covers repository-wide consistency, navigation, source references, regression testing, outstanding lab coverage and publication readiness. No merge or publication is included in this checkpoint.
+## Repository audit · 2026-12-28
+
+The [readiness report](READINESS.md) records the navigation, source retrieval, syntax checks, cross-chapter regressions and open operational work. All 100 content reviews are recorded. Publication and live assessment remain separate decisions.
 
 ## Chapter status
 

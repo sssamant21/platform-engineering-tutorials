@@ -13,10 +13,10 @@ Build, operate, secure, upgrade and recover a production-oriented Google Kuberne
 
 This capstone integrates:
 
-- Chapter 076 — GKE architecture, provisioning and platform foundations.
-- Chapter 077 — Node pools, autoscaling, scheduling and capacity.
-- Chapter 078 — VPC-native networking, Ingress, Gateway API and persistent storage.
-- Chapter 079 — Workload Identity Federation, security, observability and upgrades.
+- [Chapter 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) — GKE architecture, provisioning and platform foundations.
+- [Chapter 077](077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) — Node pools, autoscaling, scheduling and capacity.
+- [Chapter 078](078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md) — VPC-native networking, Ingress, Gateway API and persistent storage.
+- [Chapter 079](079-gke-security-workload-identity-federation-observability-upgrade-operations.md) — Workload Identity Federation, security, observability and upgrades.
 
 **Required result:** A reviewer can reproduce the staging environment, deploy an approved signed image digest, test identity and admission controls, survive planned disruption, restore application-consistent data to a separate environment and verify measured SLO, RPO and RTO.
 
@@ -819,4 +819,6 @@ Require all mandatory labs and critical controls, including proven writer fencin
 
 **Chapter 080 complete — Part 16: Google Kubernetes Engine complete (Chapters 076–080).**
 
-**Next:** Chapter 081 — Multi-Cloud and Multi-Cluster GitOps Architecture, Governance and Platform Foundations, beginning Part 17.
+---
+
+[← Previous · 079](079-gke-security-workload-identity-federation-observability-upgrade-operations.md) · [GitOps index](../README.md) · [Next · 081 →](../17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.md)

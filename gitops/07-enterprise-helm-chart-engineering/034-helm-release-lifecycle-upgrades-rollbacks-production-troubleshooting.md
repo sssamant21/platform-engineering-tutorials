@@ -457,7 +457,7 @@ helm_release_preflight:
 
 ```
 
-This source check requires the Chapter 033 sibling library and Chapter 032 negative test files. Run on an isolated runner without deployment credentials. Replace the tool image placeholder with a real approved digest. Add schema checks, policy-as-code, secret scanning, signature/provenance verification and controlled approvals. A passing lint/render stage is **not** sufficient for production promotion.
+This source check requires the [Chapter 033](033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) sibling library and [Chapter 032](032-advanced-helm-templates-functions-helpers-values-schema-design.md) negative test files. Run on an isolated runner without deployment credentials. Replace the tool image placeholder with a real approved digest. Add schema checks, policy-as-code, secret scanning, signature/provenance verification and controlled approvals. A passing lint/render stage is **not** sufficient for production promotion.
 
 ## 19. Release readiness checklist
 
@@ -605,4 +605,6 @@ Open risks and owners:
 - [Argo CD Helm integration](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
 - [Helm storage backends](https://helm.sh/docs/topics/advanced/)
 
-**Next: Chapter 035 — Enterprise Helm Chart Engineering, Security and Release Operations Capstone**, completing Part 07.
+---
+
+[← Previous · 033](033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) · [GitOps index](../README.md) · [Next · 035 →](035-enterprise-helm-chart-engineering-security-release-operations-capstone.md)

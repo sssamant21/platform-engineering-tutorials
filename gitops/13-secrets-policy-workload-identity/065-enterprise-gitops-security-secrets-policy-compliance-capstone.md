@@ -369,7 +369,7 @@ Required controls:
 7. Reject unsigned/untrusted images in a scoped admission policy.
 8. Trace ready Pods to the Deployment and approved commit. Resolve runtime image IDs to the approved platform manifest and verify its membership in any signed multi-platform index.
 
-Use a fresh private working directory with independently reviewed signer and builder identities. These commands assume a single-platform release and the Cosign 2.6.1 syntax from Chapter 064. Supply trusted policy inputs to a protected verifier. Keep the verifier configuration outside the candidate’s control.
+Use a fresh private working directory with independently reviewed signer and builder identities. These commands assume a single-platform release and the Cosign 2.6.1 syntax from [Chapter 064](064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md). Supply trusted policy inputs to a protected verifier. Keep the verifier configuration outside the candidate’s control.
 
 ~~~bash
 set +x
@@ -389,7 +389,7 @@ jq -e '.bomFormat == "CycloneDX" and (.components | type == "array" and length >
 grype sbom:sbom.cdx.json --fail-on high -o json > scan.json
 ~~~
 
-These are preliminary checks. Require exactly one approved authenticated statement for this contract. Apply Chapter 064’s semantic checks using the actual security-web repository, reviewed commit, builder, build type and allowed parameters. Reject unknown parameters or a mismatch. Verify the signed SBOM association, expected packages and current scanner database independently. A local regeneration alone cannot establish which SBOM was signed. Record each decision and stop on missing evidence.
+These are preliminary checks. Require exactly one approved authenticated statement for this contract. Apply [Chapter 064](064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md)’s semantic checks using the actual security-web repository, reviewed commit, builder, build type and allowed parameters. Reject unknown parameters or a mismatch. Verify the signed SBOM association, expected packages and current scanner database independently. A local regeneration alone cannot establish which SBOM was signed. Record each decision and stop on missing evidence.
 
 ## 12. GitLab CI/CD security pipeline
 
@@ -556,7 +556,7 @@ Metrics names vary by controller and version. Discover the actual exported serie
 3. Configure workload identity and SecretStore.
 4. Apply ExternalSecret and wait for Ready.
 5. Use a named-resource observer with get only on the two ESO objects below. Verify a fresh application Pod starts with the required key and authenticates to the synthetic backend in Lab H.
-6. Confirm a separate synthetic provider mapping outside the IAM grant is denied using a redacted audit decision. Check effective application and observer RBAC as in Chapter 061.
+6. Confirm a separate synthetic provider mapping outside the IAM grant is denied using a redacted audit decision. Check effective application and observer RBAC as in [Chapter 061](061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md).
 
 Use a separate, independently verified observer session. The helper reads ESO objects and emits only boolean outcomes. The ten-minute freshness limit is illustrative. It requires synchronized clocks and UTC timestamps in whole seconds.
 
@@ -594,7 +594,7 @@ A recent successful refresh can predate a rotation. Compare its time to the actu
 3. Verify Git contains no plaintext.
 4. Add a second approved recipient and update encryption metadata.
 5. Test decryption using the new identity.
-6. Remove the prior recipient and rotate the data key as in Chapter 062. Confirm old-key denial on the updated file and authorized recovery of historical ciphertext before retirement.
+6. Remove the prior recipient and rotate the data key as in [Chapter 062](062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md). Confirm old-key denial on the updated file and authorized recovery of historical ciphertext before retirement.
 
 **Pass:** encryption, authorized decryption and recipient transition are demonstrated without leaking keys.
 
@@ -625,7 +625,7 @@ k65 -n demo-security-staging create --dry-run=server -f compliant-deployment.yam
 k65 -n demo-security-staging create --dry-run=server -f missing-owner-deployment.yaml
 ~~~
 
-Repeat after enforcement. Require the second request to fail specifically on capstone-require-owner. An unrelated admission error is inconclusive. Test Chapter 063’s Gatekeeper and Kyverno alternatives independently with the capstone namespace. The owner rule alone does not enforce a security context. Test Pod Security Admission against direct Pod fixtures and separately verify the resulting Pods of an admitted Deployment.
+Repeat after enforcement. Require the second request to fail specifically on capstone-require-owner. An unrelated admission error is inconclusive. Test [Chapter 063](063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md)’s Gatekeeper and Kyverno alternatives independently with the capstone namespace. The owner rule alone does not enforce a security context. Test Pod Security Admission against direct Pod fixtures and separately verify the resulting Pods of an admitted Deployment.
 
 **Pass:** enforcement matches policy intent and produces actionable denial messages.
 
@@ -951,4 +951,6 @@ With all lab and control results confirmed, compare 85 points to 84. At 100 poin
 
 **Chapter 065 complete — Part 13 complete (Chapters 061–065).**
 
-Next — [Chapter 066](../14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) — Amazon EKS GitOps Architecture, Cluster Bootstrap and Platform Foundations, beginning Part 14: Amazon EKS.
+---
+
+[← Previous · 064](064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md) · [GitOps index](../README.md) · [Next · 066 →](../14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md)

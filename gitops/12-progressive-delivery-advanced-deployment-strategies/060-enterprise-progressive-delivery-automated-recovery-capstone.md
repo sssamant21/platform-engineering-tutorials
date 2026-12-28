@@ -571,7 +571,7 @@ Run synthetic traffic through both Services before the upgrade and through post-
 
 ## 11. Feature-flag contract
 
-Validate the following historical fixture with Chapter 059’s staging validator. Expect rejection because the expiry has passed. For a positive trial obtain a reviewed future UTC expiry and begin with zero eligibility. This file targets a provider adapter and must stay out of Kubernetes sync.
+Validate the following historical fixture with [Chapter 059](059-feature-flags-experimentation-progressive-release-observability.md)’s staging validator. Expect rejection because the expiry has passed. For a positive trial obtain a reviewed future UTC expiry and begin with zero eligibility. This file targets a provider adapter and must stay out of Kubernetes sync.
 
 ~~~json
 {
@@ -588,7 +588,7 @@ Validate the following historical fixture with Chapter 059’s staging validator
 }
 ~~~
 
-Use the Chapter 059 assignment function with a fixed key version and stable pseudonymous identifier. The fixture illustrates 500 basis points (5%). Check authorization first. Enforce the kill switch, expiry, prerequisites and provider fallback before applying eligibility. A kill switch should disable new exposures after propagation. It cannot reverse writes or queued actions. Keep identity data out of Prometheus labels.
+Use the [Chapter 059](059-feature-flags-experimentation-progressive-release-observability.md) assignment function with a fixed key version and stable pseudonymous identifier. The fixture illustrates 500 basis points (5%). Check authorization first. Enforce the kill switch, expiry, prerequisites and provider fallback before applying eligibility. A kill switch should disable new exposures after propagation. It cannot reverse writes or queued actions. Keep identity data out of Prometheus labels.
 
 ## 12. Observability and SLO gates
 
@@ -721,7 +721,7 @@ Use the inspection commands before and after the change. Once the preview analys
 
 1. Intentionally use a nonexistent candidate metric label in a disposable AnalysisTemplate.
 2. Start a candidate rollout and observe the AnalysisRun.
-3. Expect a failed measurement on −1. For a separate inconclusive exercise use Chapter 057 Lab D with a deliberately undecided condition. Verify neither trial promotes.
+3. Expect a failed measurement on −1. For a separate inconclusive exercise use [Chapter 057](057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md) Lab D with a deliberately undecided condition. Verify neither trial promotes.
 4. Repair instrumentation and re-run the test.
 5. Record timeout and escalation policy.
 
@@ -922,4 +922,6 @@ Test 85 and 84 points with all controls confirmed. Then remove recovery evidence
 
 **Chapter 060 complete — Part 12 complete (Chapters 056–060).**
 
-**Next:** [Chapter 061](../13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md) — GitOps Secrets Management, External Secrets and Workload Identity Fundamentals, beginning Part 13: Secrets, Policy and Workload Identity.
+---
+
+[← Previous · 059](059-feature-flags-experimentation-progressive-release-observability.md) · [GitOps index](../README.md) · [Next · 061 →](../13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md)

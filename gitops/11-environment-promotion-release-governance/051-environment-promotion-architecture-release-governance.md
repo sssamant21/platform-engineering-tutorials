@@ -618,4 +618,6 @@ Clean up only lab-owned staging resources and CI credentials. Preserve release e
 - [Kubernetes image digests](https://kubernetes.io/docs/concepts/containers/images/)
 - [Argo CD sync command](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_sync/)
 
-**Next — [Chapter 052, GitLab Promotion Pipelines, Approval Gates and Release Automation](052-gitlab-promotion-pipelines-approval-gates-release-automation.md).**
+---
+
+[← Previous · 050](../10-argocd-security-multitenancy-ha/050-argocd-security-multitenancy-high-availability-production-capstone.md) · [GitOps index](../README.md) · [Next · 052 →](052-gitlab-promotion-pipelines-approval-gates-release-automation.md)

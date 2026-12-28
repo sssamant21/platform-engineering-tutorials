@@ -874,7 +874,7 @@ SLO, recovery time and approver:
 - [Kubernetes Services](https://kubernetes.io/docs/concepts/services-networking/service/)
 - [Kubernetes NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 - [Kubernetes Ingress](https://kubernetes.io/docs/concepts/services-networking/ingress/)
-- [Kubernetes Gateway API](https://gateway-api.sigs.k8s.io/)
+- [Kubernetes Gateway API](https://gateway-api.sigs.k8s.io/docs/)
 - [Kubernetes CSI Volume Snapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/)
 - [Argo CD](https://argo-cd.readthedocs.io/en/stable/)
 
@@ -889,4 +889,4 @@ SLO, recovery time and approver:
 
 ---
 
-[Chapter 072 — AKS capacity management](072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md) · [Chapter 074 — AKS security and upgrades](074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md)
+[← Previous · 072](072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md) · [GitOps index](../README.md) · [Next · 074 →](074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md)

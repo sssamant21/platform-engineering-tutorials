@@ -577,7 +577,7 @@ Cleanup owner and due date:
 - [Prometheus counter and histogram functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 
 - [OpenFeature Specification](https://openfeature.dev/specification/)
-- [OpenFeature Concepts](https://openfeature.dev/docs/reference/concepts/)
+- [OpenFeature introduction](https://openfeature.dev/docs/reference/intro/)
 - [Argo Rollouts Canary](https://argo-rollouts.readthedocs.io/en/stable/features/canary/)
 - [Argo Rollouts Analysis](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)
 - [Argo CD Automated Sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
@@ -586,4 +586,4 @@ Cleanup owner and due date:
 
 ---
 
-**Chapter 059 complete.** Next — [Chapter 060 — Enterprise Progressive Delivery and Automated Recovery Capstone](060-enterprise-progressive-delivery-automated-recovery-capstone.md), completing Part 12.
+[← Previous · 058](058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md) · [GitOps index](../README.md) · [Next · 060 →](060-enterprise-progressive-delivery-automated-recovery-capstone.md)

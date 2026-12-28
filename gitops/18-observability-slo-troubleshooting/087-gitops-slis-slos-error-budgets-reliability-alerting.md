@@ -235,7 +235,7 @@ Choose thresholds based on SLO guidance and service traffic; require both long- 
 
 ## 15. Four burn-rate alerts
 
-Save as burn.yml and load alongside ratios.yml. Each comparison uses the burn multiplier times 0.001. Equality does not trigger a strict greater-than test. Both windows must match for the same cluster, service and environment. Use a separate lab instance or retire overlapping Chapter 084 rules through review to prevent duplicate pages.
+Save as burn.yml and load alongside ratios.yml. Each comparison uses the burn multiplier times 0.001. Equality does not trigger a strict greater-than test. Both windows must match for the same cluster, service and environment. Use a separate lab instance or retire overlapping [Chapter 084](../17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) rules through review to prevent duplicate pages.
 
 ~~~yaml
 groups:
@@ -356,7 +356,7 @@ slo_gate:
 
 Define verify in stages, replace the image placeholder and protect both jobs and the validator from unreviewed edits. Require the promotion job to depend on slo_gate with a nonoptional needs entry and the same inclusion rules. Do not allow skipped pipelines to authorize deployment. Restrict pipeline variable overrides. Use an independent release approval and recheck freshness before sync.
 
-Save the following as ci/check_canary.py. This example runs in the GitOps repository where CI_COMMIT_SHA identifies the candidate GitOps commit. The producer must verify the running digest against the reviewed manifest and compute the Boolean checks for the same release. This ten-minute synthetic gate follows Chapter 082. Its 1% threshold is separate from the 30-day request objective.
+Save the following as ci/check_canary.py. This example runs in the GitOps repository where CI_COMMIT_SHA identifies the candidate GitOps commit. The producer must verify the running digest against the reviewed manifest and compute the Boolean checks for the same release. This ten-minute synthetic gate follows [Chapter 082](../17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md). Its 1% threshold is separate from the 30-day request objective.
 
 ~~~python
 import json
@@ -775,4 +775,6 @@ Mitigation, recovery and RCA:
 
 **Chapter 087 complete.**
 
-**Next:** Chapter 088 — GitOps Incident Investigation, Root Cause Analysis and Advanced Troubleshooting.
+---
+
+[← Previous · 086](086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md) · [GitOps index](../README.md) · [Next · 088 →](088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md)

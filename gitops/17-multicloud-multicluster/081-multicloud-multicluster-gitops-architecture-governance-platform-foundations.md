@@ -719,4 +719,6 @@ Cost, approver and reviewer:
 
 **Chapter 081 complete — Part 17: Multi-Cloud and Multi-Cluster GitOps started.**
 
-**Next:** Chapter 082 — Multi-Cluster Argo CD ApplicationSets, Fleet Placement and Progressive Deployment Governance.
+---
+
+[← Previous · 080](../16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md) · [GitOps index](../README.md) · [Next · 082 →](082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md)

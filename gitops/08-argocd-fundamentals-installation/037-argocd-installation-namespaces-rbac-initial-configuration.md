@@ -3,7 +3,7 @@
 **Part 08 — Argo CD Fundamentals and Installation** | **Chapter 037 / 100**  
 **Audience:** Kubernetes administrators, platform engineers and SREs  
 **Reference architecture:** One cluster with four application namespaces (`demo-dev`, `demo-test`, `demo-staging`, `demo-prod`) and the Argo CD control-plane namespace (`argocd`).  
-**Prerequisite:** Chapter 036 and authorization to inspect or change a disposable Kubernetes cluster.
+**Prerequisite:** [Chapter 036](036-argocd-architecture-gitops-reconciliation-core-components.md) and authorization to inspect or change a disposable Kubernetes cluster.
 
 > **Safety:** Installing Argo CD typically creates cluster-scoped CRDs and RBAC. Use a pinned, reviewed release on an approved cluster only. Never install a second Argo CD instance over an existing deployment, use unpinned `latest` manifests, expose an admin UI publicly, or commit Git/SSO credentials. Use read-only inspection by default.
 
@@ -510,4 +510,6 @@ Decision: PASS / NOT READY / NOT TESTED
 - [Helm rendering and release names](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
 - [User management](https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/)
 
-**Next: Chapter 038 — Argo CD CLI, UI, Authentication and Repository Connectivity.**
+---
+
+[← Previous · 036](036-argocd-architecture-gitops-reconciliation-core-components.md) · [GitOps index](../README.md) · [Next · 038 →](038-argocd-cli-ui-authentication-repository-connectivity.md)

@@ -77,7 +77,7 @@ A signature on a developer-supplied file alone cannot demonstrate platform gener
 
 ## 5. Lab prerequisites
 
-- Complete Chapter 021 and publish a disposable image to an OCI registry.
+- Complete [Chapter 021](021-secure-container-image-builds-registries-immutable-tags.md) and publish a disposable image to an OCI registry.
 - Record the actual registry digest from the registry, for example `sha256:...`.
 - Install a pinned, approved Cosign release; verify its distribution signature/checksum.
 - Have registry read/write permission sufficient to attach signatures and attestations to **only the training repository**.
@@ -126,7 +126,7 @@ Use a fresh directory outside synced folders. Record the public key through a se
 
 ## 7. Lab B — Sign an actual image digest
 
-Set values to the **real** registry repository and digest from Chapter 021:
+Set values to the **real** registry repository and digest from [Chapter 021](021-secure-container-image-builds-registries-immutable-tags.md):
 
 ```bash
 read -r -p "Approved training repository (host/path): " IMAGE_REPO
@@ -504,4 +504,6 @@ Retain sanitized verification evidence and test public keys only as authorized. 
 - [Cosign attest options](https://github.com/sigstore/cosign/blob/main/doc/cosign_attest.md)
 - [Cosign verify-attestation options](https://github.com/sigstore/cosign/blob/main/doc/cosign_verify-attestation.md)
 
-**Next: Chapter 024 — Secure CI/CD Supply-Chain Policies, Artifact Promotion and Registry Governance.**
+---
+
+[← Previous · 022](022-container-image-vulnerability-scanning-sbom-dependency-security.md) · [GitOps index](../README.md) · [Next · 024 →](024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md)

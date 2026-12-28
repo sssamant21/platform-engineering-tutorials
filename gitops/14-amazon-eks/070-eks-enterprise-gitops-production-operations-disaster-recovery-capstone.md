@@ -339,7 +339,7 @@ Use labels that identify cluster, namespace, workload and owner without exposing
 
 Inventory EKS, managed node, Karpenter, VPC CNI, CoreDNS, kube-proxy, CSI, ALB Controller, Argo CD and admission controller versions. Check deprecated APIs and upgrade insights. Rehearse in staging before production.
 
-After an eligible completed in-place upgrade, EKS allows initiation of rollback by one minor within seven days. Follow Chapter 069 section 19. Check ACTIVE status, supported targets, upgrade policy, feature compatibility and ROLLBACK_READINESS insights. An automatic upgrade at the end of extended support is ineligible. Prepare compatible nodes and add-ons first. Rollback preserves data and cannot undo application writes. Keep forward repair and replacement-cluster recovery available.
+After an eligible completed in-place upgrade, EKS allows initiation of rollback by one minor within seven days. Follow [Chapter 069](069-eks-security-workload-identity-observability-upgrade-operations.md) section 19. Check ACTIVE status, supported targets, upgrade policy, feature compatibility and ROLLBACK_READINESS insights. An automatic upgrade at the end of extended support is ineligible. Prepare compatible nodes and add-ons first. Rollback preserves data and cannot undo application writes. Keep forward repair and replacement-cluster recovery available.
 
 Before each lab, record the test owner, approved scope, budget, recovery revision and stop thresholds. Stop if identity, data integrity, isolation or service health diverges from the approved limits. Record simulated and live evidence separately. Run the tabletop before final teardown.
 
@@ -754,4 +754,4 @@ Never include plaintext secrets, private keys, AWS session credentials or decode
 
 ---
 
-[Chapter 069 — EKS security and upgrades](069-eks-security-workload-identity-observability-upgrade-operations.md) · [Chapter 071 — Azure AKS foundations](../15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md)
+[← Previous · 069](069-eks-security-workload-identity-observability-upgrade-operations.md) · [GitOps index](../README.md) · [Next · 071 →](../15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md)

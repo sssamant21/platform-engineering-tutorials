@@ -547,4 +547,6 @@ Record PASS, FAIL or NOT TESTED per destination with the reviewer, UTC evidence 
 - [ApplicationSet deletion](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/)
 - [Cluster add command](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_cluster_add/)
 
-**Next — [Chapter 050, Argo CD Security, Multi-Tenancy and High Availability Production Capstone](050-argocd-security-multitenancy-high-availability-production-capstone.md).**
+---
+
+[← Previous · 048](048-argocd-security-hardening-auditability-operational-governance.md) · [GitOps index](../README.md) · [Next · 050 →](050-argocd-security-multitenancy-high-availability-production-capstone.md)

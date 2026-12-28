@@ -78,7 +78,7 @@ demo-gitops/
 └── tests/trace-apps.py
 ```
 
-The Chapter 036 trace derives the other three Applications in memory. This lab only creates a Dev Application if one does not already exist.
+The [Chapter 036](036-argocd-architecture-gitops-reconciliation-core-components.md) trace derives the other three Applications in memory. This lab only creates a Dev Application if one does not already exist.
 
 ## 5. AppProject: policy boundary
 
@@ -145,7 +145,7 @@ The namespace must exist. The default Helm release name is `demo-app-dev`, which
 
 ## 7. Lab A — Preflight and offline validation
 
-Use Bash, Helm 3.22 or 4, Python 3.10+ and PyYAML. Work in an isolated copy of the reviewed checkout. Run the Chapter 036 trace with the training fixtures before adapting the URLs. Use the same shell for the offline drift exercise in section 15.
+Use Bash, Helm 3.22 or 4, Python 3.10+ and PyYAML. Work in an isolated copy of the reviewed checkout. Run the [Chapter 036](036-argocd-architecture-gitops-reconciliation-core-components.md) trace with the training fixtures before adapting the URLs. Use the same shell for the offline drift exercise in section 15.
 
 ```bash
 set -eu -o pipefail
@@ -176,7 +176,7 @@ lab_argo account can-i get applications "demo-platform/$app"
 lab_argo account can-i sync applications "demo-platform/$app"
 ```
 
-Kubernetes reads require their own permissions. Stop on any unexpected denial. If Chapter 037 already created this Application, skip creation and confirm its configuration and owner. If another controller generates it, work through the owner. Only the authorized bootstrap operator may run the next block for a new object. The Dev role in Chapter 037 grants no creation privilege.
+Kubernetes reads require their own permissions. Stop on any unexpected denial. If [Chapter 037](037-argocd-installation-namespaces-rbac-initial-configuration.md) already created this Application, skip creation and confirm its configuration and owner. If another controller generates it, work through the owner. Only the authorized bootstrap operator may run the next block for a new object. The Dev role in [Chapter 037](037-argocd-installation-namespaces-rbac-initial-configuration.md) grants no creation privilege.
 
 ```bash
 lab_kube create --dry-run=server --validate=strict -n argocd -f apps/demo-app-dev.yaml
@@ -542,10 +542,12 @@ Decision: PASS / NOT READY / NOT TESTED
 - [Automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 - [Diff customization](https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/)
 - [Sync phases and waves](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/)
-- [Resource health](https://argo-cd.readthedocs.io/en/stable/user-guide/health/)
+- [Resource health](https://argo-cd.readthedocs.io/en/stable/operator-manual/health/)
 - [Helm integration](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
 - [Argo CD RBAC](https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/)
 - [Projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
 - [kubectl label](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_label/)
 
-**Next: Chapter 040 — Argo CD Installation, Application Operations and Recovery Capstone**, completing Part 08.
+---
+
+[← Previous · 038](038-argocd-cli-ui-authentication-repository-connectivity.md) · [GitOps index](../README.md) · [Next · 040 →](040-argocd-installation-application-operations-recovery-capstone.md)

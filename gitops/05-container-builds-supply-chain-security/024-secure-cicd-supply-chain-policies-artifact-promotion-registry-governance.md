@@ -763,4 +763,6 @@ Open risks / owners / due dates:
 - [SLSA artifact verification](https://slsa.dev/spec/v1.2/verifying-artifacts)
 - [Python JSON decoding](https://docs.python.org/3.12/library/json.html)
 
-**Next: Chapter 025 — Enterprise Container Supply-Chain Security and Artifact Promotion Capstone**, completing Part 05.
+---
+
+[← Previous · 023](023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md) · [GitOps index](../README.md) · [Next · 025 →](025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md)

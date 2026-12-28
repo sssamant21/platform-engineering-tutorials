@@ -44,8 +44,8 @@ Argo CD reconciles approved controller and workload manifests. The AWS Load Bala
 
 ## 4. Prerequisites
 
-- EKS cluster and managed node group from Chapter 066.
-- Karpenter/managed capacity model from Chapter 067.
+- EKS cluster and managed node group from [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md).
+- Karpenter/managed capacity model from [Chapter 067](067-eks-managed-node-groups-karpenter-production-capacity-automation.md).
 - Approved AWS region, profile and network access.
 - EKS VPC CNI, CoreDNS and kube-proxy in healthy state.
 - EBS CSI add-on and approved AWS Load Balancer Controller release.
@@ -910,4 +910,4 @@ Evidence archive and owner:
 
 ---
 
-[Chapter 067 — Capacity automation](067-eks-managed-node-groups-karpenter-production-capacity-automation.md) · [Chapter 069 — EKS security and upgrades](069-eks-security-workload-identity-observability-upgrade-operations.md)
+[← Previous · 067](067-eks-managed-node-groups-karpenter-production-capacity-automation.md) · [GitOps index](../README.md) · [Next · 069 →](069-eks-security-workload-identity-observability-upgrade-operations.md)

@@ -285,7 +285,7 @@ game_context workload
 
 ### Lab 14 — Backup restore game day
 
-Use the Chapter 092 namespace-mapping fixture with its original namespace checks. Restore to independent storage for the separate database exercise. Confirm the controller and backup location before reading results.
+Use the [Chapter 092](092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) namespace-mapping fixture with its original namespace checks. Restore to independent storage for the separate database exercise. Confirm the controller and backup location before reading results.
 
 ~~~bash
 source ./game-context.sh || exit 1
@@ -491,4 +491,6 @@ Remove only explicitly identified disposable chaos resources after verifying the
 - [AWS FIS stop conditions](https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html)
 - [Incident command and handoff](https://sre.google/sre-book/managing-incidents/)
 
-**Next:** Chapter 094 — Enterprise GitOps Operational Readiness, Resilience Testing and Recovery Automation.
+---
+
+[← Previous · 092](092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) · [GitOps index](../README.md) · [Next · 094 →](094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md)

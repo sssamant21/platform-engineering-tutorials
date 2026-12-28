@@ -2,7 +2,7 @@
 
 **Part 09 — Argo CD Applications and ApplicationSets** | **Chapter 042 of 100**  
 **Audience:** SRE, platform infrastructure and Kubernetes administrators  
-**Prerequisites:** Chapters 036–041, the Chapter 040–041 checkout and an approved GitOps repository. Live work also requires an authorized Argo CD installation  
+**Prerequisites:** Chapters 036–041, the [Chapter 040](../08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md)–041 checkout and an approved GitOps repository. Live work also requires an authorized Argo CD installation  
 **Reference design:** One Kubernetes cluster, Argo CD in `argocd`, workloads in `demo-dev`, `demo-test`, `demo-staging`, `demo-prod`.
 
 > **Safety:** ApplicationSets create and update Application resources automatically. A template or generator change can affect many environments at once. First inspect generator output, use a disposable lab, keep Application sync manual, disable pruning and self-heal, and do not delete a production ApplicationSet without understanding Application ownership and deletion policy. Never put credentials in generator templates or Git.
@@ -535,4 +535,6 @@ Decision: PASS / NOT READY / NOT TESTED
 - [ApplicationSet security](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Security/)
 - [Preview command](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_appset_generate/)
 
-**Next: Chapter 043 — Argo CD ApplicationSet Git and Cluster Generators for Multi-Environment Operations.**
+---
+
+[← Previous · 041](041-argocd-application-architecture-sources-destinations-multi-environment-design.md) · [GitOps index](../README.md) · [Next · 043 →](043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md)

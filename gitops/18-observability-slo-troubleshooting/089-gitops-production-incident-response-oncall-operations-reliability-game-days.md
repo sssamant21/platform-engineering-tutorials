@@ -419,7 +419,7 @@ Require service ownership, tested paging, dashboards, SLO, backup integrity, rol
 
 ## 37. Lab L — SLO burn and release halt
 
-1. Replay a warmed-up Chapter 087 fixture with 2% eligible failures in both the one-hour and five-minute windows.
+1. Replay a warmed-up [Chapter 087](087-gitops-slis-slos-error-budgets-reliability-alerting.md) fixture with 2% eligible failures in both the one-hour and five-minute windows.
 2. Verify the 20× burn exceeds the 14.4× threshold in both windows and reaches the test receiver. Use a short-window-only failure as a negative control.
 3. Stop wave-2 deployment.
 4. Check data compatibility, revert the canary pin under review and manually sync if required.
@@ -706,4 +706,6 @@ Approver and teardown:
 
 **Chapter 089 complete.**
 
-**Next:** Chapter 090 — Enterprise GitOps Observability, Incident Response and Reliability Acceptance Capstone, completing Part 18.
+---
+
+[← Previous · 088](088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) · [GitOps index](../README.md) · [Next · 090 →](090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md)

@@ -893,4 +893,6 @@ After assessment, suspend reconciliation for disposable targets before removing 
 
 **Chapter 076 complete — Part 16: Google Kubernetes Engine started.**
 
-**Next:** Chapter 077 — GKE Node Pools, Autoscaling, Scheduling and Production Capacity Management.
+---
+
+[← Previous · 075](../15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) · [GitOps index](../README.md) · [Next · 077 →](077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md)

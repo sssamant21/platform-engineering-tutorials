@@ -51,7 +51,7 @@ Record a named owner, test ID, evidence location, review date and status for eve
 
 For NFR-01, define availability as correct responses divided by eligible order requests over a rolling 30 days. Count timeouts and server errors as bad. Exclude documented invalid requests and report probes separately. At 99.9% with 200,000 eligible requests, 200 failures exhaust the budget. Track p95 latency of successful orders against a separate 300 ms target. Missing telemetry or zero volume leaves the evaluation unknown. Page on sustained rapid budget consumption and assign an owner to missing-data alerts.
 
-For NFR-04, use the Chapter 095 example of a 20-minute recovery time objective and five-minute recovery point objective. Measure impact through stable transaction recovery and compare the last possible write with the verified consistent checkpoint. A backup timestamp alone cannot establish either result.
+For NFR-04, use the [Chapter 095](../19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md) example of a 20-minute recovery time objective and five-minute recovery point objective. Measure impact through stable transaction recovery and compare the last possible write with the verified consistent checkpoint. A backup timestamp alone cannot establish either result.
 
 ## 5. Recommended repository structure
 
@@ -114,13 +114,13 @@ spec:
       kind: Service
 ```
 
-The identifiers match Chapter 097. The repository URL is a placeholder and the server points to the controller’s own cluster. Pre-create the namespace, service account, quotas, network controls and secret integration under platform ownership. The project permits a minimal Deployment and Service chart. Retain these restrictions when implementing the project. Review additional kinds individually against rendered manifests and the installed Argo CD CRD. An empty cluster resource allowlist grants no cluster-scoped kinds. Keep the default project and any inherited permissions under review.
+The identifiers match [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md). The repository URL is a placeholder and the server points to the controller’s own cluster. Pre-create the namespace, service account, quotas, network controls and secret integration under platform ownership. The project permits a minimal Deployment and Service chart. Retain these restrictions when implementing the project. Review additional kinds individually against rendered manifests and the installed Argo CD CRD. An empty cluster resource allowlist grants no cluster-scoped kinds. Keep the default project and any inherited permissions under review.
 
 Repository permission does not restrict a path or revision. Protect Application definitions, ApplicationSet generators and project selection. Reject extra sources, paths and destinations outside the approved release. Explicitly check every rendered namespace. Restrict the controller identity with Kubernetes RBAC. Admission must also constrain workload service accounts, secret references, host access, image provenance and Service exposure. The ability to create a Deployment can otherwise convey access to sensitive data through its Pods.
 
 ### Offline review of a proposed release
 
-Use Python 3 and PyYAML with a trusted local review copy. Save the project as project.yaml. Supply a single Application as application.yaml and the rendered YAML stream as rendered.yaml. Use a trusted renderer that rejects duplicate keys. Pass the independently approved full Git SHA-1 as the argument to review.py. The moving branch example in Chapter 097 should fail until pinned. Replace the placeholder repository consistently for a real lab. This limited check covers selected fields only. It cannot establish RBAC, admission, chart provenance or runtime isolation.
+Use Python 3 and PyYAML with a trusted local review copy. Save the project as project.yaml. Supply a single Application as application.yaml and the rendered YAML stream as rendered.yaml. Use a trusted renderer that rejects duplicate keys. Pass the independently approved full Git SHA-1 as the argument to review.py. The moving branch example in [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) should fail until pinned. Replace the placeholder repository consistently for a real lab. This limited check covers selected fields only. It cannot establish RBAC, admission, chart provenance or runtime isolation.
 
 ```python
 import re
@@ -185,7 +185,7 @@ Replication can reduce recovery time but may copy an accidental deletion. Retain
 
 ## 8. Design lab preflight
 
-Start offline with a reviewed release inventory and synthetic data. Record the exact Git, Helm, Kubernetes and Argo CD versions. Do not collect credential-bearing repository URLs, kubeconfigs or raw secrets. If an existing lab is available, use Chapter 094 Section 5 with the reviewed context and enterprise-gitops-lab namespace substituted throughout. Verify the trusted API endpoint and namespace UIDs before inspection. An absent environment leaves live checks pending.
+Start offline with a reviewed release inventory and synthetic data. Record the exact Git, Helm, Kubernetes and Argo CD versions. Do not collect credential-bearing repository URLs, kubeconfigs or raw secrets. If an existing lab is available, use [Chapter 094](../19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md) Section 5 with the reviewed context and enterprise-gitops-lab namespace substituted throughout. Verify the trusted API endpoint and namespace UIDs before inspection. An absent environment leaves live checks pending.
 
 ### Capacity example for NFR-05
 
@@ -266,7 +266,7 @@ For each artifact identify the reviewer, linked requirements, test fixture, expe
 
 ### Lab 14 — DR and resilience
 
-**Recovery sequence.** Reuse Chapter 095. Simulate loss of Git, registry or regional keys. Require an enforceable writer fence, verified checkpoint, client validation and parity before failback.
+**Recovery sequence.** Reuse [Chapter 095](../19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md). Simulate loss of Git, registry or regional keys. Require an enforceable writer fence, verified checkpoint, client validation and parity before failback.
 
 ### Lab 15 — Security threat model
 
@@ -398,4 +398,6 @@ The final project blueprint is ready when requirements are traceable to design c
 - [Implementing SLOs](https://sre.google/workbook/implementing-slos/)
 - [PostgreSQL backup and PITR](https://www.postgresql.org/docs/current/continuous-archiving.html)
 
-**Next:** Chapter 097 — Enterprise GitOps Final Project: Infrastructure Provisioning, GitLab CI/CD and Argo CD Implementation.
+---
+
+[← Previous · 095](../19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md) · [GitOps index](../README.md) · [Next · 097 →](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md)

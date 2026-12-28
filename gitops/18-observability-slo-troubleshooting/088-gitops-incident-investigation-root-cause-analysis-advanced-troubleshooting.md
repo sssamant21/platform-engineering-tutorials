@@ -240,7 +240,7 @@ For CSI/External Secrets failures, check controller, SecretStore scope, provider
 
 Investigate PVC Pending, CSI mount errors, disk saturation, storage latency, replication lag, backup age and database errors. A storage outage can manifest as API latency or CrashLoopBackOff.
 
-Protect volumes, source evidence and backup copies. Do not delete PVCs or force database promotion to clear symptoms. For single-writer failover follow Chapter 085. Prove the former writer cannot commit, validate the recovery point and stay read-only if either check is uncertain.
+Protect volumes, source evidence and backup copies. Do not delete PVCs or force database promotion to clear symptoms. For single-writer failover follow [Chapter 085](../17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md). Prove the former writer cannot commit, validate the recovery point and stay read-only if either check is uncertain.
 
 ## 20. Observability triangulation
 
@@ -690,4 +690,6 @@ Reviewer and sign-off:
 
 **Chapter 088 complete.**
 
-**Next:** Chapter 089 — GitOps Production Incident Response, On-Call Operations and Reliability Game Days.
+---
+
+[← Previous · 087](087-gitops-slis-slos-error-budgets-reliability-alerting.md) · [GitOps index](../README.md) · [Next · 089 →](089-gitops-production-incident-response-oncall-operations-reliability-game-days.md)

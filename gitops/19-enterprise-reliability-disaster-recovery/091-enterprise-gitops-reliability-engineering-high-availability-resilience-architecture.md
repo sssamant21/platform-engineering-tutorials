@@ -18,7 +18,7 @@ Measure four outcomes separately. During an Argo CD outage a healthy service can
 | Reconciliation latency | Elapsed time from an approved desired revision becoming available to verified convergence on each target | Platform engineering |
 | Recovery readiness | Scheduled drills meeting data, time and integrity criteria divided by all drills due | DBRE and service owner |
 
-For example, use 99.9% request success over 30 days and 99% of approved changes converged within ten minutes. Obtain separate approval for release deadlines and recovery limits. Count missed deadlines even if work is still pending. Treat missing evidence as unknown and block promotion. Use Chapter 087 for denominator and burn-rate rules.
+For example, use 99.9% request success over 30 days and 99% of approved changes converged within ten minutes. Obtain separate approval for release deadlines and recovery limits. Count missed deadlines even if work is still pending. Treat missing evidence as unknown and block promotion. Use [Chapter 087](../18-observability-slo-troubleshooting/087-gitops-slis-slos-error-budgets-reliability-alerting.md) for denominator and burn-rate rules.
 
 ## 2. Failure domains
 
@@ -91,7 +91,7 @@ Each tuple gives surviving replicas, requests per second and whether both tests 
 
 Set separate recovery time objectives (RTO) and recovery point objectives (RPO) for each protected service. A stateless delivery path still needs recoverable configuration and artifact versions. Map the last trusted Git revision, Argo CD configuration, Kubernetes objects, database backup and any replay logs to specific owners.
 
-For a stopped-write drill, a verified last contiguous commit at 09:48 UTC, disruption at 10:00 and validated client service at 10:52 give a 12-minute data gap and 52 minutes of downtime. Compare with the illustrative 15-minute RPO and 60-minute RTO from Chapter 085. Track detection and declaration separately. Use an independent ledger and check all acknowledged writes if the source continued accepting traffic.
+For a stopped-write drill, a verified last contiguous commit at 09:48 UTC, disruption at 10:00 and validated client service at 10:52 give a 12-minute data gap and 52 minutes of downtime. Compare with the illustrative 15-minute RPO and 60-minute RTO from [Chapter 085](../17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md). Track detection and declaration separately. Use an independent ledger and check all acknowledged writes if the source continued accepting traffic.
 
 ## 6. GitOps bootstrap
 
@@ -107,7 +107,7 @@ Use synthetic data and a separate test receiver. Record owner, baseline, time li
 
 ## 8. Lab 1 — Baseline
 
-Use Chapter 088 Section 5's incident-context.sh from a trusted directory. Set LAB_CONFIG, MGMT_CONTEXT, MGMT_UID, WORKLOAD_CONTEXT and WORKLOAD_UID from verified staging inventory. The helper checks each kube-system namespace UID. Run this Bash script once per workload cluster. Adjust the management namespace only after checking the installation.
+Use [Chapter 088](../18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) Section 5's incident-context.sh from a trusted directory. Set LAB_CONFIG, MGMT_CONTEXT, MGMT_UID, WORKLOAD_CONTEXT and WORKLOAD_UID from verified staging inventory. The helper checks each kube-system namespace UID. Run this Bash script once per workload cluster. Adjust the management namespace only after checking the installation.
 
 ~~~bash
 source ./incident-context.sh || exit 1
@@ -205,7 +205,7 @@ Restore configuration and data into a separate cluster with independent storage 
 
 ## 24. Lab 17 — Resilience game day
 
-Start with an incident-command tabletop. Test faults individually before combining only an explicitly approved pair. Use Chapter 089 escalation, rollback and independent stop procedures. Verify actual human acknowledgement, client recovery, integrity and cleanup. Record simulations separately.
+Start with an incident-command tabletop. Test faults individually before combining only an explicitly approved pair. Use [Chapter 089](../18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.md) escalation, rollback and independent stop procedures. Verify actual human acknowledgement, client recovery, integrity and cleanup. Record simulations separately.
 
 ## 25. Lab 18 — Acceptance
 
@@ -288,7 +288,7 @@ The incident commander confirms regional scope and authorizes RB-06 and RB-07 as
 | Game-day evidence | 10 | Timeline, rollback, cleanup and retest |
 | **Total** | **100** | |
 
-Agree on scoring criteria before the drill. Apply the Chapter 090 convention of 85/100 as an illustrative threshold. Require all mandatory gates regardless of points. Scope must stay approved, the old writer must be fenced, restore and client availability must be verified and recovery measurements must meet approved limits. Missing evidence means pending. A simulation cannot certify an untested live path.
+Agree on scoring criteria before the drill. Apply the [Chapter 090](../18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md) convention of 85/100 as an illustrative threshold. Require all mandatory gates regardless of points. Scope must stay approved, the old writer must be fenced, restore and client availability must be verified and recovery measurements must meet approved limits. Missing evidence means pending. A simulation cannot certify an untested live path.
 
 ## 29. Definition of done
 
@@ -305,4 +305,6 @@ Deliver the architecture and dependency inventory, versioned lab results, alert 
 - [GitLab runner eligibility](https://docs.gitlab.com/ci/runners/configure_runners/)
 - [Disaster recovery planning](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
 
-**Next — Chapter 092, Enterprise GitOps Disaster Recovery, Backup, Restore and Cross-Region Failover.**
+---
+
+[← Previous · 090](../18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md) · [GitOps index](../README.md) · [Next · 092 →](092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md)

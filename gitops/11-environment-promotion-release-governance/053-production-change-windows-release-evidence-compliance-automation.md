@@ -146,7 +146,7 @@ Only a successful return permits the controller to continue its remaining checks
 
 ## 6. Enforceable GitLab release design
 
-Use a protected GitOps default branch with required approvals and the Chapter 051 ownership rules. Restrict who can change the Application, release controller, CI definition and sync permissions. In this exercise only the release controller can perform the simulation sync. Remove other deployment paths or explicitly govern and audit emergency access.
+Use a protected GitOps default branch with required approvals and the [Chapter 051](051-environment-promotion-architecture-release-governance.md) ownership rules. Restrict who can change the Application, release controller, CI definition and sync permissions. In this exercise only the release controller can perform the simulation sync. Remove other deployment paths or explicitly govern and audit emergency access.
 
 The following GitOps pipeline is an **integration skeleton**. Supply reviewed scripts and digest-pinned runner images. The MR pipeline checks proposed content without deployment credentials. The protected push pipeline validates the merged candidate. A manual deployment job requests a controlled release using the merged revision.
 
@@ -314,7 +314,7 @@ case "$rc" in
 esac
 ```
 
-Verify the desired image against the approved digest using Chapter 051's render check. Confirm the preceding gates, artifact policy, active window, absence of freezes or competing operations, recovery owner and on-call coverage. A passing preflight never grants lasting permission. Keep the diff private. Only the section 6 workflow can request a release in this exercise.
+Verify the desired image against the approved digest using [Chapter 051](051-environment-promotion-architecture-release-governance.md)'s render check. Confirm the preceding gates, artifact policy, active window, absence of freezes or competing operations, recovery owner and on-call coverage. A passing preflight never grants lasting permission. Keep the diff private. Only the section 6 workflow can request a release in this exercise.
 
 ## 11. Lab A — Change-window allow/deny tests
 
@@ -578,4 +578,6 @@ Record PASS, FAIL or NOT TESTED for each control with the test mode, reviewer an
 - [Argo CD sync windows](https://argo-cd.readthedocs.io/en/stable/user-guide/sync_windows/)
 - [Python datetime](https://docs.python.org/3/library/datetime.html)
 
-**Next — [Chapter 054, GitOps Release Rollback, Disaster Recovery and Deployment Safety Controls](054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.md).**
+---
+
+[← Previous · 052](052-gitlab-promotion-pipelines-approval-gates-release-automation.md) · [GitOps index](../README.md) · [Next · 054 →](054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.md)

@@ -552,4 +552,6 @@ Do not build a different image per environment. Namespaces within one cluster do
 - [Python tarfile](https://docs.python.org/3.12/library/tarfile.html)
 - [Python compileall](https://docs.python.org/3.12/library/compileall.html)
 
-[Previous — Chapter 010](../02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) · [Next — Chapter 012 · Jobs, stages and dependencies](012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md)
+---
+
+[← Previous · 010](../02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) · [GitOps index](../README.md) · [Next · 012 →](012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md)

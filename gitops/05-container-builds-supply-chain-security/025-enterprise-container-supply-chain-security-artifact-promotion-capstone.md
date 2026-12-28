@@ -954,4 +954,6 @@ Track the offline and integration decisions separately. Do not award live contro
 - [Docker build context](https://docs.docker.com/build/building/context/)
 - [Argo CD and Helm](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
 
-**Next: Chapter 026 — Kubernetes Deployment Fundamentals for GitLab CI/CD and GitOps**, beginning Part 06 — Kubernetes Deployment Fundamentals.
+---
+
+[← Previous · 024](024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md) · [GitOps index](../README.md) · [Next · 026 →](../06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md)

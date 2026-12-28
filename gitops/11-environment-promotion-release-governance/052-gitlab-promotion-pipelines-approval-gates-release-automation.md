@@ -344,7 +344,7 @@ Require approval of the final MR head and a passing pipeline for the current tar
 
 ## 13. Hands-on lab C — Production approval denial test
 
-Use an isolated GitLab simulation with no production connection. With dedicated non-administrator identities verify that direct pushes, merges without independent approvals and bot self-approval are blocked. Test unauthorized execution of a protected deployment job only if one actually exists. Otherwise record that mechanism as inapplicable and verify manual sync authorization independently. Use the Chapter 051 section 13 permission probes without initiating an unauthorized sync.
+Use an isolated GitLab simulation with no production connection. With dedicated non-administrator identities verify that direct pushes, merges without independent approvals and bot self-approval are blocked. Test unauthorized execution of a protected deployment job only if one actually exists. Otherwise record that mechanism as inapplicable and verify manual sync authorization independently. Use the [Chapter 051](051-environment-promotion-architecture-release-governance.md) section 13 permission probes without initiating an unauthorized sync.
 
 Require explicit denial evidence for each applicable action. Transport failures and nonexistent targets are inconclusive. Stop immediately if a prohibited change succeeds, preserve the evidence and invoke the recovery procedure.
 
@@ -392,7 +392,7 @@ Remove the disposable repository after inspection. This model does not exercise 
 
 ## 15. Hands-on lab E — Rollback and release evidence
 
-Use two independently approved reversible training releases and simulate an SLO alert in the isolated production simulation. Freeze promotion. Confirm schema compatibility and the availability of the previous artifact. Follow Chapter 051 section 12 to revert only the affected overlay through an approved MR. Deploy the **new revert commit** with the **previous digest** using the same reviewed sync procedure.
+Use two independently approved reversible training releases and simulate an SLO alert in the isolated production simulation. Freeze promotion. Confirm schema compatibility and the availability of the previous artifact. Follow [Chapter 051](051-environment-promotion-architecture-release-governance.md) section 12 to revert only the affected overlay through an approved MR. Deploy the **new revert commit** with the **previous digest** using the same reviewed sync procedure.
 
 Measure time to detection, mitigation and sustained recovery. Confirm the other three renders remained unchanged. A revert cannot undo database migrations, external side effects or rotated secrets. If the old binary is incompatible, use the reviewed forward-recovery plan.
 
@@ -446,7 +446,7 @@ A successful `argocd app wait --health` is necessary but insufficient by itself.
 
 ## 19. Production runbook — failed release automation
 
-Use the verified Chapter 051 session for the affected lab target. Inspect only approved evidence in a private terminal.
+Use the verified [Chapter 051](051-environment-promotion-architecture-release-governance.md) session for the affected lab target. Inspect only approved evidence in a private terminal.
 
 ```bash
 case "$app" in demo-dev|demo-test|demo-staging|demo-prod) ;; *) exit 1 ;; esac
@@ -513,4 +513,6 @@ Record each control as PASS, FAIL or NOT TESTED with its execution mode and reda
 - [Code Owners syntax](https://docs.gitlab.com/user/project/codeowners/reference/)
 - [GitLab Branches API](https://docs.gitlab.com/api/branches/)
 
-**Next — [Chapter 053, Production Change Windows, Release Evidence and Compliance Automation](053-production-change-windows-release-evidence-compliance-automation.md).**
+---
+
+[← Previous · 051](051-environment-promotion-architecture-release-governance.md) · [GitOps index](../README.md) · [Next · 053 →](053-production-change-windows-release-evidence-compliance-automation.md)

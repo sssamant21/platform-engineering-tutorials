@@ -33,7 +33,7 @@
 
 ## 3. VPC-native addressing
 
-GKE VPC-native clusters use alias IPs. Nodes consume primary subnet addresses, Pods consume the Pod secondary range, and ClusterIPs in the Chapter 076 example come from its custom Service range. Other clusters can use a GKE-managed Service range. A Service VIP does not allocate a VM interface.
+GKE VPC-native clusters use alias IPs. Nodes consume primary subnet addresses, Pods consume the Pod secondary range, and ClusterIPs in the [Chapter 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) example come from its custom Service range. Other clusters can use a GKE-managed Service range. A Service VIP does not allocate a VM interface.
 
 ~~~text
 Primary node subnet:  10.50.0.0/20
@@ -68,7 +68,7 @@ Pod secondary range exhaustion can prevent node scale-up or Pod scheduling. Plan
   --format="yaml(network,ipCidrRange,secondaryIpRanges,privateIpGoogleAccess)"
 ~~~
 
-With the Chapter 076 assumptions, a /16 contains 256 distinct /24 allocations. Fifteen nodes plus one surge node consume 16 blocks, leaving 240 only if no other allocations exist. Verify reserved blocks and actual node CIDRs before forecasting. Independently check primary address space, quotas and zonal availability.
+With the [Chapter 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) assumptions, a /16 contains 256 distinct /24 allocations. Fifteen nodes plus one surge node consume 16 blocks, leaving 240 only if no other allocations exist. Verify reserved blocks and actual node CIDRs before forecasting. Independently check primary address space, quotas and zonal availability.
 
 GKE discontiguous multi-Pod CIDR and expansion options depend on supported cluster configurations. Validate the exact migration path before modifying live IP ranges.
 
@@ -273,7 +273,7 @@ spec:
               kubernetes.io/metadata.name: demo-staging
 ~~~
 
-Gateway does not infer the Chapter 077 readiness probe. Configure the following policy on its dedicated Service and let the Gateway controller manage the NEG.
+Gateway does not infer the [Chapter 077](077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) readiness probe. Configure the following policy on its dedicated Service and let the Gateway controller manage the NEG.
 
 ~~~yaml
 apiVersion: v1
@@ -470,7 +470,7 @@ volumeBindingMode: Immediate
 allowVolumeExpansion: false
 ~~~
 
-This example uses Chapter 076's custom VPC. Verify the Filestore API, driver, nonoverlapping service address space and node-to-NFS firewall path. Shared VPC requires separate host-project configuration. Check eligibility for the GKE CSI Basic HDD 100 GiB option. A sub-TiB instance still consumes 1 TiB of quota. Stop if unsupported or outside budget. Immediate binding can create billable storage before any Pod starts.
+This example uses [Chapter 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md)'s custom VPC. Verify the Filestore API, driver, nonoverlapping service address space and node-to-NFS firewall path. Shared VPC requires separate host-project configuration. Check eligibility for the GKE CSI Basic HDD 100 GiB option. A sub-TiB instance still consumes 1 TiB of quota. Stop if unsupported or outside budget. Immediate binding can create billable storage before any Pod starts.
 
 ~~~yaml
 apiVersion: v1
@@ -933,7 +933,7 @@ Measured recovery, owner and approval:
 - [GKE Persistent Disk CSI](https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/gce-pd-csi-driver)
 - [GKE Filestore CSI](https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/filestore-csi-driver)
 - [Kubernetes NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
-- [Kubernetes Gateway API](https://gateway-api.sigs.k8s.io/)
+- [Kubernetes Gateway API](https://gateway-api.sigs.k8s.io/docs/)
 - [Kubernetes Volume Snapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/)
 - [Argo CD sync options](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/)
 - [Internal Ingress](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/internal-load-balance-ingress)
@@ -951,4 +951,6 @@ Measured recovery, owner and approval:
 
 [Chapter 077](./077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) · [Chapter 079](./079-gke-security-workload-identity-federation-observability-upgrade-operations.md)
 
-**Chapter 078 complete.** Next: **Chapter 079 — GKE Security, Workload Identity Federation, Observability and Upgrade Operations**.
+---
+
+[← Previous · 077](077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) · [GitOps index](../README.md) · [Next · 079 →](079-gke-security-workload-identity-federation-observability-upgrade-operations.md)

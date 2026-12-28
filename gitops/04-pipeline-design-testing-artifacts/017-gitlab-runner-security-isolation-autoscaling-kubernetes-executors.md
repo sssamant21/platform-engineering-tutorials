@@ -677,4 +677,6 @@ Open risks and owners:
 - [GKE workload identity](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 - [Runner chart defaults](https://gitlab.com/gitlab-org/charts/gitlab-runner/-/raw/main/values.yaml)
 
-[Previous — Chapter 016](016-gitlab-runner-architecture-executors-registration-lifecycle.md) · [Next — Chapter 018 · Reusable pipelines](018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md)
+---
+
+[← Previous · 016](016-gitlab-runner-architecture-executors-registration-lifecycle.md) · [GitOps index](../README.md) · [Next · 018 →](018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md)
