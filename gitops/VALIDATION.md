@@ -518,7 +518,15 @@ Two Python processes agreed on 10,000 synthetic identities across different hash
 
 Offline fixtures only. The configuration is deliberately expired. Live CI, provider access controls, telemetry completeness, cache expiry, kill-switch propagation and application recovery remain unverified.
 
-Next review starts at Chapter 060.
+## Chapter 060 findings · 2026-12-27
+
+Reviewed sections 1–31 including ten lab procedures in [e1eca00](https://github.com/sssamant21/platform-engineering-tutorials/commit/e1eca00abf7618cc4dab09c1efb3acdfd96d8819). Separated strategy namespaces, added matching Services, routing and pre/post-cutover checks, aligned feature policy with Chapter 059 and required critical evidence in the assessment. Clarified automatic versus manual mitigation and state compatibility before reversal.
+
+Five Bash blocks passed syntax checks. The GitLab skeleton passed schema and dependency checks. Nine resources passed offline schema checks against Kubernetes v1.32, Rollouts v1.8.3 and Istio 1.26.2. Both Rollouts passed lint. Promtool passed 24 canary and 22 blue-green fixtures. Verified expired and valid flag cases and 32 scoring scenarios. All five chapter links resolved.
+
+Part 12 content review complete. Live CI, admission, Istio traffic, flag propagation, controller recovery, authorization, drain and SLO/RTO measurements remain unverified. No live capstone score or sign-off.
+
+Next review starts at Chapter 061.
 
 ## Chapter status
 
@@ -583,7 +591,7 @@ Next review starts at Chapter 060.
 | [057](12-progressive-delivery-advanced-deployment-strategies/057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md) | Reviewed and corrected | Offline routing, schema and metric checks passed, live canary pending |
 | [058](12-progressive-delivery-advanced-deployment-strategies/058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md) | Reviewed and corrected | Offline blue-green, HTTP and analysis checks passed, live cutover pending |
 | [059](12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.md) | Reviewed and corrected | Offline cohort, policy and metric checks passed, live provider tests pending |
-| [060](12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md) | Pending | Unverified |
+| [060](12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md) | Reviewed and corrected | Offline capstone checks passed, live recovery and acceptance pending |
 | [061](13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md) | Pending | Unverified |
 | [062](13-secrets-policy-workload-identity/062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md) | Pending | Unverified |
 | [063](13-secrets-policy-workload-identity/063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md) | Pending | Unverified |
