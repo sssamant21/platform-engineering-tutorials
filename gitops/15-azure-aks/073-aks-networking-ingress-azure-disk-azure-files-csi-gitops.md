@@ -485,6 +485,8 @@ Hard anti-affinity requires two eligible application nodes with distinct hostnam
 
 For stateful workloads, combine supported CSI snapshots with application-consistent backups, tested restore, encryption/key recovery and a documented cutover plan. A filesystem snapshot taken during active writes may be crash-consistent rather than application-consistent.
 
+Before accepting an AKS backup, reconcile every expected PVC and PV against the backup inventory. Unsupported volumes can be skipped. For the private Azure Files share in this lab, retain an independent export and restore it to an isolated share. Record the restored file count, checksum and application read test. See [Chapter 075](075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) for the support matrix and regional recovery limits.
+
 ### Azure Disk snapshot drill
 
 Check the snapshot CRDs, snapshot controller, driver support and Azure identity first. Deploy the class through the platform project. Record the source volume ID and an independently stored application checksum. Quiesce writes, flush and stop the synthetic consumer before creating the snapshot. Sync the restored claim only after readyToUse is true, bound content exists, there is no error and restoreSize fits the request. Do not apply these three stages together.

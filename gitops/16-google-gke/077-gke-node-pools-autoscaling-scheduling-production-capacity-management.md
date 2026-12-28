@@ -111,6 +111,9 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: metrics, containerPort: 9090}
           readinessProbe:
             httpGet:
               path: /ready
@@ -122,6 +125,8 @@ spec:
             limits:
               memory: 512Mi
 ~~~
+
+For Chapter 079 use an instrumented build serving /metrics on 9090 and restrict access to authorized collectors. Declaring a container port cannot make an application listen.
 
 Use a verified image with a numeric nonroot user and a working /ready endpoint on port 8080. Replace region, project and digest. Check readiness before testing disruption. This single-container Pod is Burstable. Give demo-api an exclusive selector in this namespace. Configure the replica ownership rule in Section 24 before enabling HPA.
 

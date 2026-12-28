@@ -352,10 +352,19 @@ The autoscaler owns the live count after creation. Keep min_count and max_count 
 
 Use a dedicated provisioning session. Verify provider, backend and tfvars independently against the change record. The operator checks do not constrain Terraform credentials. Set PRIVATE_PLAN_ROOT to an approved encrypted directory outside Git. Review sensitive output privately with recording disabled.
 
+Run from a fresh trusted repository root with a clean Terraform environment. Set PRIVATE_PLAN_ROOT to an existing absolute, encrypted, operator-only directory outside all checkouts. Disable terminal capture before starting. Verify the backend, identity and workspace separately. Treat plan output as sensitive and expire saved plans under the approved retention policy.
+
 ~~~bash
 set -eu -o pipefail
 umask 077
-plans=$(mktemp -d "${PRIVATE_PLAN_ROOT:?required}/aks.XXXXXXXX")
+set +x
+[[ ${PRIVATE_PLAN_ROOT:?required} == /* ]] || exit 1
+root=$(cd -- "$PRIVATE_PLAN_ROOT" && pwd -P)
+repo=$(git rev-parse --show-toplevel)
+repo=$(cd -- "$repo" && pwd -P)
+[[ "$root" != "$repo" && "$root" != "$repo/"* ]] || exit 1
+if git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then exit 1; fi
+plans=$(mktemp -d "$root/aks.XXXXXXXX")
 plans=$(cd "$plans" && pwd -P)
 terraform -chdir=terraform fmt -check
 terraform -chdir=terraform init -lockfile=readonly -backend-config=environments/staging.backend.hcl
@@ -372,7 +381,7 @@ Apply the approved plan through a protected pipeline. Ensure the executing princ
 
 Arrange management-plane access to read the AKS resource and obtain user credentials (Azure Kubernetes Service Cluster User Role) separately from Kubernetes API permissions. For the observer use Azure Kubernetes Service RBAC Reader scoped to the cluster resource ID plus /namespaces/demo-staging. Review inherited grants and group memberships. Use an independently authorized platform operator for node and webhook inventory. Keep an audited emergency Entra access path tested before disabling local accounts.
 
-Return to the section 5 operator shell. Use only a fresh Azure-generated file, never admin credentials. The example checks the private host against Azure Resource Manager and requires embedded CA data with TLS verification enabled. It does not independently pin a CA fingerprint.
+Return to the section 5 operator shell. Use only a fresh Azure-generated file, never admin credentials. The example checks the private host against Azure Resource Manager and requires embedded CA data with TLS verification enabled. Supply APPROVED_CA_SHA256 as the lowercase SHA-256 of the decoded CA file from a separately trusted cluster inventory. Use GNU base64 and sha256sum. On CA rotation, reconcile the authorized change and renew that inventory before continuing. This check assumes a trusted kubelogin binary and private config directory.
 
 ~~~bash
 set -eu -o pipefail
@@ -390,24 +399,32 @@ private71() {
       .privateFqdn | select(type == "string" and length > 0) | ascii_downcase'
 }
 host71=$(private71)
+pin71=${APPROVED_CA_SHA256:?required}
+[[ $pin71 =~ ^[0-9a-f]{64}$ ]]
 work71=$(mktemp -d)
 cfg71="$work71/config"
 az aks get-credentials --subscription "$sub" -g "$rg" -n "$cluster" \
   --file "$cfg71" --context "$cluster" --format exec
 KUBECONFIG="$cfg71" kubelogin convert-kubeconfig -l azurecli
 k71() {
-  local live
+  local live ca
   live=$(private71) || return 1
   [[ -n "$live" && "$live" == "$host71" && -s "$cfg71" ]] || return 1
-  kubectl --kubeconfig "$cfg71" config view --minify --raw -o json |
-    jq -e --arg name "$cluster" --arg url "https://$live" '
-      ."current-context" == $name and (.clusters | length) == 1 and
+  ca=$(kubectl --kubeconfig "$cfg71" config view --minify --raw -o json |
+    jq -er --arg name "$cluster" --arg url "https://$live" '
+      select(."current-context" == $name and (.clusters | length) == 1 and
+      (.contexts | length) == 1 and .contexts[0].name == $name and
+      (.users | length) == 1 and .users[0].user.exec.command == "kubelogin" and
+      .contexts[0].context.user == .users[0].name and
       .contexts[0].context.cluster == .clusters[0].name and
       (.clusters[0].cluster |
         ((.server | ascii_downcase) == $url or (.server | ascii_downcase) == ($url + ":443")) and
         .["insecure-skip-tls-verify"] != true and
         .["tls-server-name"] == null and .["proxy-url"] == null and
-        (.["certificate-authority-data"] | type == "string" and length > 0))' >/dev/null || return 1
+        (.["certificate-authority-data"] | type == "string" and length > 0))) |
+      .clusters[0].cluster["certificate-authority-data"]' |
+    base64 --decode | sha256sum) || return 1
+  [[ ${ca%% *} == "$pin71" ]] || return 1
   kubectl --kubeconfig "$cfg71" --context "$cluster" "$@"
 }
 k71 get nodes -L agentpool,topology.kubernetes.io/zone
@@ -514,6 +531,8 @@ workflow:
 stages: [validate, policy, plan]
 
 terraform_validate:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/terraform@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -522,6 +541,8 @@ terraform_validate:
     - terraform -chdir=terraform validate
 
 policy_check:
+  rules:
+    - when: on_success
   stage: policy
   image: registry.example.internal/ci/policy-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -907,6 +928,8 @@ Owner and reviewer:
 
 ## 50. References
 
+- [Terraform saved plans and sensitive values](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [GitLab job rules and merge request defaults](https://docs.gitlab.com/ci/jobs/job_rules/)
 - [Azure Kubernetes Service documentation](https://learn.microsoft.com/azure/aks/)
 - [AKS baseline architecture](https://learn.microsoft.com/azure/architecture/reference-architectures/containers/aks/baseline-aks)
 - [AKS private clusters](https://learn.microsoft.com/azure/aks/private-clusters)

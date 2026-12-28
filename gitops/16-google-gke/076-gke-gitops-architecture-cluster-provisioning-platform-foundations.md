@@ -73,6 +73,8 @@ account=${APPROVED_ACCOUNT:?}
 region=${APPROVED_REGION:?}
 cluster=gke-staging
 [[ $(gcloud auth list --filter=status:ACTIVE --format='value(account)') == "$account" ]]
+impersonation=$(gcloud config get-value auth/impersonate_service_account 2>/dev/null)
+[[ -z "$impersonation" || "$impersonation" == "(unset)" ]]
 gc=(gcloud --account="$account" --project="$project")
 "${gc[@]}" projects describe "$project" --format=json |
   jq -e --arg id "$project" --arg number "${APPROVED_PROJECT_NUMBER:?}" '
@@ -430,7 +432,8 @@ Precreate demo-staging and use an image with a numeric nonroot user. Replace reg
 ~~~bash
 umask 077
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+readonly work
+trap 'rm -f -- "$work/config" "$work/config.lock" "$work/info" && rmdir -- "$work"' EXIT
 export KUBECONFIG="$work/config"
 "${gc[@]}" container clusters describe "$cluster" --region="$region" --format=json > "$work/info"
 jq -e --arg p "$project" --arg r "$region" --arg c "$cluster" '
@@ -445,8 +448,13 @@ ctx="gke_${project}_${region}_${cluster}"
 [[ $(kubectl config current-context) == "$ctx" ]]
 k=(kubectl --kubeconfig="$KUBECONFIG" --context="$ctx" --namespace=demo-staging)
 "${k[@]}" config view --minify --raw -o json |
-  jq -e --slurpfile info "$work/info" '
+  jq -e --arg ctx "$ctx" --slurpfile info "$work/info" '
     .clusters[0].cluster as $c |
+    ."current-context" == $ctx and (.contexts|length) == 1 and
+    .contexts[0].name == $ctx and (.clusters|length) == 1 and (.users|length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    .contexts[0].context.user == .users[0].name and
+    $c["tls-server-name"] == null and $c["proxy-url"] == null and
     $c.server == ("https://" + $info[0].privateClusterConfig.privateEndpoint) and
     $c["certificate-authority-data"] == $info[0].masterAuth.clusterCaCertificate and
     ($c["insecure-skip-tls-verify"] != true) and
@@ -493,9 +501,15 @@ Avoid Terraform and Argo CD managing the same Kubernetes resources.
 ## 22. GitLab CI example
 
 ~~~yaml
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
 stages: [validate, policy, plan]
 
 terraform_validate:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/terraform-gcp@sha256:REPLACE_WITH_VERIFIED_DIGEST
   script:
@@ -504,6 +518,8 @@ terraform_validate:
     - terraform -chdir=terraform validate
 
 policy:
+  rules:
+    - when: on_success
   stage: policy
   image: registry.example.internal/ci/policy-tools@sha256:REPLACE_WITH_VERIFIED_DIGEST
   script:
@@ -865,6 +881,7 @@ After assessment, suspend reconciliation for disposable targets before removing 
 
 ## 50. References
 
+- [GitLab job rules and merge request defaults](https://docs.gitlab.com/ci/jobs/job_rules/)
 - [Google Kubernetes Engine documentation](https://cloud.google.com/kubernetes-engine/docs)
 - [Kubernetes EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
 - [GKE cluster architecture](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-architecture)
