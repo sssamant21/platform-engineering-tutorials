@@ -774,7 +774,15 @@ Validated the PodDisruptionBudget against the Kubernetes 1.32 strict schema. Ver
 
 Native kubectl, live eviction, HA behavior, actual capacity under load, backup restoration, fencing and regional recovery remain pending. The calculator assumes uniform independent throughput. No infrastructure changes or operational sign-off.
 
-Next review starts at Chapter 092.
+## Chapter 092 findings · 2026-12-28
+
+Reviewed sections 1–15, eighteen labs, seven decision gates, twenty troubleshooting cases and eight runbooks in [fe9ae05](https://github.com/sssamant21/platform-engineering-tutorials/commit/fe9ae050f40e81650e51a2cb29e73de0587ed9d0). Corrected fencing and failback order, recovery clocks and Git mirror scope. Added explicit cluster checks, a ConfigMap-only Velero exercise, a fresh PostgreSQL logical restore and ledger comparison, and a recovery scoring example.
+
+Passed two Velero v1.17.0 CRD schemas, 294 timing and evidence cases, three local Git mirror cases, twelve Bash syntax checks and 42 mocked cases (31 Kubernetes, six database and five routing). A failed cluster UID check now returns explicitly from the sourced helper. Verified structure, counts, score and neighboring titles.
+
+No live Kubernetes, Velero, PostgreSQL, PITR, DNS, fencing or regional cutover tests. Git tests used a local disposable repository. No operational sign-off or infrastructure changes.
+
+Next review starts at Chapter 093.
 
 ## Chapter status
 
@@ -871,7 +879,7 @@ Next review starts at Chapter 092.
 | [089](18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.md) | Reviewed and corrected | Offline checks passed, live paging and reliability drills pending |
 | [090](18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md) | Reviewed and corrected | Offline checks passed, native telemetry and live capstone pending |
 | [091](19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.md) | Reviewed and corrected | Offline checks passed, live HA and recovery drills pending |
-| [092](19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) | Pending | Unverified |
+| [092](19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) | Reviewed and corrected | Offline checks passed, live restore and failover drills pending |
 | [093](19-enterprise-reliability-disaster-recovery/093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md) | Pending | Unverified |
 | [094](19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md) | Pending | Unverified |
 | [095](19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md) | Pending | Unverified |
