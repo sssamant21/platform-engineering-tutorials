@@ -575,15 +575,27 @@ check65() {
         .spec.secretStoreRef.name == "demo-cloud-store" and
         .spec.secretStoreRef.kind == "SecretStore" and
         .spec.target.name == "demo-db-credentials" and
+        .spec.target.creationPolicy == "Owner" and .spec.target.deletionPolicy == "Retain" and
+        .spec.refreshPolicy == "Periodic" and
+        (.spec.data | length) == 1 and (.spec.dataFrom // []) == [] and
+        .spec.data[0].secretKey == "password" and
+        .spec.data[0].remoteRef.key == "staging/demo-security/db-password" and
+        .spec.data[0].sourceRef == null and
         ((now - (.status.refreshTime | fromdateiso8601)) as $age |
           $age >= 0 and $age <= 600)
-       else true end)'
+       else
+        .spec.provider.aws.service == "SecretsManager" and
+        .spec.provider.aws.region == "us-east-1" and
+        .spec.provider.aws.role == null and
+        .spec.provider.aws.auth.jwt.serviceAccountRef.name == "eso-capstone-reader" and
+        .spec.provider.aws.auth.jwt.serviceAccountRef.audiences == ["sts.amazonaws.com"]
+       end)'
 }
 check65 secretstores.external-secrets.io demo-cloud-store SecretStore
 check65 externalsecrets.external-secrets.io demo-db-credentials ExternalSecret
 ~~~
 
-A recent successful refresh can predate a rotation. Compare its time to the actual provider change. Review the approved object specifications independently.
+The checks assume the IRSA example and its exact reader, audience and key. Verify the effective cloud principal separately. A recent successful refresh can predate a rotation. Compare its time to the actual provider change. Review the approved object specifications independently.
 
 **Pass:** authorized reconciliation succeeds and unrelated secret paths remain denied.
 

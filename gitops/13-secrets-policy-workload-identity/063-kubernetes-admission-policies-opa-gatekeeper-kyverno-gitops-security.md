@@ -381,10 +381,20 @@ kyverno apply kyverno-owner.yaml --resource "$fixture" --table
 
 ## 13. GitLab CI policy-validation pipeline
 
+Run these checks in merge request pipelines as well as branch, tag and scheduled pipelines. Skip the duplicate branch push pipeline when an MR is already open. Use isolated runners without deployment credentials and verify the job list in GitLab CI Lint.
+
 ~~~yaml
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - when: always
 stages: [render, validate, policy]
 
 render_manifests:
+  rules:
+    - when: on_success
   stage: render
   image: registry.example.internal/ci/kustomize:PINNED_VERSION
   script:
@@ -394,6 +404,8 @@ render_manifests:
     expire_in: 1 day
 
 validate_schema:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/kubeconform:PINNED_VERSION
   needs: [render_manifests]
@@ -401,6 +413,8 @@ validate_schema:
     - kubeconform -strict -summary rendered.yaml
 
 policy_test:
+  rules:
+    - when: on_success
   stage: policy
   image: registry.example.internal/ci/policy-tools:PINNED_VERSION
   needs: [render_manifests, validate_schema]
@@ -717,6 +731,8 @@ Evidence archive reference:
 10. Restore the approved service, verify certificates and endpoints, retest allowed and denied requests and check for temporary exceptions.
 
 ## 35. References
+
+- [GitLab job rules](https://docs.gitlab.com/ci/jobs/job_rules/)
 
 - [Gatekeeper ConstraintTemplates](https://open-policy-agent.github.io/gatekeeper/website/docs/constrainttemplates/)
 - [Kyverno validation rules](https://kyverno.io/docs/policy-types/cluster-policy/validate/)

@@ -79,6 +79,8 @@ def recovery_check(point, interruption, restored, *, integrity, service, fenced)
             raise ValueError("Expected UTC timestamp with seconds")
         return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
+    if any(type(x) is not bool for x in (integrity, service, fenced)):
+        raise ValueError("Expected explicit boolean recovery evidence")
     last, start, end = map(utc, (point, interruption, restored))
     if not last <= start <= end:
         raise ValueError("Inconsistent recovery timeline")
@@ -195,7 +197,14 @@ Use a separate provisioning session with the approved provider role, account all
 ~~~bash
 set -eu -o pipefail
 umask 077
-plan_dir=$(mktemp -d "${PRIVATE_PLAN_ROOT:?set approved absolute path}/eks-plan.XXXXXXXX")
+set +x
+[[ "${PRIVATE_PLAN_ROOT:?set approved absolute path}" == /* ]] || exit 1
+root=$(cd "$PRIVATE_PLAN_ROOT" && pwd -P)
+repo=$(git rev-parse --show-toplevel)
+repo=$(cd "$repo" && pwd -P)
+[[ "$root" != "$repo" && "$root" != "$repo/"* ]] || exit 1
+if git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then exit 1; fi
+plan_dir=$(mktemp -d "$root/eks-plan.XXXXXXXX")
 plan_dir=$(cd "$plan_dir" && pwd -P)
 terraform -chdir=infra/environments/staging init -lockfile=readonly
 terraform -chdir=infra/environments/staging fmt -check

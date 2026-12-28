@@ -339,17 +339,28 @@ Use describe-addon-versions for the selected minor. Establish CNI permissions be
 
 ## 10. Terraform lifecycle and approval
 
+Use a separate provisioning shell with a reviewed provider lock file already committed. Set PRIVATE_PLAN_ROOT to an approved private, encrypted absolute directory outside Git. Disable tracing and recording before running this example.
+
 ~~~bash
-terraform -chdir=infra/environments/staging init
+set -eu -o pipefail
+umask 077
+set +x
+[[ "${PRIVATE_PLAN_ROOT:?set approved absolute path}" == /* ]] || exit 1
+root=$(cd "$PRIVATE_PLAN_ROOT" && pwd -P)
+repo=$(git rev-parse --show-toplevel)
+repo=$(cd "$repo" && pwd -P)
+[[ "$root" != "$repo" && "$root" != "$repo/"* ]] || exit 1
+if git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then exit 1; fi
+plan_dir=$(mktemp -d "$root/eks-plan.XXXXXXXX")
+plan_dir=$(cd "$plan_dir" && pwd -P)
+terraform -chdir=infra/environments/staging init -lockfile=readonly
 terraform -chdir=infra/environments/staging fmt -check
 terraform -chdir=infra/environments/staging validate
-plan_dir=$(mktemp -d)
-plan_dir=$(cd "$plan_dir" && pwd -P)
 terraform -chdir=infra/environments/staging plan -out="$plan_dir/staging.tfplan"
 terraform -chdir=infra/environments/staging show "$plan_dir/staging.tfplan"
 ~~~
 
-Run in a separate approved provisioning session with umask 077, secure temporary storage outside Git and no transcript capture. Commit the reviewed provider lock file. Review replacements and destroys, pin the exact plan to its source revision and reject stale plans. Apply only after independent review of the plan, account, region and expected resources. A Terraform plan file may contain sensitive data; store it in approved restricted CI artifacts, never in public repositories.
+For first-time setup, generate and review the provider lock file separately before using this read-only initialization. Review replacements and destroys, pin the exact plan to its source revision and reject stale plans. Apply only after independent review of the plan, account, region and expected resources. A Terraform plan file may contain sensitive data; store it in approved restricted CI artifacts, never in public repositories.
 
 Do not put Kubernetes workloads and long-lived Argo CD Application manifests under the same Terraform ownership unless there is an explicit, documented reason. Avoid conflicting controllers.
 
@@ -393,6 +404,9 @@ k66() { kubectl --kubeconfig "$cfg" --context "$cluster" "$@"; }
 actual=$(k66 config view --minify --raw -o json |
   jq -er --arg arn "$arn" --arg name "$cluster" '
     select(."current-context" == $name and (.clusters | length) == 1 and
+        (.contexts | length) == 1 and .contexts[0].name == $name and
+        .clusters[0].cluster["proxy-url"] == null and
+        .clusters[0].cluster["tls-server-name"] == null and
       .contexts[0].context.cluster == $arn and .clusters[0].name == $arn and
       .clusters[0].cluster["insecure-skip-tls-verify"] != true) |
     .clusters[0].cluster | [.server, ."certificate-authority-data"] | @tsv')
@@ -401,7 +415,7 @@ k66 get nodes -L topology.kubernetes.io/zone
 k66 auth can-i list pods -n demo-staging
 ~~~
 
-Keep the filtered raw view inside the pipe with tracing off. The private file protects your normal current context. Dispose of it after the labs. For the viewer trial use a fresh verified session, change the expected role, skip privileged inventory and node reads, then verify specific allowed and denied requests. Authentication and transport failures are inconclusive.
+This lab uses direct private routing without a kubeconfig proxy or TLS hostname override. The check covers the endpoint and trust settings only. Inspect the generated exec configuration and independently verify the Kubernetes caller identity before relying on permissions. Keep the filtered raw view inside the pipe with tracing off. The private file protects your normal current context. Dispose of it after the labs. For the viewer trial use a fresh verified session, change the expected role, skip privileged inventory and node reads, then verify specific allowed and denied requests. Authentication and transport failures are inconclusive.
 
 An updated kubeconfig does not prove IAM or Kubernetes authorization. For private endpoint clusters, DNS resolution and network routing must work from the operator workstation or CI runner.
 
@@ -418,14 +432,15 @@ At minimum, validate:
 - EKS Pod Identity Agent: when using EKS Pod Identity.
 - CloudWatch/Prometheus collectors and log routing.
 
-Some are EKS-managed add-ons; others require separate Helm or GitOps installation. Check version compatibility with the EKS Kubernetes version and cluster operating mode.
+The health checks below and in the node group lab require an explicit empty issues array. Treat an omitted health field as incomplete evidence and inspect the provider response before continuing. Some are EKS-managed add-ons; others require separate Helm or GitOps installation. Check version compatibility with the EKS Kubernetes version and cluster operating mode.
 
 ~~~bash
 aws66 eks list-addons --cluster-name "$cluster"
 for addon in vpc-cni coredns kube-proxy eks-pod-identity-agent; do
   aws66 eks describe-addon --cluster-name "$cluster" --addon-name "$addon" --output json |
-    jq -e --arg addon "$addon" '.addon | .addonName == $addon and
-      .status == "ACTIVE" and (.health.issues | length == 0)'
+    jq -e --arg addon "$addon" --arg cluster "$cluster" '.addon |
+      .clusterName == $cluster and .addonName == $addon and
+      .status == "ACTIVE" and .health.issues == []'
 done
 k66 -n kube-system get deploy,daemonsets,pods
 k66 get storageclasses
@@ -713,10 +728,11 @@ NetworkPolicy behavior depends on the installed CNI and configuration. Do not as
 identity66
 [[ "$(cluster66)" == "$target" ]] || exit 1
 groups=$(aws66 eks list-nodegroups --cluster-name "$cluster" --output json |
-  jq -er '.nodegroups | select(length > 0) | .[]')
+  jq -er '.nodegroups | select(type == "array" and length > 0 and all(.[]; type == "string" and length > 0)) | .[]')
 while IFS= read -r group; do
   aws66 eks describe-nodegroup --cluster-name "$cluster" --nodegroup-name "$group" --output json |
-    jq -e '.nodegroup | .status == "ACTIVE" and (.health.issues | length == 0)'
+    jq -e --arg name "$group" --arg cluster "$cluster" '.nodegroup |
+      .nodegroupName == $name and .clusterName == $cluster and .status == "ACTIVE" and .health.issues == []'
 done <<< "$groups"
 k66 get nodes -L topology.kubernetes.io/zone
 ~~~
@@ -1007,6 +1023,14 @@ Evidence archive and owner:
 10. Require tested access, networking, storage, signed workload health, recovery, cost controls and accountable owners.
 
 ## 49. References
+
+- [Add-on health](https://docs.aws.amazon.com/cli/latest/reference/eks/describe-addon.html)
+
+- [Managed node group health](https://docs.aws.amazon.com/cli/latest/reference/eks/describe-nodegroup.html)
+
+- [Terraform saved plan handling](https://developer.hashicorp.com/terraform/cli/commands/plan)
+
+- [EKS kubeconfig generation](https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html)
 
 - [EKS version rollback](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html)
 - [Private EKS cluster requirements](https://docs.aws.amazon.com/eks/latest/userguide/private-clusters.html)

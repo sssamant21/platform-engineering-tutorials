@@ -91,6 +91,8 @@ dest=gitops/apps/demo-web/overlays/staging/demo-secret.yaml
 mkdir -p "$(dirname "$dest")"
 ~~~
 
+The demonstration uses two synthetic age recipients. Confirm the expected public recipient list after each policy change and before staging the file. A failure message alone cannot distinguish a removed recipient from a damaged file or an unavailable key. Pair each denial with the successful reads in section 12.
+
 Only the public recipient belongs in the policy. Keep private identities outside Git. On Windows use an isolated environment and restrictive NTFS ACLs. The shell examples require Bash.
 
 ## 7. SOPS configuration
@@ -369,10 +371,20 @@ An untrusted repository that can trigger privileged decryption or execute arbitr
 
 Example CI skeleton:
 
+Run these checks in merge request pipelines as well as branch, tag and scheduled pipelines. Skip the duplicate branch push pipeline when an MR is already open. Use isolated runners without deployment credentials and verify the job list in GitLab CI Lint.
+
 ~~~yaml
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - when: always
 stages: [validate, scan]
 
 validate_encrypted_manifests:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/sops-tools:PINNED_VERSION
   script:
@@ -380,8 +392,9 @@ validate_encrypted_manifests:
     - ./ci/validate-gitops-manifests.sh
 
 secret_scan:
+  rules:
+    - when: always
   stage: scan
-  when: always
   image: registry.example.internal/ci/secret-scanner:PINNED_VERSION
   script:
     - ./ci/scan-secrets.sh
@@ -629,6 +642,8 @@ Never include private keys, plaintext secret values or decrypted manifests in ev
 10. Verify historical recovery, application function, safe credential replacement and measured recovery time.
 
 ## 39. References
+
+- [GitLab job rules](https://docs.gitlab.com/ci/jobs/job_rules/)
 
 - [SOPS configuration directory handling](https://github.com/getsops/sops/blob/v3.10.2/config/config.go)
 - [Argo CD secret management](https://argo-cd.readthedocs.io/en/stable/operator-manual/secret-management/)

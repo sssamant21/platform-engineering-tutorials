@@ -159,21 +159,23 @@ k66 get ingressclasses
 
 ## 12. ALB ingress example
 
+Use a separate Application path and distinct labels for alb-lab-web. Chapter 066 already manages demo-web in this namespace with self-healing. Reusing that name or its selector could put the same workload under two controllers or send requests to unrelated Pods. The Chapter 066 AppProject also excludes Ingress. Have platform owners authorize only the required namespaced kinds in a dedicated project and control Ingress annotations through admission.
+
 Use a synthetic non-root HTTP server listening on 8080 that returns 200 on /readyz without a particular Host header. Confirm the alb IngressClass has controller ingress.k8s.aws/alb and discover at least two eligible subnets in distinct AZs. Check free addresses, private subnet tags and target security group rules. The client CIDR below is documentation space. Replace it with a narrowly approved range. This example assumes controller-managed security groups.
 
 ~~~yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: demo-web
+  name: alb-lab-web
   namespace: demo-staging
 spec:
   replicas: 2
   selector:
-    matchLabels: {app: demo-web}
+    matchLabels: {app: alb-lab-web}
   template:
     metadata:
-      labels: {app: demo-web}
+      labels: {app: alb-lab-web}
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -196,18 +198,18 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: demo-web
+  name: alb-lab-web
   namespace: demo-staging
 spec:
   type: ClusterIP
-  selector: {app: demo-web}
+  selector: {app: alb-lab-web}
   ports:
     - {name: http, port: 80, targetPort: http}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: demo-web-internal
+  name: alb-lab-web-internal
   namespace: demo-staging
   annotations:
     alb.ingress.kubernetes.io/scheme: internal
@@ -220,14 +222,14 @@ metadata:
 spec:
   ingressClassName: alb
   rules:
-    - host: demo-web.staging.example.internal
+    - host: alb-lab-web.staging.example.internal
       http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: demo-web
+                name: alb-lab-web
                 port:
                   number: 80
 ~~~
@@ -236,8 +238,8 @@ Verify the regional ACM certificate covers the host, configure an approved liste
 
 ~~~bash
 check67 || exit 1
-k66 -n demo-staging get endpointslices -l kubernetes.io/service-name=demo-web -o wide
-k66 -n demo-staging describe ingress demo-web-internal
+k66 -n demo-staging get endpointslices -l kubernetes.io/service-name=alb-lab-web -o wide
+k66 -n demo-staging describe ingress alb-lab-web-internal
 aws66 elbv2 describe-target-health --target-group-arn "${TG_ARN:?verify staging target group ARN first}"
 ~~~
 
@@ -504,7 +506,7 @@ gitops/
       storageclasses/
       networkpolicies/
     apps/
-      demo-web/
+      alb-lab-web/
         deployment.yaml
         service.yaml
         ingress.yaml
@@ -528,7 +530,9 @@ Use separate stages for platform dependencies, workload consumers and restores. 
 
 ## 24. GitLab validation pipeline
 
-Build a reviewed staging overlay at gitops/clusters/eks-staging with its own kustomization.yaml referencing platform, demo-web and active storage-lab resources. Keep credentials and Secret objects out of this example artifact. Validate each staged restore overlay before promotion. Provide a trusted schema mirror for pinned CRDs using the CI variable below and set KUBE_VERSION to the approved target version.
+Use this aggregate overlay only for CI validation. Preserve separate Argo CD ownership for platform, application and storage paths. Build a reviewed staging overlay at gitops/clusters/eks-staging with its own kustomization.yaml referencing platform, alb-lab-web and active storage-lab resources. Keep credentials and Secret objects out of this example artifact. Validate each staged restore overlay before promotion. Provide a trusted schema mirror for pinned CRDs using the CI variable below and set KUBE_VERSION to the approved target version.
+
+The workflow admits merge requests and default-branch pushes. Explicit job rules include these checks in both pipelines. Use isolated runners without deployment credentials and verify the job list in GitLab CI Lint.
 
 ~~~yaml
 workflow:
@@ -538,6 +542,8 @@ workflow:
 stages: [render, validate, policy]
 
 render:
+  rules:
+    - when: on_success
   stage: render
   image: registry.example.internal/ci/kustomize@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -548,6 +554,8 @@ render:
     expire_in: 1 day
 
 validate:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/kubeconform@sha256:REPLACE_WITH_APPROVED_DIGEST
   needs: [render]
@@ -556,6 +564,8 @@ validate:
     - kubeconform -strict -summary -kubernetes-version "${KUBE_VERSION:?}" -schema-location default -schema-location "${CRD_SCHEMA_TEMPLATE:?}" rendered.yaml
 
 policy:
+  rules:
+    - when: on_success
   stage: policy
   image: registry.example.internal/ci/policy-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   needs: [render]
@@ -889,6 +899,8 @@ Evidence archive and owner:
 10. Combine protected reviews, admission, scoped RBAC, prune and deletion confirmations, retained resources and tested backups.
 
 ## 51. References
+
+- [GitLab job rules](https://docs.gitlab.com/ci/jobs/job_rules/)
 
 - [ALB Ingress annotations](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/)
 - [NLB Service annotations](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/service/annotations/)

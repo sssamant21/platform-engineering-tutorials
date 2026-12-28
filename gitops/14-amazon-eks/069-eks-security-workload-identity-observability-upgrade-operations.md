@@ -363,13 +363,23 @@ next_minor="1.$((BASH_REMATCH[1]+1))"
 aws66 eks list-insights --cluster-name "$cluster"
 aws66 eks list-nodegroups --cluster-name "$cluster"
 addons=$(aws66 eks list-addons --cluster-name "$cluster" --output json |
-  jq -er '.addons | select(type == "array" and length > 0 and all(.[]; type == "string" and length > 0)) | .[]') || exit 1
+  jq -er '.addons | select(type == "array" and all(.[]; type == "string" and length > 0)) |
+    select((["vpc-cni","coredns","kube-proxy","eks-pod-identity-agent"] - .) == []) | .[]') || exit 1
 [[ -n "$addons" ]] || exit 1
 while IFS= read -r addon; do
   aws66 eks describe-addon --cluster-name "$cluster" --addon-name "$addon" \
-    --query 'addon.{Name:addonName,Installed:addonVersion,Status:status,Issues:health.issues}'
+    --output json |
+    jq -er --arg name "$addon" --arg cluster "$cluster" '
+      .addon | select(.addonName == $name and .clusterName == $cluster and
+        .status == "ACTIVE" and .health.issues == [] and
+        (.addonVersion | type == "string" and length > 0)) |
+      [.addonName,.addonVersion] | @tsv' || exit 1
   aws66 eks describe-addon-versions --addon-name "$addon" --kubernetes-version "$next_minor" \
-    --output json | jq -er '[.addons[].addonVersions[].addonVersion] | unique | select(length > 0)' || exit 1
+    --output json | jq -er --arg name "$addon" --arg minor "$next_minor" '
+      [.addons[] | select(.addonName == $name) | .addonVersions[] |
+       select(any(.compatibilities[]?; .clusterVersion == $minor)) |
+       .addonVersion | select(type == "string" and length > 0)] |
+      unique | select(length > 0)' || exit 1
 done <<< "$addons"
 k66 version
 k66 get nodes -o custom-columns=NAME:.metadata.name,KUBELET:.status.nodeInfo.kubeletVersion
@@ -377,7 +387,7 @@ k66 get apiservices
 k66 get validatingwebhookconfigurations,mutatingwebhookconfigurations
 ~~~
 
-This inventory assumes the [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) managed add-ons. Empty results require investigation. A nonempty catalog does not establish installed compatibility. Compare each pinned build, architecture, compute type, configuration and platform version. Inventory Helm and GitOps components separately. Review insight timestamps and status, including unknown results, and check actual deprecated clients as well as manifests.
+The loop requires all four managed add-ons from the lab baseline, ACTIVE status, an explicit empty issue list and a named target-version match. Adapt the expected inventory to the approved installation before testing. This inventory assumes the [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) managed add-ons. Empty results require investigation. A nonempty catalog does not establish installed compatibility. Compare each pinned build, architecture, compute type, configuration and platform version. Inventory Helm and GitOps components separately. Review insight timestamps and status, including unknown results, and check actual deprecated clients as well as manifests.
 
 Use AWS EKS upgrade insights where supported to identify deprecated API use and upgrade blockers. Review current AWS compatibility documentation rather than hard-coding a version matrix in a long-lived tutorial.
 
@@ -401,6 +411,8 @@ Use protected MRs for both infrastructure and GitOps changes; require a plan dif
 
 ## 24. GitLab upgrade validation pipeline
 
+The workflow admits merge requests and default-branch pushes. Explicit job rules include these checks in both pipelines. Use isolated runners without deployment credentials and verify the job list in GitLab CI Lint.
+
 ~~~yaml
 workflow:
   rules:
@@ -409,6 +421,8 @@ workflow:
 stages: [validate, compatibility, report]
 
 validate:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/kubernetes-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -419,6 +433,8 @@ validate:
     expire_in: 1 day
 
 compatibility:
+  rules:
+    - when: on_success
   stage: compatibility
   image: registry.example.internal/ci/aws-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -429,6 +445,8 @@ compatibility:
     expire_in: 1 day
 
 readiness_report:
+  rules:
+    - when: on_success
   stage: report
   needs: [validate, compatibility]
   image: registry.example.internal/ci/report-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
@@ -765,6 +783,12 @@ Audit archive:
 10. Retain scoped grant and denial results, correlated audit events, tested alerts, compatibility evidence and timed recovery results.
 
 ## 50. References
+
+- [Add-on health](https://docs.aws.amazon.com/cli/latest/reference/eks/describe-addon.html)
+
+- [Add-on compatibility results](https://docs.aws.amazon.com/cli/latest/reference/eks/describe-addon-versions.html)
+
+- [GitLab job rules](https://docs.gitlab.com/ci/jobs/job_rules/)
 
 - [Access policies and authorization review limits](https://docs.aws.amazon.com/eks/latest/userguide/access-policies.html)
 - [Pod Identity trust](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-role.html)

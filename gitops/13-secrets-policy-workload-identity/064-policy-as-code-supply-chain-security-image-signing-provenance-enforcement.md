@@ -224,7 +224,7 @@ cosign verify-attestation --type slsaprovenance1 \
   "$image" > verified-envelopes.json
 ~~~
 
-Stop on any verification error. Pass only authenticated payloads from that invocation to the policy evaluator. Reject zero or ambiguous matches under this single-statement contract. Validate the in-toto statement and SLSA predicate schemas and bind the verified signer to an allowed builder. A builder ID supplied by the payload alone cannot establish that trust.
+Stop on any verification error. Reject duplicate JSON keys before evaluating the decoded statement. Discard partial output from failed commands. Pass only authenticated payloads from that invocation to the policy evaluator. Reject zero or ambiguous matches under this single-statement contract. Validate the in-toto statement and SLSA predicate schemas and bind the verified signer to an allowed builder. A builder ID supplied by the payload alone cannot establish that trust.
 
 ### Offline policy exercise
 
@@ -457,7 +457,8 @@ from check_claims import check_claims
 
 signer = Ed25519PrivateKey.generate()
 source = "git+https://gitlab.example.internal/group/project.git"
-for field in ("valid", "digest", "builder", "commit", "source", "parameters"):
+for field in ("valid", "digest", "builder", "commit", "source", "parameters",
+              "predicate", "build_type", "extra_subject"):
     definition = {
         "buildType": "https://build.example.internal/types/web/v1",
         "externalParameters": {"ref": "refs/heads/main"},
@@ -479,6 +480,12 @@ for field in ("valid", "digest", "builder", "commit", "source", "parameters"):
                                        ("other" if field == "builder" else "builder")}}
         }
     }
+    if field == "predicate":
+        obj["predicateType"] = "https://example.invalid/other"
+    if field == "build_type":
+        definition["buildType"] = "https://example.invalid/other"
+    if field == "extra_subject":
+        obj["subject"].append({"name": "other", "digest": {"sha256": "e" * 64}})
     raw = json.dumps(obj, sort_keys=True).encode()
     signature = signer.sign(raw)
     signer.public_key().verify(signature, raw)
@@ -487,7 +494,7 @@ for field in ("valid", "digest", "builder", "commit", "source", "parameters"):
     print(field, "matched expectation")
 ~~~
 
-All six signatures should verify. Only the first statement should pass the claims check. Complete the registry trial separately before marking Lab D passed.
+All nine signatures should verify. Only the first statement should pass the claims check. Complete the registry trial separately before marking Lab D passed.
 
 ## 25. Lab E — GitLab pipeline security gates
 
