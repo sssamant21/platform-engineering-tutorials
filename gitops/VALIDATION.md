@@ -694,7 +694,15 @@ Six offline schema checks passed against the Kubernetes 1.32 strict Secret schem
 
 Template fields were substituted in a local simulation. Native Go rendering, controller reconciliation and deletion semantics, live EKS/AKS/GKE registration, IAM, admission, network, delivery, telemetry, rotation and recovery drills remain unverified. No cluster changes.
 
-Next review starts at Chapter 082.
+## Chapter 082 findings · 2026-12-28
+
+Reviewed sections 1–51, fifteen lab procedures, eighteen troubleshooting scenarios and five runbooks in [ff74778](https://github.com/sssamant21/platform-engineering-tutorials/commit/ff747785b26b8cbf7a8b569f72309b19de24939a). Separated EKS canary and AKS/GKE second-wave ownership. Aligned inventory IDs, server allowlists, revision pins, project permissions and Go template syntax. Added Git file and matrix examples, manual promotion and rollback instructions, RollingSync distinctions, retention safeguards and a Python wave readiness check.
+
+Passed 16 offline Argo CD v3.2.0 CRD schema checks across one project, five ApplicationSets including composed fragments and ten simulated Applications. Checked the target mapping, reproduced the duplicate ownership case and compared four matrix pairs with a six-pair expansion. Passed 145 Python gate cases including freshness, observation duration, error thresholds, volume, duplicate and missing targets, release evidence and failed health. Checked section numbering, fences, counts, rubric and neighboring titles.
+
+Template substitution and placement were simulated. Native Go rendering, Git discovery, effective controller policy, admission, real cluster authorization, registry replication, telemetry, promotion, deletion and recovery drills remain pending. No cluster changes.
+
+Next review starts at Chapter 083.
 
 ## Chapter status
 
@@ -781,7 +789,7 @@ Next review starts at Chapter 082.
 | [079](16-google-gke/079-gke-security-workload-identity-federation-observability-upgrade-operations.md) | Reviewed and corrected | Offline checks passed, live identity, telemetry and upgrade tests pending |
 | [080](16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Reviewed and corrected | Offline checks passed, live capstone and recovery drills pending |
 | [081](17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.md) | Reviewed and corrected | Offline checks passed, native rendering and live fleet tests pending |
-| [082](17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md) | Pending | Unverified |
+| [082](17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md) | Reviewed and corrected | Offline checks passed, native rendering and live rollout tests pending |
 | [083](17-multicloud-multicluster/083-multicloud-workload-identity-secrets-network-security-policy-enforcement.md) | Pending | Unverified |
 | [084](17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) | Pending | Unverified |
 | [085](17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md) | Pending | Unverified |
