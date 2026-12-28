@@ -630,7 +630,15 @@ Validated 15 objects against Kubernetes 1.33, Gateway API 1.3.0 and external-sna
 
 No live AKS, Azure networking, admission, TLS, controller health, mount, data-integrity or recovery timing tests. Images, client ranges, classes and external dependencies require staging-specific configuration.
 
-Next review starts at Chapter 074.
+## Chapter 074 findings · 2026-12-28
+
+Reviewed sections 1–50, fifteen labs, eighteen troubleshooting scenarios and five runbooks in [106fd97](https://github.com/sssamant21/platform-engineering-tutorials/commit/106fd976375ac19c31cc3fb46d47cc6cf2b976a0). Distinguished human Azure authorization from native RBAC, replaced credential overwrites with verified sessions, added federation preview and a Key Vault mount overlay, corrected audit coverage and clarified upgrade sequencing.
+
+Kustomize 5.6.0 rendered the overlay. Checked five Kubernetes 1.33 objects, the Secrets Store CSI 1.5.2 class schema and embedded object list, 12 RBAC grants and the GitLab CI schema. Passed six Bash syntax checks and 14 simulated identity and authorization cases. Promtool 3.5.0 validated two rules across six scenarios. Verified 22 reference destinations and links to Chapters 071, 073 and 075.
+
+No live Azure, Entra token exchange, Key Vault mount or rotation, admission, Log Analytics query, notification delivery, CI execution or upgrade rehearsal. Environment-specific placeholders remain.
+
+Next review starts at Chapter 075.
 
 ## Chapter status
 
@@ -709,7 +717,7 @@ Next review starts at Chapter 074.
 | [071](15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) | Reviewed and corrected | Offline checks passed, full provider and live AKS validation pending |
 | [072](15-azure-aks/072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md) | Reviewed and corrected | Offline capacity, placement and CLI checks passed, full provider and live tests pending |
 | [073](15-azure-aks/073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md) | Reviewed and corrected | Offline schema, networking and storage reference checks passed, live AKS tests pending |
-| [074](15-azure-aks/074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md) | Pending | Unverified |
+| [074](15-azure-aks/074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md) | Reviewed and corrected | Offline identity, CSI overlay and alert checks passed, live AKS validation pending |
 | [075](15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Pending | Unverified |
 | [076](16-google-gke/076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) | Pending | Unverified |
 | [077](16-google-gke/077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) | Pending | Unverified |
