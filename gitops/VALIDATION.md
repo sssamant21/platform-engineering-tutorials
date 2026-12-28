@@ -590,7 +590,15 @@ Validated 13 objects against Kubernetes 1.33 and external-snapshotter 8.2.0 v1 s
 
 Live EKS and AWS operations, policy enforcement, CI execution, TLS and target health, CSI provisioning, snapshot integrity and recovery timing remain pending. Replace environment-specific placeholders before staging.
 
-Next review starts at Chapter 069.
+## Chapter 069 findings · 2026-12-28
+
+Reviewed sections 1–50, fifteen lab procedures and five runbooks in [a5ae8aa](https://github.com/sssamant21/platform-engineering-tutorials/commit/a5ae8aa7f6c77661365a39f0f00e7d27abafb581). Replaced incomplete access summaries with explicit checks, clarified IRSA and Pod Identity trust, admission and audit coverage, and added rollback eligibility and node sequencing. Fixed the inventory example after an isolated test continued on an empty add-on list.
+
+Validated four Kubernetes objects against 1.33 schemas and the GitLab CI example against its schema. Checked the 12 RBAC verb/resource grants, IRSA subject and audience, five Bash blocks for syntax, five simulated authorization scenarios and nine upgrade inventory cases. Promtool 3.5.0 checked two rules and passed six scenarios. Opened 22 reference destinations and verified adjacent chapter links.
+
+Live IAM and Kubernetes authorization, admission, CloudTrail delivery, alert routing, CI scripts, node rotation, upgrades and rollback remain untested.
+
+Next review starts at Chapter 070.
 
 ## Chapter status
 
@@ -664,7 +672,7 @@ Next review starts at Chapter 069.
 | [066](14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) | Reviewed and corrected | Offline module input and simulated target checks passed, full provider and live validation pending |
 | [067](14-amazon-eks/067-eks-managed-node-groups-karpenter-production-capacity-automation.md) | Reviewed and corrected | Offline chart, schema and simulation checks passed, live capacity tests pending |
 | [068](14-amazon-eks/068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md) | Reviewed and corrected | Offline schema and cross-resource checks passed, live networking and storage validation pending |
-| [069](14-amazon-eks/069-eks-security-workload-identity-observability-upgrade-operations.md) | Pending | Unverified |
+| [069](14-amazon-eks/069-eks-security-workload-identity-observability-upgrade-operations.md) | Reviewed and corrected | Offline authorization, alert and inventory checks passed, live EKS testing pending |
 | [070](14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Pending | Unverified |
 | [071](15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) | Pending | Unverified |
 | [072](15-azure-aks/072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md) | Pending | Unverified |
