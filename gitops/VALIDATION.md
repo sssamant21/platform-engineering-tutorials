@@ -710,7 +710,15 @@ Passed ten offline schema checks using Kubernetes 1.32 strict schemas and the Ar
 
 Effective permissions, token exchange, CSI and process refresh, live dataplane enforcement, admission, GitLab federation, audit collection, alerts and incident drills remain pending. No cloud or cluster changes.
 
-Next review starts at Chapter 084.
+## Chapter 084 findings · 2026-12-28
+
+Reviewed sections 1–52, fifteen lab procedures, eighteen troubleshooting scenarios and six runbooks in [2eff1b3](https://github.com/sssamant21/platform-engineering-tutorials/commit/2eff1b3863e38059ab8fb56598855269e8fe50d2). Corrected the low-traffic denominator, request versus time budgets, weighted fleet availability and recovery timing. Added a loopback Collector example, Service discovery labels, per-cluster two-window burn and missing-counter rules, a promtool fixture and explicit fencing and failback checks.
+
+Validated the Service against the Kubernetes 1.32 strict schema and ServiceMonitor and PrometheusRule against Prometheus Operator v0.85.0 CRDs. Checked selector, port and label consistency and Collector component references. Offline arithmetic models passed 64 burn-window pairs and 24 missing-outcome cases. Checked fixture increments, expected labels and annotations, SLO examples, UTC gap and downtime, section sequence, counts, scoring, fences and adjacent titles.
+
+Promtool was unavailable. Schema and arithmetic checks do not establish native PromQL evaluation or alert routing. Collector binary validation, live discovery, telemetry delivery, audit correlation, backup integrity, fencing, failover and failback remain pending. No infrastructure changes.
+
+Next review starts at Chapter 085.
 
 ## Chapter status
 
@@ -799,7 +807,7 @@ Next review starts at Chapter 084.
 | [081](17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.md) | Reviewed and corrected | Offline checks passed, native rendering and live fleet tests pending |
 | [082](17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md) | Reviewed and corrected | Offline checks passed, native rendering and live rollout tests pending |
 | [083](17-multicloud-multicluster/083-multicloud-workload-identity-secrets-network-security-policy-enforcement.md) | Reviewed and corrected | Offline checks passed, live multi-cloud security tests pending |
-| [084](17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) | Pending | Unverified |
+| [084](17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) | Reviewed and corrected | Offline checks passed, native rules and live DR tests pending |
 | [085](17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md) | Pending | Unverified |
 | [086](18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md) | Pending | Unverified |
 | [087](18-observability-slo-troubleshooting/087-gitops-slis-slos-error-budgets-reliability-alerting.md) | Pending | Unverified |
