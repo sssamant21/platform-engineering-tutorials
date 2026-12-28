@@ -78,15 +78,31 @@ Headless is a Service configuration, not a fifth `spec.type` value. It uses `spe
 Keep one Bash session. Check the displayed API endpoint against the approved training cluster before confirming the context.
 
 ```bash
-kubectl config get-contexts
-read -r -p "Training context: " LAB_CONTEXT
-kubectl --context="${LAB_CONTEXT:?missing context}" config view --minify \
-  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
-read -r -p "Retype the verified context: " confirmed
+# Use a trusted, stable kubeconfig and an independently approved HTTPS endpoint.
+# Stop on failed required permissions. This check cannot detect all identity changes.
+unset LAB_CONTEXT confirmed LAB_ENDPOINT
+verify_context() {
+  local endpoint
+  kubectl config get-contexts || return 1
+  read -r -p "Approved training context: " LAB_CONTEXT || return 1
+  [[ -n "$LAB_CONTEXT" ]] || return 1
+  endpoint=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$endpoint" == https://?* ]] || return 1
+  printf 'Training endpoint: %s\n' "$endpoint"
+  read -r -p "Retype context after independently checking endpoint: " confirmed || return 1
+  [[ "$LAB_CONTEXT" == "$confirmed" ]] || return 1
+  LAB_ENDPOINT=$endpoint
+}
 lab() {
-  [[ -n "${LAB_CONTEXT:-}" && "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  local current
+  [[ -n "${LAB_ENDPOINT:-}" && -n "${LAB_CONTEXT:-}" && "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  current=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$current" == "$LAB_ENDPOINT" ]] || return 1
   kubectl --context="$LAB_CONTEXT" --namespace=demo-dev "$@"
 }
+verify_context || echo "Unverified context. Stop and repeat this entire block." >&2
 for resource in deployments.apps services pods; do
   lab auth can-i create "$resource"
 done
@@ -192,11 +208,13 @@ spec:
 
 Server-side validation and deployment:
 
+Use the Chapter 021 lab naming convention with a dotted registry hostname. The syntax filter accepts a restricted subset of names. Check the exact repository, port and digest against independent approval.
+
 ```bash
 check_image() {
   local found
   found=$(lab create --dry-run=client -f "$1" -o "jsonpath=$2") || return 1
-  [[ "$found" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ && "$found" == "$approved" ]]
+  [[ "$found" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[1-9][0-9]{0,4})?(/[a-z0-9]+([._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}$ && "$found" == "$approved" ]]
 }
 read -r -p "Independently approved full image reference: " approved
 (
@@ -319,7 +337,9 @@ for target in [*sorted(map(str, ips)), "demo-app", f"demo-app.demo-dev.svc.{doma
             print(target, "resolved to", sorted(map(str, answers)))
         conn.request("GET", "/healthz")
         response = conn.getresponse()
-        if response.status != 200 or json.loads(response.read(4096)) != {"status": "ok"}:
+        payload = response.read(4097)
+        if (response.status != 200 or len(payload) > 4096
+                or json.loads(payload) != {"status": "ok"}):
             raise ValueError(f"unexpected health result, HTTP {response.status}")
         print(target, "healthy")
     except (OSError, ValueError, http.client.HTTPException) as error:

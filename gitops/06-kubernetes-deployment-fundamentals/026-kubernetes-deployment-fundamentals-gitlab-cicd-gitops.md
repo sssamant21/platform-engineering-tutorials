@@ -82,15 +82,31 @@ A Pod in `Running` phase is not necessarily `Ready`. Deployment rollout status m
 Use one Bash session. Compare the displayed API endpoint with your approved training inventory. A context name alone is insufficient. Keep the kubeconfig unchanged during the lab.
 
 ```bash
-kubectl config get-contexts
-read -r -p "Approved training context: " LAB_CONTEXT
-kubectl --context="${LAB_CONTEXT:?missing context}" config view --minify \
-  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
-read -r -p "Retype context after checking the endpoint: " confirmed
+# Use a trusted, stable kubeconfig and an independently approved HTTPS endpoint.
+# Stop on failed required permissions. This check cannot detect all identity changes.
+unset LAB_CONTEXT confirmed LAB_ENDPOINT
+verify_context() {
+  local endpoint
+  kubectl config get-contexts || return 1
+  read -r -p "Approved training context: " LAB_CONTEXT || return 1
+  [[ -n "$LAB_CONTEXT" ]] || return 1
+  endpoint=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$endpoint" == https://?* ]] || return 1
+  printf 'Training endpoint: %s\n' "$endpoint"
+  read -r -p "Retype context after independently checking endpoint: " confirmed || return 1
+  [[ "$LAB_CONTEXT" == "$confirmed" ]] || return 1
+  LAB_ENDPOINT=$endpoint
+}
 lab() {
-  [[ -n "${LAB_CONTEXT:-}" && "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  local current
+  [[ -n "${LAB_ENDPOINT:-}" && -n "${LAB_CONTEXT:-}" && "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  current=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$current" == "$LAB_ENDPOINT" ]] || return 1
   kubectl --context="$LAB_CONTEXT" --namespace=demo-dev "$@"
 }
+verify_context || echo "Unverified context. Stop and repeat this entire block." >&2
 lab auth can-i create deployments.apps
 lab auth can-i create services
 lab auth can-i create pods --subresource=portforward
@@ -282,6 +298,8 @@ A ClusterIP Service is internal to the cluster by default. Exposing it externall
 
 Keep the files unchanged during validation and application. Inspect the approved reference and reserve the object names first. Stop on any error. Creation in this step deliberately refuses to overwrite existing objects.
 
+Use the Chapter 021 lab naming convention with a dotted registry hostname. The syntax filter accepts a restricted subset of names. Check the exact repository, port and digest against independent approval.
+
 ```bash
 preflight() (
   set -e
@@ -291,7 +309,7 @@ preflight() (
   done
   image=$(lab create --dry-run=client -f k8s/deployment.yaml \
     -o jsonpath='{.spec.template.spec.containers[0].image}')
-  [[ "$image" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
+  [[ "$image" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[1-9][0-9]{0,4})?(/[a-z0-9]+([._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}$ ]]
   read -r -p "Paste the independently approved repository@digest: " approved
   [[ "$image" == "$approved" ]]
 )

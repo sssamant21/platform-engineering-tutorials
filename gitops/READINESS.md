@@ -8,7 +8,7 @@
 
 ## Detailed verification in progress
 
-**2026-12-28 · Baseline [cecce70](https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654).** The previous source table samples one claim per chapter. The expanded review includes course-wide checks and [detailed evidence for Chapters 001–010](#governance-and-recovery-evidence) and [Chapters 011–020](#gitlab-ci-and-runner-verification). Live control validation remains open. Detailed verification of Chapters 021–100 is pending. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.
+**2026-12-28 · Baseline [cecce70](https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654).** The previous source table samples one claim per chapter. The expanded review includes course-wide checks with [detailed evidence for Chapters 001–010](#governance-and-recovery-evidence), [Chapters 011–020](#gitlab-ci-and-runner-verification) and [Chapters 021–030](#container-supply-chain-and-kubernetes-delivery-verification). Live control validation remains open. Detailed verification of Chapters 031–100 is pending. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.
 
 ### Foundations evidence
 
@@ -67,11 +67,34 @@ Separately, Helm 3.18.6 linted and rendered [Runner chart 0.96.0](https://gitlab
 
 Open checks include server-side CI Lint and pipeline creation, bridge status propagation, protected variables, token exchange, artifact authorization and expiry, real scanner findings, runner registration, scheduling, isolation, autoscaling, Kubernetes admission and effective RBAC. Repeat on the target GitLab version and tier before production use.
 
+### Container supply chain and Kubernetes delivery verification
+
+The Chapters 021–030 checkpoint starts from [fba0de9](https://github.com/sssamant21/platform-engineering-tutorials/commit/fba0de9a974b79a4d42fb0a1536c70976830ea07). The inventory covers 204 numbered sections and 210 fenced examples. These counts describe scope. The evidence below identifies which claims were exercised. Cloud-specific behavior, actual service permissions and production readiness remain open.
+
+| Chapter | Finding and verification |
+| --- | --- |
+| 021 | [Docker registry selection](https://docs.docker.com/reference/cli/docker/image/tag/) can route short names to the default registry. Restricted the lab to explicit dotted hosts and checked staged changes, ignored files and runtime controls. Ten simulated build flows cover the successful handoff, dirty checkout, missing runtime restrictions, bad receipts, tag drift, wrong pulled image and unsafe names. A publisher pull cannot prove read-only credentials. |
+| 022 | [Trivy](https://trivy.dev/latest/docs/references/configuration/cli/trivy_image/) can use a checkout ignore file. The scan job now rejects local defaults and supplies an empty ignore file. Restricted [artifact access](https://docs.gitlab.com/ci/yaml/#artifactsaccess) and documented the GitLab 18.4 requirement. Seven synthetic report cases checked allow, block and incomplete evidence. Five scanner preflight cases used a stub. |
+| 023 | Require independent repository and digest confirmation before signing. Seven synthetic jq cases exercised accepted content, predicate, type, subject count, repository, digest and multiple envelopes. These check the payload after [Cosign verification](https://docs.sigstore.dev/cosign/verifying/verify/). No signature or transparency entry was created or verified. |
+| 024 | Twenty policy tests cover environment boundaries, required roles, identity fields, scan age, evidence flags and denial fixtures. A role string cannot establish an actual approval. |
+| 025 | Two application and 24 policy tests passed. Verified the four-stage synthetic plan keeps one reference throughout and rejected the denied fixture. No promotion took place. |
+| 026 | Checked Deployment selectors, Service ports and Pod restrictions. Added an HTTPS endpoint comparison before each lab call. A stable trusted kubeconfig is still required. The check cannot detect every change of identity or a concurrent file replacement. |
+| 027 | Three application tests checked health, missing paths and nonsecret configuration. Checked ServiceAccount and ConfigMap references. An API error cannot establish Secret denial. [Environment values](https://kubernetes.io/docs/concepts/configuration/configmap/) need replacement Pods to reflect ConfigMap edits. |
+| 028 | Five simulated [Service discovery](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/) and HTTP cases include an unexpected DNS result and an oversized response with a valid JSON prefix. The latter previously passed after truncation. |
+| 029 | Replaced the separate image comparison and unconditional update with a [conditional JSON Patch](https://kubernetes.io/docs/reference/using-api/api-concepts/). Six simulated cases covered success, resource version conflict, wrong starting image, unchanged target, changed repository and unexpected final image. Four HTTP fixtures checked failure accounting and the absence of a success percentile when every request fails. |
+| 030 | Four HTTP unit tests passed. A separate real loopback process completed a partially sent request after SIGTERM and exited successfully. Checked autoscaler target, CPU requests and disruption selector in both 029 and 030. Live drain timing and controller behavior require a cluster. |
+
+Run `python scripts/test_gitops_delivery.py` in an isolated, non-root Linux checkout with Python 3.12, PyYAML, Bash and jq. Review the checkout first because it executes lesson code. Ten Python-based CI jobs and the Chapter 027 local suite exercised 55 tests in total. Eight missing or skipped test mutations failed as expected. The count checks apply to the exact lab fixtures and cannot establish test quality. Twenty simulated context cases covered five chapters. The harness uses stubs for external systems and checks five sets of related Kubernetes objects.
+
+Separately validated 30 native objects against strict Kubernetes 1.34 schemas with kubernetes-validate 1.34.1, in addition to the course-wide 1.35 checks. This did not run the example kubeconform image. The ExternalSecret and HTTPRoute rely on the separate CRD checks. The 20 standalone ShellCheck warnings in this batch concern variables shared between snippets. Preserve the prescribed shell session and block order.
+
+Open work includes real Docker build and runtime enforcement, scoped push and reader pull, scanner database and SBOM coverage, signing and trust validation, actual GitLab jobs and permissions, admission, DNS, policy enforcement, autoscaling, disruptions and recovery. Validate each supported platform and provider before claiming live coverage.
+
 ### Course-wide example checks
 
-- Enumerated 1,542 fenced blocks and 20,751 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.
+- Enumerated 1,542 fenced blocks and 20,767 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.
 - In addition to the original syntax checks, parsed 17 HCL blocks, 14 PromQL blocks and one TOML block. Checked Bash syntax in 218 script-bearing YAML mappings across 58 chapters. Sixteen needs references in Chapters 012, 016, 018, 019, 020 and 087 point outside the individual example. Resolve them in the assembled pipeline with GitLab CI Lint before accepting the dependency graph.
-- ShellCheck 0.12.0 found no error-level findings across 599 standalone Bash blocks. The 16 directory warnings were resolved. Of 302 remaining warnings in Chapters 021–100, 300 concern variable use or assignment across isolated snippets. Review their session prerequisites before execution. Chapter 034 passes arguments to fault_upgrade in a later block. Chapter 071 assigns a literal resource group name.
+- ShellCheck 0.12.0 found no error-level findings across 599 standalone Bash blocks. The 16 directory warnings were resolved. Of 303 remaining warnings in Chapters 021–100, 301 concern variable use or assignment across isolated snippets. Review their session prerequisites before execution. Chapter 034 passes arguments to fault_upgrade in a later block. Chapter 071 assigns a literal resource group name.
 - Checked 163 native Kubernetes manifests against strict 1.35 schemas. Checked 84 custom resources against served versions of 25 upstream CRDs using structural JSON Schema checks. These do not evaluate webhook behavior, CEL, controller reconciliation, CRD-specific Kubernetes extensions or admission defaults.
 - Rendered eight Kustomization files in six overlay builds across Chapters 050, 051, 055 and 074. Checked namespaces, selectors, image and replica overrides where configured. The Chapter 074 mount is a patch. Validated the resulting Deployment and its read-only CSI mount. Checked the Chapter 063 constraint against its template kind and dry-run mode and the Chapter 078 BackendConfig against the Service port mapping and namespace. These ten documents have composition checks only.
 - The remaining review includes prose, tables, command semantics, embedded code, negative paths, cloud and product version constraints, live operations and recovery procedures. Preserve evidence per claim. Keep unrun checks open.
@@ -122,11 +145,11 @@ Separately ran the reviewed Python examples from Chapters 093–100 in an isolat
 
 ## Reference coverage
 
-The final chapters contain 1,452 external link occurrences across 578 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
+The final chapters contain 1,460 external link occurrences across 579 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
 
 | Method | Distinct URLs | Limitation |
 |---|---:|---|
-| Web reader | 562 | Retrieved source content, including replacement destinations |
+| Web reader | 563 | Retrieved source content, including replacement destinations |
 | GitHub file | 10 | Retrieved the referenced file at its specified ref through GitHub |
 | GitHub directory sample | 2 | Confirmed one representative child file per directory |
 | Provider source | 4 | Registry pages returned a JavaScript shell. Checked corresponding upstream provider documentation instead |

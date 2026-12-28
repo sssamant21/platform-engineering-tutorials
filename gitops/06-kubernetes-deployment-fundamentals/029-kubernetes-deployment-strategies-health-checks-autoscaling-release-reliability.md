@@ -88,21 +88,37 @@ For the manifest below, startup has a nominal 12 × 5 = 60 second failure window
 
 ## 6. Lab prerequisites
 
-- Use a fresh disposable `demo-dev` namespace, Bash, kubectl and a local `k8s/` directory. Keep manual experiments separate from Argo CD-managed objects. Stop if the names or matching Pod labels are already in use.
+- Use a fresh disposable `demo-dev` namespace, Bash, kubectl, jq and a local `k8s/` directory. Keep manual experiments separate from Argo CD-managed objects. Stop if the names or matching Pod labels are already in use.
 - Prepare two distinct approved image digests from the same training repository. Both images must support the security settings below, serve `/healthz` on port 8080 and return 404 for `/missing`. Use only the first digest if the second is unavailable and record the rolling update as pending.
 - Check node architecture, pull access, quota and spare capacity. Verify get, list, watch, patch and cleanup permissions. For optional HPA and PDB exercises, check creation permissions separately.
 - Use one shell for changes. Check the displayed Kubernetes API endpoint against the approved cluster inventory before confirming.
 
 ```bash
-kubectl config get-contexts
-read -r -p "Approved lab context: " LAB_CONTEXT
-kubectl --context="${LAB_CONTEXT:?missing context}" config view --minify \
-  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
-read -r -p "Retype the verified context: " confirmed
+# Use a trusted, stable kubeconfig and an independently approved HTTPS endpoint.
+# Stop on failed required permissions. This check cannot detect all identity changes.
+unset LAB_CONTEXT confirmed LAB_ENDPOINT
+verify_context() {
+  local endpoint
+  kubectl config get-contexts || return 1
+  read -r -p "Approved training context: " LAB_CONTEXT || return 1
+  [[ -n "$LAB_CONTEXT" ]] || return 1
+  endpoint=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$endpoint" == https://?* ]] || return 1
+  printf 'Training endpoint: %s\n' "$endpoint"
+  read -r -p "Retype context after independently checking endpoint: " confirmed || return 1
+  [[ "$LAB_CONTEXT" == "$confirmed" ]] || return 1
+  LAB_ENDPOINT=$endpoint
+}
 lab() {
-  [[ -n "${LAB_CONTEXT:-}" && "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  local current
+  [[ -n "${LAB_ENDPOINT:-}" && -n "${LAB_CONTEXT:-}" && "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  current=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$current" == "$LAB_ENDPOINT" ]] || return 1
   kubectl --context="$LAB_CONTEXT" --namespace=demo-dev "$@"
 }
+verify_context || echo "Unverified context. Stop and repeat this entire block." >&2
 lab auth can-i create deployments.apps
 lab auth can-i create services
 lab auth can-i patch deployments.apps
@@ -214,9 +230,11 @@ spec:
 
 Validate and apply:
 
+Use the Chapter 021 lab naming convention with a dotted registry hostname. The syntax filter accepts a restricted subset of names. Check the exact repository, port and digest against independent approval.
+
 ```bash
 valid_ref() {
-  [[ "$1" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
+  [[ "$1" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[1-9][0-9]{0,4})?(/[a-z0-9]+([._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}$ ]]
 }
 create_lab() {
   lab create --save-config -f "$1" -o jsonpath='{.kind}{" "}{.metadata.uid}{"\n"}'
@@ -268,7 +286,9 @@ for i in range(count):
         result = conn.getresponse()
         if 500 <= result.status < 600:
             server_errors += 1
-        if result.status != 200 or json.loads(result.read(4096)) != {"status": "ok"}:
+        payload = result.read(4097)
+        if (result.status != 200 or len(payload) > 4096
+                or json.loads(payload) != {"status": "ok"}):
             raise ValueError("unexpected health response")
         success_ms.append(1000 * (time.monotonic() - start))
     except (OSError, ValueError, http.client.HTTPException):
@@ -299,18 +319,28 @@ change_image() (
   valid_ref "$1"
   valid_ref "$2"
   [[ "$1" != "$2" && "${1%@*}" == "${2%@*}" ]]
-  current=$(lab get deployment demo-app \
-    -o jsonpath='{.spec.template.spec.containers[?(@.name=="demo-app")].image}')
-  [[ "$current" == "$1" ]]
-  lab set image deployment/demo-app "demo-app=$2" --dry-run=server
-  lab set image deployment/demo-app "demo-app=$2"
+  live=$(lab get deployment demo-app -o json)
+  patch=$(jq -ce --arg old "$1" --arg new "$2" '
+    select(.metadata.resourceVersion | type == "string" and length > 0)
+    | select(.spec.template.spec.containers[0].name == "demo-app")
+    | select(.spec.template.spec.containers[0].image == $old)
+    | [{op:"test", path:"/metadata/resourceVersion", value:.metadata.resourceVersion},
+       {op:"test", path:"/spec/template/spec/containers/0/image", value:$old},
+       {op:"replace", path:"/spec/template/spec/containers/0/image", value:$new}]
+  ' <<< "$live")
+  lab patch deployment demo-app --type=json -p "$patch" --dry-run=server
+  lab patch deployment demo-app --type=json -p "$patch"
   lab rollout status deployment/demo-app --timeout=240s
+  observed=$(lab get deployment demo-app -o jsonpath='{.spec.template.spec.containers[0].image}')
+  [[ "$observed" == "$2" ]]
   lab rollout history deployment/demo-app
   lab get replicasets,pods -l app.kubernetes.io/name=demo-app -o wide
 )
 read -r -p "Approved second repository@digest: " candidate
 change_image "$original" "$candidate"
 ```
+
+Run the function directly as shown. Bash can disable errexit inside functions used as conditions. The JSON Patch tests the resource version and original image in the same API request as the replacement. Even a status update can cause a conflict. On failure, inspect the live object and approvals afresh. Never retry with the preconditions removed.
 
 Observe old and new replicas in another verified shell using `lab get pods -l app.kubernetes.io/name=demo-app --watch`. Stop the watch with Ctrl+C. By default rollout status follows the latest revision, so verify the resulting image and revision against your intended change. Record timing, availability, traffic errors and latency.
 
@@ -652,6 +682,7 @@ Open risks and owners:
 
 ## References
 
+- [Conditional updates with JSON Patch](https://kubernetes.io/docs/reference/using-api/api-concepts/)
 - [Deployment strategies](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 - [Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)

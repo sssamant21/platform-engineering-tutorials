@@ -442,15 +442,31 @@ spec:
 Use a fresh disposable `demo-dev` namespace. Check for existing names and matching Pod labels. Compare the API endpoint to your approved inventory, keep kubeconfig unchanged and use one Bash session. Confirm get, list, watch and cleanup permissions. Stop on unexpected context or missing required access.
 
 ```bash
-kubectl config get-contexts
-read -r -p "Approved lab context: " LAB_CONTEXT
-kubectl --context="${LAB_CONTEXT:?missing context}" config view --minify \
-  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
-read -r -p "Retype the verified context: " confirmed
+# Use a trusted, stable kubeconfig and an independently approved HTTPS endpoint.
+# Stop on failed required permissions. This check cannot detect all identity changes.
+unset LAB_CONTEXT confirmed LAB_ENDPOINT
+verify_context() {
+  local endpoint
+  kubectl config get-contexts || return 1
+  read -r -p "Approved training context: " LAB_CONTEXT || return 1
+  [[ -n "$LAB_CONTEXT" ]] || return 1
+  endpoint=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$endpoint" == https://?* ]] || return 1
+  printf 'Training endpoint: %s\n' "$endpoint"
+  read -r -p "Retype context after independently checking endpoint: " confirmed || return 1
+  [[ "$LAB_CONTEXT" == "$confirmed" ]] || return 1
+  LAB_ENDPOINT=$endpoint
+}
 lab() {
-  [[ -n "${LAB_CONTEXT:-}" && "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  local current
+  [[ -n "${LAB_ENDPOINT:-}" && -n "${LAB_CONTEXT:-}" && "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  current=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$current" == "$LAB_ENDPOINT" ]] || return 1
   kubectl --context="$LAB_CONTEXT" --namespace=demo-dev "$@"
 }
+verify_context || echo "Unverified context. Stop and repeat this entire block." >&2
 lab auth can-i create deployments.apps
 lab auth can-i create services
 lab auth can-i create serviceaccounts
@@ -465,9 +481,11 @@ lab describe quota
 
 Create only the core resources. Keep a record of each UID even if a later operation fails. Server dry runs do not guarantee Pod admission or scheduling.
 
+Use the Chapter 021 lab naming convention with a dotted registry hostname. The syntax filter accepts a restricted subset of names. Check the exact repository, port and digest against independent approval.
+
 ```bash
 valid_ref() {
-  [[ "$1" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
+  [[ "$1" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[1-9][0-9]{0,4})?(/[a-z0-9]+([._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}$ ]]
 }
 create_lab() {
   lab create --save-config -f "$1" -o jsonpath='{.kind}{" "}{.metadata.uid}{"\n"}'
@@ -656,7 +674,16 @@ http_tests:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
   script:
-    - python -B -m unittest discover -s tests -v
+    # Expect exactly 4 tests in this fixture. Review the count when adding tests.
+    - |
+      python -B - <<'PYTEST'
+      import unittest
+      suite = unittest.defaultTestLoader.discover("tests")
+      result = unittest.TextTestRunner(verbosity=2).run(suite)
+      if (result.testsRun != 4 or not result.wasSuccessful()
+              or result.skipped or result.expectedFailures):
+          raise SystemExit("Incomplete or failing training suite")
+      PYTEST
 ```
 
 Supply an approved image with shell, kubeconform and matching bundled schemas. Expect seven objects and no skips. The review-only network policy is validated without applying it. Run the HTTP tests in a separate Python 3.12 job. Strict schema checking cannot verify actual image authorization, cross-object references or cluster behavior.
@@ -874,6 +901,7 @@ Chapters 026–030 establish a practical Kubernetes deployment foundation: workl
 
 ## References
 
+- [Python test outcomes and skips](https://docs.python.org/3.12/library/unittest.html)
 - [Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 - [Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)

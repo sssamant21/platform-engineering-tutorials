@@ -682,7 +682,16 @@ unit_and_policy_tests:
     - job: syntax
       artifacts: false
   script:
-    - python -m unittest discover -s tests -v
+    # Expect exactly 26 tests in this fixture. Review the count when adding tests.
+    - |
+      python -B - <<'PYTEST'
+      import unittest
+      suite = unittest.defaultTestLoader.discover("tests")
+      result = unittest.TextTestRunner(verbosity=2).run(suite)
+      if (result.testsRun != 26 or not result.wasSuccessful()
+              or result.skipped or result.expectedFailures):
+          raise SystemExit("Incomplete or failing training suite")
+      PYTEST
 
 synthetic_policy_gate:
   rules: *lab_rules
@@ -941,6 +950,7 @@ Track the offline and integration decisions separately. Do not award live contro
 
 ## Official references
 
+- [Python test outcomes and skips](https://docs.python.org/3.12/library/unittest.html)
 - [GitLab registry authentication](https://docs.gitlab.com/user/packages/container_registry/authenticate_with_container_registry/)
 - [Registry retention](https://docs.gitlab.com/user/packages/container_registry/reduce_container_registry_storage/)
 - [GitLab job rules](https://docs.gitlab.com/ci/jobs/job_rules/)
