@@ -678,7 +678,15 @@ Passed 12 schema checks including a composed PodSpec, using Kubernetes and upstr
 
 Live IAM, group propagation, workload federation, GKE admission, CSI rotation, GitLab token exchange, audit queries, telemetry delivery and upgrade rehearsals remain pending. Offline role checks do not establish effective access. No infrastructure changes.
 
-Next review starts at Chapter 080.
+## Chapter 080 findings · 2026-12-28
+
+Reviewed sections 1–56, 18 lab procedures, 20 troubleshooting scenarios and eight runbooks in [1e14629](https://github.com/sssamant21/platform-engineering-tutorials/commit/1e1462937ccd10cd236628af666f666fcf6ca21f). Corrected disruption timing, recovery-point evidence, Filestore backup scope, single-writer fencing, cutover and failback. Added isolated cluster access, readiness checks, protected digest transfer, identity and admission controls and explicit lab pass criteria.
+
+Offline checks passed for 128 combinations of recovery gap, downtime and evidence flags plus five invalid timelines. Ten mocked preflight cases covered success, account mismatch, impersonation, cluster status, failed or empty credentials and missing inputs. Checked both Bash blocks with bash -n. Parsed both YAML examples and checked selectors, readiness port, CI stages, image reference templates and artifact dependencies. Verified section sequence, lab and runbook counts, troubleshooting row count, fence parity, 100-point total and adjacent chapter titles.
+
+Live GKE and Terraform execution, GitLab lint and jobs, admission, network, storage, telemetry, upgrades, cutover and failback remain pending. No cluster or cloud changes. Offline checks do not establish operational readiness.
+
+Next review starts at Chapter 081.
 
 ## Chapter status
 
@@ -763,7 +771,7 @@ Next review starts at Chapter 080.
 | [077](16-google-gke/077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) | Reviewed and corrected | Offline checks passed, provider and live tests pending |
 | [078](16-google-gke/078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md) | Reviewed and corrected | Offline checks passed, GKE admission and live labs pending |
 | [079](16-google-gke/079-gke-security-workload-identity-federation-observability-upgrade-operations.md) | Reviewed and corrected | Offline checks passed, live identity, telemetry and upgrade tests pending |
-| [080](16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Pending | Unverified |
+| [080](16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Reviewed and corrected | Offline checks passed, live capstone and recovery drills pending |
 | [081](17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.md) | Pending | Unverified |
 | [082](17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md) | Pending | Unverified |
 | [083](17-multicloud-multicluster/083-multicloud-workload-identity-secrets-network-security-policy-enforcement.md) | Pending | Unverified |
