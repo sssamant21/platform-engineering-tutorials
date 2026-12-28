@@ -766,7 +766,15 @@ Validated one composed PrometheusRule against the Prometheus Operator v0.85.0 CR
 
 Part 18 content review is complete. Native Prometheus and Collector execution, real Kubernetes discovery, release pipeline enforcement, paging, fault injection, data recovery and sign-off remain pending. No live changes or operational score awarded.
 
-Next review starts at Chapter 091.
+## Chapter 091 findings · 2026-12-28
+
+Reviewed sections 1–29 and eighteen lab procedures in [7de17c4](https://github.com/sssamant21/platform-engineering-tutorials/commit/7de17c4bdd4fea70e5b9d878959be84f501b6413). Expanded twenty troubleshooting cases and eight runbook outlines. Distinguished controller sharding, Redis cache recovery, etcd quorum, disruption budgets and immediate surviving capacity. Added a Python capacity screen and guarded baseline checks. Used the preceding capstone's 85-point threshold as an illustration subject to mandatory gates.
+
+Validated the PodDisruptionBudget against the Kubernetes 1.32 strict schema. Verified 5,625 per-zone results across 1,875 configurations and seven invalid inputs. Bash syntax and fifteen mocked baseline cases passed with Chapter 088's helper. Checked heading and lab sequence, matrix and runbook counts, fences, score total and neighboring titles.
+
+Native kubectl, live eviction, HA behavior, actual capacity under load, backup restoration, fencing and regional recovery remain pending. The calculator assumes uniform independent throughput. No infrastructure changes or operational sign-off.
+
+Next review starts at Chapter 092.
 
 ## Chapter status
 
@@ -862,7 +870,7 @@ Next review starts at Chapter 091.
 | [088](18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) | Reviewed and corrected | Offline checks passed, native commands and incident drills pending |
 | [089](18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.md) | Reviewed and corrected | Offline checks passed, live paging and reliability drills pending |
 | [090](18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md) | Reviewed and corrected | Offline checks passed, native telemetry and live capstone pending |
-| [091](19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.md) | Pending | Unverified |
+| [091](19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.md) | Reviewed and corrected | Offline checks passed, live HA and recovery drills pending |
 | [092](19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) | Pending | Unverified |
 | [093](19-enterprise-reliability-disaster-recovery/093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md) | Pending | Unverified |
 | [094](19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md) | Pending | Unverified |
