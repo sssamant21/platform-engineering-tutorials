@@ -111,18 +111,29 @@ These are proposed targets, not guarantees. Cold cluster provisioning, DNS cutov
 
 ## 6. Safety preflight
 
+For this Standard cluster with an internal IP endpoint, use a trusted operator session. Compare the active account with the approved change record. Supply the exact staging project, region and cluster from that record. Run the block in a fresh Bash process. Use a separate approved inventory for recovery.
+
 ~~~bash
-gcloud config get-value project
-gcloud container clusters list --project PROJECT_ID
-kubectl config current-context
-gcloud container clusters describe gke-staging \
-  --region REGION --project PROJECT_ID \
-  --format="yaml(status,location,currentMasterVersion,releaseChannel)"
+set -euo pipefail
+: "${PROJECT:?}" "${REGION:?}" "${CLUSTER:?}" "${OPERATOR:?}"
+[[ "$(gcloud auth list --filter=status:ACTIVE --format='value(account)')" == "$OPERATOR" ]]
+impersonation=$(gcloud config get-value auth/impersonate_service_account 2>/dev/null)
+[[ -z "$impersonation" || "$impersonation" == "(unset)" ]]
+umask 077
+work=$(mktemp -d)
+trap 'rm -f -- "$work/config" "$work/config.lock" && rmdir -- "$work"' EXIT
+export KUBECONFIG="$work/config"
+args=("$CLUSTER" --region "$REGION" --project "$PROJECT")
+state=$(gcloud container clusters describe "${args[@]}" --format='value(status)')
+[[ "$state" == RUNNING ]]
+gcloud container clusters get-credentials "${args[@]}" --internal-ip
+test -s "$KUBECONFIG"
 kubectl get nodes -o wide
-kubectl get pods -A
 kubectl get storageclasses,csidrivers
 kubectl -n argocd get applications.argoproj.io
 ~~~
+
+This isolates local context changes. Check effective credentials, endpoint restrictions and cluster identity against the inventory before any mutation. A successful internal connection alone cannot rule out public access.
 
 **Stop conditions:** wrong project or cluster, unresolved production dependencies, absent backup, unknown Terraform state owner, missing private endpoint access, insufficient recovery quota, or unapproved budget.
 
@@ -179,7 +190,9 @@ Scripts and paths are examples; implement and validate them. Never commit state,
 Use a secure, versioned remote backend with least-privilege access and tested state recovery. Pin Terraform/provider versions and validate GKE resource schema before apply.
 
 ~~~bash
-terraform -chdir=terraform init
+set -eu
+umask 077
+terraform -chdir=terraform init -lockfile=readonly
 terraform -chdir=terraform fmt -check
 terraform -chdir=terraform validate
 terraform -chdir=terraform plan \
@@ -188,7 +201,7 @@ terraform -chdir=terraform plan \
 terraform -chdir=terraform show staging.tfplan
 ~~~
 
-Plan files may contain sensitive values. Protect them in CI and require independent approval for deletions, IAM changes and cluster upgrades.
+Commit the reviewed dependency lock file first. Use a restricted workspace and inspect the rendered plan privately. Apply the same approved plan to the verified backend and workspace. Plan files may contain sensitive values. Protect them in CI and require independent approval for deletions, IAM changes and cluster upgrades.
 
 ## 9. VPC-native networking baseline
 
@@ -218,6 +231,12 @@ spec:
     metadata:
       labels: {app: demo-api}
     spec:
+      serviceAccountName: demo-api
+      nodeSelector:
+        iam.gke.io/gke-metadata-server-enabled: "true"
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -227,18 +246,23 @@ spec:
       containers:
         - name: api
           image: REGION-docker.pkg.dev/PROJECT_ID/demo/api@sha256:REPLACE_WITH_REAL_DIGEST
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /readyz, port: 8080}
           resources:
             requests: {cpu: 250m, memory: 256Mi}
             limits: {memory: 512Mi}
 ~~~
 
-Replace placeholders. Strict topology constraints require sufficient compatible zone capacity.
+Create the namespace and demo-api service account first. Use a signed image with a numeric non-root user and the indicated readiness endpoint. Replace the registry and digest placeholders. Spread applies across eligible domains. Verify actual placements across three zones before the drill and recheck during capacity loss. Configure the load balancer health check separately.
 
 ## 12. HPA and Cluster Autoscaler
 
 HPA adjusts replicas based on supported metrics. Cluster Autoscaler adjusts node capacity for unschedulable Pods, subject to pool bounds, quota and constraints. Do not let Terraform or Argo CD continually overwrite autoscaler-managed values.
 
-Use measured resource requests, stable scaling behavior and capacity headroom for rollouts and AZ failures.
+For Lab D, install and verify the resource metrics API. Transfer replica ownership to HPA through a reviewed migration, excluding spec.replicas from subsequent GitOps writes. Watch for a temporary replica drop during handoff. Use measured resource requests, stable scaling behavior and capacity headroom for rollouts and AZ failures.
 
 ## 13. Gateway API and internal TLS
 
@@ -254,7 +278,7 @@ Apply policies only after confirming the installed GKE dataplane supports and en
 
 Grant a synthetic KSA direct Google Cloud resource IAM access where supported, or use a dedicated IAM service account impersonation pattern with exact binding and annotation.
 
-Test positive and negative API calls. Never store service account keys in Git, CI variables or Pod images.
+Clusters sharing a workload pool can share the same namespace and KSA principal. Check for unintended cross-cluster access. In a separate recovery project derive the principal from its own pool and project number and retest resource bindings. Test positive and negative API calls. Never store service account keys in Git, CI variables or Pod images.
 
 ## 16. Secret Manager and Artifact Registry
 
@@ -280,50 +304,77 @@ stages: [validate, test, build, verify, promote]
 
 validate:
   stage: validate
-  image: registry.example.internal/ci/gke-tools:PINNED_DIGEST
+  image: registry.example.internal/ci/gke-tools@sha256:REPLACE_WITH_64_HEX
   script:
     - ./ci/validate-terraform.sh
     - ./ci/validate-manifests.sh
 
 test:
   stage: test
-  image: registry.example.internal/ci/test-tools:PINNED_DIGEST
+  image: registry.example.internal/ci/test-tools@sha256:REPLACE_WITH_64_HEX
   script:
     - ./ci/run-tests.sh
 
 build:
   stage: build
-  image: registry.example.internal/ci/oci-builder:PINNED_DIGEST
+  rules: &release
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE == "push"'
+  artifacts:
+    paths: [image.ref]
+  image: registry.example.internal/ci/oci-builder@sha256:REPLACE_WITH_64_HEX
   script:
     - ./ci/build-and-push.sh
 
 verify:
   stage: verify
-  image: registry.example.internal/ci/security-tools:PINNED_DIGEST
+  rules: *release
+  needs: [{job: build, artifacts: true}]
+  artifacts:
+    paths: [image.ref]
+  image: registry.example.internal/ci/security-tools@sha256:REPLACE_WITH_64_HEX
   script:
     - ./ci/verify-signatures.sh
     - ./ci/check-policy.sh
 
 promote:
   stage: promote
-  image: registry.example.internal/ci/gitlab-tools:PINNED_DIGEST
+  rules: *release
+  needs: [{job: verify, artifacts: true}]
+  image: registry.example.internal/ci/gitlab-tools@sha256:REPLACE_WITH_64_HEX
   script:
     - ./ci/propose-protected-gitops-mr.sh
 ~~~
 
-Images and scripts are placeholders, not supplied runnable components. Implement OIDC trust restrictions and protect pipeline artifacts.
+Images and scripts are placeholders, not supplied runnable components. Pin real tool digests. The builder must write one canonical allowlisted repository@sha256 digest to image.ref and generate the SBOM, scan, sign and produce any required attestation. Verify provenance against the expected source commit and signer before forwarding that unchanged file. Promotion must recheck it and propose that exact reference. Reject missing, mutable or malformed references. Keep credentials out of artifacts. Restrict OIDC audience, project, ref and protected runner access independently of pipeline rules. Validate in GitLab CI Lint before use.
 
 ## 19. Stateful storage and recovery
 
 Persistent Disk CSI supplies supported block storage; Filestore CSI supplies appropriate shared NFS storage. A zonal disk cannot be assumed to move seamlessly across zones.
 
-Application-consistent backups are required for database recovery. Snapshot support and Filestore backup behavior depend on service tier and configuration. Test restore to independent PVCs and namespaces before a disaster.
+Application-consistent backups are required for database recovery. Snapshot support and Filestore backup behavior depend on service tier and configuration. Backup for GKE does not automatically protect arbitrary NFS contents or recreate the cluster. For Filestore, verify supported custom backup handling or arrange a separate Filestore backup and restore. Inventory external stores and test access to the recovery copy and decryption key with the source region unavailable. Test restore to independent PVCs and namespaces before a disaster.
 
 ## 20. Backup integrity and encryption
 
 Document backup frequency, retention, encryption key availability, IAM permissions, immutable storage policy, restore region and application consistency.
 
-Record source dataset checksum, backup timestamp, restore timestamp, recovered checksum and application verification. RPO is based on actual recovered data age; RTO is measured from incident declaration to validated service restoration.
+For a controlled drill, write a sequenced synthetic transaction every second. Keep an independent UTC ledger of durable acknowledgements. Check clock offsets and record the last contiguous, verified commit recovered before opening writes. Compare a canonical logical checksum at that same recovery point and check application invariants. Investigate gaps, duplicates and any writes after the assumed failure boundary.
+
+- Compare the gap from that commit to service disruption against the recovery point objective (RPO). Backup completion time can overstate freshness.
+- Compare elapsed time from disruption through validated client service after cutover against the recovery time objective (RTO). Record detection and declaration separately.
+- At 10:00 UTC disruption, a 09:48 recovery point and 10:52 validated service give a 12-minute gap and 52 minutes of downtime. Both meet the sample limits. Unknown timestamps leave the result unverified.
+
+Use integer UTC epoch seconds from the drill. This Python example checks Section 4 limits for the single-writer exercise. The Boolean evidence must come from independent checks.
+
+~~~python
+def assess(point, disruption, restored, *, integrity, fenced, client_slo):
+    if any(type(t) is not int or t < 0 for t in (point, disruption, restored)):
+        raise ValueError("Require UTC epoch seconds")
+    if not point <= disruption <= restored:
+        raise ValueError("Reconcile timeline before scoring")
+    gap, downtime = disruption - point, restored - disruption
+    verified = all(v is True for v in (integrity, fenced, client_slo))
+    return gap, downtime, verified and gap <= 900 and downtime <= 3600
+~~~
 
 ## 21. Recovery architecture
 
@@ -341,13 +392,15 @@ Alert on user-impacting error budget burn, node Ready loss, Pending Pods, DNS fa
 
 Inventory GKE release channel, target versions, CRDs, admission webhooks, node image, CSI, Gateway controller, Argo CD and Workload Identity Federation behavior. Rehearse node upgrades with PDB and surge headroom.
 
-GKE control-plane downgrade is not a routine rollback. Prepare supported forward remediation or replacement-cluster recovery.
+Surge upgrades can force eviction after up to an hour of respecting disruption budgets during drain. Watch availability throughout and escalate before headroom is exhausted. GKE control-plane downgrade is not a routine rollback. Prepare supported forward remediation or replacement-cluster recovery.
 
 ## 24. Incident governance
 
 Assign incident commander, platform lead, application owner, security lead and communications owner. Maintain timestamps, approved changes, evidence, blast radius, data-integrity decisions, RPO/RTO and corrective actions.
 
 Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundaries and data integrity take precedence over cosmetic health indicators.
+
+Before each fault, record a healthy baseline, isolate one disposable target, set a time limit and assign an operator to undo the fault. Stop on unexpected impact, missing telemetry or integrity uncertainty. Recheck baseline after rollback. Keep shared routes and firewalls unchanged.
 
 ## 25. Lab A — Project and organization audit
 
@@ -380,7 +433,7 @@ Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundar
 5. Observe scheduler and autoscaler.
 6. Restore capacity and measure SLO.
 
-**Pass:** zone failure tolerance is evidenced.
+**Pass:** the measured capacity reduction stays within the agreed SLO. A partial reduction cannot establish full zone-loss tolerance.
 
 ## 28. Lab D — HPA and autoscaler interaction
 
@@ -388,7 +441,7 @@ Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundar
 2. Configure CPU-based HPA.
 3. Generate controlled demand.
 4. Observe Pod replica scale-up.
-5. Observe Cluster Autoscaler node scale-up.
+5. Confirm a Pending Pod could fit a new node and observe scale-up. If all Pods fit, record node scaling as untested.
 6. Remove load and measure stabilization.
 
 **Pass:** controllers scale without conflicting ownership.
@@ -407,10 +460,10 @@ Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundar
 ## 30. Lab F — NetworkPolicy and DNS
 
 1. Deploy frontend, API and unauthorized client.
-2. Verify CoreDNS and Service discovery.
+2. Verify the configured resolver (kube-dns or Cloud DNS), any NodeLocal DNSCache and Service discovery.
 3. Apply reviewed ingress isolation policy.
 4. Test permitted frontend traffic.
-5. Test unauthorized client denial.
+5. Retest the previously successful unauthorized client against the same resolved endpoint and port. Correlate denial with policy evidence and repeat the allowed control.
 6. Restore baseline policy and record evidence.
 
 **Pass:** isolation is enforced by the dataplane.
@@ -432,7 +485,7 @@ Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundar
 2. Grant exact workload principal minimum resource IAM role.
 3. Deploy workload to WIF-supported nodes.
 4. Verify allowed Google API read.
-5. Verify denied write and unrelated KSA.
+5. Test a harmless forbidden operation on a disposable resource and a read from an unrelated KSA. Require authorization denials from the service and verify caller identities.
 6. Remove temporary permissions.
 
 **Pass:** no service account key is required.
@@ -442,8 +495,8 @@ Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundar
 1. Create synthetic secret.
 2. Grant scoped workload access.
 3. Mount/read through supported mechanism.
-4. Rotate value.
-5. Verify reload behavior and audit.
+4. Add a new version. For automatic refresh use a supported add-on with rotation enabled and a latest reference. For pinned versions update the reference and remount.
+5. Verify the mounted file updates, then confirm the process reloads using a nonsecret version marker. Check Data Access logging.
 6. Confirm no secret value leaked into logs.
 
 **Pass:** rotation and least privilege are tested.
@@ -454,8 +507,8 @@ Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundar
 2. Generate SBOM, scan and sign digest.
 3. Propose protected GitOps MR.
 4. Obtain independent approval.
-5. Verify Argo CD sync and Pod imageID.
-6. Attempt untrusted image and confirm admission denial.
+5. Match Argo CD revision, Pod spec digest and runtime evidence. For multi-platform images trace the selected child manifest through the signed index.
+6. Submit an otherwise valid disposable Pod lacking the required attestation under enforcing policy. Require the specific admission denial and a successful attested control. Pull failures do not qualify.
 
 **Pass:** supply-chain policy is enforced.
 
@@ -463,7 +516,7 @@ Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundar
 
 1. Deploy approved healthy revision.
 2. Introduce synthetic app regression.
-3. Confirm alert and Argo CD Degraded.
+3. Confirm the SLO alert. Record sync and health independently. A functional regression can remain Synced and Healthy.
 4. Revert through reviewed MR.
 5. Validate readiness and SLO.
 6. Confirm persistent resources were not pruned.
@@ -487,7 +540,7 @@ Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundar
 2. Provision disposable RWX volume.
 3. Mount in two synthetic Pods.
 4. Test NFS permissions and shared writes.
-5. Simulate isolated NFS network denial.
+5. Use an isolated test node and disposable share to deny a fresh mount on a dedicated path. Pod NetworkPolicy may miss node-originated CSI traffic.
 6. Restore and verify data integrity.
 
 **Pass:** shared storage failure is recoverable.
@@ -496,12 +549,12 @@ Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundar
 
 1. Generate synthetic stateful dataset.
 2. Quiesce/backup using application-approved method.
-3. Record backup timestamp and checksum.
+3. Record the consistent commit marker, checksum and backup ID. Confirm writes resume even on backup failure.
 4. Restore to new namespace and PVC.
 5. Verify application semantics and checksum.
 6. Measure recovered data age and restore time.
 
-**Pass:** RPO/RTO and integrity are measured.
+**Pass:** restored data agrees with the recorded point. Use Lab Q for end-to-end downtime.
 
 ## 39. Lab O — Cloud Audit and SLO alerting
 
@@ -526,6 +579,8 @@ Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundar
 **Pass:** maintenance meets disruption budget.
 
 ## 41. Lab Q — Independent recovery cluster
+
+Follow Section 51 throughout, including fencing and client cutover.
 
 1. Select approved recovery project and region.
 2. Provision isolated VPC and GKE from Terraform.
@@ -554,13 +609,13 @@ Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundar
 | --- | --- | --- | --- |
 | 1 | GKE provisioning fails | API/IAM/quota | Inspect GCP operation |
 | 2 | Private API inaccessible | Endpoint/DNS/routing | Restore approved access |
-| 3 | kubectl Forbidden | Kubernetes RBAC | Repair scoped binding |
+| 3 | kubectl Forbidden | IAM/RBAC or admission | Verify identity, verb, scope and denial source before changing grants |
 | 4 | Node pool scale-up fails | Quota/bounds | Restore headroom |
 | 5 | Pods Pending | Affinity/topology | Correct placement |
 | 6 | HPA not scaling | Missing metrics/requests | Repair metrics |
 | 7 | Spot Job interrupted | No retry/checkpoint | Restore batch |
 | 8 | Pod IP allocation fails | Secondary range shortage | Plan supported expansion |
-| 9 | CoreDNS timeout | DNS/upstream/network | Restore resolver |
+| 9 | Cluster DNS timeout | DNS/upstream/network | Restore resolver |
 | 10 | NetworkPolicy blocks app | Missing allowed path | Fix scoped policy |
 | 11 | Gateway route unattached | ParentRefs/policy | Correct delegation |
 | 12 | Internal HTTPS unavailable | LB/TLS/backend | Trace frontend |
@@ -646,21 +701,23 @@ Avoid forcing node eviction or deleting PVCs to clear symptoms. Security boundar
 
 ## 51. Runbook — full regional disaster recovery
 
-1. Declare incident and approved RPO/RTO.
-2. Establish recovery project, VPC, DNS, quota and private access.
-3. Provision GKE and node pools from reviewed Terraform.
-4. Restore IAM, WIF, Artifact Registry and Secret Manager dependencies.
-5. Bootstrap Argo CD and reconcile platform before applications.
-6. Restore application-consistent data to new PVCs.
-7. Validate signed image, Gateway/TLS, identity and SLO.
-8. Perform approved traffic cutover and preserve evidence.
+Use a single-writer recovery model for Lab Q. Rehearse with isolated staging traffic.
+
+1. Record disruption, declaration, approved limits and decision owners. Freeze promotions and competing reconcilers.
+2. Fence primary writes using a verified storage or database control that survives reconnection. Stop workers and scheduled writes. Prove the old writer cannot commit. If uncertain, keep recovery read-only and escalate. DNS alone cannot fence writers.
+3. Verify independent project, private access, quota, keys and backups. Build the recovery network and GKE from separate reviewed Terraform state.
+4. Restore scoped IAM, WIF, registry, secrets, policy and telemetry. Bootstrap platform resources only. Hold application sync, pruning, migrations and background jobs.
+5. Restore to fresh storage. Assign one owner per restored object. Validate PVC bindings, logical checksum, commit sequence and business invariants before attaching clients.
+6. Check the signed release, identity denials, internal TLS and read-only probes. Obtain approval for the measured data gap. Record any objective breach even if an exception is granted.
+7. Reconfirm fencing, enable only the recovery writer and shift staging traffic gradually. Check stale DNS and persistent connections. Verify a synthetic write and read through the client path and measure the agreed SLO window. Record validated restoration time.
+8. On failure stop shifting traffic and protect new writes. After recovery writes begin, resynchronize and verify the former primary before any approved reverse cutover. Fence the recovery writer before enabling the original writer. Restore jobs once, reconcile Git and preserve evidence.
 
 ## 52. Evidence template
 
 ~~~text
 Capstone/change ID:
 GCP organization, project, region and cluster:
-Terraform state, reviewed plan and provider version:
+Terraform backend and plan identifiers and provider version:
 GKE Standard/Autopilot mode, release channel:
 VPC, subnet, Pod/Service ranges and private access:
 System/user node pools, AZs and quota:
@@ -671,7 +728,9 @@ Secret Manager and Artifact Registry:
 Binary Authorization / image signature:
 GitLab pipeline, GitOps MR, Argo CD revision:
 Persistent Disk / Filestore and backup location:
-Restore checksum and measured RPO/RTO:
+UTC commit, disruption, declaration and validated recovery times:
+Writer fencing proof, client probes and failback decision:
+Restore checksum, observed gap and downtime versus RPO/RTO:
 Cloud Audit Logs, Monitoring and Prometheus:
 Incident timeline, SLO and corrective actions:
 Cost report, cleanup and independent approval:
@@ -692,6 +751,8 @@ Do not archive credentials, decoded Secrets, tokens, Terraform state or privileg
 | Observability and incident response | 5 | Synthetic alerts and runbooks |
 | FinOps and evidence | 5 | Budget and approval |
 | **Total** | **100** | |
+
+Require all mandatory labs and critical controls, including proven writer fencing and post-cutover client SLO. Mark missing live evidence pending.
 
 **Pass:** at least 85/100 and all critical controls: correct project, private management boundary, least-privilege IAM, enforced required artifact trust, approved GitOps promotion, no unsafe storage deletion and verified backup restoration meeting accepted objectives.
 
@@ -730,6 +791,12 @@ Do not archive credentials, decoded Secrets, tokens, Terraform state or privileg
 10. How should RPO and RTO be measured during recovery?
 
 ## 56. References
+
+- [DR planning and objectives](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
+- [Backup for GKE scope and exclusions](https://docs.cloud.google.com/kubernetes-engine/docs/add-on/backup-for-gke/concepts/backup-for-gke)
+- [Node upgrade strategies](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies)
+- [GKE service discovery](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-discovery)
+- [GitLab pipeline syntax and artifact dependencies](https://docs.gitlab.com/ci/yaml/)
 
 - [GKE documentation](https://cloud.google.com/kubernetes-engine/docs)
 - [GKE baseline security](https://cloud.google.com/kubernetes-engine/docs/concepts/security-overview)
