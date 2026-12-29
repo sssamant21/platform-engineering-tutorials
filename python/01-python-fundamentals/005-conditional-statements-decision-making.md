@@ -14,9 +14,37 @@ Expected output is `standard`.
 
 At the boundary, 12 is excluded from the first branch. Which operator would include it?
 
-[Course directory](../README.md) · [Next example](../01-python-fundamentals/006-loops-iteration-control-flow.md)
+## Decide what to display
 
-## Extended lesson
+Indent each branch by four spaces. Python tests the conditions in order and runs the first matching branch. The final `else` handles the remaining valid counts.
+
+```python
+length = 53
+read = 53
+if read < 0 or read > length:
+    print("Check the count")
+elif read == length:
+    print("Finished")
+elif read == 0:
+    print("Ready to start")
+else:
+    print("In progress")
+```
+
+Assume the book has a positive length. The program prints `Finished`. The double equals sign compares values. A single equals sign assigns a value.
+
+| Try this count | Expected message |
+|---|---|
+| -1 or 54 | Check the count |
+| 0 | Ready to start |
+| 1 or 52 | In progress |
+| 53 | Finished |
+
+Replace the first `or` with `and` and try 54. Explain why the invalid count now reaches the last branch, then restore the rule.
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/tutorial/controlflow.html) · [Next chapter](006-loops-iteration-control-flow.md)
+
+## Optional extension
 
 **Part 01 — Python Fundamentals | Python 3.10+ | 60–90 minutes**
 
@@ -65,19 +93,20 @@ Nested logic can become difficult to maintain:
 def status_nested(value: float | None) -> str:
     if value is not None:
         if 0 <= value <= 100:
-            return "critical" if value >= 90 else "healthy"
+            if value >= 90:
+                return "critical"
+            return "warning" if value >= 80 else "healthy"
         return "invalid"
     return "unknown"
 ```
 
-Guard clauses simplify the happy path:
+The same rule with early returns is below. Test both functions at 79, 80, 89 and 90. Both should return healthy, warning, warning and critical, respectively.
 ```python
-import math
 
 def status_guarded(value: float | None) -> str:
     if value is None:
         return "unknown"
-    if not math.isfinite(value) or not 0 <= value <= 100:
+    if not 0 <= value <= 100:
         return "invalid"
     if value >= 90:
         return "critical"
@@ -108,7 +137,7 @@ def action_for(severity: str) -> str:
 ```
 `match` dispatches based on patterns; it does not replace threshold comparison. Avoid routing production actions directly from untrusted labels without authorization.
 
-## 6. SRE alert policy: precedence and unknown states
+## 6. Alert policy: precedence and unknown states
 Example policy (illustrative only):
 - Critical if CPU >= 95%, memory >= 95%, or error rate >= 10%.
 - Warning if CPU >= 80%, memory >= 85%, or error rate >= 5%.
@@ -116,13 +145,12 @@ Example policy (illustrative only):
 - Unknown if any required metric is missing, invalid or non-finite. Do **not** treat missing telemetry as healthy.
 
 ```python
-import math
 
 def classify(cpu: float | None, memory: float | None, errors: float | None) -> str:
     metrics = (cpu, memory, errors)
     if any(v is None for v in metrics):
         return "unknown"
-    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and 0 <= v <= 100 for v in metrics):
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 100 for v in metrics):
         return "unknown"
     if cpu >= 95 or memory >= 95 or errors >= 10:
         return "critical"
@@ -154,7 +182,7 @@ For production alerting, use monitoring-system alert rules, evaluation windows, 
 4. Test values exactly at 80%, 85%, 95%, 5% and 10%.
 5. Explain how missing telemetry affects alert reliability.
 
-## Acceptance criteria
+## Extension checklist
 - Python 3.10+.
 - Healthy, warning, critical, and unknown paths covered.
 - Boundary and invalid-input tests pass.

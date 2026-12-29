@@ -12,9 +12,30 @@ Expected output is `Total 7.50`.
 
 Replace "3" with input("Quantity? ") and enter 3. What happens with an empty answer?
 
-[Course directory](../README.md) · [Next example](../01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.md)
+## Ask for a page count
 
-## Extended lesson
+`input()` returns text after removing the trailing newline. Conversion can fail, so handle the specific error and print a useful message. Save as `entry.py` and run `python entry.py`.
+
+```python
+raw = input("Pages read? ").strip()
+try:
+    pages = int(raw)
+except ValueError:
+    print("Enter a whole number")
+else:
+    if pages < 0:
+        print("Pages cannot be negative")
+    else:
+        print(f"Recorded {pages} pages")
+```
+
+The `else` attached to `try` runs only when conversion succeeds. The second `else` belongs to the inner `if`. An f-string evaluates the expression inside braces.
+
+Try `12`, `0`, `-1`, `2.5` and a blank line. The first two produce a record, the third gives the negative-count message and the last two request a whole number. This example prints a result. Saving it across runs requires a file or database.
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/tutorial/inputoutput.html) · [Next chapter](010-python-fundamentals-system-health-checker-capstone.md)
+
+## Optional extension
 
 **Part 01 — Python Fundamentals | Python 3.10+ | 75–100 minutes**
 
@@ -23,6 +44,7 @@ Build safe command-line tools using `input()`, `print()`, `argparse`, `sys.stdin
 
 ## 1. Interactive input
 ```python
+# For a successful example, enter dev.
 environment = input("Environment (dev/staging/prod): ").strip().lower()
 if environment not in {"dev", "staging", "prod"}:
     raise ValueError("unsupported environment")
@@ -44,6 +66,7 @@ import argparse
 parser = argparse.ArgumentParser(description="Read-only health summary")
 parser.add_argument("--environment", choices=("dev", "staging", "prod"), required=True)
 parser.add_argument("--limit", type=int, default=10)
+# Run this script with --environment dev --limit 5
 args = parser.parse_args()
 if args.limit <= 0:
     parser.error("--limit must be positive")
@@ -82,9 +105,11 @@ CSV has no native type system. Validate each field. For spreadsheet-bound export
 ## 7. File encodings and newlines
 ```python
 from pathlib import Path
-path = Path("report.json")
-path.write_text('{"status":"healthy"}\n', encoding="utf-8")
-print(path.read_text(encoding="utf-8"))
+from tempfile import TemporaryDirectory
+with TemporaryDirectory() as folder:
+    path = Path(folder) / "report.json"
+    path.write_text('{"status":"healthy"}\n', encoding="utf-8")
+    print(path.read_text(encoding="utf-8"))
 ```
 Specify UTF-8. When writing CSV files use `open(..., newline="", encoding="utf-8")`. Avoid overwriting production files without an approved change and backup plan.
 
@@ -99,7 +124,7 @@ def percent(raw: str) -> float:
 ```
 Differentiate missing, malformed and out-of-range values. Do not silently substitute zero for missing telemetry. Report errors without echoing secrets or sensitive input.
 
-## 9. SRE/DevOps example: reporting contract
+## 9. Reporting contract
 An operational CLI should define inputs, outputs, exit statuses, ordering, failure semantics and a stable JSON schema. It should be read-only by default, deterministic on the same input, and testable without cloud credentials.
 
 ## 10. Troubleshooting
@@ -123,4 +148,4 @@ Complete [Chapter 009 — SRE CLI Report Generator Lab](labs/009-sre-cli-report-
 4. Explain how `input()` differs from `argparse`.
 5. Document your CLI exit-code contract.
 
-**Next:** Chapter 010 — Python Fundamentals Hands-On Project: System Health Checker.
+**Next:** Chapter 010 — Python Fundamentals Project — A Reading Report.

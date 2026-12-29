@@ -13,9 +13,30 @@ Expected output is `50`.
 
 The total survives each iteration. Predict the result for an empty list.
 
-[Course directory](../README.md) · [Next example](../01-python-fundamentals/007-strings-text-processing.md)
+## Trace a running total
 
-## Extended lesson
+A list stores items in order. A `for` loop takes one item at a time. This list records three days for a single book.
+
+```python
+daily_pages = [12, 0, 8]
+total = 0
+for pages in daily_pages:
+    total += pages
+    print(pages, total)
+print("Total", total)
+```
+
+| Current item | Total before | Total after |
+|---|---:|---:|
+| 12 | 0 | 12 |
+| 0 | 12 | 12 |
+| 8 | 12 | 20 |
+
+The final line is `Total 20`. Here `total += pages` adds the current count to the running total. The last print is outside the loop, so it runs once even for an empty list. Try `[]`. Move the initialization inside the loop and explain why that loses earlier days.
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/library/functions.html) · [Next chapter](007-strings-text-processing.md)
+
+## Optional extension
 
 **Part 01 — Python Fundamentals | Python 3.10+ | Estimated time: 75–100 minutes**
 
@@ -50,7 +71,7 @@ for position, node in enumerate(["a", "b"], start=1):
 for node, latency in zip(["a", "b"], [30, 70], strict=True):
     print(node, latency)
 ```
-`range(1, 4)` yields 1, 2, 3. `enumerate` gives index/item pairs. `zip(..., strict=True)` (Python 3.10+) rejects unequal lengths instead of silently dropping trailing values.
+`range(1, 4)` yields 1, 2, 3. `enumerate` gives index/item pairs. `zip(..., strict=True)` (Python 3.10+) raises ValueError when iteration reaches a length mismatch. Stopping early can leave the mismatch undetected.
 
 ## 4. `while` loops and bounded retries
 ```python
@@ -64,7 +85,7 @@ In real network retries, also enforce per-request timeouts, total deadlines, exp
 
 ## 5. `break`, `continue`, and loop `else`
 ```python
-for code in [200, 503, 200]:
+for code in [503, 200, 200]:
     if code == 503:
         continue  # skip this iteration
     if code == 200:
@@ -98,7 +119,7 @@ for batch in batches(["a", "b", "c"], 2):
 ```
 Generators yield results incrementally. They help avoid materializing every intermediate item, though the input list above is already in memory.
 
-## 8. Safe SRE pattern: classify a fleet
+## 8. Classify a fleet with prevalidated data
 ```python
 def status(cpu_pct: float) -> str:
     if cpu_pct >= 90:
@@ -127,7 +148,7 @@ Validate data before classification; missing or non-finite telemetry should not 
 ## 10. Lab and acceptance
 Complete [Chapter 006 — Multi-Node Health Check Lab](labs/006-multi-node-health-check-lab.md). The lab processes a local JSON fixture, handles invalid/missing metrics, emits a summary and has unit tests. It makes no live network calls.
 
-Acceptance: 10 unit tests pass; invalid metrics are unknown; nodes are processed in deterministic order; exit codes reflect fleet health.
+Acceptance: 11 unit tests pass; invalid metrics are unknown; nodes are processed in deterministic order; exit codes reflect fleet health.
 
 ## 11. Exercises
 1. Change thresholds to 70/90 and update tests.

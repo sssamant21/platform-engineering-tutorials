@@ -4,7 +4,7 @@ Learn Python by building small programs, predicting their output and testing cha
 
 ## Choose a route
 
-- **New to Python?** [Set up Python](01-python-fundamentals/002-python-installation-vscode-git-virtual-environments.md) if needed, then [run your first program](01-python-fundamentals/001-introduction-to-python.md). Use any text editor. Finish Part 1 with a reading report.
+- **New to Python?** [Start your reading log](01-python-fundamentals/001-introduction-to-python.md) and [set up Python](01-python-fundamentals/002-python-installation-vscode-git-virtual-environments.md). Use any text editor. Chapters 003–009 introduce page counts, decisions, loops, text, collections and input. Finish with the [reading report and five practice cases](01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.md).
 - **General programming** · Follow the opening examples in Chapters 003–080. Save each one separately as `practice.py`, run `python practice.py` and compare the output. Use a local Python 3.12 environment with pip and SQLite support. Later exercises introduce testing, concurrency and databases. The examples use fictional data.
 - **Applied practice** · Each chapter links to an optional extended lab. Many use site reliability engineering (SRE), database reliability engineering (DBRE) or software delivery (DevOps) scenarios. A health check classifies a measurement, telemetry means recorded observations, and a threshold is a boundary for a decision.
 - **Specializations** · Chapters 081–120 start with local exercises. Pick a topic or build the library project in Part 12. The longer labs have separate prerequisites. Use isolated environments for any real service, paid resource or operation that changes data.

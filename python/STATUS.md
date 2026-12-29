@@ -7,9 +7,15 @@ The [course directory](README.md) lists all 120 chapters and all 120 lab guides.
 Local checks used CPython 3.12 on Linux.
 
 - Ran both Chapter 001 programs and compared the output of all 78 opening examples in Chapters 003–080 with their stated results.
-- Extracted the source and tests from the first ten lab guides into a fresh virtual environment. All 91 tests passed.
+- Extracted the source and tests from the first ten lab guides into a fresh virtual environment. All 94 tests passed after the fundamentals revision.
 - Ran unittest discovery separately in each of the 36 project directories for Chapters 085–120. All 1,432 tests passed after correcting Azure ID handling in Chapter 097.
 - Checked relative Markdown link destinations and compiled the Python files and fenced Python examples. Compilation alone does not verify behavior.
+
+### Fundamentals review · Chapters 001–010
+
+Ran all 79 Python lesson blocks as separate programs, supplying input or arguments where needed. Verified 34 lab command invocations, including expected nonzero exits. Checked 16 additional reading-log cases covering decisions, interactive entry and the final summaries. The two Chapter 005 implementations agreed across 12 boundary and invalid inputs. All ten chapter reference pages opened.
+
+The labs now check the interpreter path, handle overflow in the capacity calculation, treat an empty fleet as unknown and validate environment values before set membership. These results cover Linux and CPython 3.12. Windows and macOS setup remain untested.
 
 The local exercises in Chapters 081–120 are independent practice prompts. The remaining embedded lab procedures, external services, platform-specific setup, live deployments and production acceptance still need separate verification.
 

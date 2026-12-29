@@ -11,9 +11,25 @@ Expected output is `The Long Walk`.
 
 Both methods return strings. Print the original using repr(title) to see the spaces.
 
-[Course directory](../README.md) · [Next example](../01-python-fundamentals/008-lists-tuples-sets-dictionaries.md)
+## Clean a book title
 
-## Extended lesson
+Whitespace can make two copies of the same title look different to Python. String methods return values. Assign a result to a name if you want to use it again.
+
+```python
+raw = "  The   Long Walk  "
+title = " ".join(raw.split())
+print(title)
+print(title.casefold() == "the long walk")
+print(title[:3])
+```
+
+Expect `The Long Walk`, `True` and `The` on separate lines. Calling `split()` without a separator groups runs of whitespace. Joining inserts one space between words. The slice starts at the beginning and stops before index 3.
+
+Keep the cleaned spelling for display. Use `casefold()` for case-insensitive comparisons. Try `"iPhone"` with `title()` to see why automatic capitalization can change a name. Test spaces alone and decide whether an empty title is useful.
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/library/stdtypes.html) · [Next chapter](008-lists-tuples-sets-dictionaries.md)
+
+## Optional extension
 
 **Part 01 — Python Fundamentals | Python 3.10+ | Estimated study: 60–90 minutes**
 
@@ -22,13 +38,13 @@ Understand immutable Unicode strings; use indexing, slicing, searching, splittin
 
 ## 1. String fundamentals
 ```python
-service = "patient-api"
+service = "book-club"
 environment = 'staging'
 message = f"service={service} env={environment}"
 print(message)
 print(len(service), service[0], service[-3:])
 ```
-Strings are immutable: methods return new strings. Indexing and slicing operate on Unicode code points, not necessarily user-perceived grapheme clusters.
+Strings are immutable. Transformations leave the original unchanged. Some methods, such as startswith, return Booleans. Indexing and slicing operate on Unicode code points, not necessarily user-perceived grapheme clusters.
 
 ## 2. Normalize and inspect text
 ```python

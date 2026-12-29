@@ -2,10 +2,26 @@
 
 **Part 01 — Python Fundamentals | Level: Beginner | Lab: 45–75 minutes**
 
+## Use the same Python each time
+
+If Chapter 001 ran successfully on a supported Python 3.10 or newer, keep that installation for Part 1. If you need to install Python, follow section 1 first. Create reading.py from Chapter 001 before running it. For the reading project, work in the existing `reading` folder and skip the commands that create and enter `python-ch02`. The separate health-check lab uses that second folder.
+
+A virtual environment gives a project its own installed packages. Create it once in your project folder. No additional packages are needed for the reading log.
+
+| Task | Windows PowerShell | macOS or Linux |
+|---|---|---|
+| Create | `py -3 -m venv .venv` | `python3 -m venv .venv` |
+| Run the log | `.\.venv\Scripts\python.exe reading.py` | `./.venv/bin/python reading.py` |
+| Check isolation | `.\.venv\Scripts\python.exe -c "import sys; print(sys.prefix != sys.base_prefix)"` | `./.venv/bin/python -c "import sys; print(sys.prefix != sys.base_prefix)"` |
+
+Look for your title and `True`. The full path works even after reopening the terminal. In later examples, replace `python` with that path if you have not activated the environment. You can now continue to Chapter 003 with any editor.
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/library/venv.html) · [Next chapter](003-python-syntax-variables-basic-data-types.md)
+
 ## Learning objectives
 Install and verify a supported Python 3 interpreter; distinguish interpreter, pip, and virtual environments; optionally configure an editor and version control; create a reproducible local project; diagnose PATH, activation, and dependency problems.
 
-## Project layout
+## Optional lab layout
 ```text
 Terminal or editor
        |
@@ -128,7 +144,7 @@ print("Site packages:", site.getsitepackages())
 | Permission denied | Protected directory | Work in user-owned directory |
 | Git author identity missing | Local Git config unset | Set `git config user.name` and `user.email` appropriately |
 
-## 8. Production considerations
+## 8. Optional production considerations
 - Pin and audit third-party dependencies; keep runtime versions supported.
 - Use CI to run tests across supported Python versions.
 - Avoid global package installation and privilege escalation.
@@ -136,14 +152,14 @@ print("Site packages:", site.getsitepackages())
 - Use least-privilege automation identities.
 - Verify package origin and integrity when introducing dependencies.
 
-## 9. Hands-on lab
+## 9. Optional hands-on lab
 Complete [Chapter 002 Lab](labs/002-python-development-environment-lab.md) and record command output without secrets.
 
 ## Acceptance criteria
 1. Interpreter is Python 3.10+.
 2. `.venv` exists and `sys.executable` points into it.
 3. If used, VS Code selects the project interpreter.
-4. Standard-library health check and unit test pass.
+4. If you chose the lab, the standard-library health check and unit test pass.
 5. If used, Git ignores `.venv` and `.env`.
 
 **Next** · [Variables and basic data types](003-python-syntax-variables-basic-data-types.md).

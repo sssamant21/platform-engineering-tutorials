@@ -1,7 +1,13 @@
 # Chapter 007 — Hands-on Lab: SRE Log Parsing and Error Summary
 
+[Return to Chapter 007](../007-strings-text-processing.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.
+
 ## Goal
-Parse a bounded local log file and produce an aggregate JSON summary by service and HTTP status. The lab never contacts production systems.
+Parse a small local log file and produce an aggregate JSON summary by service and HTTP status. The lab never contacts production systems.
+
+The limit applies after the file iterator reads a line. This exercise assumes a small trusted file. A huge line or many distinct service names could still consume substantial memory.
 
 ## Prerequisites
 Python 3.10+ and a writable directory.
@@ -17,7 +23,7 @@ malformed log record
 
 ## Step 2 — Create `log_summary.py`
 ```python
-"""Bounded, read-only parser for a deliberately fixed log schema."""
+"""Read-only parser for a deliberately fixed log schema."""
 import argparse
 from collections import Counter
 from datetime import datetime
@@ -31,7 +37,7 @@ LINE_PATTERN = re.compile(
     r"service=(?P<service>[A-Za-z0-9_-]{1,64}) "
     r"status=(?P<status>\d{3}) latency_ms=(?P<latency>\d{1,9})"
 )
-MAX_LINE_CHARS = 4096
+MAX_LINE_CHARS = 4096  # Includes a trailing newline, if present.
 
 
 def parse_line(line: str) -> dict | None:

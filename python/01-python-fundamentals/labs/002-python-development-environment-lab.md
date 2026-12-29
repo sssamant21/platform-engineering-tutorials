@@ -1,5 +1,9 @@
 # Chapter 002 — Hands-on Lab: Reproducible Python Development Environment
 
+[Return to Chapter 002](../002-python-installation-vscode-git-virtual-environments.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.
+
 ## Scenario
 Create a portable, read-only health-check project that a teammate can reproduce without elevated privileges or external packages.
 
@@ -38,7 +42,7 @@ def check_runtime() -> dict[str, object]:
     return {
         "python_ok": sys.version_info >= (3, 10),
         "virtualenv_active": sys.prefix != sys.base_prefix,
-        "interpreter": str(Path(sys.executable).resolve()),
+        "interpreter": str(Path(sys.executable).absolute()),
         "python_version": ".".join(map(str, sys.version_info[:3])),
     }
 
@@ -76,6 +80,7 @@ class RuntimeTest(unittest.TestCase):
         self.assertTrue(data["python_ok"])
         self.assertTrue(data["virtualenv_active"])
         self.assertTrue(Path(data["interpreter"]).exists())
+        self.assertEqual(data["interpreter"], sys.executable)
 
 
 if __name__ == "__main__":
@@ -95,6 +100,8 @@ Linux/macOS:
 ./.venv/bin/python -m unittest discover -s tests -v
 ./.venv/bin/python -m compileall -q src tests
 ```
+The path keeps the virtual environment symlink. Resolving it may show the base interpreter instead. The prefix comparison tells you whether this process is using a virtual environment, even without shell activation.
+
 Expected: `python_ok: true`, `virtualenv_active: true`, and one passing unit test. Paths and versions depend on your machine.
 
 ## Step 5 — Optional Git setup

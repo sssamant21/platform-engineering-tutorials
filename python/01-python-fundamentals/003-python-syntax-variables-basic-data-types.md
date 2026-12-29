@@ -12,9 +12,25 @@ Expected output is `36`.
 
 The names refer to integers. Change 12 to "12" and predict why the result repeats text.
 
-[Course directory](../README.md) · [Next example](../01-python-fundamentals/004-operators-expressions-type-conversion.md)
+## Record a reading session
 
-## Extended lesson
+A variable is a name you give a value. Python evaluates the right side of `=` before binding the name on the left. Replace the contents of `reading.py` with this example.
+
+```python
+title = "Atlas"
+pages = 12
+pages = pages + 3
+print(title, pages)
+print(type(pages).__name__)
+```
+
+Expect `Atlas 15` followed by `int`. The second assignment uses the previous value of `pages`. An integer is a whole number. Quoted digits such as `"12"` are text, so adding the integer 3 to that text raises `TypeError`. Use `int("12")` to convert it first.
+
+Try a session with zero pages. Zero is a known count. Use `None` for a count you have not recorded yet, and check for it before doing arithmetic.
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/tutorial/introduction.html) · [Next chapter](004-operators-expressions-type-conversion.md)
+
+## Optional extension
 
 **Part 01: Python Fundamentals | Difficulty: Beginner | Estimated lab: 60 minutes**
 
@@ -78,11 +94,11 @@ Annotations improve tooling and static checks; they do not automatically enforce
 
 ## 4. Strings and formatting
 ```python
-service = "patient-api"
+service = "book-club"
 namespace = "staging"
 print(f"service={service} namespace={namespace}")
 print(service.upper())
-print(service.startswith("patient"))
+print(service.startswith("book"))
 ```
 
 Strings are immutable. Avoid placing credentials or personal data into logs. Prefer structured logging over interpolated free-form messages in production.
@@ -121,7 +137,7 @@ def validate_percentage(value: str) -> float:
     return number
 ```
 
-## 8. SRE use case: capacity warning
+## 8. Capacity warning
 ```python
 def disk_status(used_bytes: int, total_bytes: int) -> str:
     if total_bytes <= 0 or used_bytes < 0 or used_bytes > total_bytes:
@@ -150,7 +166,7 @@ This is a demonstration of configurable alert thresholds, not a substitute for f
 3. Compare `is` versus `==` with two separate lists.
 4. Run the accompanying [Chapter 003 hands-on lab](labs/003-python-types-capacity-check-lab.md).
 
-## Acceptance criteria
+## Extension checklist
 - All sample code runs under Python 3.10+.
 - Learner identifies types and explains assignment/identity.
 - Invalid and non-finite inputs are rejected.

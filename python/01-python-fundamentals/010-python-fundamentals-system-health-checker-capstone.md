@@ -1,4 +1,4 @@
-# Chapter 010 — Python Fundamentals Capstone: System Health Checker
+# Chapter 010 — Python Fundamentals Project — A Reading Report
 
 ## Build a reading report
 
@@ -15,9 +15,74 @@ Expected output is `Pages read = 55`.
 
 Add a count of books started. Expect 2 for this sample and 0 for an empty dictionary. Extend the program to flag negative counts.
 
-[Course directory](../README.md) · [Next example](../02-data-types-algorithms/011-advanced-list-operations-comprehensions.md)
+## Finish the reading log
 
-## Extended lesson
+The opening example assumes clean data. Its `if` skips a negative number without explaining the mistake. Build a version that validates each session before counting it. Keep a list of sessions so one book can appear more than once.
+
+Save this as `reading.py`. Each pair contains a title and the pages read in that session. The sample assumes each pair has a text title and an integer page count.
+
+```python
+sessions = [
+    (" Poems ", 12),
+    ("Atlas", 0),
+    ("Stories", 35),
+    ("Poems", 8),
+    ("Draft", -2),
+    ("   ", 9),
+]
+
+books = {}
+rejected = 0
+for raw_title, pages in sessions:
+    title = " ".join(raw_title.split())
+    if not title or pages < 0:
+        rejected += 1
+        continue
+    books[title] = books.get(title, 0) + pages
+
+total = 0
+started = 0
+for title, pages in books.items():
+    print(f"{title} = {pages}")
+    total += pages
+    if pages > 0:
+        started += 1
+
+print(f"Pages read = {total}")
+print(f"Books started = {started}")
+print(f"Rejected sessions = {rejected}")
+```
+
+Run `python reading.py`. Compare all six lines.
+
+```text
+Poems = 20
+Atlas = 0
+Stories = 35
+Pages read = 55
+Books started = 2
+Rejected sessions = 2
+```
+
+The first loop cleans each title and adds the session to its book. `continue` skips the rest of the current iteration. The second loop visits each book once, so two sessions for Poems count as one book started. Dictionary order follows the first accepted appearance of each title. Capitalization still matters.
+
+### Check your solution
+
+Replace only the `sessions` list for each test. Predict the summary before running it.
+
+| Sessions | Pages | Started | Rejected |
+|---|---:|---:|---:|
+| `[]` | 0 | 0 | 0 |
+| `[("Atlas", 0)]` | 0 | 0 | 0 |
+| `[("A", 4), (" A ", 6)]` | 10 | 1 | 0 |
+| `[("", 3), ("B", -1)]` | 0 | 0 | 2 |
+| `[("A", 1), ("a", 2)]` | 3 | 2 | 0 |
+
+You have completed the general project when the five summaries match and you can explain why repeated titles and zero counts behave differently. For an extra challenge, combine titles without regard to case while keeping the first spelling for display.
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/library/json.html) · [Next chapter](../02-data-types-algorithms/011-advanced-list-operations-comprehensions.md)
+
+## Optional extension — System health checker
 
 **Part 01 — Python Fundamentals | Python 3.10+ | Capstone | 2–3 hours**
 
@@ -32,7 +97,7 @@ Combine Python fundamentals from Chapters 001–009 into a **read-only, cross-pl
 - Test threshold boundaries, invalid inputs, duplicates and failure behavior.
 - Distinguish a simulated capacity report from live system observability.
 
-## 1. Architecture
+## 1. Program flow
 
 ```text
 local fixture (JSON)
@@ -56,7 +121,7 @@ documented process exit code
 The design separates validation, classification and presentation so each component can be tested independently. The fixture contains synthetic telemetry; the program does not query actual host metrics.
 
 ## 2. Data contract
-Each host has a unique `name` and numeric `cpu_pct`, `memory_pct`, `disk_pct` values in the closed interval [0, 100]. All fields are required. Booleans, nulls, non-finite values, negative values and percentages above 100 are invalid.
+Use a nonempty list. Each host has a unique `name` and numeric `cpu_pct`, `memory_pct`, `disk_pct` values in the closed interval [0, 100]. All fields are required. Booleans, nulls, non-finite values, negative values and percentages above 100 are invalid.
 
 Example:
 ```json
@@ -100,7 +165,7 @@ Successful report generation returns 0 for healthy, 1 for warning, 2 for critica
 ## 6. Reliability and security
 - Never execute commands from untrusted fixture content.
 - Never auto-remediate or delete infrastructure.
-- Do not put secrets, credentials or patient information in fixtures.
+- Do not put secrets, credentials or personal information in fixtures.
 - Reject duplicates and missing telemetry.
 - Use stable sorting for reproducible incident evidence.
 - Do not confuse a single sampled percentage with a sustained service incident.

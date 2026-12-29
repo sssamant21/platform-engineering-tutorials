@@ -1,5 +1,21 @@
 # Chapter 001 — Introduction to Python and Real-World Applications
 
+## Start a reading log
+
+Imagine you want to answer “How many pages did I read this week?” You will start with a title, add page counts, and finish with a report that catches mistakes. Each chapter has a small example you can run by itself. The engineering labs are optional.
+
+Create a folder called `reading` somewhere you can write. Use a plain-text editor and save the following as `reading.py`. Check the filename ends in `.py`.
+
+```python
+print("My reading log")
+```
+
+In a terminal opened in that folder, run `python reading.py`. On Windows try `py -3 reading.py` and on macOS or Linux try `python3 reading.py`. If you see a `>>>` prompt, you are inside Python. Enter `exit()` before running a terminal command. If you need to install Python, go to [Chapter 002](002-python-installation-vscode-git-virtual-environments.md) and return here.
+
+You should see `My reading log`. The quotes tell Python where the text starts and ends. They are absent from the output. Change the title, save and rerun. If the output stays the same, check which file you saved and which folder the terminal is using.
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/tutorial/interpreter.html) · [Next chapter](002-python-installation-vscode-git-virtual-environments.md)
+
 ## Learning objectives
 Explain what Python is, how the interpreter executes programs, why virtual environments matter, and how to use Python to solve everyday problems. Execute a basic Python program and interpret its output.
 
@@ -20,7 +36,7 @@ print("Hello, Python!")
 
 Run `python hello.py`. The output is `Hello, Python!` without the quotes. Change the greeting and run it again. If you need an interpreter, follow the [setup guide](002-python-installation-vscode-git-virtual-environments.md).
 
-## 3. Add a timestamp
+## 3. Optional extension — Add a timestamp
 Replace the contents of `hello.py`:
 
 ```python
@@ -42,7 +58,7 @@ Expected: the greeting and an ISO 8601 UTC timestamp. The timestamp changes on e
 - `from ... import ...` imports library symbols.
 - `def main() -> None` declares a function and return annotation.
 - `print()` writes text to standard output.
-- `if __name__ == "__main__"` runs the entry point only when executed as a script.
+- `if __name__ == "__main__"` calls main when this file is the top-level program, including execution with python -m. An ordinary import skips the call.
 - `datetime.now(timezone.utc)` produces a timezone-aware UTC datetime.
 
 ## 5. Operational considerations
@@ -64,8 +80,8 @@ Python is well suited to automation, but scripts need explicit timeouts, safe re
 
 ## Acceptance criteria
 - Python 3 runs successfully.
-- The sample program prints the greeting and timezone-aware UTC timestamp.
-- The learner can explain imports, functions, entry points, and execution.
+- The first program prints the greeting. The extension also prints a timestamp with a UTC offset.
+- Explain how editing, saving and running a file differ. For the extension, explain imports and the entry point.
 - Optional extension — the lab's system information script passes the supplied checks.
 
 **Next** · [Set up Python](002-python-installation-vscode-git-virtual-environments.md) or [start with variables](003-python-syntax-variables-basic-data-types.md).

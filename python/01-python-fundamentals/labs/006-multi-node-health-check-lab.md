@@ -1,5 +1,9 @@
 # Chapter 006 — Hands-on Lab: Multi-Node SRE Health Check
 
+[Return to Chapter 006](../006-loops-iteration-control-flow.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.
+
 ## Scenario
 Read a local JSON file of simulated node CPU measurements, iterate through every node, classify health, and produce a JSON summary. No cluster connection or credentials are required.
 
@@ -18,14 +22,13 @@ Read a local JSON file of simulated node CPU measurements, iterate through every
 """Read-only fleet health check using local JSON input."""
 import argparse
 import json
-import math
 from pathlib import Path
 
 
 def classify(value: object) -> str:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return "unknown"
-    if not math.isfinite(value) or not 0 <= value <= 100:
+    if not 0 <= value <= 100:
         return "unknown"
     if value >= 90:
         return "critical"
@@ -46,15 +49,18 @@ def analyze(nodes: list[dict]) -> dict:
         name = node.get("name")
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"entry {index} requires a nonempty name")
+        name = name.strip()
         if name in seen:
             raise ValueError(f"duplicate node name: {name}")
         seen.add(name)
         cpu = node.get("cpu_pct")
         severity = classify(cpu)
+        if severity == "unknown":
+            cpu = None  # Keep invalid data out of the JSON report.
         counts[severity] += 1
         results.append({"name": name, "cpu_pct": cpu, "severity": severity})
     overall = next((level for level in ("critical", "unknown", "warning")
-                    if counts[level]), "healthy")
+                    if counts[level]), "healthy" if nodes else "unknown")
     return {"overall": overall, "counts": counts, "nodes": results}
 
 
@@ -100,7 +106,14 @@ class FleetCheckTests(unittest.TestCase):
         self.assertEqual(report["counts"]["critical"], 1)
         self.assertEqual(report["overall"], "critical")
     def test_empty_fleet(self):
-        self.assertEqual(analyze([])["nodes"], [])
+        self.assertEqual(analyze([])["overall"], "unknown")
+    def test_invalid_measurements(self):
+        import json
+        for raw in (float("nan"), float("inf"), 10**400, [], True):
+            report = analyze([{"name": "a", "cpu_pct": raw}])
+            self.assertIsNone(report["nodes"][0]["cpu_pct"])
+            self.assertEqual(report["overall"], "unknown")
+            json.dumps(report, allow_nan=False)
     def test_duplicate_name(self):
         with self.assertRaises(ValueError):
             analyze([{"name": "a"}, {"name": "a"}])
@@ -119,7 +132,7 @@ python fleet_check.py nodes.json
 python -m unittest -v test_fleet_check.py
 python -m py_compile fleet_check.py
 ```
-The fixture contains healthy, warning, critical and unknown nodes. Overall severity is critical because critical takes precedence. The CLI exits 2 intentionally. Unit tests should report 10 passing tests.
+The fixture contains healthy, warning, critical and unknown nodes. Overall severity is critical because critical takes precedence. The CLI exits 2 intentionally. Unit tests should report 11 passing tests.
 
 ## Step 5 — Failure injection
 1. Set one CPU value to `101`; confirm it becomes unknown.
@@ -129,7 +142,7 @@ The fixture contains healthy, warning, critical and unknown nodes. Overall sever
 5. Restore the original fixture after each experiment.
 
 ## Design notes
-The overall severity policy prioritizes critical over unknown over warning; this is an explicit example policy. Real monitoring should separately track telemetry freshness and completeness. The empty fleet returns healthy in this lab for algorithmic simplicity; **production tooling must treat an empty expected fleet as a configuration/coverage error**.
+The overall severity policy prioritizes critical over unknown over warning; this is an explicit example policy. Real monitoring should separately track telemetry freshness and completeness. An empty fleet yields unknown (exit 3). Missing or invalid measurements appear as JSON null. A real system should also check whether the expected machines reported.
 
 ## Troubleshooting
 - `FileNotFoundError`: verify working directory and fixture path.
@@ -140,7 +153,7 @@ The overall severity policy prioritizes critical over unknown over warning; this
 ## Acceptance checklist
 - [ ] JSON fixture processed in order
 - [ ] Four node statuses classified
-- [ ] Ten tests pass
+- [ ] Eleven tests pass
 - [ ] Duplicate names rejected
 - [ ] Invalid/missing telemetry handled
 - [ ] No live infrastructure contacted

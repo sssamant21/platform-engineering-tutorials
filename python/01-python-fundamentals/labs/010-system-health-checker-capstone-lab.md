@@ -1,5 +1,9 @@
 # Chapter 010 — Hands-on Lab: System Health Checker Capstone
 
+[Return to Chapter 010](../010-python-fundamentals-system-health-checker-capstone.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.
+
 ## Objective
 Build and test a **read-only** fleet health checker using Python fundamentals. Input is a local synthetic JSON fixture; there are no live host checks or infrastructure changes.
 
@@ -20,7 +24,6 @@ Python 3.10+ and a writable lab directory. Standard library only.
 """Read-only health-check simulation using a local JSON fixture."""
 import argparse
 import json
-import math
 from pathlib import Path
 
 THRESHOLDS = {
@@ -42,6 +45,7 @@ def validate(records: object) -> list[dict]:
         name = record.get("name")
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"host {number} requires a nonempty name")
+        name = name.strip()
         if name in seen:
             raise ValueError(f"duplicate host name: {name}")
         seen.add(name)
@@ -50,7 +54,6 @@ def validate(records: object) -> list[dict]:
             value = record.get(field)
             if (isinstance(value, bool)
                     or not isinstance(value, (int, float))
-                    or not math.isfinite(value)
                     or not 0 <= value <= 100):
                 raise ValueError(f"host {name}: {field} must be finite and in [0, 100]")
             validated[field] = value

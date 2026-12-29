@@ -11,9 +11,25 @@ Expected output is `3 2`.
 
 The list preserves repeats. A set retains distinct values. Add "Tea" and compare.
 
-[Course directory](../README.md) · [Next example](../01-python-fundamentals/009-user-input-output-formatting.md)
+## Keep one count per book
 
-## Extended lesson
+A list can hold several sessions for the same book. A dictionary associates each unique key with a value. Use the title as a key for this small project. In a larger catalog, different books might share a title.
+
+```python
+sessions = [("Atlas", 12), ("Poems", 5), ("Atlas", 8)]
+books = {}
+for title, pages in sessions:
+    books[title] = books.get(title, 0) + pages
+print(books)
+```
+
+The pairs are tuples. The loop unpacks each into two names. The first time a title appears, `get` supplies zero. The third entry adds 8 to the existing 12. Expect `{'Atlas': 20, 'Poems': 5}`. A plain assignment of `pages` would overwrite the first session.
+
+Add `("Stories", 0)`. Compare `"Stories" in books` with `books["Stories"] > 0`. Which question tells you whether a record exists?
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/tutorial/datastructures.html) · [Next chapter](009-user-input-output-formatting.md)
+
+## Optional extension
 
 **Part 01 — Python Fundamentals | Python 3.10+ | Study: 75–100 minutes**
 
@@ -96,7 +112,7 @@ for node in sorted(nodes, key=lambda item: item["name"]):
 ```
 Deterministic output makes CI diffs, incident evidence and audits easier to review.
 
-## 9. Operational design: inventory reconciliation
+## 9. Inventory reconciliation
 A reconciliation process compares expected versus observed resources, identifies missing/unexpected entries, validates unique identifiers, and reports discrepancies. Do not automatically delete unexpected resources: reconcile with owners and approved change controls first.
 
 ## 10. Troubleshooting
@@ -111,7 +127,7 @@ A reconciliation process compares expected versus observed resources, identifies
 | Slow repeated membership | Linear list scans | Use set/dict for lookup |
 
 ## 11. Hands-on lab
-Complete [Chapter 008 — SRE Inventory Reconciliation Lab](labs/008-sre-inventory-reconciliation-lab.md). It uses local JSON fixtures, validates schema and duplicates, reports missing/unexpected resources, and includes ten unit tests.
+Complete [Chapter 008 — Inventory Reconciliation Lab](labs/008-sre-inventory-reconciliation-lab.md). It uses local JSON fixtures, validates schema and duplicates, reports missing/unexpected resources, and includes ten unit tests.
 
 ## Exercises
 1. Add environment filtering to the inventory.

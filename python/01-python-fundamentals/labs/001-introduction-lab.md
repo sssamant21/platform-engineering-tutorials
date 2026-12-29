@@ -1,5 +1,9 @@
 # Chapter 001 — Hands-on Lab: System Information CLI
 
+[Return to Chapter 001](../001-introduction-to-python.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.
+
 ## Goal
 Build a dependency-free, read-only Python command-line tool that describes your Python installation. No elevated privileges or cloud credentials are required.
 
@@ -53,7 +57,7 @@ Create `test_system_info.py` alongside the script:
 
 ```python
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from system_info import collect_info
 
 
@@ -65,7 +69,7 @@ class SystemInfoTests(unittest.TestCase):
             {"timestamp_utc", "python_version", "platform", "architecture"},
         )
         self.assertTrue(data["python_version"])
-        self.assertIsNotNone(datetime.fromisoformat(data["timestamp_utc"]).tzinfo)
+        self.assertEqual(datetime.fromisoformat(data["timestamp_utc"]).utcoffset(), timedelta(0))
 
 
 if __name__ == "__main__":

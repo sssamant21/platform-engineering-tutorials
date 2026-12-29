@@ -1,5 +1,9 @@
 # Chapter 004 — Hands-on Lab: CPU Request Headroom Calculator
 
+[Return to Chapter 004](../004-operators-expressions-type-conversion.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.
+
 ## Goal
 Create a read-only, dependency-free CLI for comparing simulated Kubernetes CPU requests against allocatable millicores. **This does not measure actual CPU usage or contact a cluster.**
 
@@ -30,6 +34,8 @@ def calculate(requested: float, allocatable: float,
     if not 0 <= warning < critical <= 100:
         raise ValueError("invalid thresholds")
     percent = requested / allocatable * 100
+    if not math.isfinite(percent):
+        raise ValueError("ratio is too large")
     status = "critical" if percent >= critical else "warning" if percent >= warning else "healthy"
     return {"requested_millicores": requested,
             "allocatable_millicores": allocatable,
@@ -49,7 +55,7 @@ def main() -> int:
         result = calculate(args.requested, args.allocatable, args.warning, args.critical)
     except ValueError as exc:
         parser.error(str(exc))
-    print(json.dumps(result, indent=2))
+    print(json.dumps(result, indent=2, allow_nan=False))
     return {"healthy": 0, "warning": 1, "critical": 2}[result["status"]]
 
 if __name__ == "__main__":
@@ -63,6 +69,9 @@ import unittest
 from headroom import calculate, finite_nonnegative
 
 class TestHeadroom(unittest.TestCase):
+    def test_overflow(self):
+        with self.assertRaises(ValueError):
+            calculate(1e308, 1e-308)
     def test_healthy(self):
         self.assertEqual(calculate(1000, 4000)["status"], "healthy")
     def test_warning(self):
@@ -98,7 +107,7 @@ python -m unittest -v test_headroom.py
 python -m py_compile headroom.py
 ```
 
-Expected statuses: healthy, warning, critical, critical. Exit codes are 0, 1, 2, 2 respectively; nonzero status is intentional. Expected: eight passing tests.
+Expected statuses: healthy, warning, critical, critical. Exit codes are 0, 1, 2, 2 respectively; nonzero status is intentional. Expected: nine passing tests.
 
 ## Step 4: Negative scenarios
 ```bash
@@ -112,7 +121,7 @@ Each command should reject invalid input with a clear usage error.
 ## Step 5: Exercises and acceptance
 - [ ] Test exact 75% and 90% threshold boundaries
 - [ ] Test overcommit and negative headroom
-- [ ] Confirm all eight unit tests pass
+- [ ] Confirm all nine unit tests pass
 - [ ] Explain the difference between requested-to-allocatable ratio and observed CPU utilization
 - [ ] Add an optional node label without changing calculations
 - [ ] Confirm no cloud or Kubernetes credentials are used

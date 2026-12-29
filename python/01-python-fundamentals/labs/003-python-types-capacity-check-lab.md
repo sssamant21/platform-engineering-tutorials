@@ -1,5 +1,9 @@
 # Chapter 003 — Hands-on Lab: Disk Capacity Alert CLI
 
+[Return to Chapter 003](../003-python-syntax-variables-basic-data-types.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.
+
 ## Scenario
 Create a dependency-free, read-only Python CLI that accepts disk usage values, classifies them, emits JSON, and uses meaningful exit codes. This lab does not access actual production disks.
 
@@ -32,6 +36,7 @@ def classify(used: float, total: float, warning: float = 80.0,
         raise ValueError("require 0 <= used <= total and total > 0")
     if not 0 <= warning < critical <= 100:
         raise ValueError("require 0 <= warning < critical <= 100")
+    # Classify before rounding the displayed percentage.
     pct = used / total * 100
     status = "critical" if pct >= critical else "warning" if pct >= warning else "healthy"
     return {"used": used, "total": total, "percent": round(pct, 2), "status": status}

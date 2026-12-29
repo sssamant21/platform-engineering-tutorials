@@ -1,5 +1,9 @@
 # Chapter 008 — Hands-on Lab: SRE Inventory Reconciliation
 
+[Return to Chapter 008](../008-lists-tuples-sets-dictionaries.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.
+
 ## Scenario
 Compare an expected node inventory with an observed node inventory. Identify missing and unexpected nodes without changing any infrastructure.
 
@@ -47,6 +51,7 @@ def index_inventory(records: object) -> dict[str, str]:
             raise ValueError(f"entry {number}: invalid name")
         if not isinstance(environment, str) or environment not in ALLOWED_ENVIRONMENTS:
             raise ValueError(f"entry {number}: invalid environment")
+        name = name.strip()
         if name in result:
             raise ValueError(f"duplicate node: {name}")
         result[name] = environment
