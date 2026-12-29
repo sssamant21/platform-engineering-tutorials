@@ -203,13 +203,15 @@ render_lab "$pkg" &gt; "$lab/base.yaml"</code></pre>
 <p>For the authorized live path, run this required preflight before installation. The image comparison checks equality with the independently approved reference. It does not verify the publisher. Server-side create checks admission and detects existing objects.</p>
 <pre class="bash" tabindex="0"><code>check_lab_image() {
   python - "$1" "${APPROVED_IMAGE:?approved reference required}" &lt;&lt;'PY'
-import sys, yaml
+import re, sys, yaml
 with open(sys.argv[1]) as stream:
     docs = [x for x in yaml.safe_load_all(stream) if x]
 deployment, = [x for x in docs if x["kind"] == "Deployment"]
 container, = deployment["spec"]["template"]["spec"]["containers"]
 image = container["image"]
-if image != sys.argv[2] or image.startswith("registry.example.com/") or image.endswith("@sha256:" + "a"*64):
+if (image != sys.argv[2] or not re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", image)
+        or image.split("/", 1)[0].split(":")[0] == "registry.example.com"
+        or image.endswith("@sha256:" + "a"*64)):
     raise SystemExit("Unexpected or synthetic image")
 PY
 }
@@ -257,9 +259,9 @@ release_helm upgrade "$rel" "$pkg" --verify --keyring "$PUBLIC_RING" \
 inspect_lab</code></pre>
 <p>The chart's ConfigMap checksum annotation should trigger a new Pod-template revision. Check the actual application configuration through a controlled port-forward:</p>
 <pre class="bash" tabindex="0"><code>lab_kube port-forward --address 127.0.0.1 "service/$rel" 8080:80</code></pre>
-<p>In a second terminal, run the second request only if the app exposes a nonsecret <code>/config</code> endpoint. This samples one selected Pod. Check each replica and the actual traffic path separately.</p>
-<pre class="bash" tabindex="0"><code>curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/healthz
-curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/config</code></pre>
+<p>In a second terminal, run the second request only if the app exposes a nonsecret <code>/config</code> endpoint. Require HTTP 200 and the expected JSON for each request. A redirect can produce a successful curl exit. For the Chapter 030 app, expect status ok and the Dev feature flag set to true after the upgrade. This samples one selected Pod. Check each replica and the actual traffic path separately.</p>
+<pre class="bash" tabindex="0"><code>curl --noproxy '*' --fail --silent --show-error --max-time 5 --write-out '\nHTTP %{http_code}\n' http://127.0.0.1:8080/healthz
+curl --noproxy '*' --fail --silent --show-error --max-time 5 --write-out '\nHTTP %{http_code}\n' http://127.0.0.1:8080/config</code></pre>
 <p>Stop port-forward with Ctrl+C. Record revision 2, rollout duration, ready replicas and configuration result.</p>
 <h2 id="10-understand-helm-upgrade-flags">10. Understand Helm upgrade flags</h2>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -670,17 +672,19 @@ Open risks and owners:</code></pre>
 <p><strong>Pass:</strong> You demonstrate an authorized standalone Helm release installation, upgrade, failure investigation, manual rollback, and documented automatic rollback behavior while maintaining clear Argo CD ownership boundaries.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
-<li><a href="https://helm.sh/docs/helm/helm_get_manifest/">Inspect a historical release manifest</a></li>
-<li><a href="https://helm.sh/docs/helm/helm_upgrade/">Helm 4 upgrade</a></li>
-<li><a href="https://helm.sh/docs/v3/helm/helm_upgrade/">Helm 3 upgrade</a></li>
-<li><a href="https://helm.sh/docs/helm/helm_rollback/">Helm rollback</a></li>
-<li><a href="https://helm.sh/docs/helm/helm_list/">Helm list</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Kubernetes Deployment rollout</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD Helm integration</a></li>
-<li><a href="https://helm.sh/docs/topics/advanced/">Helm storage backends</a></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes image references</a></p></li>
+<li><p><a href="https://curl.se/docs/manpage.html">curl response status</a></p></li>
+<li><p><a href="https://helm.sh/docs/helm/helm_get_manifest/">Inspect a historical release manifest</a></p></li>
+<li><p><a href="https://helm.sh/docs/helm/helm_upgrade/">Helm 4 upgrade</a></p></li>
+<li><p><a href="https://helm.sh/docs/v3/helm/helm_upgrade/">Helm 3 upgrade</a></p></li>
+<li><p><a href="https://helm.sh/docs/helm/helm_rollback/">Helm rollback</a></p></li>
+<li><p><a href="https://helm.sh/docs/helm/helm_list/">Helm list</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Kubernetes Deployment rollout</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD Helm integration</a></p></li>
+<li><p><a href="https://helm.sh/docs/topics/advanced/">Helm storage backends</a></p></li>
 </ul>
 <hr>
 <p><a href="033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.html">← Previous · 033</a> · <a href="../index.html">GitOps index</a> · <a href="035-enterprise-helm-chart-engineering-security-release-operations-capstone.html">Next · 035 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7aaae1d8a471f6183e23f0ecc1d993491e82794b/gitops/07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/c9db475e481de4ea4f909123b2cd06e3f4927b89/gitops/07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md">Markdown source</a></footer></main></div></body></html>

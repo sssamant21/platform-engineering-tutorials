@@ -81,7 +81,7 @@ APP_ENV: {{ .appEnv | quote }}
 RELEASE_NAME: {{ $.Release.Name | quote }}
 {{- end }}</code></pre>
 <p>Do not use untrusted values as arbitrary template source with <code>tpl</code> unless your security design explicitly permits template execution. Treat chart inputs as code-adjacent.</p>
-<p>Use an explicit dotted registry host for this lab. Validate the actual port, repository and digest separately. Keep release names lowercase and letter-led. The generated Service name must fit 63 characters without truncation. An explicit fullnameOverride must be unique in the namespace.</p>
+<p>Use an explicit dotted registry host for this lab. The schema checks the spelling of an optional registry port. The Deployment template also rejects ports above 65535. Verify connectivity, repository ownership and the actual digest separately. Keep release names lowercase and letter-led. The generated Service name must fit 63 characters without truncation. An explicit fullnameOverride must be unique in the namespace.</p>
 <h2 id="5-reusable-helper-templates">5. Reusable helper templates</h2>
 <p>Replace <code>charts/demo-app/templates/_helpers.tpl</code>:</p>
 <pre class="gotemplate" tabindex="0"><code>{{- define "demo-app.name" -}}
@@ -527,6 +527,10 @@ spec:
 <pre class="gotemplate" tabindex="0"><code>{{- if and .Values.autoscaling.enabled (gt (int .Values.autoscaling.minReplicas) (int .Values.autoscaling.maxReplicas)) -}}
 {{- fail "autoscaling.minReplicas must be &lt;= autoscaling.maxReplicas" -}}
 {{- end -}}
+{{- $registry := first (splitList "/" .Values.image.repository) -}}
+{{- if and (contains ":" $registry) (gt (atoi (last (splitList ":" $registry))) 65535) -}}
+{{- fail "registry port exceeds 65535" -}}
+{{- end -}}
 {{- if le (int .Values.deployment.progressDeadlineSeconds) (int .Values.deployment.minReadySeconds) -}}
 {{- fail "progressDeadlineSeconds must exceed minReadySeconds" -}}
 {{- end -}}
@@ -642,6 +646,7 @@ podDisruptionBudget:
   reject repository --set-string image.repository=team/demo-app
   reject "combined name exceeds" --set-string nameOverride="$(printf '%060d' 0 | tr 0 z)"
   reject "progressDeadlineSeconds must" --set deployment.progressDeadlineSeconds=5
+  reject "registry port exceeds 65535" --set-string image.repository=registry.example.com:65536/training/demo-app
   reject replicaCount -f tests/negative-values/invalid-replicas.yaml
   reject digest -f tests/negative-values/invalid-image.yaml
   reject networkPolicy -f tests/negative-values/invalid-network.yaml
@@ -837,4 +842,4 @@ Open risks and owners:</code></pre>
 <p><a href="031-helm-architecture-charts-templates-values-fundamentals.html">← Previous · 031</a> · <a href="../index.html">GitOps index</a> · <a href="033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.html">Next · 033 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7aaae1d8a471f6183e23f0ecc1d993491e82794b/gitops/07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/c9db475e481de4ea4f909123b2cd06e3f4927b89/gitops/07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.md">Markdown source</a></footer></main></div></body></html>

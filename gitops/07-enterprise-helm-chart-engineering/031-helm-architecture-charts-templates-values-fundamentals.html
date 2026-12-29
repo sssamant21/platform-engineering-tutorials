@@ -116,7 +116,7 @@
     ├── service.yaml
     └── serviceaccount.yaml</code></pre>
 <p><code>Chart.yaml</code> describes the chart. <code>values.yaml</code> supplies defaults. Files in <code>templates/</code> render Kubernetes resources. Helper templates reduce duplication. A JSON schema validates expected value types and required fields.</p>
-<p>Use an explicit dotted registry host for this lab. Validate the actual port, repository and digest separately. Keep release names lowercase and letter-led. The generated Service name must fit 63 characters without truncation. An explicit fullnameOverride must be unique in the namespace.</p>
+<p>Use an explicit dotted registry host for this lab. The schema checks the spelling of an optional registry port. The Deployment template also rejects ports above 65535. Verify connectivity, repository ownership and the actual digest separately. Keep release names lowercase and letter-led. The generated Service name must fit 63 characters without truncation. An explicit fullnameOverride must be unique in the namespace.</p>
 <h2 id="5-lab-prerequisites">5. Lab prerequisites</h2>
 <ul>
 <li>Bash and a pinned Helm CLI. This lab targets Helm 4 and retains Helm 3 compatibility. Helm 3 security support is scheduled to end February 10, 2027. Record the actual Helm version used by Argo CD separately. Only the optional live lab needs kubectl.</li>
@@ -268,7 +268,11 @@ data:
 <p>ConfigMaps are for <strong>nonsecret</strong> values. Never template real credentials into them.</p>
 <h2 id="11-deployment-template">11. Deployment template</h2>
 <p><code>charts/demo-app/templates/deployment.yaml</code>:</p>
-<pre class="gotemplate" tabindex="0"><code>{{- if le (int .Values.deployment.progressDeadlineSeconds) (int .Values.deployment.minReadySeconds) -}}
+<pre class="gotemplate" tabindex="0"><code>{{- $registry := first (splitList "/" .Values.image.repository) -}}
+{{- if and (contains ":" $registry) (gt (atoi (last (splitList ":" $registry))) 65535) -}}
+{{- fail "registry port exceeds 65535" -}}
+{{- end -}}
+{{- if le (int .Values.deployment.progressDeadlineSeconds) (int .Values.deployment.minReadySeconds) -}}
 {{- fail "progressDeadlineSeconds must exceed minReadySeconds" -}}
 {{- end -}}
 apiVersion: apps/v1
@@ -568,7 +572,7 @@ labhelm() {
   file=environments/dev/values.yaml
   read -r -p "Approved full repository@digest: " approved
   [[ "$approved" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
-  [[ "$approved" != registry.example.com/* &amp;&amp; "$approved" != *@sha256:$(printf 'a%.0s' {1..64}) ]]
+  [[ "$approved" != registry.example.com/* &amp;&amp; "$approved" != registry.example.com:* &amp;&amp; "$approved" != *@sha256:$(printf 'a%.0s' {1..64}) ]]
   image=$(labhelm template demo-dev charts/demo-app -f "$file" \
     --show-only templates/deployment.yaml |
     kubectl --context="$ctx" -n demo-dev create --dry-run=client -f - \
@@ -858,4 +862,4 @@ Open risks and owners:</code></pre>
 <p><a href="../06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.html">← Previous · 030</a> · <a href="../index.html">GitOps index</a> · <a href="032-advanced-helm-templates-functions-helpers-values-schema-design.html">Next · 032 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7aaae1d8a471f6183e23f0ecc1d993491e82794b/gitops/07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/c9db475e481de4ea4f909123b2cd06e3f4927b89/gitops/07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md">Markdown source</a></footer></main></div></body></html>

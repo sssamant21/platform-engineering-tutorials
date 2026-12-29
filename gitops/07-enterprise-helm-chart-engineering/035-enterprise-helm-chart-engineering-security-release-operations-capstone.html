@@ -348,6 +348,7 @@ def check(env):
     labels = {"app.kubernetes.io/name": "demo-app", "app.kubernetes.io/instance": ns}
     require(dep["selector"] == {"matchLabels": labels} and svc["selector"] == labels, "selectors")
     require(pod["metadata"]["labels"] == labels, "Pod labels")
+    require(set(svc) == {"selector", "type", "ports"}, "unexpected Service settings")
     require(svc["type"] == "ClusterIP" and svc["ports"] == [
         dict(name="http", port=80, targetPort="http", protocol="TCP")], "Service port")
     require(dep["strategy"] == dict(type="RollingUpdate", rollingUpdate=dict(
@@ -398,7 +399,7 @@ def check(env):
     require(re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+(:[1-9][0-9]{0,4})?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}", image),
             "image format")
     if mode == "release":
-        require(image == approved and not image.startswith("registry.example.com/")
+        require(image == approved and image.split("/", 1)[0].split(":")[0] != "registry.example.com"
                 and not image.endswith("@sha256:" + "a"*64), "unapproved or placeholder image")
     return image
 
@@ -414,6 +415,7 @@ if len(images) != 1:
 print(f"PASS: {mode} manifest checks only")</code></pre>
 <p>Run in the prepared Python environment.</p>
 <pre class="bash" tabindex="0"><code>python tests/verify-render.py offline</code></pre>
+<p>For this pre-admission fixture, reject extra Service fields such as externalIPs. Even a ClusterIP Service can accept traffic sent to external addresses routed to the nodes when the cluster supports it. Do not apply this exact field comparison to a live object with server defaults.</p>
 <p>Offline mode accepts the Chapter 031 synthetic digest. For the release candidate, supply the approved real image through the reviewed values files, render again and run <code>python tests/verify-render.py release</code> with <code>APPROVED_IMAGE</code> set independently from verified release evidence. This matrix represents a single candidate across all environments, even when live promotion is staggered.</p>
 <p>The script checks this chart's baseline. It checks checksum format only. Repeat the <a href="034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">Chapter 034</a> comparison to verify checksum changes. Run Kubernetes API schema validation, secret scanning and admission policy checks separately. Neither mode authenticates a signer or tests traffic.</p>
 <h2 id="10-phase-6--negative-tests-and-guardrails">10. Phase 6 — Negative tests and guardrails</h2>
@@ -936,15 +938,16 @@ Final decision: PASS / NOT READY / INCOMPLETE</code></pre>
 </ul>
 <h2 id="official-references">Official references</h2>
 <ul>
-<li><a href="https://helm.sh/docs/helm/helm_dependency_build/">Helm dependency build</a></li>
-<li><a href="https://helm.sh/docs/topics/provenance/">Helm provenance</a></li>
-<li><a href="https://helm.sh/docs/topics/registries/">Helm OCI registries</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD Helm integration</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Kubernetes Pod Security Standards</a></li>
-<li><a href="https://docs.gitlab.com/ci/environments/protected_environments/">GitLab protected environments</a></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes Service types and external IPs</a></p></li>
+<li><p><a href="https://helm.sh/docs/helm/helm_dependency_build/">Helm dependency build</a></p></li>
+<li><p><a href="https://helm.sh/docs/topics/provenance/">Helm provenance</a></p></li>
+<li><p><a href="https://helm.sh/docs/topics/registries/">Helm OCI registries</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD Helm integration</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Kubernetes Pod Security Standards</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/environments/protected_environments/">GitLab protected environments</a></p></li>
 </ul>
 <hr>
 <p><a href="034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">← Previous · 034</a> · <a href="../index.html">GitOps index</a> · <a href="../08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.html">Next · 036 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7aaae1d8a471f6183e23f0ecc1d993491e82794b/gitops/07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/c9db475e481de4ea4f909123b2cd06e3f4927b89/gitops/07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md">Markdown source</a></footer></main></div></body></html>

@@ -4,7 +4,7 @@
 <body><header><nav><a href="../index.html">Platform Engineering</a>
 <a href="index.html">GitOps</a><a href="../kubernetes/">Kubernetes</a>
 <a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#additional-checks-for-chapters-021030">Additional checks for Chapters 021–030</a><a href="#additional-checks-for-chapters-011020">Additional checks for Chapters 011–020</a><a href="#additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</a><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
+<div class="layout"><aside><b>On this page</b><a href="#additional-checks-for-chapters-031040">Additional checks for Chapters 031–040</a><a href="#additional-checks-for-chapters-021030">Additional checks for Chapters 021–030</a><a href="#additional-checks-for-chapters-011020">Additional checks for Chapters 011–020</a><a href="#additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</a><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
 <main><div class="kicker">GitOps · Enterprise learning path</div>
 <p class="notice">Use isolated labs. Live testing and independent approval remain open.
 <a href="READINESS.html">Review coverage</a></p>
@@ -12,6 +12,46 @@
 <p><strong>2026-12-28 · 100 chapters · 20 modules</strong></p>
 <p><strong>Status — published curriculum with reviewed citations.</strong> The original integration shipped in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/6">PR #6</a>. The <a href="#chapter-source-review">chapter source review</a> documents the corrections merged in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/7">PR #7</a>. Publication and live operational acceptance are separate decisions.</p>
 <p><a href="index.html">Curriculum</a> · <a href="VALIDATION.html">Chapter evidence</a> · <a href="references.csv">Reference inventory</a></p>
+<h2 id="additional-checks-for-chapters-031040">Additional checks for Chapters 031–040</h2>
+<p><strong>2026-12-29 · <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/7aaae1d8a471f6183e23f0ecc1d993491e82794b">Starting revision 7aaae1d</a>.</strong> Reviewed the updated examples against 68 distinct sources. Retrieved topic-specific passages from 66 documentation pages and fetched the two linked Argo CD v3.6.7 CRDs. All eight Application and AppProject examples from Chapters 036, 037, 039 and 040 passed local schema checks. These results cover the specific claims and tests below. A reachable source alone cannot establish every technical assertion.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapters</th>
+<th>Reference and scope</th>
+<th>Observed outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>031–032</td>
+<td><a href="https://helm.sh/docs/topics/charts/">Helm values schemas</a> and lab-specific port bounds</td>
+<td>Rebuilt the chart from the chapter templates using Helm 3.22.2 and 4.3.3. Port 65535 rendered and 65536 failed. Ten negative cases passed on both versions.</td>
+</tr>
+<tr class="even">
+<td>033–034</td>
+<td><a href="https://helm.sh/docs/helm/helm_dependency_build/">Dependency lock</a>, <a href="https://helm.sh/docs/topics/registries/">OCI conventions</a> and <a href="https://helm.sh/docs/helm/helm_rollback/">rollback</a></td>
+<td>Rebuilt the local library and packaged its parent. A checksum for a different file failed the package comparison. Rendered upgrade and fault fixtures. Rejected tags and the sample registry with an explicit port. The checksum comparison requires independently trusted evidence for authenticity.</td>
+</tr>
+<tr class="odd">
+<td>035–036</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Service exposure</a> and <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Project permissions</a></td>
+<td>Verified four environments with 4, 4, 6 and 6 resources. Both the package checker and application trace rejected additional external IPs. The trace now checks names, API versions and exact selector values.</td>
+</tr>
+<tr class="even">
+<td>037–038</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/">RBAC</a>, <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_get/">Application lookup</a> and <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/">diff exit codes</a></td>
+<td>Argo CD CLI 3.6.7 validated the local policy and passed 40 access checks. Confirmed namespace flags in CLI help. Simulated clean, different and failed comparisons with exit codes 0, 42 and 20.</td>
+</tr>
+<tr class="odd">
+<td>039–040</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_sync/">Revision selection</a> and <a href="https://git-scm.com/docs/git-revert">Git revert</a></td>
+<td>21 synthetic sync conditions covered preflight and completion, including multiple responses, revision drift and unexpected configuration. Ten assessment cases passed. With both Helm versions a local revert reproduced the original Dev manifest byte for byte. The rehearsal checks the four expected kinds, namespace and single container.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Run <code>python scripts/test_gitops_helm.py</code> in an isolated trusted checkout with the tools listed in the earlier Helm review, plus cmp. The script runs lesson code. The two-version spot checks and separate upstream CRD validation above supplement that suite. The 10 template rejection cases and 40 access checks supersede the earlier counts of nine and 32.</p>
+<p><strong>Live work still open.</strong> No registry publication or signing, cluster installation, controller reconciliation, SSO, admission, live rollback, traffic recovery or disaster recovery exercise was performed in this pass. A successful render cannot establish those outcomes.</p>
 <h2 id="additional-checks-for-chapters-021030">Additional checks for Chapters 021–030</h2>
 <p><strong>2026-12-29 · <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/1b3ef4480999ac103e1f3320877d9ff242dab2b5">Starting revision 1b3ef44</a>.</strong> Targeted review of container evidence and Kubernetes delivery. Run <code>python scripts/test_gitops_delivery_examples.py</code> from a trusted checkout with the example checker dependencies, Bash, jq, curl and Python on PATH. The script extracts lesson code and runs 51 cases against local fixtures.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -1013,7 +1053,7 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <li>Rechecked all 1,024 final gate combinations. The Chapter 099 timeline passed at a two-minute recovery gap and blocked graduation at seven minutes against a five-minute target.</li>
 </ul>
 <h2 id="reference-coverage">Reference coverage</h2>
-<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The additional 001–010 checks added seven citations including one new destination, bringing the total to 1,516 citations and 584 distinct URLs. The 011–020 pass added 11 citations to existing sources for a total of 1,527 citations across 584 URLs. Chapters 021–030 added 13 citations, bringing the total to 1,540 citations across 586 URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
+<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The additional 001–010 checks added seven citations including one new destination, bringing the total to 1,516 citations and 584 distinct URLs. The 011–020 pass added 11 citations to existing sources for a total of 1,527 citations across 584 URLs. Chapters 021–030 added 13 citations, bringing the total to 1,540 citations across 586 URLs. The 031–040 pass added five citations for a total of 1,545 citations across 587 URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr class="header">
@@ -1025,7 +1065,7 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <tbody>
 <tr class="odd">
 <td>Web reader</td>
-<td style="text-align: right;">570</td>
+<td style="text-align: right;">571</td>
 <td>Retrieved source content, including replacement destinations</td>
 </tr>
 <tr class="even">
@@ -1570,4 +1610,4 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <p>Review the exact revision before publishing updates. After deployment, verify routes on the live site. The chapter tracker retains the open runtime checks, including native tooling, cloud identity, admission, secret rotation, paging, rollback, restore, writer fencing and regional recovery. Documentation review does not certify those operations.</p>
 </div><footer><a href="index.html">All 100 chapters</a> ·
 <a href="VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7aaae1d8a471f6183e23f0ecc1d993491e82794b/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/c9db475e481de4ea4f909123b2cd06e3f4927b89/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>

@@ -188,7 +188,9 @@ read -r -p "Reviewed Git commit: " revision
 [[ "$revision" =~ ^[0-9a-f]{40}$ &amp;&amp; "$repo" =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+\.git$ ]] || exit 1
 verify_target() {
   lab_argo app get "$app" --app-namespace argocd --refresh -o json |
-    jq -e --arg repo "$repo" --arg rev "$revision" '
+    jq -se --arg repo "$repo" --arg rev "$revision" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["destination","project","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == "demo-app-dev" and .metadata.namespace == "argocd" and
       .metadata.deletionTimestamp == null and
       ((.metadata.ownerReferences // []) | length) == 0 and
@@ -220,7 +222,7 @@ review_diff() {
 lab_argo app get "$app" --app-namespace argocd
 lab_argo app resources "$app" --app-namespace argocd
 review_diff</code></pre>
-<p>This deliberately strict check stops on extra source or sync settings. Investigate any failure, including defaults added by your installation. A successful return permits review only. If no change is needed, skip the sync. Check image provenance, chart version, selectors, hooks, resource ownership and deletion candidates. Reject any unexpected namespace, Secret, RBAC, cluster-scoped or destructive change. A refreshed comparison does not lock the Application against concurrent edits.</p>
+<p>Require one Application response and reject unreviewed spec fields, including a custom revisionHistoryLimit or additional information fields. This deliberately strict check stops on extra source or sync settings. Investigate any failure, including defaults added by your installation. A successful return permits review only. If no change is needed, skip the sync. Check image provenance, chart version, selectors, hooks, resource ownership and deletion candidates. Reject any unexpected namespace, Secret, RBAC, cluster-scoped or destructive change. A refreshed comparison does not lock the Application against concurrent edits.</p>
 <h2 id="10-lab-d--manual-synchronization">10. Lab D — Manual synchronization</h2>
 <p>Only after the diff and exact commit have been approved, run the following block. A site enforcing <code>application.sync.requireOverridePrivilegeForRevisionSync</code> can require an additional privilege for explicit revisions. The Chapter 037 Dev role lacks override permission. If denied, stop and use the authorized release workflow. Do not broaden the role or fall back to syncing a moving branch.</p>
 <pre class="bash" tabindex="0"><code>read -r -p "Retype approved commit to sync Dev: " confirm_sha
@@ -229,11 +231,12 @@ review_diff || exit 1
 read -r -p "Type sync after reviewing this exact diff: " decision
 [[ "$decision" == sync ]] || exit 1
 verify_target || exit 1
-lab_argo app sync "$app" --app-namespace argocd --revision "$revision" --timeout 300
-lab_argo app wait "$app" --app-namespace argocd --operation --sync --health --timeout 300
+lab_argo app sync "$app" --app-namespace argocd --revision "$revision" --timeout 300 || exit 1
+lab_argo app wait "$app" --app-namespace argocd --operation --sync --health --timeout 300 || exit 1
 verify_target || exit 1
 lab_argo app get "$app" --app-namespace argocd -o json |
-  jq -e --arg rev "$revision" '
+  jq -se --arg rev "$revision" '
+    select(length == 1) | .[0] |
     .status.operationState.phase == "Succeeded" and
     .status.operationState.operation.sync.revision == $rev and
     .status.operationState.syncResult.revision == $rev and
@@ -653,4 +656,4 @@ Decision: PASS / NOT READY / NOT TESTED</code></pre>
 <p><a href="038-argocd-cli-ui-authentication-repository-connectivity.html">← Previous · 038</a> · <a href="../index.html">GitOps index</a> · <a href="040-argocd-installation-application-operations-recovery-capstone.html">Next · 040 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7aaae1d8a471f6183e23f0ecc1d993491e82794b/gitops/08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/c9db475e481de4ea4f909123b2cd06e3f4927b89/gitops/08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md">Markdown source</a></footer></main></div></body></html>
