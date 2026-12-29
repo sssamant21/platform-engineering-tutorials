@@ -25,7 +25,9 @@ class Tests(unittest.TestCase):
     def test_cooldown(self):
         a=Alerts({"cpu":Rule()},30);a.evaluate(self.sample(80));self.assertEqual(a.evaluate(self.sample(80,30))[0]["transition"],"repeat")
     def test_hysteresis(self):
-        a=Alerts({"cpu":Rule()});a.evaluate(self.sample(95));self.assertEqual(a.evaluate(self.sample(72,1)),[])
+        a=Alerts({"cpu":Rule()});a.evaluate(self.sample(95));self.assertEqual(a.evaluate(self.sample(72,1))[0]["severity"],"warning")
+        with self.assertRaises(ValueError):
+            a.evaluate(self.sample(95,0))
         self.assertEqual(a.evaluate(self.sample(69,2))[0]["severity"],"ok")
     def test_escalation(self):
         a=Alerts({"cpu":Rule()});a.evaluate(self.sample(80));self.assertEqual(a.evaluate(self.sample(95,1))[0]["severity"],"critical")

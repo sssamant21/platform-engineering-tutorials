@@ -49,4 +49,4 @@ Replace placeholders with **authorized** scopes. AWS uses the active boto3 crede
 
 ## Validation status
 
-Files are published. The Python unit tests, live cloud integration, security review and CI pipeline **have not been run by publication**. A test result must be recorded only after independent execution.
+Local Linux checks passed 17 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

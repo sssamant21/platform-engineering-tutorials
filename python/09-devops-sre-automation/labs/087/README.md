@@ -67,4 +67,4 @@ jobs:
 
 Pin action SHAs before enabling. No credentials or production systems are needed for tests.
 
-**Validation status:** The repository contains standalone code and test files. Offline code was also independently prototyped in a working container with 24 passing tests; the final committed version should be executed again in CI. Prometheus listener, OTEL integration and production monitoring are not live-validated.
+Local Linux checks passed 24 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

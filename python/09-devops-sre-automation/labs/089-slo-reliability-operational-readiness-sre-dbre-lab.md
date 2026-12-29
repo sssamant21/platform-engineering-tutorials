@@ -103,4 +103,4 @@ Use `readiness` to require fresh telemetry, tested rollback, assigned owner, pag
 
 **Pass target:** ≥90/100, independently executed tests and an operator-reviewed incident/release runbook.
 
-**Validation:** GitHub source and tests are published; committed runtime tests, CI and real telemetry integration have not been executed during publication.
+Local Linux checks passed 34 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

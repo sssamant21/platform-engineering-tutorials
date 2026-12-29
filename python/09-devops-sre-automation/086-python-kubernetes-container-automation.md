@@ -37,6 +37,8 @@ Build a read-only Kubernetes and Docker inventory tool with Kubernetes Python cl
 
 [Hands-on lab](labs/086-kubernetes-container-automation-sre-devops-dbre-lab.md) | [Standalone project](labs/086/README.md)
 
+The record cap limits distinct results kept in memory. Checking for an extra distinct result can fetch another page. Repeated records and SDK retries still consume time. Set a separate deadline for the whole job and treat any partial inventory as unsafe for removal decisions.
+
 ## Architecture
 
 ```text
@@ -56,7 +58,7 @@ This lab is **read-only** and its default execution uses injected fake clients. 
 
 ## 1. Kubernetes client and authentication
 
-Install the official `kubernetes` Python package. For local approved use, `config.load_kube_config(context=...)` reads kubeconfig; in Pods, `config.load_incluster_config()` uses a mounted service account. In production use a dedicated service account with narrowly scoped `get/list/watch` verbs and namespace restrictions. Avoid cluster-admin, long-lived static tokens and arbitrary context selection. Kubernetes RBAC is enforced by the API server, not by CLI dry-run. Never log kubeconfig, tokens or certificate private keys.
+Install the official `kubernetes` Python package. For local approved use, `config.load_kube_config(context=...)` reads kubeconfig; in Pods, `config.load_incluster_config()` uses a mounted service account. Use only trusted kubeconfig files. The live lab requires either an explicit context or `--in-cluster`. Its namespaced Role needs only `list` on core `pods` and `apps` group `deployments`. Add `watch` or `get` only for separate features that use those verbs. Avoid cluster-admin, long-lived static tokens and arbitrary context selection. Kubernetes RBAC is enforced by the API server, not by CLI dry-run. Never log kubeconfig, tokens or certificate private keys.
 
 Python Kubernetes client versions generally follow Kubernetes API release lines; validate compatibility with the server. Some client calls are synchronous; do not block an `asyncio` event loop with them without appropriate thread offloading.
 
@@ -69,6 +71,8 @@ For Pods inspect `metadata.name`, `status.phase`, container statuses, readiness 
 ## 3. Docker SDK
 
 `docker.from_env()` connects to the configured Docker daemon and `client.containers.list(all=True)` enumerates containers. Docker socket access is highly privileged and often effectively root-equivalent. Never mount `/var/run/docker.sock` into an untrusted workload or expose it over unauthenticated TCP. Use Docker SDK only on authorized local hosts; Kubernetes production workloads should be inspected through Kubernetes APIs rather than assuming Docker is the node runtime. Modern Kubernetes uses CRI runtimes such as containerd.
+
+The exercise marks a terminating Pod unhealthy even if a previous Ready condition remains. Its conservative Deployment check requires a positive desired count and equal total, updated, ready and available counts for an observed generation. A valid scale-to-zero or a rolling update with surge can fail this local policy. Docker `running` describes process state only. Verify the daemon selected by `docker.from_env()`, which can be remote.
 
 ## 4. Watch streams and resourceVersion
 
@@ -98,7 +102,7 @@ Dry-run must not initialize a network client or perform API calls. Read-only inv
 
 | Signal | Investigate | Response |
 |---|---|---|
-| 403 Forbidden | service-account RBAC and namespace | Request approved get/list/watch only |
+| 403 Forbidden | service-account RBAC and namespace | Check list on pods and deployments |
 | Pod Running, not Ready | probes, container statuses, dependencies | Inspect events and application logs |
 | Deployment stalled | generation, updated/ready/available replicas | Check scheduling, probes, quota and PDB |
 | 410 Gone | expired continue token / resourceVersion | Re-list and restart bounded watch |
@@ -123,4 +127,4 @@ Dry-run must not initialize a network client or perform API calls. Read-only inv
 
 [Chapter 086 lab](labs/086-kubernetes-container-automation-sre-devops-dbre-lab.md) provides actual source files, deterministic fake clients, offline tests, optional live read-only adapters, incident simulations, runbooks and a 100-point assessment. Tests and live integration are not assumed executed merely because files were published.
 
-**Next proposed:** Chapter 087 — Python Infrastructure Monitoring, Metrics and Alert Automation.
+**Next** Chapter 087 — Python Infrastructure Monitoring, Metrics and Alert Automation.

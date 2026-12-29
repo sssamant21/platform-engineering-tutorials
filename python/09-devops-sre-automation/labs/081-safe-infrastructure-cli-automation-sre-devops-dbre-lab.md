@@ -45,8 +45,15 @@ class TransientError(Exception): pass
 def load_config(path):
     if not path.is_file() or path.stat().st_size > 4096:
         raise ValueError("invalid config size or path")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if set(data) != {"target","desired_state","generation"}:
+    with path.open("rb") as stream:
+        raw = stream.read(4097)
+    if len(raw)>4096:
+        raise ValueError("configuration too large")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except RecursionError:
+        raise ValueError("configuration too deep") from None
+    if not isinstance(data,dict) or set(data) != {"target","desired_state","generation"}:
         raise ValueError("unexpected keys")
     target = data["target"]
     if not isinstance(target,str) or not 1 <= len(target) <= 40:
@@ -82,7 +89,7 @@ def plan(workspace, config):
             "current_sha256":hashlib.sha256(current).hexdigest() if current is not None else None}
 
 def apply(workspace, config, approved=False):
-    if not approved:
+    if approved is not True:
         raise PolicyError("explicit --apply required")
     result = plan(workspace,config)
     if result["action"] == "noop":
@@ -134,7 +141,7 @@ def main(argv=None):
     parser.add_argument("--config",type=Path)
     subs = parser.add_subparsers(dest="command",required=True)
     subs.add_parser("plan")
-    apply_cmd = subs.add_parser("apply")
+    apply_cmd = subs.add_parser("apply",allow_abbrev=False)
     apply_cmd.add_argument("--apply",action="store_true")
     subs.add_parser("status")
     probe_cmd = subs.add_parser("probe")
@@ -216,6 +223,10 @@ class TestInfraCLI(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_config(self.path)
     def test_invalid_state(self):
+        for raw in ("null", "[]", "42"):
+            self.path.write_text(raw)
+            with self.assertRaises(ValueError):
+                load_config(self.path)
         self.cfg["desired_state"]="delete"
         self.path.write_text(json.dumps(self.cfg))
         with self.assertRaises(ValueError):

@@ -72,9 +72,11 @@ OpenTelemetry Python uses `opentelemetry-api` for instrument interfaces and `ope
 
 ## 5. Thresholds, hysteresis and deduplication
 
-Single-sample CPU thresholds cause noisy paging. Use warning/critical thresholds, sustained windows, hysteresis, cooldown and deduplication. Example: warning at 75%, critical at 90%, clear below 70%. The lab's in-process alert engine sends a state-change event immediately, suppresses repeats during a cooldown, and sends a recovery event on clear. This is **not durable distributed alert routing**; production deduplication should be handled by Alertmanager or an incident-management platform with persisted state and grouping.
+Single-sample CPU thresholds cause noisy paging. Use warning/critical thresholds, sustained windows, hysteresis, cooldown and deduplication. Example: warning at 75%, critical at 90%, clear at or below 70%. The lab's in-process alert engine sends a state-change event immediately, suppresses repeats during a cooldown, and sends a recovery event on clear. This is **not durable distributed alert routing**; production deduplication should be handled by Alertmanager or an incident-management platform with persisted state and grouping.
 
 Correlate metrics before paging: high CPU with normal latency might be expected; elevated error rate and burn rate should generally be higher priority.
+
+Try CPU samples of 95%, 72% and 70% in time order. The lab moves from critical to warning to OK. A fresh 72% reading from OK stays OK. The cooldown suppresses repeats only. The exporter retains its last values after a failed sample, so check the last-success timestamp and sample error counter before trusting a gauge.
 
 ## 6. SLOs and error budgets
 
@@ -126,4 +128,4 @@ Host CPU/disk alone cannot diagnose these systems. Use service-level telemetry a
 
 The [executable lab](labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.md) includes actual Python source, offline unit tests, Prometheus and OTEL examples, incident drills and a 100-point assessment. Runtime validation is separately recorded; no production exporter is started during publication.
 
-**Next proposed:** Chapter 088 — Python Incident Response, Diagnostics and Automated Remediation.
+**Next** Chapter 088 — Python Incident Response, Diagnostics and Automated Remediation.

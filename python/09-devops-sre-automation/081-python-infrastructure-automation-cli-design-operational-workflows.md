@@ -48,6 +48,8 @@ A production automation tool should expose a clear desired state, preconditions,
 ## 2. argparse and CLI contracts
 Use `ArgumentParser` with subcommands such as `plan`, `apply` and `status`. Document exit codes: 0 success, 2 usage/configuration error, 3 policy violation, 4 transient dependency failure, 5 operation failed. Prefer explicit `--apply` for mutation; default to dry-run. Keep stdout machine-readable and diagnostics on stderr where appropriate. Support `--json`, `--timeout`, `--max-attempts` and scoped targets; validate bounds.
 
+The lab accepts only the full `--apply` flag. By default, argparse accepts unambiguous long-option prefixes, so disable abbreviation on the parser that owns an approval flag. Exit status 3 for a missing approval is a convention of this CLI. Use a private, single-writer workspace.
+
 ## 3. subprocess safety
 Use `subprocess.run(["program", "arg", ...], shell=False, check=True, timeout=...)` with an explicit allowlist and a controlled environment. Do not pass user input into shell strings, `shell=True`, `eval`, or `os.system`. Avoid executing untrusted binaries via `PATH`; in production use a reviewed absolute executable path. Limit stdout/stderr capture and redact secrets. `timeout` terminates the direct child; process groups and descendants may need separate platform-specific cleanup. A subprocess can partially mutate state before timing out: reconcile postconditions before retry.
 
@@ -122,4 +124,4 @@ Retry only known transient conditions, using capped exponential backoff, jitter 
 ## 13. Lab and assessment
 [Chapter 081 — Safe Infrastructure CLI Automation SRE/DevOps/DBRE Lab](labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.md) includes executable `argparse` CLI, JSON config, safe subprocess execution, atomic file reconciliation, dry-run, structured logging, bounded retry, automated tests, incident drills and a 100-point assessment. No cloud or production access is required.
 
-**Next proposed:** Chapter 082 — Python Operating System, Process and Service Automation.
+**Next** Chapter 082 — Python Operating System, Process and Service Automation.

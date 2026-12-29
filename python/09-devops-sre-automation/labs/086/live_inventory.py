@@ -4,15 +4,18 @@ Never print credentials, kubeconfig, raw API errors or container environment.
 """
 import argparse
 import json
-from inventory import limited,pod_records,deployment_records,docker_records
+from inventory import _namespace,limited,pod_records,deployment_records,docker_records
 
 def collect(namespace: str, *, use_docker: bool=False, in_cluster: bool=False,
             context: str | None=None, max_records: int=100) -> dict:
+    _namespace(namespace)
+    if in_cluster == bool(context):
+        raise ValueError("choose exactly one credential source")
     from kubernetes import client,config
     if in_cluster:
         config.load_incluster_config()
     else:
-        config.load_kube_config(context=context)
+        config.load_kube_config(context=context,persist_config=False)
     api_client=client.ApiClient()
     docker_client=None
     try:
@@ -28,11 +31,13 @@ def collect(namespace: str, *, use_docker: bool=False, in_cluster: bool=False,
             docker_client=docker.from_env()
         return limited(records(),max_records)
     finally:
-        if docker_client is not None: docker_client.close()
-        api_client.close()
+        try:
+            if docker_client is not None: docker_client.close()
+        finally:
+            api_client.close()
 
 def main(argv=None):
-    parser=argparse.ArgumentParser(description="Approved read-only Kubernetes/Docker inventory")
+    parser=argparse.ArgumentParser(allow_abbrev=False,description="Approved read-only Kubernetes/Docker inventory")
     parser.add_argument("--namespace",required=True)
     parser.add_argument("--context")
     parser.add_argument("--in-cluster",action="store_true")
@@ -40,6 +45,14 @@ def main(argv=None):
     parser.add_argument("--max-records",type=int,default=100)
     parser.add_argument("--allow-live",action="store_true")
     args=parser.parse_args(argv)
+    try:
+        _namespace(args.namespace)
+    except ValueError:
+        parser.error("invalid namespace")
+    if args.in_cluster and args.context is not None:
+        parser.error("choose only one credential source")
+    if args.allow_live and not (args.in_cluster or args.context):
+        parser.error("live reads require --context or --in-cluster")
     if not 1<=args.max_records<=1000:
         parser.error("max-records must be 1..1000")
     if not args.allow_live:

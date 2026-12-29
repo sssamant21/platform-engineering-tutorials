@@ -13,6 +13,14 @@ ID=re.compile(r"^INC-[0-9]{4,12}$")
 NAME=re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 ACTION="write-sandbox-incident-marker"
 
+def finite(value):
+    if type(value) not in (int,float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
 @dataclass(frozen=True)
 class Resource:
     service:str
@@ -32,9 +40,9 @@ class Metrics:
     disk:float
     observed_at:float
     def validate(self,now,max_age=300):
-        if any(not math.isfinite(x) or not 0<=x<=100 for x in (self.cpu,self.memory,self.disk)):
+        if any(not finite(x) or not 0<=x<=100 for x in (self.cpu,self.memory,self.disk)):
             raise PolicyError("invalid utilization")
-        if not math.isfinite(self.observed_at) or not now-max_age<=self.observed_at<=now:
+        if not finite(now) or not finite(max_age) or max_age<=0 or not finite(self.observed_at) or not now-max_age<=self.observed_at<=now:
             raise PolicyError("stale or future monitoring sample")
 
 @dataclass(frozen=True)
@@ -85,7 +93,7 @@ def assess(resources,metrics,outcomes,checks,incident_id,service,now,*,target=.9
     metrics.validate(now)
     inv=inventory(resources,service)
     reliability=slo(outcomes,target)
-    if any(type(checks.get(k)) is not bool for k in REQUIRED):
+    if not isinstance(checks,dict) or any(type(checks.get(k)) is not bool for k in REQUIRED):
         reasons=["missing-readiness-evidence"]
     else:
         reasons=[k for k in REQUIRED if not checks[k]]
@@ -115,13 +123,16 @@ def _audit(root,event):
 def apply_marker(plan,root,*,apply=False,approval_digest=None,approver=None,expires=None,now=None):
     plan.validate()
     digest=plan.digest()
+    if type(apply) is not bool:
+        raise PolicyError("invalid apply flag")
     if not apply:
         return {"status":"dry-run","plan_digest":digest,"mutations":0,"network_calls":0}
     current=time.time() if now is None else now
     if (approval_digest!=digest or not isinstance(approver,str) or not NAME.fullmatch(approver)
-            or expires is None or not math.isfinite(expires)
-            or not current<=expires<=current+3600):
+            or expires is None or not finite(expires)
+            or not finite(current) or not current<expires<=current+3600):
         raise PolicyError("simulated approval rejected")
+    if Path(root).is_symlink():raise PolicyError("sandbox symlink forbidden")
     root=Path(root).resolve(strict=True)
     if not root.is_dir():raise PolicyError("sandbox missing")
     marker=root/(plan.incident_id+"-"+plan.service+".marker")
@@ -131,7 +142,7 @@ def apply_marker(plan,root,*,apply=False,approval_digest=None,approver=None,expi
     except FileExistsError:
         try: previous=json.loads(marker.read_text(encoding="utf-8"))
         except (OSError,ValueError) as exc:raise PolicyError("unknown previous outcome") from exc
-        if previous.get("plan_digest")!=digest:raise PolicyError("idempotency conflict")
+        if not isinstance(previous,dict) or previous.get("plan_digest")!=digest:raise PolicyError("idempotency conflict")
         _audit(root,{"event":"duplicate","incident_id":plan.incident_id,"plan_digest":digest,"actor":approver})
         return {"status":"already-applied","plan_digest":digest}
     with os.fdopen(fd,"w",encoding="utf-8") as stream:
@@ -152,13 +163,14 @@ def fixtures(now=1000.0,failures=0,pressure=False):
     return resources,metrics,outcomes,checks
 
 def main(argv=None):
-    p=argparse.ArgumentParser(description="Offline SRE capstone; sandbox-only apply")
+    p=argparse.ArgumentParser(allow_abbrev=False,description="Offline SRE capstone; sandbox-only apply")
     p.add_argument("--incident",default="INC-1001")
     p.add_argument("--service",default="postgres-health")
     p.add_argument("--failures",type=int,default=0)
     p.add_argument("--pressure",action="store_true")
-    p.add_argument("--dry-run",action="store_true")
-    p.add_argument("--apply",action="store_true")
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run",action="store_true")
+    mode.add_argument("--apply",action="store_true")
     p.add_argument("--sandbox",type=Path)
     p.add_argument("--approval-digest")
     p.add_argument("--approver")

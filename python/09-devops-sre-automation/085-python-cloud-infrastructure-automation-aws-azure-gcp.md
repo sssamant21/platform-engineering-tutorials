@@ -10,6 +10,9 @@ Represent two book suppliers with different field names. Write adapters so both 
 from collections.abc import Mapping
 
 def unpack(row: Mapping, title_key, count_key):
+    if (not isinstance(row, Mapping) or not isinstance(row.get(title_key), str)
+            or count_key not in row):
+        raise ValueError("Missing or invalid field")
     title = row[title_key].strip()
     count = row[count_key]
     if not title or type(count) is not int or count < 0:
@@ -60,7 +63,7 @@ Inventory is not remediation. Treat every account, subscription, project and reg
 
 ## 2. AWS boto3
 
-`boto3.Session(profile_name=..., region_name=...)` uses the standard AWS credential-provider chain; in CI prefer role assumption or workload identity instead of long-lived static access keys. Verify the AWS account with STS `GetCallerIdentity` when permitted, and scope the role's IAM policy to the required read operations. EC2 `describe_instances` supports `NextToken` pagination and `MaxResults` with caveats depending on filters. The lab enumerates EC2 instance IDs using the `describe_instances` paginator. Real AWS quotas and throttling differ by API. Set `botocore.config.Config(retries={"mode":"standard","total_max_attempts":3},connect_timeout=3,read_timeout=10)` and understand that SDK retries are already enabled; avoid stacking unbounded application retries.
+`boto3.Session(profile_name=..., region_name=...)` uses the standard AWS credential-provider chain; in CI prefer role assumption or workload identity instead of long-lived static access keys. Use STS `GetCallerIdentity` to compare the active account and ARN with the approved scope. This call needs no IAM grant. For EC2 inventory, `ec2:DescribeInstances` uses `Resource: *`. Restrict the role, account and permitted regions separately. The lab does not enforce an account allowlist. EC2 `describe_instances` supports `NextToken` pagination and `MaxResults` with caveats depending on filters. The lab enumerates EC2 instance IDs using the `describe_instances` paginator. Real AWS quotas and throttling differ by API. Set `botocore.config.Config(retries={"mode":"standard","total_max_attempts":3},connect_timeout=3,read_timeout=10)` and understand that SDK retries are already enabled; avoid stacking unbounded application retries.
 
 In a botocore `Config` object, `total_max_attempts=3` allows the initial request and up to two retries for one SDK operation. In that same object `max_attempts=3` allows three retries after the initial request. The shared AWS configuration file and `AWS_MAX_ATTEMPTS` count the initial call. Each page can require another request, so budget the entire scan separately.
 
@@ -70,7 +73,9 @@ Use `DefaultAzureCredential` locally or in approved workloads; in production pre
 
 ## 4. Google Cloud SDK
 
-Use Application Default Credentials with Workload Identity Federation or attached workload identity; avoid exported service-account keys. The `google-cloud-resource-manager` v3 `ProjectsClient` supports `search_projects` with a `SearchProjectsRequest` and iterable pager. Project search visibility depends on caller permissions and hierarchy. **This lab uses project inventory rather than VM inventory on GCP**; normalize record types accordingly. Use `google.auth.default()` for identity troubleshooting without printing tokens. Set per-call timeouts and API retry policies and test organization/folder visibility.
+Use Application Default Credentials with Workload Identity Federation or attached workload identity; avoid exported service-account keys. The `google-cloud-resource-manager` v3 `ProjectsClient` uses `list_projects` with `parent="organizations/123456"` and an iterable pager. Grant `resourcemanager.projects.list` on the approved parent. This lists direct child projects only. Projects inside folders require a separate, authorized traversal. **This lab uses project inventory rather than VM inventory on GCP**; normalize record types accordingly. Use `google.auth.default()` for identity troubleshooting without printing tokens. Set per-call timeouts and API retry policies and test organization/folder visibility.
+
+The record cap limits distinct results kept in memory. Checking for an extra distinct result can fetch another page. Repeated records and SDK retries still consume time. Set a separate deadline for the whole job and treat any partial inventory as unsafe for removal decisions.
 
 ## 5. Pagination, memory and consistency
 
@@ -109,7 +114,7 @@ Read-only inventory is naturally non-mutating but not necessarily repeatable: re
 |---|---|---|
 | AWS AccessDenied | IAM policy, SCP, wrong role/account | Check caller identity and approved role; do not bypass |
 | Azure 403 | Wrong tenant, subscription or RBAC | Check token audience and Reader scope |
-| GCP PermissionDenied | IAM role or hierarchy visibility | Verify ADC identity and project search permissions |
+| GCP PermissionDenied | IAM role or hierarchy visibility | Verify ADC identity and project list permissions on the parent |
 | Missing resources | Pagination, filters, eventual consistency | Check scan completeness and next tokens |
 | 429/Throttling | Too much concurrency | Respect Retry-After, cap scan rate |
 | Expired token | Identity provider/rotation | Refresh credential through supported chain |
@@ -135,4 +140,4 @@ Read-only inventory is naturally non-mutating but not necessarily repeatable: re
 
 ## 13. Lab, validation and assessment
 
-The [lab](labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.md) provides **standalone** Python modules, requirements, deterministic fake SDK clients, unit tests, a CLI and a 100-point assessment. It exercises real boto3/Azure/GCP adapter call shapes against mocked clients, without cloud credentials. Live provider integration is optional and not executed by publication. **Next proposed:** Chapter 086 — Python Kubernetes and Container Automation.
+The [lab](labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.md) provides **standalone** Python modules, requirements, deterministic fake SDK clients, unit tests, a CLI and a 100-point assessment. It exercises real boto3/Azure/GCP adapter call shapes against mocked clients, without cloud credentials. Live provider integration is optional and not executed by publication. **Next** Chapter 086 — Python Kubernetes and Container Automation.

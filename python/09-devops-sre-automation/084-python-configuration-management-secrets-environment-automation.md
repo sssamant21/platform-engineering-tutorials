@@ -91,6 +91,8 @@ Do not dump the full environment to logs. An unset variable differs from an empt
 
 `pydantic-settings` integrates environment-based settings with Pydantic v2 validation. `BaseSettings` normally applies its own source precedence (initialization arguments before environment, dotenv, file secrets and defaults); this chapter's executable loader explicitly merges sources before calling a `BaseModel` so that the policy is visible and testable. Use `ConfigDict(extra="forbid")`, `Field` bounds, `Literal` environment allowlists, `AnyUrl` or custom endpoint validation and `SecretStr` for sensitive values. `SecretStr` masks routine representations but does **not** encrypt data or guarantee secrets cannot leak; never serialize raw values.
 
+The lab merges ordinary values explicitly, then validates them with a Pydantic model. Numeric strings from the environment can be converted. The endpoint check is a syntax policy only. Before any network use, independently authorize the host and destination. Only the fingerprint and list of changed keys reflect an endpoint change in the output. The synthetic token belongs to a separate model.
+
 ## 5. Secrets lifecycle
 
 Secrets must be supplied through an approved provider in production (AWS Secrets Manager, Azure Key Vault, HashiCorp Vault, Kubernetes external-secret integration or equivalent). Apply least-privilege IAM/RBAC, scoped identities, short TTLs, rotation, revocation, audit logging and startup fail-closed behavior. Never commit secrets, tokens or production DSNs. File-mounted secrets should have restrictive permissions, a known ownership model and atomic rotation; symlink changes and inode replacement require careful reloading. Avoid printing secret bytes or embedding credentials in URLs.
@@ -171,4 +173,4 @@ Track `config_load_success_total`, `config_validation_failure_total`, last succe
 
 The [lab](labs/084-configuration-secrets-environment-automation-sre-dbre-lab.md) supplies TOML/YAML examples, `pydantic` v2, `pydantic-settings` v2, an `argparse` CLI, explicit source precedence, redacted JSON output, secret handling, 20+ automated tests, incident exercises, runbooks and a 100-point assessment. Runtime execution and production provider integration are separate validation steps.
 
-**Next proposed:** Chapter 085 — Python Cloud Infrastructure Automation with AWS, Azure and GCP.
+**Next** Chapter 085 — Python Cloud Infrastructure Automation with AWS, Azure and GCP.

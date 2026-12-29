@@ -3,6 +3,7 @@
 No network calls, shell execution, service restarts or production mutations.
 """
 from __future__ import annotations
+import math
 import argparse
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -20,6 +21,15 @@ MAX_EVIDENCE = 20
 
 class PolicyError(ValueError):
     pass
+
+def finite(value):
+    if type(value) not in (int,float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
 
 @dataclass(frozen=True)
 class Signal:
@@ -50,12 +60,14 @@ class Plan:
         return hashlib.sha256(canonical.encode()).hexdigest()
 
 def correlate(signals: list[Signal], now: float, max_age: float = 300) -> str:
-    if len(signals) > MAX_EVIDENCE or max_age <= 0:
+    if not finite(now) or not finite(max_age) or len(signals) > MAX_EVIDENCE or max_age <= 0:
         raise PolicyError("invalid evidence budget")
     fresh = {}
     for signal in signals:
         if signal.kind not in ("disk_percent", "error_rate", "cpu_percent"):
             raise PolicyError("unexpected diagnostic kind")
+        if signal.kind in fresh or not finite(signal.observed_at) or not finite(signal.value):
+            raise PolicyError("duplicate or invalid signal")
         if not (0 <= signal.value <= 100):
             raise PolicyError("diagnostic out of range")
         if not (now - max_age <= signal.observed_at <= now):
@@ -75,6 +87,7 @@ def synthetic_diagnostics(now: float) -> list[Signal]:
     ]
 
 def _safe_root(root: Path) -> Path:
+    if root.is_symlink(): raise PolicyError("sandbox symlink forbidden")
     root = root.resolve(strict=True)
     if not root.is_dir() or root.is_symlink():
         raise PolicyError("invalid sandbox directory")
@@ -98,13 +111,15 @@ def execute(plan: Plan, root: Path, *, apply: bool = False,
             approval_expires: float | None = None, now: float | None = None) -> dict:
     plan.validate()
     digest = plan.digest()
+    if type(apply) is not bool:
+        raise PolicyError("invalid apply flag")
     if not apply:
         return {"status": "dry-run", "action": plan.action, "plan_digest": digest,
                 "incident_id": plan.incident_id, "service": plan.service,
                 "network_calls": 0, "mutations": 0}
     current = time.time() if now is None else now
     if (approval_digest != digest or not approver or not IDENTIFIER.fullmatch(approver)
-            or approval_expires is None or not current <= approval_expires <= current + 3600):
+            or not finite(current) or not finite(approval_expires) or not current < approval_expires <= current + 3600):
         raise PolicyError("missing, invalid or expired simulated approval")
     root = _safe_root(root)
     marker = root / (plan.incident_id + "-" + plan.service + ".marker")
@@ -119,7 +134,7 @@ def execute(plan: Plan, root: Path, *, apply: bool = False,
             existing = json.loads(marker.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise PolicyError("unverifiable prior action") from exc
-        if existing.get("plan_digest") != digest:
+        if not isinstance(existing,dict) or existing.get("plan_digest") != digest:
             raise PolicyError("idempotency conflict")
         audit(root, {"incident_id": plan.incident_id, "event": "duplicate",
                      "plan_digest": digest, "actor": approver})
@@ -138,10 +153,10 @@ def execute(plan: Plan, root: Path, *, apply: bool = False,
     return {"status": "applied", "plan_digest": digest, "marker": marker.name}
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Sandbox-only incident response")
+    parser = argparse.ArgumentParser(allow_abbrev=False,description="Sandbox-only incident response")
     parser.add_argument("--incident", default="INC-1001")
     parser.add_argument("--service", default="postgres-health")
-    parser.add_argument("--sandbox", type=Path, default=Path("."))
+    parser.add_argument("--sandbox", type=Path)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--approval-digest")
     parser.add_argument("--approver")
@@ -149,6 +164,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     now = time.time()
     try:
+        if args.apply and args.sandbox is None: raise PolicyError("sandbox required")
         rationale = correlate(synthetic_diagnostics(now), now)
         plan = Plan(args.incident, args.service, ALLOWED_ACTION, rationale)
         result = execute(plan, args.sandbox, apply=args.apply,

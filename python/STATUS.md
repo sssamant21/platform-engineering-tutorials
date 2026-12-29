@@ -103,9 +103,13 @@ PostgreSQL 16.2 ran on loopback with temporary credentials and separate disposab
 
 ### Automation and reliability · Chapters 081–090
 
-All ten worked examples matched their expected output. The ten lab suites passed 258 tests. Ran 32 local commands including a rejected unapproved apply, a temporary workspace change, repeated scheduling, offline cloud and Kubernetes inventories, metrics output and advisory release decisions. Missing burn-window evidence blocks readiness. A 99% target with one failure in 100 now gives exactly zero remaining budget. The Chapter 090 exercise pauses at zero by design.
+The [section register](quality/automation.csv) maps 160 lesson sections, 94 lab sections, 30 project README sections and the photo planner to 96 distinct documentation URLs. The register separates source review, course policy and local execution. It covers sections, not individual assertions or live certification.
 
-The in-memory photo planner passed eight tests, including destination collisions and a second pass after simulated moves. No user files were moved. No live cloud, cluster or production remediation operations were performed. These checks used CPython 3.12.16 on Linux. Windows and macOS remain untested.
+On Linux with CPython 3.12.16, all ten worked outputs matched, 258 lab tests and eight photo-planner tests passed, and the planner printed the expected transcript. The 32 local command checks included 30 CLI invocations, an environment override and a loopback exporter with a successful scrape. Ten workflow examples parsed and their shell syntax and referenced inputs were checked locally.
+
+The scheduler rechecks the lease with a fresh timestamp and unique attempt ID. Configuration drift still reports an endpoint change without printing its value. Google Cloud inventory lists direct children of the specified organization. Kubernetes checks distinguish a terminating Pod and a rollout with extra replicas. The incident labs reject expired approvals, recognize duplicate writes and stop on malformed prior markers. The capstone rejects conflicting execution modes. At 99% with one failure in 100, Chapter 089 has a burn rate of 1 and Chapter 090 pauses at zero budget.
+
+Cloud and Kubernetes checks used SDK interfaces, stubs, fake objects and dry runs. Docker used fixtures. The Prometheus listener ran on loopback and OpenTelemetry used an in-memory reader. No live infrastructure, secret rotation, production paging or remediation, real cron/DST transition, hosted CI, Windows or macOS run was performed.
 
 ### Kubernetes and cloud concepts · Chapters 091–100
 

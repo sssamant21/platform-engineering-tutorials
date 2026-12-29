@@ -11,7 +11,9 @@ from datetime import date
 
 def destination(name, taken):
     day = date.fromisoformat(taken)
-    return f"{day:%Y-%m}/{name}"
+    if day.isoformat() != taken or not name or name in (".","..") or "/" in name or "\\" in name:
+        raise ValueError("Use a simple filename and YYYY-MM-DD")
+    return f"{taken[:7]}/{name}"
 
 print(destination("lake.jpg", "2024-02-29"))
 ```
@@ -97,6 +99,8 @@ For production, implement durable windows, late-event reconciliation, deduplicat
 
 The capstone combines SLI degradation, high CPU/disk, and inventory health to produce a *candidate* incident. Correlation is not proof of root cause. An Elasticsearch search regression with high disk utilization could be caused by IOPS saturation, excessive query concurrency, or an unrelated dependency. Database restart, force merge, index deletion, replica-set reconfiguration and cloud scaling remain manual, separately authorized workflows.
 
+Use an existing private sandbox with trusted parent directories and one writer. Approval must still be valid at the check, with at most one hour left. A matching digest binds the plan fields only. Anyone can supply the simulated approver name. A crash can leave an incomplete marker or a missing audit record. Stop and reconcile both before any retry.
+
 ## 5. Approval, idempotency and audit
 
 An action is represented by a canonical JSON plan and SHA-256 digest. Dry-run prints the digest and performs zero writes. Apply requires a matching digest, simulated approver and unexpired approval, and targets only a local sandbox. The marker is created using `O_CREAT|O_EXCL`; retrying the same plan returns `already-applied`, while a conflicting plan is rejected. The JSONL audit records applied and duplicate events with incident ID and digest.
@@ -141,4 +145,4 @@ Require fresh monitoring, sufficient request samples, no active high-severity in
 
 [Hands-on lab](labs/090-devops-sre-automation-production-capstone-lab.md) includes real standalone Python source and offline unit tests, incident drills, a CI template and a 100-point acceptance rubric. Production readiness is **not** conferred by passing the offline lab.
 
-**Part 09 completed by publication of Chapters 081–090.** Next: Chapter 091 — Python Kubernetes API and Cloud-Native Platform Engineering (proposed; Part 10).
+**Next** Chapter 091 — Python Kubernetes API and Cloud-Native Platform Engineering (Part 10).

@@ -30,7 +30,7 @@ python -m compileall -q inventory.py live_inventory.py test_inventory.py
 python -m unittest -v test_inventory.py
 ```
 
-Offline tests exercise mocked boto3 paginator responses, Azure paged resources, GCP project search requests, invalid scopes, malformed resource objects, duplicate pages, bounded inventory and dry-run behavior. They require no cloud SDK installations.
+Offline tests exercise mocked boto3 paginator responses, Azure paged resources, GCP parent-scoped list requests, invalid scopes, malformed resource objects, duplicate pages, bounded inventory and dry-run behavior. They require no cloud SDK installations.
 
 ## Exercise 2 — Dry-run and offline inventory
 
@@ -52,7 +52,7 @@ After verifying an approved read-only account/role, subscription/tenant or organ
 python -m pip install -r requirements.txt
 ```
 
-For AWS, confirm the intended role/account using a separately approved STS identity check. For Azure, validate tenant, subscription and `Reader` role; `DefaultAzureCredential` may use local CLI identity if available. For GCP, confirm ADC identity and organization project-search visibility. Do not print tokens, environment variables or credential files.
+For AWS, confirm the intended role/account using a separately approved STS identity check. For Azure, validate tenant, subscription and `Reader` role; `DefaultAzureCredential` may use local CLI identity if available. For GCP, confirm ADC identity and permission to list direct children of the organization. Do not print tokens, environment variables or credential files.
 
 ## Exercise 4 — Optional live read-only scan
 
@@ -74,7 +74,7 @@ These are **not** part of automated tests and must not be run against unauthoriz
 | 4 | Azure paged resource listing | Normalize ARM ID/type | Automated |
 | 5 | Malformed Azure resource | Reject resource | Automated |
 | 6 | Empty Azure subscription | Reject scope | Automated |
-| 7 | GCP search projects | Scoped request | Automated |
+| 7 | GCP list projects | Scoped request | Automated |
 | 8 | Invalid GCP organization | Reject scope | Automated |
 | 9 | Malformed GCP project | Reject resource | Automated |
 | 10 | Duplicate resource across pages | Deduplicate | Automated |

@@ -11,7 +11,7 @@ def main():
         counter=meter.create_counter("sre.monitor.samples",unit="1",description="Successful samples")
         counter.add(1,{"service.name":"lab-monitor","environment":"lab"})
         data=reader.get_metrics_data()
-        count=sum(len(metric.scope_metrics) for metric in data.resource_metrics)
+        count=len(data.resource_metrics)
         print("Local OTEL resource metric groups:",count)
     finally:
         provider.shutdown()

@@ -71,4 +71,4 @@ jobs:
 
 Pin reviewed GitHub Actions commit SHAs before enabling.
 
-**Validation status:** The standalone source and unit tests are published. Runtime/CI execution of the committed files remains pending.
+Local Linux checks passed 34 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

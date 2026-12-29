@@ -28,7 +28,7 @@ mkdir -p sandbox
 python incident.py --sandbox sandbox
 ```
 
-Copy the `plan_digest` from the dry-run. Approval expiry must be a Unix timestamp within one hour of execution. For a cross-platform command that avoids manual time calculation:
+Inspect the `plan_digest` from the dry-run. Approval expiry must be a Unix timestamp within one hour of execution. In Bash, run the block below. In PowerShell save only the Python lines between the two shell delimiters as `demo.py` and run `py -3 demo.py`. The code recomputes the digest for the same plan.
 
 ```bash
 python - <<'PY'
@@ -97,4 +97,4 @@ jobs:
 
 Pin reviewed action commit SHAs before enabling. Tests use only temporary directories.
 
-**Validation:** Source and tests are published. Execution of the final GitHub version and CI is pending. A simulated approval is not production authorization.
+Local Linux checks passed 29 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

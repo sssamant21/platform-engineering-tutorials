@@ -85,6 +85,8 @@ Each candidate action requires:
 
 Never treat an approval flag supplied by an untrusted client as authentication. The lab's `--approval` string is a **simulation**; production requires independently authenticated identity, separation of duties, a signed/recorded approval and an authorization service.
 
+Use an existing private sandbox with trusted parent directories and one writer. Approval must still be valid at the check, with at most one hour left. A matching digest binds the plan fields only. Anyone can supply the simulated approver name. A crash can leave an incomplete marker or a missing audit record. Stop and reconcile both before any retry.
+
 ## 5. Idempotency and durable state
 
 An idempotency key identifies a logical operation across retries. Persist the key and plan digest before executing; distinguish `planned`, `approved`, `running`, `succeeded`, `failed` and `unknown`. If a worker crashes after an external side effect but before recording success, a retry can duplicate the action unless the downstream system supports conditional writes or reconciliation. The lab uses exclusive marker-file creation as a local idempotent side effect; it is **not** a distributed exactly-once guarantee.
@@ -136,4 +138,4 @@ Audit each state transition with UTC time, incident ID, service, action, plan di
 
 The [lab](labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.md) provides real Python files, a JSONL audit trail, simulated approvals, a sandbox-only idempotent action, offline tests, incident drills and a 100-point final assessment. **Publication is not runtime or production certification.**
 
-**Next proposed:** Chapter 089 — Python Reliability Engineering, SLO Automation and Operational Readiness.
+**Next** Chapter 089 — Python Reliability Engineering, SLO Automation and Operational Readiness.

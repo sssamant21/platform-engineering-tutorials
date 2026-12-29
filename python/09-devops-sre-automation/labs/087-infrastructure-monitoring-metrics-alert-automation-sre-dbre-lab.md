@@ -119,4 +119,4 @@ The SDK demo records a counter using an in-memory reader and prints local metada
 
 **Acceptance:** ≥90/100, independently executed tests, reviewed dependency pins, and approved network/telemetry controls before any production deployment.
 
-**Validation:** 24 offline prototype tests passed in a working container; the GitHub-committed version and optional live exporters still require separate execution and CI validation.
+Local Linux checks passed 24 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

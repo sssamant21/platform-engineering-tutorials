@@ -72,6 +72,12 @@ class Tests(unittest.TestCase):
         burn=multiwindow_burn([],3600,self.obj)
         self.assertIn("insufficient-sli-samples",readiness({k:True for k in REQUIRED_CHECKS},burn)["reasons"])
     def test_missing_burn_blocks_release(self):
+        checks={k:True for k in REQUIRED_CHECKS}
+        burn=multiwindow_burn(fake_events(failures=20),3600,self.obj,threshold=2)
+        burn["active"]=False
+        self.assertFalse(readiness(checks,burn)["ready"])
+        del burn["short"]["burn_rate"]
+        self.assertFalse(readiness(checks,burn)["ready"])
         self.assertIn("missing-burn-evidence",readiness({k:True for k in REQUIRED_CHECKS},{})["reasons"])
     def test_fixture_invalid(self):
         with self.assertRaises(ReliabilityError):fake_events(failures=101)

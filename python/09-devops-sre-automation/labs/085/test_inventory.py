@@ -40,16 +40,16 @@ class InventoryTests(unittest.TestCase):
             list(azure_resources(Mock(),""))
     def test_gcp_pager(self):
         client=Mock()
-        client.search_projects.return_value=[SimpleNamespace(name="projects/123")]
+        client.list_projects.return_value=[SimpleNamespace(name="projects/123")]
         result=bounded(gcp_projects(client,"123456"))
         self.assertEqual(result["records"][0]["resource_id"],"projects/123")
-        self.assertIn("parent.id:123456",client.search_projects.call_args.kwargs["request"]["query"])
+        self.assertEqual({"parent":"organizations/123456"},client.list_projects.call_args.kwargs["request"])
     def test_gcp_invalid_scope(self):
         with self.assertRaises(ValueError):
             list(gcp_projects(Mock(),"org/123"))
     def test_gcp_invalid_object(self):
         client=Mock()
-        client.search_projects.return_value=[SimpleNamespace(name="bad")]
+        client.list_projects.return_value=[SimpleNamespace(name="bad")]
         with self.assertRaises(InventoryError):
             list(gcp_projects(client,"123"))
     def test_dedup(self):

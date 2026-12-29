@@ -39,6 +39,8 @@ The fake Pod list includes a Running/Ready Pod and a Pending/not-Ready Pod acros
 
 `pod_records` and `deployment_records` follow Kubernetes `metadata._continue` tokens and reject a repeated token. `limited` deduplicates normalized records and flags partial results. `watch_events` consumes a **provided** event iterator and accepts ADDED/MODIFIED/DELETED/BOOKMARK; it is not a live watch reconnect loop. A production watcher must relist on 410 Gone, handle resourceVersion and reconnect with bounded backoff.
 
+At the watch event cap, `partial=True` means more events may exist. Reading one more event could block. The caller must set a timeout, close the stream, and handle expired resource versions. The live inventory uses list calls only.
+
 ## Lab 4 — Optional live inventory
 
 ```bash
@@ -88,7 +90,7 @@ The final command requires an authorized kubeconfig and read-only namespace RBAC
 
 **API watch lost:** re-list after 410, reset resourceVersion and deduplicate; avoid unbounded watch retries.
 
-**RBAC 403:** verify service-account identity and namespace-scoped get/list/watch; do not bypass authorization.
+**RBAC 403:** verify service-account identity and namespace-scoped list access; do not bypass authorization.
 
 **Docker socket unavailable:** verify approved daemon access; never expose an unauthenticated Docker TCP endpoint.
 

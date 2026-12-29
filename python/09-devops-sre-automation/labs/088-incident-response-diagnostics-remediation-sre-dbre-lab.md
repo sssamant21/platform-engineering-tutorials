@@ -99,4 +99,4 @@ The CLI defaults to dry-run with zero mutations. The project README explains how
 
 **Pass target:** 90/100 plus independent unit-test execution. Publication does not establish production readiness or authenticated approval integration.
 
-**Validation:** The standalone Python source and tests are committed; runtime and CI verification remain pending.
+Local Linux checks passed 29 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

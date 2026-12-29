@@ -56,10 +56,11 @@ def workspace_file(root: Path, name: str) -> Path:
     return path
 
 def write_marker(root: Path, name: str, state: str, *, apply: bool = False) -> dict:
+    if type(apply) is not bool: raise PolicyError("invalid apply flag")
     if state not in ("healthy","maintenance"):
         raise ValueError("unsupported state")
     path = workspace_file(root,name)
-    payload = (json.dumps({"name":name,"state":state},sort_keys=True) + "\\n").encode()
+    payload = (json.dumps({"name":name,"state":state},sort_keys=True) + "\n").encode()
     existing = path.read_bytes() if path.exists() else None
     changed = existing != payload
     if apply and changed:
@@ -209,6 +210,9 @@ class OSServiceLabTests(unittest.TestCase):
 
     def test_apply_writes(self):
         result=write_marker(self.root,"service","healthy",apply=True)
+        import json
+        self.assertEqual(json.loads((self.root/"service.json").read_bytes()),
+                         {"name":"service","state":"healthy"})
         self.assertTrue(result["applied"])
         self.assertTrue((self.root/"service.json").exists())
 

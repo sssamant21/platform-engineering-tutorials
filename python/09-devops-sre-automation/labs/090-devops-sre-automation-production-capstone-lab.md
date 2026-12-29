@@ -126,4 +126,4 @@ Follow [090/README.md](090/README.md) to create a disposable sandbox and run `ap
 
 **Pass target:** ≥90/100, independently executed tests, verified dry-run and sandbox-only effects, and an operator-reviewed incident response plan. This is a training capstone, not a production deployment acceptance.
 
-**Validation:** GitHub source, lab and test suite are published. Execution of the final committed version and CI remain pending.
+Local Linux checks passed 45 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

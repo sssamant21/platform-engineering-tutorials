@@ -39,6 +39,12 @@ class InventoryTests(unittest.TestCase):
         records=list(deployment_records(apps,"default"))
         self.assertEqual(len(records),1)
         self.assertTrue(records[0].healthy)
+        deployment=apps.list_namespaced_deployment().items[0]
+        deployment.status.replicas=3
+        self.assertFalse(deployment_ready(deployment))
+        deployment.status.replicas=2
+        deployment.metadata.generation=None
+        self.assertFalse(deployment_ready(deployment))
     def test_deployment_observed_generation_lag(self):
         deployment=O(metadata=O(generation=3),spec=O(replicas=2),
                      status=O(observed_generation=2,updated_replicas=2,
@@ -77,6 +83,10 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(watch_events([{"type":"ADDED"},{"type":"MODIFIED"}])["events"],
                          ["ADDED","MODIFIED"])
     def test_watch_partial(self):
+        def stream():
+            yield {"type":"ADDED"}
+            self.fail("read past cap")
+        self.assertTrue(watch_events(stream(),1)["partial"])
         self.assertTrue(watch_events([{"type":"ADDED"},{"type":"DELETED"}],1)["partial"])
     def test_watch_unknown_event(self):
         with self.assertRaises(InventoryError): watch_events([{"type":"UNKNOWN"}])

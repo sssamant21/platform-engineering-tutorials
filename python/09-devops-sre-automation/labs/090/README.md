@@ -26,7 +26,7 @@ mkdir -p sandbox
 python capstone.py --failures 0 --sandbox sandbox
 ```
 
-Copy the returned `plan_digest`. The only permitted action is writing a marker in the sandbox. Use the following self-contained Python exercise to simulate approval and idempotent retry:
+Inspect the returned `plan_digest`. The only permitted action is writing a marker in the sandbox. Use the following self-contained Python exercise to simulate approval and idempotent retry:
 
 ```python
 import time
@@ -91,4 +91,4 @@ jobs:
 
 Pin reviewed GitHub Actions SHAs before enabling. No secrets or network services are needed for tests.
 
-**Validation:** Code and offline unit tests are committed; independent runtime/CI execution of the committed version is pending. Publication alone is not production certification.
+Local Linux checks passed 45 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.
