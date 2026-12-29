@@ -2,6 +2,7 @@
 from __future__ import annotations
 import argparse,asyncio,concurrent.futures,hashlib,json,math,statistics,threading,time
 from dataclasses import dataclass
+from itertools import islice
 class ConcurrencyError(ValueError):pass
 def count(value,lower=1,upper=64):
     if type(value) is not int or not lower<=value<=upper:raise ConcurrencyError("invalid concurrency limit")
@@ -9,16 +10,27 @@ def count(value,lower=1,upper=64):
 def cpu_task(n):
     if type(n) is not int or not 0<=n<=200000:raise ConcurrencyError("invalid workload")
     return sum(i*i for i in range(n))
+def batches(items,size):
+    iterator=iter(items)
+    while batch:=list(islice(iterator,size)):
+        yield batch
+
+def mapped(pool,fn,items,workers):
+    results=[]
+    for batch in batches(items,workers):
+        results.extend(pool.map(fn,batch))
+    return results
+
 def serial_cpu(work):
     return [cpu_task(n) for n in work]
 def threaded_cpu(work,workers=2):
     count(workers)
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        return list(pool.map(cpu_task,work))
+        return mapped(pool,cpu_task,work,workers)
 def process_cpu(work,workers=2):
     count(workers,1,8)
     with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
-        return list(pool.map(cpu_task,work))
+        return mapped(pool,cpu_task,work,workers)
 def thread_io(items,workers=4):
     count(workers)
     def synthetic(item):
@@ -26,14 +38,13 @@ def thread_io(items,workers=4):
         time.sleep(0.001)
         return item*2
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        return list(pool.map(synthetic,items))
+        return mapped(pool,synthetic,items,workers)
 async def bounded_async(items,limit=4):
     count(limit)
     semaphore=asyncio.Semaphore(limit)
     active=0;peak=0;lock=asyncio.Lock()
     async def one(item):
         nonlocal active,peak
-        if type(item) is not int or item<0:raise ConcurrencyError("invalid item")
         async with semaphore:
             async with lock:
                 active+=1;peak=max(peak,active)
@@ -42,7 +53,13 @@ async def bounded_async(items,limit=4):
                 return item*2
             finally:
                 async with lock:active-=1
-    values=await asyncio.gather(*(one(i) for i in items))
+    values=[]
+    for batch in batches(items,limit):
+        if any(type(item) is not int or item<0 for item in batch):
+            raise ConcurrencyError("invalid item")
+        async with asyncio.TaskGroup() as group:
+            tasks=[group.create_task(one(item)) for item in batch]
+        values.extend(task.result() for task in tasks)
     return {"values":values,"peak_inflight":peak,"limit":limit}
 async def cancel_example():
     task=asyncio.create_task(asyncio.sleep(10))
@@ -89,6 +106,7 @@ class Incident:
     def diagnose(self):
         if not isinstance(self.name,str) or not self.name.strip():raise ConcurrencyError("name")
         if any(type(x) is not int or x<0 for x in (self.inflight,self.pool_capacity,self.queue_depth)):raise ConcurrencyError("capacity")
+        if self.pool_capacity==0:raise ConcurrencyError("empty pool")
         if type(self.error_rate) not in (int,float) or not math.isfinite(self.error_rate) or not 0<=self.error_rate<=1:raise ConcurrencyError("errors")
         return {"incident":self.name,"saturated":self.pool_capacity==0 or self.inflight>=self.pool_capacity,
                 "queued":self.queue_depth>0,"error_budget_risk":self.error_rate>=0.05,

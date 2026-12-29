@@ -24,6 +24,12 @@ class Tests(unittest.TestCase):
     def test_async_zero_limit(self):
         with self.assertRaises(ConcurrencyError):asyncio.run(bounded_async([1],0))
     def test_async_invalid(self):
+        def source():
+            yield 1
+            yield -1
+            self.fail("read past invalid batch")
+        with self.assertRaises(ConcurrencyError):asyncio.run(bounded_async(source(),2))
+        self.assertEqual(asyncio.run(bounded_async(iter(range(5)),2))["values"],[0,2,4,6,8])
         with self.assertRaises(ConcurrencyError):asyncio.run(bounded_async([-1],2))
     def test_cancel(self):self.assertTrue(asyncio.run(cancel_example())["cancelled"])
     def test_timeout(self):self.assertTrue(asyncio.run(timeout_example())["timed_out"])

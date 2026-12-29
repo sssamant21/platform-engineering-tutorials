@@ -34,6 +34,8 @@ Compare `serial_cpu`, `threaded_cpu` and `process_cpu` on the same deterministic
 
 Run `bounded_async` with different semaphore limits; confirm peak inflight never exceeds the limit. Exercise `cancel_example` and `timeout_example`, then design production cleanup using `finally`, bounded deadlines, cancellation propagation and idempotent remote operations.
 
+Compare five inputs at a limit of two. The async lab submits batches of two, two and one. A failure in one batch must stop submission of later batches. The results remain in input order.
+
 ## Lab 4 — Synchronization and backpressure
 
 Use `SafeCounter` to avoid shared-state races. Calculate accepted/rejected requests using bounded queue capacity; explain actual `asyncio.Queue(maxsize=N)` and `queue.Queue(maxsize=N)` designs, producer blocking, graceful draining and overload responses.

@@ -98,6 +98,8 @@ Collect Cloud Audit Logs (Admin Activity, Data Access when enabled, System Event
 
 Collect Kubernetes API audit logs, RBAC/ClusterRoleBindings, admission policy results, Pod Security Admission settings, encryption-at-rest configuration, service-account token policy and workload inventory. Cluster audit configuration and managed-control-plane access vary by provider. Do not expose Secret payloads in evidence collection.
 
+AWS CloudTrail event history covers management events. Data events need separate selection. Azure Activity Log records control-plane operations. Check resource logs for data-plane evidence. Google Cloud Data Access logging defaults vary, including the BigQuery exception. For Kubernetes, use a reviewed audit policy and limit sensitive resource events to metadata. Confirm the destination received the events before declaring coverage.
+
 ## 7. Python policy engines and evidence schema
 
 A policy engine should ingest normalized evidence with provider, scope, resource ID, control ID, outcome, collection time, source reference, owner and policy version. Use strict validation, deny-by-default on missing/invalid data, stable rule IDs and versioned policy bundles. Python is appropriate for deterministic control checks and orchestration; consider OPA/Rego or CEL when cross-language policy portability is important.
@@ -107,6 +109,8 @@ Separate **evidence collection** from **policy evaluation**. Preserve raw source
 ## 8. Integrity, provenance and audit trail
 
 Canonical JSON plus SHA-256 detects accidental or malicious modifications **only when the expected digest is independently trusted**. A hash is not an authenticated signature or immutable log. Production evidence integrity should use signed manifests, KMS-backed signing where appropriate, append-only/WORM retention, trusted timestamps, access controls and independent verification. Redact credentials and personal data.
+
+A stale or future record stays unknown even if its owner is missing. Exceptions apply only to fresh failures. The lab digest covers evidence and exception fingerprints, coverage, evaluation time and maximum age. Compare at a fixed time for repeatable tests. A sorted Python JSON encoding here is a local convention. Cross-language systems need an agreed canonical representation and independently trusted provenance.
 
 ## 9. Compliance drift and exceptions
 
@@ -149,6 +153,6 @@ Inventory AWS IAM roles, Azure RBAC, GCP IAM and Kubernetes RBAC by effective sc
 
 The [full lab](labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.md) and [executable project](labs/104/README.md) implement synthetic AWS/Azure/GCP/Kubernetes evidence, control checks, freshness, completeness, drift, SHA-256 reports, expiring exceptions, bounded pagination, independent advisory approval, incident exercises, troubleshooting and a 100-point assessment.
 
-**Validation boundary:** The simulator does not call real cloud APIs, attest compliance, digitally sign evidence or perform remediation. Automated tests are published; execution of the exact committed revision, CI, external auditor review and live integration remain pending.
+**Validation boundary:** The simulator does not call real cloud APIs, attest compliance, digitally sign evidence or perform remediation. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.
 
-**Next proposed:** Chapter 105 — Python Secure Software Supply Chain and Dependency Risk Automation.
+**Next** Chapter 105 — Python Secure Software Supply Chain and Dependency Risk Automation.

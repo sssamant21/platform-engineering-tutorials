@@ -6,9 +6,9 @@ from secure_ops import (SecurityError,Dependency,validate_request,authorize,safe
     validate_endpoint,redact,verify_digest,audit_event,advisory_plan,approval_gate,demo,main)
 class SecurityTests(unittest.TestCase):
     def setUp(self):
-        self.req={"service":"patient-api","environment":"staging","limit":20,"request_id":"req-101"}
+        self.req={"service":"catalog-api","environment":"staging","limit":20,"request_id":"req-101"}
         self.actor={"subject":"sre-viewer","roles":["viewer"],"environments":["staging"]}
-        self.plan=advisory_plan("read-inventory","patient-api","staging","inc-101")
+        self.plan=advisory_plan("read-inventory","catalog-api","staging","inc-101")
     def fails(self,fn):
         with self.assertRaises(SecurityError):fn()
     def test_valid_request(self):self.assertEqual(validate_request(self.req),self.req)
@@ -30,7 +30,10 @@ class SecurityTests(unittest.TestCase):
     def test_path_absolute(self):self.fails(lambda:safe_workspace_path("/etc"))
     def test_path_backslash(self):self.fails(lambda:safe_workspace_path("logs\\secret"))
     def test_path_percent(self):self.fails(lambda:safe_workspace_path("logs%2fsecret"))
-    def test_public_ip(self):self.assertEqual(validate_endpoint("8.8.8.8"),"8.8.8.8")
+    def test_public_ip(self):
+        self.fails(lambda:validate_endpoint("224.0.0.1"))
+        self.fails(lambda:safe_workspace_path("logs//stage"))
+        self.assertEqual(validate_endpoint("8.8.8.8"),"8.8.8.8")
     def test_loopback(self):self.fails(lambda:validate_endpoint("127.0.0.1"))
     def test_private(self):self.fails(lambda:validate_endpoint("10.0.0.1"))
     def test_metadata(self):self.fails(lambda:validate_endpoint("169.254.169.254"))
@@ -46,8 +49,8 @@ class SecurityTests(unittest.TestCase):
     def test_dep_hash(self):self.fails(lambda:Dependency("sample-lib","1.2.3","bad",True).validate())
     def test_audit(self):self.assertEqual(audit_event("sre-viewer","read-inventory","staging","allow","req-101")["decision"],"allow")
     def test_audit_invalid(self):self.fails(lambda:audit_event("sre-viewer","delete","staging","allow","req-101"))
-    def test_plan_stable(self):self.assertEqual(self.plan,advisory_plan("read-inventory","patient-api","staging","inc-101"))
-    def test_plan_reject_delete(self):self.fails(lambda:advisory_plan("delete","patient-api","staging","inc-101"))
+    def test_plan_stable(self):self.assertEqual(self.plan,advisory_plan("read-inventory","catalog-api","staging","inc-101"))
+    def test_plan_reject_delete(self):self.fails(lambda:advisory_plan("delete","catalog-api","staging","inc-101"))
     def test_plan_tamper(self):self.fails(lambda:approval_gate({**self.plan,"digest":"0"*64}))
     def test_default_hold(self):self.assertEqual(approval_gate(self.plan)["decision"],"hold")
     def approved(self):
@@ -56,6 +59,9 @@ class SecurityTests(unittest.TestCase):
     def test_approved(self):self.assertEqual(approval_gate(self.plan,self.approved(),100)["decision"],"advisory-only")
     def test_expired(self):self.assertFalse(approval_gate(self.plan,self.approved(),200)["approved"])
     def test_self_approval(self):
+        self.assertFalse(approval_gate(self.plan,self.approved())["approved"])
+        for actor in (" DBRE ","  "):
+            self.assertFalse(approval_gate(self.plan,dict(self.approved(),approver=actor),100)["approved"])
         a=self.approved();a["approver"]="dbre"
         self.assertFalse(approval_gate(self.plan,a,100)["approved"])
     def test_no_rollback(self):

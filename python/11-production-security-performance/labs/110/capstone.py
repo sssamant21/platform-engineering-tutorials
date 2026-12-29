@@ -19,8 +19,9 @@ def supply_chain(packages):
     for p in packages:
         if not isinstance(p,dict) or set(p)!={"name","version","sha256","trusted"}:raise LabError("package schema")
         if not isinstance(p["name"],str) or not re.fullmatch("[a-z][a-z0-9_-]{1,49}",p["name"]) or not isinstance(p["version"],str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}",p["version"]) or not isinstance(p["sha256"],str) or not re.fullmatch("[a-f0-9]{64}",p["sha256"]) or type(p["trusted"]) is not bool:raise LabError("package")
-        if p["name"] in seen:raise LabError("duplicate")
-        seen.add(p["name"])
+        key=re.sub(r"[-_.]+","-",p["name"]).lower()
+        if key in seen:raise LabError("duplicate")
+        seen.add(key)
     return {"status":"unknown" if not packages else "pass" if all(p["trusted"] for p in packages) else "fail","count":len(packages),"signature_verified":False}
 def percentile(samples,p):
     if not isinstance(samples,list) or not samples or any(not valid_number(x) for x in samples) or not valid_number(p) or p>100:raise LabError("latencies")
@@ -52,13 +53,16 @@ def redact(fields):
 
 def release(ident,secret,controls,packages,perf,slo_result,approved):
     if type(approved) is not bool:raise LabError("approval")
+    if any(not isinstance(item,dict) for item in (ident,secret,controls,packages,perf,slo_result)):
+        return {"decision":"hold","blockers":["invalid-evidence"],"deployments":0}
     blockers=[]
-    if not ident["allowed"] or not ident["least_privilege"]:blockers.append("identity")
-    if secret["rotation_due"]:blockers.append("secret-rotation")
-    if controls["status"]!="pass":blockers.append("compliance")
-    if packages["status"]!="pass":blockers.append("supply-chain")
-    if not perf["pass"]:blockers.append("latency")
-    if slo_result["status"]!="pass":blockers.append("slo")
+    if ident.get("allowed") is not True or ident.get("least_privilege") is not True:blockers.append("identity")
+    if secret.get("rotation_due") is not False:blockers.append("secret-rotation")
+    if controls.get("status")!="pass" or type(controls.get("controls")) is not int or controls["controls"]<=0:blockers.append("compliance")
+    if packages.get("status")!="pass" or type(packages.get("count")) is not int or packages["count"]<=0:blockers.append("supply-chain")
+    if perf.get("pass") is not True or not valid_number(perf.get("p99")):blockers.append("latency")
+    if (slo_result.get("status")!="pass" or not valid_number(slo_result.get("availability"))
+            or slo_result["availability"]>1 or not valid_number(slo_result.get("remaining"))):blockers.append("slo")
     if not approved:blockers.append("approval")
     return {"decision":"advisory-ready" if not blockers else "hold","blockers":blockers,"deployments":0}
 def demo(partial=False):

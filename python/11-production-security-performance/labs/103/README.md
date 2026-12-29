@@ -24,7 +24,7 @@ PowerShell: `py -3 -m unittest -v test_secrets_lab.py`.
 - Bounded pagination, duplicate detection and partial inventory status **unknown**.
 - Canonical SHA-256 advisory plan bound to secret version, key version, scope and incident ticket.
 - Simulated independent, expiring approval with rollback and consumer-verification requirements.
-- **Zero secret reads, cryptographic operations, cloud calls or mutations.**
+- **Zero secret reads, encryption operations, cloud calls or mutations. The lab hashes synthetic metadata locally.**
 
 ## Exercises
 
@@ -47,7 +47,7 @@ PowerShell: `py -3 -m unittest -v test_secrets_lab.py`.
 - Azure SDK: `azure-identity`, Key Vault keys/secrets metadata and managed identity RBAC; avoid `get_secret` value access.
 - GCP SDK: Cloud KMS key/version metadata, Secret Manager list/get secret metadata; avoid `access_secret_version`.
 - Kubernetes API: namespace-scoped metadata-only inventory, encryption-at-rest configuration review, minimal RBAC and audit.
-- For **real cryptography**, use KMS-backed envelope encryption or reviewed AEAD libraries, unique nonces, associated-data validation and key access controls. This project intentionally has no crypto routines.
+- For **real cryptography**, use KMS-backed envelope encryption or reviewed AEAD libraries, unique nonces, associated-data validation and key access controls. This project implements no encryption or key management.
 - For **real rotation**, add authenticated change approvals, version compare-and-swap, consumer validation, rollback, idempotency, audit retention and staged provider tests.
 
 ## CI template (not enabled)

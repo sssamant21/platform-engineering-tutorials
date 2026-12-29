@@ -55,18 +55,23 @@ def assess(records,*,now,complete=True,exceptions=(),max_age=3600):
         seen.add(k)
         status="pass" if e.passed else "fail"
         if e.observed_at>now or now-e.observed_at>max_age:status="unknown"
-        if e.control=="owner-required" and not (e.owner or "").strip():status="fail"
+        elif e.control=="owner-required" and not (e.owner or "").strip():status="fail"
         ex=exemptions.get(k)
         if status=="fail" and ex and ex.expires_at>now:status="excepted"
         if status=="pass":passed+=1
-        findings.append({"resource":"/".join(k[:3]),"control":e.control,"status":status,"source":e.source})
-    findings.sort(key=lambda f:(f["resource"],f["control"]))
+        findings.append({"resource":"/".join(k[:3]),"identity":list(k[:3]),
+                         "control":e.control,"status":status,"source":e.source,
+                         "observed_at":e.observed_at,"evidence_digest":digest(asdict(e)),
+                         "exception_digest":digest(asdict(ex)) if ex else None})
+    findings.sort(key=lambda f:(f["identity"],f["control"]))
     return {"coverage":"complete" if complete else "unknown","passed":passed,"total":len(findings),
-            "findings":findings,"report_sha256":digest(findings),"compliance_certified":False}
+            "findings":findings,"report_sha256":digest({"complete":complete,"now":now,"max_age":max_age,"findings":findings}),"compliance_certified":False}
 def drift(before,after):
     if before["coverage"]!="complete" or after["coverage"]!="complete":return {"new_failures":None,"status":"unknown"}
-    old={(f["resource"],f["control"]) for f in before["findings"] if f["status"]=="fail"}
-    new={(f["resource"],f["control"]) for f in after["findings"] if f["status"]=="fail"}
+    if any(f["status"]=="unknown" for report in (before,after) for f in report["findings"]):
+        return {"new_failures":None,"status":"unknown"}
+    old={(tuple(f["identity"]),f["control"]) for f in before["findings"] if f["status"]=="fail"}
+    new={(tuple(f["identity"]),f["control"]) for f in after["findings"] if f["status"]=="fail"}
     return {"new_failures":len(new-old),"status":"evaluated"}
 def paginate(fetch,max_pages=20,max_items=1000):
     if type(max_pages) is not int or type(max_items) is not int or not 1<=max_pages<=100 or not 1<=max_items<=100000:raise AuditError("budget")
@@ -101,11 +106,14 @@ class Plan:
         for x in (self.scope,self.resource_id,self.ticket,self.expected_evidence_digest):
             if not isinstance(x,str) or not ID.fullmatch(x):raise AuditError("plan")
         return digest(asdict(self))
-def approval_gate(plan,approval=None,now=0,dry_run=True):
+def approval_gate(plan,approval=None,now=None,dry_run=True):
+    if now is None:
+        import time
+        now=int(time.time())
     if type(now) is not int or now<0 or type(dry_run) is not bool:raise AuditError("mode")
-    d=plan.fingerprint();a=approval or {}
+    d=plan.fingerprint();a={} if approval is None else approval
     if not isinstance(a,dict):raise AuditError("approval")
-    valid=(a.get("approved") is True and isinstance(a.get("digest"),str) and hmac.compare_digest(a["digest"],d)
+    valid=(a.get("approved") is True and isinstance(a.get("digest"),str) and a["digest"].isascii() and hmac.compare_digest(a["digest"],d)
            and isinstance(a.get("owner"),str) and bool(a["owner"].strip())
            and isinstance(a.get("approver"),str) and bool(a["approver"].strip()) and a["owner"].strip().casefold()!=a["approver"].strip().casefold()
            and type(a.get("expires_at")) is int and a["expires_at"]>now and a.get("rollback_tested") is True)

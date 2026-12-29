@@ -47,7 +47,10 @@ class Tests(unittest.TestCase):
     def approval(self):return {"approved":True,"digest":self.p.digest(),"owner":"dbre","approver":"security","expires_at":200,"rollback_tested":True,"consumers_verified":True}
     def test_hold(self):self.assertEqual(gate(self.p)["decision"],"hold")
     def test_approved(self):self.assertEqual(gate(self.p,self.approval(),100)["decision"],"advisory-only")
-    def test_expired(self):self.assertFalse(gate(self.p,self.approval(),200)["approval_valid"])
+    def test_expired(self):
+        self.assertFalse(gate(self.p,self.approval(),200)["approval_valid"])
+        self.assertEqual(gate(self.p,self.approval())["decision"],"hold")
+        self.assertEqual(gate(self.p,dict(self.approval(),digest="é"),100)["decision"],"hold")
     def test_self_approval(self):
         a=self.approval();a["approver"]="dbre"
         self.assertFalse(gate(self.p,a,100)["approval_valid"])
@@ -61,7 +64,7 @@ class Tests(unittest.TestCase):
         a=self.approval();a["consumers_verified"]=False
         self.assertFalse(gate(self.p,a,100)["approval_valid"])
     def test_no_secret_reads(self):self.assertEqual(demo()["secret_reads"],0)
-    def test_no_crypto(self):self.assertEqual(demo()["cryptographic_operations"],0)
+    def test_no_kms_operations(self):self.assertEqual(demo()["kms_operations"],0)
     def test_no_writes(self):self.assertEqual(gate(self.p,self.approval(),100,False)["mutations"],0)
     def test_no_network(self):self.assertEqual(demo()["network_calls"],0)
     def test_cli(self):

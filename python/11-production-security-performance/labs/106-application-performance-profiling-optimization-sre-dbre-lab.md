@@ -32,6 +32,8 @@ python performance_lab.py --profile
 
 Run `cpu_profile(slow_count,...)` and `cpu_profile(fast_count,...)`; compare call counts and cumulative time. Explain asymptotic complexity, profiler overhead and why small synthetic benchmarks are not production performance evidence. Use `memory_profile` to observe Python traced allocations and discuss RSS, native allocations, cache pressure and Kubernetes OOM events.
 
+If another component is tracing allocations, the memory helper returns `None` for its isolated peak and leaves tracing active. Repeat in a fresh interpreter for a numeric measurement.
+
 ## Lab 3 — Benchmarking and latency percentiles
 
 Compute p50/p95/p99 with linear interpolation, validate missing/NaN/negative samples, run repeated `perf_counter_ns` benchmarks, and compare SLO budgets. Discuss coordinated omission, request weighting, fleet-level histogram aggregation, confidence intervals and warmup.

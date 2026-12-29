@@ -27,6 +27,11 @@ class Tests(unittest.TestCase):
     def test_breaker_opens(self):
         b=Breaker(2,10);b.record(False,1);self.assertEqual(b.record(False,2),"open")
     def test_breaker_rejects(self):
+        self.assertFalse(timeout_budget(1000,100,200,2,backoff_ms=300)["fits"])
+        self.assertEqual(retry_plan(1,2,deadline_ms=250,attempt_ms=100)["status"],"deadline")
+        clock=Breaker()
+        clock.allow(10)
+        self.reject(lambda:clock.allow(9))
         b=Breaker(1,10);b.record(False,1);self.assertFalse(b.allow(2))
     def test_breaker_halfopen(self):
         b=Breaker(1,10);b.record(False,1);self.assertTrue(b.allow(11));self.assertEqual(b.state,"half-open")

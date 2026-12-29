@@ -10,6 +10,8 @@ Build an offline text importer. Reject oversized input, omit private text from l
 from time import perf_counter_ns
 
 def measure(data):
+    if not isinstance(data, bytes):
+        raise TypeError("Expected bytes")
     if len(data) > 4096:
         raise ValueError("Too large")
     start = perf_counter_ns()
@@ -113,6 +115,8 @@ Apply deadlines, idempotent retries, bounded exponential backoff with jitter, ci
 
 Treat identity, secrets, compliance, supply chain, latency and SLOs as separate gates. Unknown evidence blocks readiness. Approval is an independent requirement; no automatic deployment occurs even if the advisory gate is ready. Preserve immutable evidence, code commit, change ticket, environment, timestamps and human decision.
 
+The simulated decision uses six local summaries plus approval. Missing sections and invalid flags cause a hold. A package marked trusted is a fixture, and no signature is verified. The concurrency and retry outputs illustrate separate scenarios and do not affect this decision. A real release needs current evidence from authenticated sources. Define whether zero remaining budget pauses changes even when the measured target is exactly met.
+
 ## 9. Production incident playbooks
 
 **Credential compromise:** restrict access, rotate/revoke through approved workflows, preserve logs and verify workload recovery.
@@ -135,6 +139,6 @@ Treat identity, secrets, compliance, supply chain, latency and SLOs as separate 
 
 The [complete lab](labs/110-production-security-performance-reliability-capstone-sre-dbre-lab.md) and [executable project](labs/110/README.md) include identity, secret metadata, compliance, package metadata, latency, bounded concurrency, SLO, retry, log redaction and release gate modules, automated tests, incident simulations, troubleshooting and a 100-point final assessment.
 
-**Limitations:** The code is an educational offline simulator, not a production-grade security scanner, identity provider, cryptographic verifier, profiler, OTel SDK, CI pipeline or deployment controller. Automated tests are published; exact committed runtime validation, live integrations, security review and operational acceptance remain pending.
+**Limitations:** The code is an educational offline simulator, not a production-grade security scanner, identity provider, cryptographic verifier, profiler, OTel SDK, CI pipeline or deployment controller. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.
 
 **Next:** Chapter 111 — Enterprise Python SRE/DBRE Capstone Architecture and Project Foundations, beginning Part 12.

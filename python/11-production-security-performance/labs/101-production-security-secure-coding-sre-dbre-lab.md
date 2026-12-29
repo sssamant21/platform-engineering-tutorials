@@ -48,6 +48,8 @@ Compare read-only viewer and policy auditor roles. Verify environment scoping an
 
 Verify a package digest against a trusted expected hash and reject unpinned metadata. Design SBOM generation, `pip-audit`, Bandit, secret scanning and artifact provenance in CI. Demonstrate recursive redaction of keys named `token` and `password`, and document limitations. Do not use real credentials.
 
+Omit the test clock to evaluate approval against current Unix time. For repeatable tests pass an explicit timestamp. An approval expires exactly at its stated time. The names and approval flags in these fixtures are synthetic. A real service must authenticate the participants independently.
+
 ## Lab 6 — Approval and audit
 
 Create structured audit events, canonical plan fingerprint and simulated independent approval. Reject self-approval, expired approval, wrong digest, missing rollback and destructive actions. Verify no secret retrieval or cloud write path exists.

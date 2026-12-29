@@ -125,9 +125,15 @@ No real cluster admission, GitOps synchronization, provider authentication or au
 
 ### Security, performance and reliability · Chapters 101–110
 
-Executed all ten opening examples and matched their expected output. Ran the two optional Python snippets for tracemalloc and OpenTelemetry locally. The span example had no remote exporter. The ten lab suites passed 442 tests and 17 CLI examples ran locally, including profiling and the process worker demo. The text importer passed eight tests, including the exact size limit, malformed input and deterministic timing.
+The [section register](quality/security-performance.csv) covers 160 lesson sections, 92 lab sections, 49 project README sections and the text importer. It maps 302 entries to 185 distinct source URLs. These are section-level checks. The sources document APIs, standards and guidance. Local policy thresholds and exercise decisions are examples.
 
-Both parts used CPython 3.12.16 on Linux. These results cover the local simulations. Hosted CI, Windows, macOS, real identity and secret providers, live scanning and signing, remote telemetry, fault injection and production performance remain unverified.
+On Linux with CPython 3.12.16, all ten opening outputs matched. Both additional snippets ran locally. The ten lab suites passed 442 tests, the importer passed eight tests and 17 offline commands ran, including process workers and incomplete evidence scenarios. Ten workflow examples passed local YAML, referenced-file and shell syntax checks.
+
+- **101–105** checked environment labels, role and scope restrictions, simulated self-approval, expiry with and without a supplied clock, and stale evidence. Report fingerprints now include coverage. Git object IDs and artifact checksums have separate validation rules.
+- **106–107** ran cProfile and read the saved profile in pstats. Verified existing tracemalloc sessions remain active, task batches have bounded submission, and serial, thread and process results agree for the sample inputs.
+- **108–110** parsed three separate PromQL expressions with promql-parser 0.12.0. The OpenTelemetry snippet had no remote exporter. Tested trace identifier validity, missing traffic, nested windows, retry timing and the release hold for missing or incorrectly typed evidence.
+
+The project uses synthetic identities, metadata, advisories and incident scenarios. No live identity verification, secret or key rotation, external audit, package vulnerability scan, artifact signing, remote telemetry, production load test or fault injection was performed. Hosted CI, Windows, macOS and free-threaded Python remain untested.
 
 ### Enterprise capstones and community library · Chapters 111–120
 

@@ -17,7 +17,7 @@ def summary(samples):
     return {"count":len(samples),"mean_ms":statistics.fmean(samples),"p50_ms":percentile(samples,50),
             "p95_ms":percentile(samples,95),"p99_ms":percentile(samples,99),"max_ms":max(samples)}
 def budget(samples,p95_limit_ms=100,p99_limit_ms=200):
-    if type(p95_limit_ms) not in (int,float) or type(p99_limit_ms) not in (int,float) or p95_limit_ms<=0 or p99_limit_ms<=0:raise PerfError("limits")
+    if type(p95_limit_ms) not in (int,float) or type(p99_limit_ms) not in (int,float) or not 0<p95_limit_ms<math.inf or not 0<p99_limit_ms<math.inf:raise PerfError("limits")
     s=summary(samples)
     return {"pass":s["p95_ms"]<=p95_limit_ms and s["p99_ms"]<=p99_limit_ms,"summary":s}
 def slow_count(values):
@@ -34,12 +34,16 @@ def cpu_profile(fn,*args):
     return {"result":result,"profile_excerpt":stream.getvalue()[:6000]}
 def memory_profile(fn,*args):
     started=tracemalloc.is_tracing()
-    if not started:tracemalloc.start()
+    if started:
+        # Leave the caller's process-wide tracing session untouched.
+        return {"result":fn(*args),"peak_traced_bytes":None,
+                "scope":"existing trace session, isolated peak unavailable"}
+    tracemalloc.start()
     before,_=tracemalloc.get_traced_memory()
     try:
         result=fn(*args);_,peak=tracemalloc.get_traced_memory()
     finally:
-        if not started:tracemalloc.stop()
+        tracemalloc.stop()
     return {"result":result,"peak_traced_bytes":max(0,peak-before),"scope":"Python traced allocations only"}
 def benchmark(fn,inputs,iterations=5):
     if type(iterations) is not int or not 1<=iterations<=1000:raise PerfError("iterations")
@@ -48,7 +52,7 @@ def benchmark(fn,inputs,iterations=5):
         start=time.perf_counter_ns();fn(inputs);timings.append((time.perf_counter_ns()-start)/1_000_000)
     return summary(timings)
 async def io_async(delay=0):
-    if type(delay) not in (int,float) or delay<0 or delay>0.1:raise PerfError("delay")
+    if type(delay) not in (int,float) or not 0<=delay<=0.1:raise PerfError("delay")
     await asyncio.sleep(delay)
     return "ok"
 async def async_batch(n=5):

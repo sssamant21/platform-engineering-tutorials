@@ -36,6 +36,10 @@ class Tests(unittest.TestCase):
         a=self.approval();a["digest"]="bad"
         self.assertFalse(authorize(self.p,self.r,now=150,approval=a)["allowed"])
     def test_self_approval(self):
+        for label in (" ",self.p.subject.upper()):
+            self.assertFalse(authorize(self.p,self.r,now=150,approval=dict(self.approval(),approver=label))["allowed"])
+        wrong=replace(self.r,resource=replace(self.r.resource,environment="production"))
+        self.fails(lambda:authorize(self.p,wrong,now=150))
         a=self.approval();a["approver"]=self.p.subject
         self.assertEqual(authorize(self.p,self.r,now=150,approval=a)["reason"],"separation-of-duties")
     def test_expired_approval(self):

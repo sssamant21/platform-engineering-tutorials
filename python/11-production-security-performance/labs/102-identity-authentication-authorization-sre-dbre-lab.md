@@ -41,6 +41,8 @@ Draw the authorization code + PKCE flow. Explain authorization server, resource 
 
 Inspect the role matrix (viewer, operator, dbre, security). Test role permission, action scope and resource tenant independently. Deny cross-tenant object access even when role and scope match. Require a change ticket, separate approver, expiry and rollback evidence for production deployment and database failover.
 
+Try the same request with `prod`, `staging` and an unrecognized environment label. The production request needs approval, the staging fixture permits deployment with its assigned role and scope, and the unknown label raises `IdentityError` before policy evaluation.
+
 ## Lab 4 — AWS/Azure/GCP/Kubernetes identity
 
 Design trust-policy and audience/subject checks for AWS STS and EKS Pod Identity/IRSA; Azure managed identity/Entra ID federation; GCP Workload Identity Federation; Kubernetes projected service-account tokens and RBAC. Identify where workload credentials are minted and how cloud principal attribution is audited.

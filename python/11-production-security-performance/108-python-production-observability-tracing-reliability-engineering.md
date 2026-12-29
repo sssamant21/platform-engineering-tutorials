@@ -78,24 +78,46 @@ with tracer.start_as_current_span("postgres.query") as span:
 
 Avoid high-cardinality attributes such as raw patient IDs, emails, SQL literals or tokens. Verify semantic convention version and instrumentation behavior before production adoption.
 
+A tracer obtained from the API alone may produce non-recording spans. Configure an SDK provider and a processor or exporter to collect telemetry. The executable span snippet sets a database attribute only. It issues no query. The offline lab uses separate synthetic records.
+
 ## 3. Distributed tracing design
 
 A trace is a directed parent/child span graph with trace ID, span ID, timing, status and resource identity. Cross-service propagation must retain valid IDs and context, but trust incoming baggage only after validation. Distinguish server spans, client spans, messaging producer/consumer spans and span links for batch/fanout. Head sampling is cheaper; tail sampling may retain errors/slow requests but requires collector state, capacity and correct routing. Missing spans do not prove a request did not occur.
 
+A W3C trace ID has 32 lowercase hexadecimal characters and a span ID has 16. Neither may be all zeros. The lab expects one complete tree per trace with one root. Real traces may omit a parent due to sampling, cross-service boundaries or delayed export. Investigate collection gaps before assuming the application failed. The two lab status labels simplify OpenTelemetry, which also has an unset status.
+
 ## 4. Structured logging
 
 Emit consistent JSON fields: UTC timestamp, severity, service, environment, version, request/trace/span IDs, operation, outcome and bounded error classification. Apply schema validation, redaction, retention, access control and sampling. Never log credentials, auth headers, patient information or raw query parameters. Avoid duplicate stack traces and unbounded payloads. A substring key redactor is a teaching device, not sufficient production DLP.
+
+Use fixed message templates and allowlisted scalar fields. The lab masks some keys and validates a trace ID when present. It cannot detect secrets inside an arbitrary message or an unrelated field.
 
 ## 5. Prometheus metrics and cardinality
 
 Use counters for requests/errors, histograms for latency/size, gauges for inflight/queue depth and appropriate process/runtime metrics. Histograms support aggregatable latency estimates when buckets and labels align. Avoid per-user, per-query, per-trace or request-ID labels; label cardinality grows multiplicatively and can overload Prometheus.
 
 Illustrative PromQL:
+Run these as three separate queries. The examples assume a classic histogram and a request counter with a consistently emitted error series.
+
+**Requests per second**
+
 ```promql
-sum(rate(http_server_request_duration_seconds_count{service="api"}[5m]))
+sum(rate(http_server_requests_total{service="api"}[5m]))
+```
+
+**Error fraction for positive traffic**
+
+```promql
 sum(rate(http_server_requests_total{service="api",outcome="error"}[5m]))
 /
-clamp_min(sum(rate(http_server_requests_total{service="api"}[5m])), 1e-9)
+(sum(rate(http_server_requests_total{service="api"}[5m])) > 0)
+```
+
+The comparison filters out zero traffic. A missing numerator also yields no result. Confirm whether the series is initialized before interpreting missing data.
+
+**Fleet p99 in seconds**
+
+```promql
 histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{service="api"}[5m])))
 ```
 
@@ -112,6 +134,8 @@ Metric names and labels depend on instrumentation; validate numerator/denominato
 Availability SLI = good events / eligible events. Define good and eligible precisely, exclude only agreed classes, and avoid sampling bias. An SLO target of 99.9% over a 30-day window permits 0.1% bad eligible events. For 1,000,000 eligible requests, the nominal budget is 1,000 failures; this is a ratio budget, not a guarantee of continuous uptime.
 
 Error-budget burn rate compares observed bad-event fraction with allowed bad-event fraction. Multi-window multi-burn-rate alerts use both a short and a longer window to distinguish persistent, actionable breaches from transient spikes. Choose thresholds and windows based on SLO period, traffic, paging policy and organization practice; 14.4x is an **illustrative** fast-burn threshold, not universal. When there is no traffic, mark SLI/burn rate unknown or insufficient data rather than treating it as 100% success.
+
+The lab assumes that both windows end together and the shorter one is contained in the longer one. For the same traffic, neither successes nor failures in the smaller window can exceed those in the larger one. The 14.4× threshold is one example. The simple page decision is separate from the two-window calculation and sends no notification.
 
 ## 8. Reliability incident correlation
 
@@ -143,4 +167,4 @@ The [full lab](labs/108-production-observability-tracing-reliability-sre-dbre-la
 
 **Validation boundary:** The project does not install OpenTelemetry, export OTLP, serve Prometheus metrics, collect live traces, query production databases or create real alerts. Published test code and lab instructions require independent execution, CI and live staging integration validation.
 
-**Next proposed:** Chapter 109 — Python Resilience Engineering, Fault Injection and Chaos Testing.
+**Next** Chapter 109 — Python Resilience Engineering, Fault Injection and Chaos Testing.

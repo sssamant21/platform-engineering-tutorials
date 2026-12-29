@@ -92,6 +92,8 @@ KMS-managed key-encryption key (KEK)
 
 Decrypt only within an authorized service boundary; use KMS to unwrap the DEK, then authenticated-decrypt the data. Avoid plaintext DEK logging, caching beyond necessity or storing it alongside ciphertext without wrapping. Distinguish **KEK rotation**, **DEK rewrapping**, and **data re-encryption**; changing the KEK version does not necessarily re-encrypt existing data. Design key revocation carefully to avoid irreversible data loss.
 
+Associated data is authenticated but remains visible. Use only nonsecret metadata there. Keep the nonce, authentication tag or combined ciphertext, algorithm and key reference needed by the supported decrypt operation. Before retiring a key version, verify restore access for older backups as well as current data.
+
 ## 4. AWS KMS and Secrets Manager
 
 Use IAM roles/STS and least-privilege resource/key policies. AWS KMS supports key policies, grants, encryption context, rotation configurations and CloudTrail audit. Secrets Manager supports version staging and managed rotation patterns, including Lambda workflows. Distinguish `DescribeSecret` metadata from `GetSecretValue` payload retrieval. Encryption context is authenticated associated metadata, not a secret.
@@ -109,6 +111,8 @@ Use Workload Identity Federation or GKE Workload Identity and least-privilege IA
 ## 7. Kubernetes Secrets and encryption
 
 Kubernetes Secret `data` is base64-encoded, **not inherently encrypted**. Enable encryption at rest for API-server-managed resources, control etcd and backup access, restrict RBAC and avoid unnecessarily mounting tokens/secrets. External Secrets Operator, Secrets Store CSI Driver and workload identity can reduce static secret distribution, but each adds reconciliation, refresh and failure-mode considerations. Secret volume updates and environment-variable updates have different refresh behavior; application reload may be required.
+
+A key version change and a database password change have different consumers. Google Cloud KMS rotation selects a new primary for future symmetric encryption. Google Secret Manager rotation schedules send notifications to a separate workflow. For Kubernetes, verify the API server storage configuration and migration of existing records. Enabling a provider alone leaves older records unchanged.
 
 ## 8. Credential and key lifecycle
 
@@ -151,4 +155,4 @@ The [full lab](labs/103-secrets-encryption-key-lifecycle-sre-dbre-lab.md) and [o
 
 **Critical distinction:** This lab **does not implement cryptographic encryption/decryption, live KMS/Secrets Manager calls, secret payload access or real key rotation**. Its purpose is to safely practice lifecycle governance and incident decisions. Runtime test execution, CI, live integration and security acceptance remain pending.
 
-**Next proposed:** Chapter 104 — Python Security Auditing, Compliance Automation and Policy-as-Code.
+**Next** Chapter 104 — Python Security Auditing, Compliance Automation and Policy-as-Code.

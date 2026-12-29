@@ -40,6 +40,8 @@ Match a synthetic advisory to a package/version. Demonstrate why incomplete inve
 
 Design a GitHub Actions pipeline with least-privilege `GITHUB_TOKEN`, pinned actions, untrusted PR isolation, protected environments, OIDC federation, dependency scanning, SBOM generation, signed provenance and immutable release promotion. Include Kubernetes/GitOps deployment gates and DBRE rollback.
 
+Omit the test clock to evaluate approval against current Unix time. For repeatable tests pass an explicit timestamp. An approval expires exactly at its stated time. The names and approval flags in these fixtures are synthetic. A real service must authenticate the participants independently.
+
 ## Lab 5 — Approval and incident response
 
 Bind release plan to repository, immutable commit, artifact SHA-256, SBOM digest and change ticket. Require separate approver, expiry and rollback evidence. Reject mismatches and produce an advisory-only result with no writes.

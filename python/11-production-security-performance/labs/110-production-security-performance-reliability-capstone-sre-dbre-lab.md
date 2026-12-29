@@ -32,6 +32,8 @@ Compute p50/p95/p99 and compare with a synthetic p99 budget. Model bounded infli
 
 Compute availability SLI, remaining error budget and retry classification. Design real OpenTelemetry trace context, structured log privacy controls, Prometheus RED/USE dashboards and multi-window burn alerts. Missing evidence must hold the release.
 
+Remove one evidence section or replace a Boolean approval-related field with the string `"false"`. The evaluator must hold the release. Check that `demo-lib` and `demo_lib` count as the same package identity.
+
 ## Lab 5 — Production incident simulation workshop
 
 | # | Incident | Expected investigation and response |

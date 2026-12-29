@@ -89,6 +89,8 @@ For filesystem paths, lexical checks alone cannot defeat symlink races. In produ
 
 Escape untrusted output according to context (HTML, JSON, shell, logs). Redaction is defense in depth: prevent secret material from entering telemetry at all. The lab demonstrates key-based redaction, which does not find secrets embedded in arbitrary strings.
 
+The lab parses an IP literal without making a connection. `is_global` classifications vary by Python version and do not authorize a destination. Prefer a fixed list of approved services, validate every resolved address, restrict redirects and enforce outbound network policy. The path exercise accepts simple workspace names only. Rejecting empty components before normalization keeps `logs//stage` from silently becoming `logs/stage`.
+
 ## 3. Authentication and authorization
 
 Authentication establishes principal identity; authorization checks **this principal may perform this action on this resource in this environment**. Validate token signature, issuer, audience, expiry, nonce/replay properties and key rotation using vetted identity libraries. Do not implement JWT cryptography from scratch. For SRE automation, prefer AWS IAM roles, Azure managed identities, GCP Workload Identity Federation and Kubernetes service-account federation.
@@ -125,6 +127,8 @@ A SHA-256 digest proves bytes match a **trusted expected digest**; an attacker-c
 Prefer identity federation over static cloud keys. Retrieve secret values only in a narrow runtime boundary when absolutely necessary, never in CI logs or exception traces. Avoid command-line secrets, environment dumps, core dumps and broad Kubernetes Secret listing. Use cloud secret managers, envelope encryption and restricted KMS access. Kubernetes Secret data is base64 encoded, not inherently encrypted.
 
 Rotation runbook: inventory consumers, stage a new version, validate connection pools, retain rollback path, monitor authentication errors, then revoke the old version. For PostgreSQL, MongoDB, Elasticsearch and Kafka, account for different credentials and application reload behaviors.
+
+The redaction helper handles selected keys in JSON-like lists and dictionaries. It cannot recognize a credential embedded in ordinary text. Emit only approved fields and fixed event names. Use the small `audit_event` record as a starting point.
 
 ## 7. Safe automation and change control
 
@@ -171,6 +175,6 @@ The [complete lab](labs/101-production-security-secure-coding-sre-dbre-lab.md) a
 
 **100-point assessment:** threat modeling (20), input/OWASP defenses (20), authn/authz and least privilege (20), dependencies/secrets (15), operational safety and incident response (15), tests and runbooks (10). Passing score ≥90 with test evidence and reviewed production limitations.
 
-**Validation boundary:** Python source and tests are published. CI, live identity providers and production security review remain pending.
+**Validation boundary:** The local tests passed on Linux. Hosted CI, live identity providers and production security review remain pending.
 
-**Next proposed:** Chapter 102 — Python Identity, Authentication and Authorization for Production Systems.
+**Next** Chapter 102 — Python Identity, Authentication and Authorization for Production Systems.

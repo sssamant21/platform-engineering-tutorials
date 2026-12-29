@@ -21,6 +21,8 @@ python resilience_lab.py --dry-run
 
 Explore capped exponential backoff, deterministic jitter, max attempts and simulated deadlines. Verify non-idempotent operations are blocked from automatic retries. Explain safe idempotency keys and why remote transaction outcomes must be checked after timeouts.
 
+Try `timeout_budget(1000, 100, 200, 2, backoff_ms=300)`. Expect `planned_ms=1200` and `fits=False`. The retry simulator uses a fixed seed only to make jitter demonstrations repeatable. Production workers should avoid synchronized retry schedules.
+
 ## Lab 3 — Circuit breakers and bulkheads
 
 Exercise closed, open and half-open breaker transitions. Simulate bounded worker capacity and queue admission. Identify missing production requirements: thread-safe state, bounded half-open probes and distributed coordination.

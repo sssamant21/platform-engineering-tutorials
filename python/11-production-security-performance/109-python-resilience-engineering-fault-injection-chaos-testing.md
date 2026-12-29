@@ -82,6 +82,8 @@ Budget retries by maximum attempts, end-to-end deadline, downstream capacity and
 
 Define connection, TLS handshake, read, write, pool-acquisition and total request deadlines. Ensure nested retries fit the overall deadline, including backoff, scheduling and cleanup. Propagate deadlines across HTTP/gRPC and async boundaries. Local cancellation does not guarantee remote transaction rollback; verify remote operation outcomes before retrying a write.
 
+Two retries mean three attempts. At 100 ms for connection and 200 ms for reading per attempt, the planned work takes 900 ms. Add waits of 100 and 200 ms and the total reaches 1,200 ms, exceeding a one-second budget. The simulator takes total backoff separately and assumes zero attempt duration unless supplied to `retry_plan`. Real clients must also budget pool waits, DNS, TLS, writes and cleanup against a monotonic deadline.
+
 ## 4. Circuit breakers
 
 A circuit breaker transitions from **closed** (requests permitted) to **open** (fail fast after threshold) to **half-open** (limited probe requests after reset interval). Count failures by dependency and failure class, not indiscriminately. Ensure half-open probe concurrency is bounded and breaker state is thread-safe in production. Use observability to detect flapping and ensure recovery does not trigger a surge.
@@ -139,6 +141,6 @@ Use `asyncio.wait_for` or modern `asyncio.timeout` with explicit cancellation cl
 
 The [complete SRE/DBRE lab](labs/109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.md) and [offline Python project](labs/109/README.md) implement retry/backoff/jitter policies, breaker state transitions, bulkhead admission, deadline calculations, SLO budgets, simulated chaos approval gates, synthetic incident response and automated tests.
 
-**Validation boundary:** This project is an offline deterministic simulator. It makes no network calls, creates no cloud resources, injects no faults and performs no production mutations. Published tests require execution; CI, live chaos tooling and production readiness validation remain pending.
+**Validation boundary:** This project is an offline deterministic simulator. It makes no network calls, creates no cloud resources, injects no faults and performs no production mutations. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.
 
-**Next proposed:** Chapter 110 — Python Production Security, Performance and Reliability Capstone.
+**Next** Chapter 110 — Python Production Security, Performance and Reliability Capstone.

@@ -35,6 +35,8 @@ Validate synthetic trace/span IDs, parent graph, orphan detection and error stat
 
 Generate JSON logs with trace correlation and known-key redaction. Design stronger production privacy filters, log sampling and retention. Map synthetic RED/USE outputs to counters, histograms and gauges; derive PromQL queries for rate, errors and latency. Discuss histogram bucket boundaries and label cardinality.
 
+Use separate query inputs for each of the three PromQL examples. With no traffic the error fraction is absent. With missing telemetry first inspect collection health and series initialization. Trace fixtures reject all-zero IDs and require one root per complete trace.
+
 ## Lab 4 — SLI, SLO and error budgets
 
 Calculate eligible/good request ratio, remaining error budget and short/long burn-rate signals. Handle zero traffic, missing samples, invalid values and partial telemetry explicitly. Explain why burn-rate thresholds and windows must be tuned to a service's SLO and alert policy.

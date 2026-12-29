@@ -23,7 +23,11 @@ class Tests(unittest.TestCase):
     def test_invalid_record(self):self.reject(lambda:inventory([{}]))
     def test_sbom(self):self.assertEqual(len(self.report["packages"]),3)
     def test_sorted(self):self.assertEqual([x["name"] for x in self.report["packages"]],sorted(x["name"] for x in self.report["packages"]))
-    def test_sbom_stable(self):self.assertEqual(self.report["digest"],sbom(list(reversed(self.deps)))["digest"])
+    def test_sbom_stable(self):
+        self.assertNotEqual(self.report["digest"],sbom(self.deps,False)["digest"])
+        self.assertEqual(drift(inventory(self.deps),inventory([replace(x,name=x.name.upper()) for x in self.deps]))["changed"],0)
+        replace(self.plan,commit_sha="a"*40).digest()
+        self.assertEqual(self.report["digest"],sbom(list(reversed(self.deps)))["digest"])
     def test_sbom_not_standard(self):self.assertIn("not-cyclonedx",self.report["format"])
     def test_partial(self):self.assertEqual(assess(self.deps,[],False)["risk"],"unknown")
     def test_risk(self):self.assertEqual(assess(self.deps,[Finding("urllib3","2.2.3","DEMO-1","high")])["risk"],"review")
@@ -50,7 +54,10 @@ class Tests(unittest.TestCase):
     def approval(self):return {"approved":True,"digest":self.plan.digest(),"owner":"devops","approver":"security","expires_at":200,"rollback_tested":True}
     def test_hold(self):self.assertEqual(gate(self.plan)["decision"],"hold")
     def test_approved(self):self.assertEqual(gate(self.plan,self.approval(),100)["decision"],"advisory-only")
-    def test_expired(self):self.assertEqual(gate(self.plan,self.approval(),200)["decision"],"hold")
+    def test_expired(self):
+        self.assertEqual(gate(self.plan,self.approval(),200)["decision"],"hold")
+        self.assertEqual(gate(self.plan,self.approval())["decision"],"hold")
+        self.assertEqual(gate(self.plan,dict(self.approval(),digest="é"),100)["decision"],"hold")
     def test_self_approval(self):
         a=self.approval();a["approver"]="devops";self.assertEqual(gate(self.plan,a,100)["decision"],"hold")
     def test_wrong_digest(self):

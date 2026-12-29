@@ -80,6 +80,8 @@ Common failures: races, lost updates, lock inversion/deadlock, thread leaks, unb
 
 Process pools require picklable top-level functions, guarded `if __name__ == "__main__"` entrypoints, awareness of start methods, startup costs, serialization and per-process memory. Kubernetes CPU quotas may make more workers counterproductive.
 
+In Python 3.11–3.13, `Executor.map` collects the input eagerly. Python 3.14 adds `buffersize` and changes the default process start method away from fork. Keep worker functions importable and protect the entry point. A timeout on `Future.result` limits the caller’s wait. A running job can continue, and leaving the pool context waits for shutdown.
+
 ## 5. asyncio fundamentals
 
 The event loop cooperatively schedules coroutines at `await` points. `asyncio.gather`, `TaskGroup` (3.11+), semaphores, queues and cancellation support structured concurrent work. Use async-aware drivers and clients. Calling synchronous database SDKs, `time.sleep` or CPU-heavy functions in the event loop blocks other requests. Move blocking calls to `asyncio.to_thread` or a properly bounded executor, but remember that thread offload is not automatic CPU parallelism.
@@ -92,7 +94,9 @@ A timeout should enforce an end-to-end deadline and budget downstream retries. `
 
 Bound both active work and waiting work. Use `asyncio.Semaphore` to cap concurrent I/O, bounded `asyncio.Queue(maxsize=N)` for producer/consumer pipelines, and `queue.Queue(maxsize=N)` for threads. When saturated, block producers, reject requests with appropriate retry guidance, or shed noncritical load. Never replace a bounded active-task limit with an unlimited backlog.
 
-Track arrival rate λ, service time W and concurrency L (Little's Law, L≈λW under stable conditions). Queue growth indicates sustained demand exceeds service capacity; increasing concurrency can worsen database locks or threadpool rejection.
+For a stable system, Little’s Law relates average items in the system L to effective arrival rate λ and average time in that system W, including queueing. At 20 admitted requests per second and 0.2 seconds each, L averages four requests. Use the same system boundary for all three measurements. Queue growth indicates sustained demand exceeds service capacity; increasing concurrency can worsen database locks or threadpool rejection.
+
+The lab submits one small batch at a time to bound waiting tasks as well as active workers. A semaphore alone would allow a large backlog. Batches preserve order and may wait for a slow member. Returned values still occupy memory proportional to total results. Stream results to a bounded consumer when the input is large.
 
 ## 8. Resource limits and operational budgets
 
@@ -134,6 +138,6 @@ Benchmark serial, threaded, process and async implementations on representative 
 
 The [complete SRE/DBRE lab](labs/107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.md) and [project](labs/107/README.md) implement bounded thread/process pools, async semaphore, cancellation, timeouts, lock-protected counters, backpressure, deterministic percentiles, microbenchmarks and synthetic incident diagnosis. They include automated tests, guided production simulations and a 100-point final assessment.
 
-**Validation boundary:** No live database/cloud calls, no production load tests and no claims of measured speedups. Test source is published; CI and production performance acceptance remain pending.
+**Validation boundary:** No live database/cloud calls, no production load tests and no claims of measured speedups. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.
 
-**Next proposed:** Chapter 108 — Python Production Observability, Tracing and Reliability Engineering.
+**Next** Chapter 108 — Python Production Observability, Tracing and Reliability Engineering.

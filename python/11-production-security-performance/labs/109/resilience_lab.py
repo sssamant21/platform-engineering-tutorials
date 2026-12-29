@@ -13,19 +13,22 @@ def backoff(attempt,base_ms=100,cap_ms=5000,jitter=0,seed=1):
     if type(jitter) not in (int,float) or not math.isfinite(jitter) or not 0<=jitter<=1:raise ResilienceError("jitter")
     raw=min(float(cap_ms),float(base_ms)*2**attempt)
     return raw*(1-jitter*random.Random(seed+attempt).random())
-def retry_plan(failures,max_attempts=3,idempotent=True,deadline_ms=2000,base_ms=100):
+def retry_plan(failures,max_attempts=3,idempotent=True,deadline_ms=2000,base_ms=100,attempt_ms=0):
     if type(failures) is not int or failures<0:raise ResilienceError("failures")
     if type(max_attempts) is not int or not 1<=max_attempts<=20:raise ResilienceError("attempts")
     if type(idempotent) is not bool:raise ResilienceError("idempotent")
     positive(deadline_ms,"deadline");positive(base_ms,"base")
+    positive(attempt_ms,"attempt duration",True)
     if not idempotent:return {"status":"blocked-non-idempotent","attempts":0,"delay_ms":0,"mutations":0}
     elapsed=0.;used=0
     for i in range(max_attempts):
+        if elapsed+(used+1)*attempt_ms>deadline_ms:
+            return {"status":"deadline","attempts":used,"delay_ms":elapsed,"mutations":0}
         used+=1
         if i>=failures:return {"status":"success","attempts":used,"delay_ms":elapsed,"mutations":0}
         if i==max_attempts-1:break
         delay=backoff(i,base_ms,min(deadline_ms,5000))
-        if elapsed+delay>=deadline_ms:return {"status":"deadline","attempts":used,"delay_ms":elapsed,"mutations":0}
+        if elapsed+used*attempt_ms+delay>=deadline_ms:return {"status":"deadline","attempts":used,"delay_ms":elapsed,"mutations":0}
         elapsed+=delay
     return {"status":"exhausted","attempts":used,"delay_ms":elapsed,"mutations":0}
 @dataclass
@@ -35,11 +38,14 @@ class Breaker:
     state:str="closed"
     failures:int=0
     opened_at:int|None=None
+    last_time:int|None=None
     def __post_init__(self):
         if type(self.threshold) is not int or self.threshold<1:raise ResilienceError("threshold")
         if type(self.reset_after) is not int or self.reset_after<1:raise ResilienceError("reset")
     def allow(self,now):
         if type(now) is not int or now<0:raise ResilienceError("time")
+        if self.last_time is not None and now<self.last_time:raise ResilienceError("clock moved backward")
+        self.last_time=now
         if self.state=="open" and self.opened_at is not None and now-self.opened_at>=self.reset_after:self.state="half-open"
         return self.state!="open"
     def record(self,success,now):
@@ -54,10 +60,12 @@ def bulkhead(arrivals,active_limit,queue_limit):
     if any(type(x) is not int or x<0 for x in (arrivals,active_limit,queue_limit)) or active_limit<1:raise ResilienceError("capacity")
     active=min(arrivals,active_limit);queued=min(max(0,arrivals-active),queue_limit)
     return {"active":active,"queued":queued,"rejected":arrivals-active-queued}
-def timeout_budget(total_ms,connect_ms,read_ms,retries=0):
+def timeout_budget(total_ms,connect_ms,read_ms,retries=0,backoff_ms=0):
     for k,x in (("total",total_ms),("connect",connect_ms),("read",read_ms)):positive(x,k)
     if type(retries) is not int or not 0<=retries<=10:raise ResilienceError("retries")
-    return {"fits":(connect_ms+read_ms)*(retries+1)<=total_ms,"budget_ms":total_ms,"worst_case_ms":(connect_ms+read_ms)*(retries+1)}
+    positive(backoff_ms,"total backoff",True)
+    planned=(connect_ms+read_ms)*(retries+1)+backoff_ms
+    return {"fits":planned<=total_ms,"budget_ms":total_ms,"planned_ms":planned}
 def chaos_gate(environment,approved,rollback_ready,healthy,error_budget_remaining,blast_radius_pct):
     if environment not in {"lab","staging","production"}:raise ResilienceError("environment")
     if any(type(x) is not bool for x in (approved,rollback_ready,healthy)):raise ResilienceError("flags")

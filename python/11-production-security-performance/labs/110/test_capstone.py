@@ -57,6 +57,15 @@ class Tests(unittest.TestCase):
     def test_retry_invalid(self):self.reject(lambda:retry(1,0,True))
     def test_redact(self):self.assertEqual(redact({"password":"abc"})["password"],"[REDACTED]")
     def test_release_ready(self):
+        d=demo()
+        args=[d[k] for k in ("identity","secrets","compliance","supply_chain","performance","slo")]
+        for i in range(len(args)):
+            missing=args.copy()
+            missing[i]={}
+            self.assertEqual(release(*missing,True)["decision"],"hold")
+        args[0]["allowed"]="false"
+        self.assertEqual(release(*args,True)["decision"],"hold")
+        self.reject(lambda:supply_chain([dict(self.pkg()[0],name=x) for x in ("demo-lib","demo_lib")]))
         d=demo();self.assertEqual(d["release"]["decision"],"advisory-ready")
     def test_release_partial(self):self.assertEqual(demo(True)["release"]["decision"],"hold")
     def test_release_unapproved(self):

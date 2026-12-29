@@ -38,7 +38,9 @@ Map synthetic audit logging, least privilege, encryption-at-rest, ownership and 
 
 ## Lab 4 — Drift, exceptions and evidence integrity
 
-Reject duplicate or stale evidence, detect new failures between complete snapshots, and return unknown for partial coverage. Add time-limited exceptions with ticket, approver and reason. Demonstrate deterministic SHA-256 report fingerprints and explain why trusted signatures/WORM storage are necessary for tamper resistance.
+Reject duplicate records. Mark stale or future evidence unknown. Compare failures only when both snapshots have complete coverage and known outcomes. Add time-limited exceptions with ticket, approver and reason. Demonstrate deterministic SHA-256 report fingerprints and explain why trusted signatures/WORM storage are necessary for tamper resistance.
+
+Omit the test clock to evaluate approval against current Unix time. For repeatable tests pass an explicit timestamp. An approval expires exactly at its stated time. The names and approval flags in these fixtures are synthetic. A real service must authenticate the participants independently.
 
 ## Lab 5 — Approval and DBRE incidents
 

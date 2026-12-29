@@ -2,7 +2,7 @@
 from dataclasses import dataclass,asdict
 import argparse,hashlib,hmac,json,re
 class SupplyError(ValueError):pass
-NAME=re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
+NAME=re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9])?$")
 VERSION=re.compile(r"^[0-9]+(?:\.[0-9]+){1,3}(?:[a-zA-Z0-9.-]+)?$")
 HEX=re.compile(r"^[a-fA-F0-9]{64}$")
 ECOSYSTEMS={"pypi"}
@@ -46,7 +46,8 @@ def sbom(deps,complete=True):
     inv=inventory(deps,complete)
     packages=[{"name":d.key(),"version":d.version,"sha256":d.sha256.lower(),"direct":d.direct,"source":d.source} for d in inv["entries"].values()]
     packages.sort(key=lambda x:x["name"])
-    return {"format":"educational-json-not-cyclonedx-or-spdx","complete":complete,"packages":packages,"digest":sha(packages)}
+    report={"format":"educational-json-not-cyclonedx-or-spdx","complete":complete,"packages":packages}
+    return {**report,"digest":sha(report)}
 def assess(deps,findings,complete=True):
     inv=inventory(deps,complete);issues=[]
     for f in findings:
@@ -59,9 +60,12 @@ def assess(deps,findings,complete=True):
             "risk":"unknown" if not complete else "review" if issues else "no-matches-in-synthetic-feed",
             "feed":"synthetic-not-live"}
 def drift(before,after):
-    if not before["complete"] or not after["complete"]:return {"removed":None,"changed":None,"status":"unknown"}
+    if not before["complete"] or not after["complete"]:return {"added":None,"removed":None,"changed":None,"status":"unknown"}
     a=before["entries"];b=after["entries"]
-    return {"removed":len(a.keys()-b.keys()),"changed":sum(a[k]!=b[k] for k in a.keys()&b.keys()),"status":"evaluated"}
+    def attributes(d):
+        return d.version,d.sha256.lower(),d.direct,d.source
+    return {"added":len(b.keys()-a.keys()),"removed":len(a.keys()-b.keys()),
+            "changed":sum(attributes(a[k])!=attributes(b[k]) for k in a.keys()&b.keys()),"status":"evaluated"}
 def verify_artifact(data,expected):
     if not isinstance(data,bytes) or not isinstance(expected,str) or not HEX.fullmatch(expected):raise SupplyError("artifact")
     return hmac.compare_digest(hashlib.sha256(data).hexdigest(),expected.lower())
@@ -94,15 +98,20 @@ class ReleasePlan:
     ticket:str
     def digest(self):
         if not isinstance(self.repository,str) or not NAME.fullmatch(self.repository):raise SupplyError("repo")
-        for x in (self.commit_sha,self.artifact_sha256,self.sbom_digest):
+        if not isinstance(self.commit_sha,str) or not re.fullmatch(r"(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})",self.commit_sha):
+            raise SupplyError("full Git object ID required")
+        for x in (self.artifact_sha256,self.sbom_digest):
             if not isinstance(x,str) or not HEX.fullmatch(x):raise SupplyError("digest")
         if not isinstance(self.ticket,str) or not NAME.fullmatch(self.ticket):raise SupplyError("ticket")
         return sha(asdict(self))
-def gate(plan,approval=None,now=0,dry_run=True):
+def gate(plan,approval=None,now=None,dry_run=True):
+    if now is None:
+        import time
+        now=int(time.time())
     if type(now) is not int or now<0 or type(dry_run) is not bool:raise SupplyError("mode")
-    d=plan.digest();a=approval or {}
+    d=plan.digest();a={} if approval is None else approval
     if not isinstance(a,dict):raise SupplyError("approval")
-    valid=(a.get("approved") is True and isinstance(a.get("digest"),str) and hmac.compare_digest(a["digest"],d)
+    valid=(a.get("approved") is True and isinstance(a.get("digest"),str) and a["digest"].isascii() and hmac.compare_digest(a["digest"],d)
            and isinstance(a.get("owner"),str) and bool(a["owner"].strip())
            and isinstance(a.get("approver"),str) and bool(a["approver"].strip()) and a["owner"].strip().casefold()!=a["approver"].strip().casefold()
            and type(a.get("expires_at")) is int and a["expires_at"]>now and a.get("rollback_tested") is True)
