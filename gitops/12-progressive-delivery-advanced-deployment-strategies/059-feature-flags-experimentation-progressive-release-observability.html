@@ -201,6 +201,8 @@ def unique(pairs):
     return obj
 
 def validate(obj, now):
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("expected a timezone-aware clock")
     fixed = dict(name="new-search", environment="staging", owner="search-platform",
                  assignmentId="new-search-v1",
                  keyReference="secret-manager://staging/assignment-v1",
@@ -225,7 +227,7 @@ def validate(obj, now):
 if __name__ == "__main__":
     raw = Path(sys.argv[1]).read_text(encoding="utf-8")
     validate(json.loads(raw, object_pairs_hook=unique), datetime.now(timezone.utc))</code></pre>
-<p>Run <code>python3 ci/validate_flags.py flags/staging.json</code>. A zero exit means this limited policy passed. Validate again against a trusted clock at mutation and evaluation time. Disable on expiry. Emergency disable must remain available even if normal edits are blocked by expiry.</p>
+<p>Run <code>python3 ci/validate_flags.py flags/staging.json</code>. A zero exit means this limited policy passed. Validate again against a trusted clock at mutation and evaluation time. Use an offset-aware clock and disable at the exact expiry instant. The historical example should fail once expired. Emergency disable must remain available even if normal edits are blocked by expiry.</p>
 <h2 id="8-feature-service-availability-and-fail-safe-defaults">8. Feature service availability and fail-safe defaults</h2>
 <p>Choose behavior explicitly:</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -282,8 +284,8 @@ feature_exposure_total{environment="staging",experiment="new-search-v1",variant=
 <h2 id="10-core-promql-guardrails">10. Core PromQL guardrails</h2>
 <p>Use the instrumentation above with a dedicated staging source. Compare control and treatment separately. These diagnostic queries assume a 15-second scrape cadence. A release decision requires independent evidence that all expected targets and status classes are present, healthy and fresh.</p>
 <h3 id="treatment-5xx-fraction">Treatment 5xx fraction</h3>
-<p>For this lab, hold below 100 estimated requests per five minutes. Stop if the fraction exceeds 0.01. Initialize the expected error counter at zero so a measured zero can be distinguished from an absent series. Never substitute zero for an unknown result.</p>
-<pre class="promql" tabindex="0"><code>sum(increase(http_requests_total{environment="staging",service="search-api",experiment="new-search-v1",variant="treatment",status=~"5.."}[5m]))
+<p>For this lab, hold below 100 estimated requests per five minutes. Match numeric status codes 500–599 only. A missing status label or a label such as 5xx invalidates the telemetry contract. Stop if the fraction exceeds 0.01. Initialize the expected error counter at zero so a measured zero can be distinguished from an absent series. Never substitute zero for an unknown result.</p>
+<pre class="promql" tabindex="0"><code>sum(increase(http_requests_total{environment="staging",service="search-api",experiment="new-search-v1",variant="treatment",status=~"5[0-9][0-9]"}[5m]))
 /
 (sum(increase(http_requests_total{environment="staging",service="search-api",experiment="new-search-v1",variant="treatment"}[5m])) &gt;= 100)</code></pre>
 <h3 id="treatment-p95-latency">Treatment P95 latency</h3>
@@ -660,4 +662,4 @@ Cleanup owner and due date:</code></pre>
 <p><a href="058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.html">← Previous · 058</a> · <a href="../index.html">GitOps index</a> · <a href="060-enterprise-progressive-delivery-automated-recovery-capstone.html">Next · 060 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72a2bc0e11563a8db91859d90ff8e1788f8803a5/gitops/12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/43c82beebbc0e2af38571e185f8f3933a39951f8/gitops/12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.md">Markdown source</a></footer></main></div></body></html>

@@ -315,7 +315,9 @@ read -r -p "Approved merged GitOps commit: " rev
 [[ "$rev" =~ ^[0-9a-f]{40}$ &amp;&amp; ! "$rev" =~ ^0{40}$ ]] || exit 1
 verify_target() {
   lab_argo app get demo-prod --app-namespace argocd --refresh --timeout 60 -o json |
-    jq -e --arg rev "$rev" '
+    jq -se --arg rev "$rev" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == "demo-prod" and .metadata.namespace == "argocd" and
       .metadata.deletionTimestamp == null and (.metadata.ownerReferences // []) == [] and
       .spec.project == "demo-prod" and .operation == null and
@@ -405,29 +407,37 @@ class Window(unittest.TestCase):
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
 verify_target || exit 1
 lab_argo app get demo-prod --app-namespace argocd -o json |
-  jq -e --arg rev "$rev" '
+  jq -se --arg rev "$rev" '
+    select(length == 1) | .[0] |
     .status.operationState.phase == "Succeeded" and
     .status.operationState.syncResult.revision == $rev and
     .status.sync.revision == $rev and .status.sync.status == "Synced" and
     .status.health.status == "Healthy"'
 lab_kube -n demo-prod rollout status deployment/demo-web --timeout=180s
 lab_kube -n demo-prod get deployment demo-web -o json |
-  jq -e --arg image "registry.example.internal/demo/web@$digest" '
+  jq -se --arg image "registry.example.internal/demo/web@$digest" '
+    select(length == 1) | .[0] |
     .metadata.namespace == "demo-prod" and .metadata.name == "demo-web" and
     .metadata.deletionTimestamp == null and .metadata.generation != null and
     .metadata.generation == .status.observedGeneration and
     .status.replicas == 3 and .status.availableReplicas == 3 and
     .spec.replicas == 3 and .status.updatedReplicas == 3 and .status.readyReplicas == 3 and
+    (.spec.template.spec.containers | length) == 1 and
     [.spec.template.spec.containers[] | select(.name == "web") | .image] == [$image]'
 lab_kube -n demo-prod get pods -l app=demo-web -o json |
-  jq -e '[.items[] | select(.metadata.deletionTimestamp == null) |
-    {pod:.metadata.name,owners:.metadata.ownerReferences,
+  jq -se 'select(length == 1) | .[0] |
+    [.items[] | select(.metadata.deletionTimestamp == null) |
+    select(.metadata.namespace == "demo-prod") |
+    {pod:.metadata.name,uid:.metadata.uid,owners:.metadata.ownerReferences,
      runtime:[.status.containerStatuses[]? | select(.name=="web") | {ready,imageID}]}] |
-    select(length == 3 and all(.[];
+    select(length == 3 and (map(.uid) | unique | length) == 3 and
+      (map(.pod) | unique | length) == 3 and all(.[];
+      (.uid | type == "string" and length &gt; 0) and
+      (.pod | type == "string" and length &gt; 0) and
       (.runtime | length) == 1 and .runtime[0].ready == true and
-      ((.runtime[0].imageID // "") | length) &gt; 0))'
+      (.runtime[0].imageID | type == "string" and length &gt; 0)))'
 lab_kube -n demo-prod get endpointslices -l kubernetes.io/service-name=demo-web</code></pre>
-<p>Trace Pods through the current ReplicaSet to the Deployment. Verify each running container against registry evidence, allowing for the appropriate platform manifest of an approved image index. The Deployment template alone does not establish runtime identity. Check ready endpoints, smoke results and SLOs over the agreed window. Require redacted audit evidence for all links in section 8.</p>
+<p>Require three distinct non-terminating Pod identities. Repeated rows cannot establish three replicas. Trace Pods through the current ReplicaSet to the Deployment. Verify each running container against registry evidence, allowing for the appropriate platform manifest of an approved image index. The Deployment template alone does not establish runtime identity. Check ready endpoints, smoke results and SLOs over the agreed window. Require redacted audit evidence for all links in section 8.</p>
 <h2 id="14-lab-d--simulate-evidence-loss-and-recovery">14. Lab D — Simulate evidence loss and recovery</h2>
 <p>First complete section 9 with synthetic data. Use two temporary directories to model separate storage roles. This simulation changes only a disposable copy. Local directories under one identity do not establish independent trust.</p>
 <pre class="bash" tabindex="0"><code>set -eu -o pipefail
@@ -652,20 +662,22 @@ cmp evidence/release.json "$trial/evidence/release.json"</code></pre>
 </ol>
 <h2 id="24-references">24. References</h2>
 <ul>
-<li><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">GitLab Protected Branches</a></li>
-<li><a href="https://docs.gitlab.com/user/project/merge_requests/approvals/">GitLab Merge Request Approvals</a></li>
-<li><a href="https://docs.gitlab.com/ci/environments/protected_environments/">GitLab Protected Environments</a></li>
-<li><a href="https://docs.gitlab.com/ci/environments/deployment_approvals/">GitLab Deployment Approvals</a></li>
-<li><a href="https://docs.gitlab.com/ci/jobs/job_artifacts/">GitLab Job Artifacts</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD Automated Sync</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">Argo CD Sync Options</a></li>
-<li><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/">Kubernetes Auditing</a></li>
-<li><a href="https://docs.gitlab.com/ci/variables/predefined_variables/">GitLab predefined variables</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync_windows/">Argo CD sync windows</a></li>
-<li><a href="https://docs.python.org/3/library/datetime.html">Python datetime</a></li>
+<li><p><a href="https://jqlang.org/manual/">jq input streams and exit status</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/names/">Kubernetes object names and UIDs</a></p></li>
+<li><p><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">GitLab Protected Branches</a></p></li>
+<li><p><a href="https://docs.gitlab.com/user/project/merge_requests/approvals/">GitLab Merge Request Approvals</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/environments/protected_environments/">GitLab Protected Environments</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/environments/deployment_approvals/">GitLab Deployment Approvals</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/jobs/job_artifacts/">GitLab Job Artifacts</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD Automated Sync</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">Argo CD Sync Options</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/">Kubernetes Auditing</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/variables/predefined_variables/">GitLab predefined variables</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync_windows/">Argo CD sync windows</a></p></li>
+<li><p><a href="https://docs.python.org/3/library/datetime.html">Python datetime</a></p></li>
 </ul>
 <hr>
 <p><a href="052-gitlab-promotion-pipelines-approval-gates-release-automation.html">← Previous · 052</a> · <a href="../index.html">GitOps index</a> · <a href="054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.html">Next · 054 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72a2bc0e11563a8db91859d90ff8e1788f8803a5/gitops/11-environment-promotion-release-governance/053-production-change-windows-release-evidence-compliance-automation.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/43c82beebbc0e2af38571e185f8f3933a39951f8/gitops/11-environment-promotion-release-governance/053-production-change-windows-release-evidence-compliance-automation.md">Markdown source</a></footer></main></div></body></html>

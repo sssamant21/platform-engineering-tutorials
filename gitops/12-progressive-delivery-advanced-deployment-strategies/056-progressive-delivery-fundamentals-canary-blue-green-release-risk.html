@@ -346,6 +346,7 @@ k56 -n pd56-bluegreen get endpointslices,rs,pods</code></pre>
 <h2 id="9-lab-c--add-an-automated-analysis-gate">9. Lab C — Add an automated analysis gate</h2>
 <p>Use a fresh canary update after establishing stable. Require a dedicated lab Prometheus data source with one cluster, one scrape per target and an HTTP counter labelled by namespace, app, revision and status. Map the Pod label <code>rollouts-pod-template-hash</code> to the Prometheus label <code>revision</code> at scrape time. Verify against the latest ReplicaSet before trusting the query. Use a restricted approved metrics endpoint. The sample URL is for an isolated lab.</p>
 <p>Save as <code>analysis.yaml</code>. The gate requires at least 100 estimated requests over two minutes and at least 99% HTTP 2xx responses. The count uses extrapolated counter increases. Choose thresholds with service owners.</p>
+<p>The two-minute gate requires at least two samples per matching counter series in the range. A new error series with a single sample cannot contribute an increase and could otherwise make the success rate look too high. This minimum cannot detect a completely missing series. Verify target coverage independently. The linked v1.8.3 install manifest supplies the schema examples but references a controller image tagged <code>latest</code>. Use an independently reviewed, digest-pinned controller for a live installation.</p>
 <pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
@@ -366,11 +367,12 @@ spec:
           address: http://prometheus.monitoring.svc.cluster.local:9090
           query: |
             (
-              sum(increase(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."}[2m]))
+              sum(increase(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}",status=~"2[0-9][0-9]"}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}"}[2m])) &gt;= 100)
               and (time() - min(timestamp(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}"})) &lt;= 45)
-              and (time() - min(timestamp(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."})) &lt;= 45)
+              and (min(count_over_time(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}"}[2m])) &gt;= 2)
+              and (time() - min(timestamp(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}",status=~"2[0-9][0-9]"})) &lt;= 45)
             ) or vector(-1)</code></pre>
 <p>With a 15-second scrape interval, require a visible sample no older than 45 seconds for both the total and 2xx series. The comparison filters out small denominators. An absent numerator or insufficient total volume returns −1. A present 2xx counter with zero increase and enough total traffic returns 0. Both fail. Partial loss of error series can inflate the ratio. The first failed measurement exceeds the zero failure limit. Provider errors have separate retry and error handling. Investigate Error or Inconclusive results and block release. The five windows overlap. They are correlated observations. A historical sample can persist after scraping stops, so verify target availability, scrape freshness, complete status coverage, actual request volume and stable comparison independently before every manual advance.</p>
 <p>Replace only <code>spec.strategy.canary.steps</code> in Lab A with the following mapping’s steps. The controller supplies the latest ReplicaSet hash. Use a new candidate digest to trigger the update.</p>
@@ -719,4 +721,4 @@ Evidence location (redacted):</code></pre>
 <p><a href="../11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.html">← Previous · 055</a> · <a href="../index.html">GitOps index</a> · <a href="057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.html">Next · 057 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72a2bc0e11563a8db91859d90ff8e1788f8803a5/gitops/12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/43c82beebbc0e2af38571e185f8f3933a39951f8/gitops/12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.md">Markdown source</a></footer></main></div></body></html>

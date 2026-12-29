@@ -4,7 +4,7 @@
 <body><header><nav><a href="../index.html">Platform Engineering</a>
 <a href="index.html">GitOps</a><a href="../kubernetes/">Kubernetes</a>
 <a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#additional-checks-for-chapters-041050">Additional checks for Chapters 041–050</a><a href="#additional-checks-for-chapters-031040">Additional checks for Chapters 031–040</a><a href="#additional-checks-for-chapters-021030">Additional checks for Chapters 021–030</a><a href="#additional-checks-for-chapters-011020">Additional checks for Chapters 011–020</a><a href="#additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</a><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
+<div class="layout"><aside><b>On this page</b><a href="#additional-checks-for-chapters-051060">Additional checks for Chapters 051–060</a><a href="#additional-checks-for-chapters-041050">Additional checks for Chapters 041–050</a><a href="#additional-checks-for-chapters-031040">Additional checks for Chapters 031–040</a><a href="#additional-checks-for-chapters-021030">Additional checks for Chapters 021–030</a><a href="#additional-checks-for-chapters-011020">Additional checks for Chapters 011–020</a><a href="#additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</a><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
 <main><div class="kicker">GitOps · Enterprise learning path</div>
 <p class="notice">Use isolated labs. Live testing and independent approval remain open.
 <a href="READINESS.html">Review coverage</a></p>
@@ -12,6 +12,47 @@
 <p><strong>2026-12-28 · 100 chapters · 20 modules</strong></p>
 <p><strong>Status — published curriculum with reviewed citations.</strong> The original integration shipped in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/6">PR #6</a>. The <a href="#chapter-source-review">chapter source review</a> documents the corrections merged in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/7">PR #7</a>. Publication and live operational acceptance are separate decisions.</p>
 <p><a href="index.html">Curriculum</a> · <a href="VALIDATION.html">Chapter evidence</a> · <a href="references.csv">Reference inventory</a></p>
+<h2 id="additional-checks-for-chapters-051060">Additional checks for Chapters 051–060</h2>
+<p><strong>2026-12-29 · <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/72a2bc0e11563a8db91859d90ff8e1788f8803a5">Starting revision 72a2bc0</a>.</strong> Reviewed 60 distinct references, including the versioned Rollouts manifest. The checks cover selected claims and failure modes across 249 numbered sections. The inventory records source coverage. It cannot establish every statement or production outcome.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapters</th>
+<th>Source and correction</th>
+<th>Verification</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>051, 053–055</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/names/">Kubernetes UIDs</a> and <a href="https://jqlang.org/manual/">jq response handling</a></td>
+<td>58 simulated snapshots. Reject combined responses, unexpected containers and incorrect namespaces. The production simulation requires three different Pod names and UIDs. Runtime image provenance and the ReplicaSet ownership chain still require independent verification.</td>
+</tr>
+<tr class="even">
+<td>052</td>
+<td><a href="https://docs.gitlab.com/api/merge_requests/">GitLab MR responses</a> and <a href="https://docs.python.org/3.12/library/json.html">JSON duplicate names</a></td>
+<td>Seven build records, eight simulated proposals and one duplicate-key rejection. Branch checks do not provide atomic authorization to merge.</td>
+</tr>
+<tr class="odd">
+<td>053–055</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync_windows/">Sync windows</a> and <a href="https://git-scm.com/docs/git-revert">Git revert</a></td>
+<td>Two window suites, eight evidence cases and two integrity drills. Five local Git scenarios rejected a mode change, mixed paths, later overlay edits and a dirty checkout. The accepted revert preserved an unrelated change.</td>
+</tr>
+<tr class="even">
+<td>056–058, 060</td>
+<td><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus functions</a>, <a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">Rollouts analysis</a> and <a href="https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/">blue-green cutover</a></td>
+<td>Nine instantiated queries passed 61 synthetic checks. Six simulated HTTP checks covered valid, wrong, unavailable, combined, duplicate-key and redirect responses. The v1.8.3 schema manifest contains a floating controller tag.</td>
+</tr>
+<tr class="odd">
+<td>059–060</td>
+<td><a href="https://docs.python.org/3/library/datetime.html">Python time handling</a> and <a href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.binomtest.html">exact binomial test</a></td>
+<td>Checked 10,000 assignments across two processes, 16 flag records or clock boundaries, two ratio tests and 12 scoring decisions. A missing time zone or the exact expiry instant blocks use.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Reproduced false success.</strong> At a two-minute evaluation, a healthy counter increased by 20 every 15 seconds. A new HTTP 500 series had just one sample. The original Chapter 056 expression returned 1. The updated query returned −1, which fails the success condition. The same minimum sample rule applies to the latency buckets. A wholly absent series remains undetectable without a separate inventory of expected telemetry.</p>
+<p>Run <code>python scripts/test_gitops_releases.py /path/to/crd-directory</code> with the earlier release review prerequisites and <code>python scripts/test_gitops_release_metrics.py</code> with promtool on PATH. This run used promtool 2.53.3. Checks included 23 GitLab job mappings, 14 native and 15 custom schema validations, six Rollouts and eight additional objects rendered from four overlays.</p>
+<p><strong>Live checks remain open.</strong> No GitLab approval or protected merge, cluster sync, traffic shift, operational rollback, provider outage or recovery timing was tested. Repeat the drills in an authorized lab before relying on these procedures.</p>
 <h2 id="additional-checks-for-chapters-041050">Additional checks for Chapters 041–050</h2>
 <p><strong>2026-12-29 · <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/c9db475e481de4ea4f909123b2cd06e3f4927b89">Starting revision c9db475</a>.</strong> Retrieved relevant documentation or repository material for 56 distinct references in this batch. The checks below focus on ownership, release inputs, authorization and operational safeguards. Reference retrieval alone does not validate every statement.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -1098,7 +1139,7 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <li>Rechecked all 1,024 final gate combinations. The Chapter 099 timeline passed at a two-minute recovery gap and blocked graduation at seven minutes against a five-minute target.</li>
 </ul>
 <h2 id="reference-coverage">Reference coverage</h2>
-<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The additional 001–010 checks added seven citations including one new destination, bringing the total to 1,516 citations and 584 distinct URLs. The 011–020 pass added 11 citations to existing sources for a total of 1,527 citations across 584 URLs. Chapters 021–030 added 13 citations, bringing the total to 1,540 citations across 586 URLs. The 031–040 pass added five citations for a total of 1,545 citations across 587 URLs. The 041–050 review added ten citations for a total of 1,555 citations across 589 URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
+<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The additional 001–010 checks added seven citations including one new destination, bringing the total to 1,516 citations and 584 distinct URLs. The 011–020 pass added 11 citations to existing sources for a total of 1,527 citations across 584 URLs. Chapters 021–030 added 13 citations, bringing the total to 1,540 citations across 586 URLs. The 031–040 pass added five citations for a total of 1,545 citations across 587 URLs. The 041–050 review added ten citations for a total of 1,555 citations across 589 URLs. The 051–060 follow-up added eight citations to existing sources, bringing the total to 1,563 citations across 589 URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr class="header">
@@ -1655,4 +1696,4 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <p>Review the exact revision before publishing updates. After deployment, verify routes on the live site. The chapter tracker retains the open runtime checks, including native tooling, cloud identity, admission, secret rotation, paging, rollback, restore, writer fencing and regional recovery. Documentation review does not certify those operations.</p>
 </div><footer><a href="index.html">All 100 chapters</a> ·
 <a href="VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72a2bc0e11563a8db91859d90ff8e1788f8803a5/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/43c82beebbc0e2af38571e185f8f3933a39951f8/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>

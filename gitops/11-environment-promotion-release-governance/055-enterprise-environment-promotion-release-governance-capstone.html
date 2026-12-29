@@ -349,15 +349,17 @@ propose_dev:
 : "${digest:?Set the approved release digest}"
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
 lab_kube -n demo-prod get deployment demo-web -o json |
-  jq -e --arg image "registry.example.internal/demo/web@$digest" '
+  jq -se --arg image "registry.example.internal/demo/web@$digest" '
+    select(length == 1) | .[0] |
     .metadata.namespace == "demo-prod" and .metadata.name == "demo-web" and
     .metadata.deletionTimestamp == null and .metadata.generation != null and
     .status.observedGeneration == .metadata.generation and
     .spec.replicas == 3 and .status.replicas == 3 and
     .status.updatedReplicas == 3 and .status.readyReplicas == 3 and
     .status.availableReplicas == 3 and
+    (.spec.template.spec.containers | length) == 1 and
     [.spec.template.spec.containers[] | select(.name=="web") | .image] == [$image]'</code></pre>
-<p>This checks desired image and rollout counters only. Follow Deployment → ReplicaSet → Pod owner UIDs, inspect each serving web container’s readiness and runtime imageID, and correlate ready endpoints in EndpointSlices with those Pods. For an OCI index, verify the node platform’s child manifest against the approved index using trusted registry and runtime metadata. Treat ambiguous runtime identifiers as unresolved. Require passing traffic and SLO checks before sign-off.</p>
+<p>This lab requires a single Deployment document with one container. A matching web image alongside an unexpected sidecar fails the check. The counters and template still describe only the Deployment. Follow Deployment → ReplicaSet → Pod owner UIDs, inspect each serving web container’s readiness and runtime imageID, and correlate ready endpoints in EndpointSlices with those Pods. For an OCI index, verify the node platform’s child manifest against the approved index using trusted registry and runtime metadata. Treat ambiguous runtime identifiers as unresolved. Require passing traffic and SLO checks before sign-off.</p>
 <h2 id="12-lab-a--unauthorized-release-denial">12. Lab A — Unauthorized release denial</h2>
 <p>Use a normal developer identity, not an administrator.</p>
 <ul>
@@ -703,6 +705,7 @@ Follow-up owner and due date:</code></pre>
 </ol>
 <h2 id="28-references">28. References</h2>
 <ul>
+<li><p><a href="https://jqlang.org/manual/">jq input streams and exit status</a></p></li>
 <li><p><a href="https://docs.gitlab.com/user/project/codeowners/reference/">GitLab Code Owners syntax</a></p></li>
 <li><p><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">Kubernetes EndpointSlice conditions</a></p></li>
 <li><p><a href="https://docs.gitlab.com/ci/yaml/needs/">GitLab job dependencies</a></p></li>
@@ -724,4 +727,4 @@ Follow-up owner and due date:</code></pre>
 <p><a href="054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.html">← Previous · 054</a> · <a href="../index.html">GitOps index</a> · <a href="../12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.html">Next · 056 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72a2bc0e11563a8db91859d90ff8e1788f8803a5/gitops/11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/43c82beebbc0e2af38571e185f8f3933a39951f8/gitops/11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.md">Markdown source</a></footer></main></div></body></html>

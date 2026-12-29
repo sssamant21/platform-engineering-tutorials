@@ -419,6 +419,7 @@ spec:
 <p>The first installation skips upgrade steps. On an update, every weight increase through 50% is followed by inline analysis. At 50% a successful result leads to a manual pause. Verify actual exposure through the Gateway and repeat service checks after full promotion.</p>
 <h2 id="9-candidate-specific-prometheus-analysis">9. Candidate-specific Prometheus analysis</h2>
 <p>Save as <code>analysis-template.yaml</code>. Configure one scrape per target every 15 seconds. Map the Rollouts Pod hash to revision. Collect HTTP counters and a classic duration histogram in seconds. Use the approved internal Prometheus address.</p>
+<p>The two-minute gate requires at least two samples per matching counter series in the range. A new error series with a single sample cannot contribute an increase and could otherwise make the success rate look too high. This minimum cannot detect a completely missing series. Verify target coverage independently. For classic histograms, apply the same minimum to both the 500 ms and total buckets.</p>
 <pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
@@ -439,11 +440,12 @@ spec:
           address: http://prometheus.monitoring.svc.cluster.local:9090
           query: |
             (
-              sum(increase(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."}[2m]))
+              sum(increase(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",status=~"2[0-9][0-9]"}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}"}[2m])) &gt;= 100)
               and (time() - min(timestamp(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}"})) &lt;= 45)
-              and (time() - min(timestamp(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."})) &lt;= 45)
+              and (min(count_over_time(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}"}[2m])) &gt;= 2)
+              and (time() - min(timestamp(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",status=~"2[0-9][0-9]"})) &lt;= 45)
             ) or vector(-1)
     - name: candidate-latency-slo
       initialDelay: 3m
@@ -460,7 +462,9 @@ spec:
               /
               (sum(increase(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="+Inf"}[2m])) &gt;= 100)
               and (time() - min(timestamp(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="+Inf"})) &lt;= 45)
+              and (min(count_over_time(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="+Inf"}[2m])) &gt;= 2)
               and (time() - min(timestamp(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="0.5"})) &lt;= 45)
+              and (min(count_over_time(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="0.5"}[2m])) &gt;= 2)
             ) or vector(-1)</code></pre>
 <p>The example requires at least 100 estimated observations per two-minute window, 99% HTTP 2xx and 95% of requests within 500 ms. Missing matches or insufficient volume produce −1. Visible samples older than 45 seconds fail the age check. Each gate takes roughly five minutes when healthy. At 5% exposure, 20 requests per second gives about 120 candidate requests per window. Confirm capacity before generating traffic.</p>
 <p>Check scrape coverage, client failures, comparable stable metrics and business SLOs independently. Timestamp checks cannot detect all missing targets. The first failed measurement fails its metric. Provider errors follow separate handling. Stop on any ambiguous evidence and verify actual routing after an abort.</p>
@@ -586,11 +590,12 @@ spec:
           address: http://prometheus.monitoring.svc.cluster.local:9090
           query: |
             (
-              sum(increase(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."}[2m]))
+              sum(increase(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2[0-9][0-9]"}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) &gt;= 100)
-              and (time() - min(timestamp(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."})) &lt;= 45)
+              and (time() - min(timestamp(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2[0-9][0-9]"})) &lt;= 45)
               and (time() - min(timestamp(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"})) &lt;= 45)
+              and (min(count_over_time(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) &gt;= 2)
             ) or vector(-1)</code></pre>
 <p>Require fresh total and 2xx samples separately for each phase. Run synthetic traffic through both Services before the upgrade and through post-promotion analysis. Pre-promotion success leads to a manual pause. After cutover the active path must pass before declaring the new revision stable. Leave the explicit scale-down delay unset to avoid cancelling the analysis prematurely. A failed or errored post-promotion run can switch traffic back. Require compatible writes before permitting this behavior. Measure connection continuity independently.</p>
 <h2 id="11-feature-flag-contract">11. Feature-flag contract</h2>
@@ -1025,6 +1030,7 @@ Reviewer and follow-up owner:</code></pre>
 </ol>
 <h2 id="31-references">31. References</h2>
 <ul>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">PromQL sample counts and counter increases</a></p></li>
 <li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">PromQL comparison and set operators</a></p></li>
 <li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/canary/">Argo Rollouts Canary</a></p></li>
 <li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/">Argo Rollouts Blue-Green</a></p></li>
@@ -1042,4 +1048,4 @@ Reviewer and follow-up owner:</code></pre>
 <p><a href="059-feature-flags-experimentation-progressive-release-observability.html">← Previous · 059</a> · <a href="../index.html">GitOps index</a> · <a href="../13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.html">Next · 061 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72a2bc0e11563a8db91859d90ff8e1788f8803a5/gitops/12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/43c82beebbc0e2af38571e185f8f3933a39951f8/gitops/12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>
