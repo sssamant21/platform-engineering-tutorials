@@ -170,7 +170,7 @@ Kubernetes Services do not promise strict round-robin distribution of individual
 - **eBPF datapath:** May implement Service translation and policy without kube-proxy.
 - **conntrack:** Flow state can preserve existing backend mappings after endpoint changes.
 - **ClientIP session affinity:** Can pin a client source IP to a backend for a configured timeout; behavior is implementation- and traffic-path-dependent.
-- **Traffic distribution preferences:** PreferSameZone or related hints may influence eligible backends, subject to cluster support and traffic policies. A Local policy takes precedence for its traffic direction. With Cluster policy, a preference allows fallback when preferred endpoints are unavailable.
+- **Traffic distribution preferences:** `PreferSameZone` favors the client zone and `PreferSameNode` favors the client node when supported. `PreferClose` is the deprecated alias for `PreferSameZone`. These settings can influence backend selection, subject to cluster support and traffic policies. A Local policy takes precedence for its traffic direction. With Cluster policy, a preference allows fallback when preferred endpoints are unavailable.
 
 Never infer equal backend request counts from a few `curl` commands.
 
@@ -223,9 +223,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -374,22 +379,30 @@ function Wait-Ch027Slices {
         $held = @()
         foreach ($slice in $slices) {
             foreach ($ep in $slice.endpoints) {
+                if ($ep.targetRef.kind -ne 'Pod' -or !$ep.targetRef.uid -or $ep.addresses.Count -ne 1) {
+                    throw 'Expected an identified IPv4 Pod endpoint'
+                }
                 $key = "$($ep.targetRef.uid)/$($ep.addresses[0])"
                 if ($ep.conditions.ready -eq $true -and !$ep.conditions.terminating) {
                     if ($slice.ports[0].port -ne 8080) { throw 'Unexpected target port' }
                     $ready += $key
                 } elseif ($ep.conditions.ready -eq $false -and !$ep.conditions.terminating) {
-                    $held += $ep.targetRef.uid
+                    $held += $key
                 }
             }
         }
         $actual = @($ready | Sort-Object -Unique)
         $wanted = @($pods | Where-Object {
-            !$_.metadata.deletionTimestamp -and $_.metadata.uid -ne $Excluded
+            !$_.metadata.deletionTimestamp -and $_.metadata.uid -ne $Excluded -and
+            ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
         } | ForEach-Object { "$($_.metadata.uid)/$($_.status.podIP)" } | Sort-Object)
+        $unready = @($pods | Where-Object {
+            !$_.metadata.deletionTimestamp -and $_.metadata.uid -ceq $Excluded -and
+            ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'False' })
+        } | ForEach-Object { "$($_.metadata.uid)/$($_.status.podIP)" })
         if ($Count -eq 0) { $wanted = @() }
         if ($actual.Count -eq $Count -and ($actual -join ',') -eq ($wanted -join ',') -and
-            (!$Excluded -or $held -contains $Excluded)) {
+            (!$Excluded -or ($unready.Count -eq 1 -and $held -contains $unready[0]))) {
             Write-Host "$Service ready=$Count $actual excluded=$Excluded"
             return
         }
@@ -426,7 +439,7 @@ spec:
 '@ | Set-Content -Encoding ascii .\client.yaml
 Invoke-Ch027Kubectl apply -f .\client.yaml
 Invoke-Ch027Kubectl -n ch027 wait --for=condition=Ready pod/client --timeout=180s
-Invoke-Ch027Kubectl -n ch027 exec client '--' nslookup echo.ch027.svc.cluster.local
+Invoke-Ch027Kubectl -n ch027 exec client '--' nslookup echo.ch027.svc.cluster.local.
 function Get-Ch027Http {
     param([string]$Destination)
     Invoke-Ch027Kubectl -n ch027 exec client '--' wget -T 4 -qO- "http://$Destination/"
@@ -462,11 +475,12 @@ function Test-Ch027Pods {
 }
 Test-Ch027Pods
 Get-Ch027Http $vip
+# Expect ordinary ClusterIP records. Check for the CoreDNS ignore empty_service option first.
 try {
     Invoke-Ch027Kubectl -n ch027 patch service echo --type=merge --patch-file .\break.json
     Wait-Ch027Slices echo 0
     Invoke-Ch027Kubectl -n ch027 get service echo -o yaml
-    Invoke-Ch027Kubectl -n ch027 exec client '--' nslookup echo.ch027.svc.cluster.local
+    Invoke-Ch027Kubectl -n ch027 exec client '--' nslookup echo.ch027.svc.cluster.local.
     Test-Ch027Pods
     $failed = $false
     foreach ($attempt in 1..10) {
@@ -510,8 +524,16 @@ try {
     $reply = Get-Ch027Http "$($target.status.podIP):8080"
     if ($reply -ne $name) { throw 'Direct HTTP control failed' }
     Write-Host "Unready backend still serves / on $reply"
-    Get-Ch027Http $vip
+    $eligible = @((Invoke-Ch027Kubectl -n ch027 get pods -l app=echo -o json | ConvertFrom-Json).items |
+        Where-Object { $_.metadata.uid -ne $uid -and !$_.metadata.deletionTimestamp -and
+            ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }) } |
+        ForEach-Object { $_.metadata.name })
+    $sample = Get-Ch027Http $vip
+    if ($eligible.Count -ne 2 -or $sample -notin $eligible) { throw 'Recheck VIP convergence and backend identity' }
+    $sample
 } finally {
+    $live = Invoke-Ch027Kubectl -n ch027 get pod $name -o json | ConvertFrom-Json
+    if ($live.metadata.uid -cne $uid -or $live.metadata.deletionTimestamp) { throw 'Verify original Pod before marker removal.' }
     Invoke-Ch027Kubectl -n ch027 exec $name '--' rm -f /tmp/hold
     Invoke-Ch027Kubectl -n ch027 wait --for=condition=Ready "pod/$name" --timeout=60s
     Wait-Ch027Slices echo 3
@@ -589,7 +611,7 @@ Invoke-Ch027Kubectl apply -f .\headless.yaml
 Invoke-Ch027Kubectl -n ch027 get service echo-headless -o wide
 Wait-Ch027Slices echo-headless 3
 Invoke-Ch027Kubectl -n ch027 get pods -l app=echo -o wide
-Invoke-Ch027Kubectl -n ch027 exec client '--' nslookup echo-headless.ch027.svc.cluster.local
+Invoke-Ch027Kubectl -n ch027 exec client '--' nslookup echo-headless.ch027.svc.cluster.local.
 Invoke-Ch027Kubectl -n ch027 get endpointslices -l kubernetes.io/service-name=echo-headless -o yaml
 Get-Ch027Http echo-headless.ch027.svc.cluster.local:8080
 ```
@@ -825,6 +847,9 @@ Invoke-Ch027Kubectl get pods -A
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch027-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 Invoke-Ch027Kubectl delete namespace ch027 --timeout=180s
 if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
 $currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch027-control-plane

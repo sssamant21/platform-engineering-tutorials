@@ -74,6 +74,8 @@ After filtering, scoring ranks feasible nodes. Preferred affinity and soft topol
 
 **Important:** `kubectl top nodes` shows observed utilization, while scheduling typically uses **requests** and node allocatable capacity, not current CPU usage. A node with low observed CPU can still be unschedulable because requested CPU is already committed.
 
+The scheduler can stop searching once it finds enough feasible nodes to score. Check the scheduler profile and `percentageOfNodesToScore` before assuming every feasible node was scored.
+
 ### Node capacity, allocatable and requests
 
 Read `status.allocatable` from the Node object. It reflects the resources exposed for workloads after applicable reservations. Do not subtract system reservations from it a second time.
@@ -163,9 +165,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -259,18 +266,29 @@ function Get-Ch021Pod {
     param([string]$Name)
     Invoke-Ch021Kubectl -n ch021 get pod $Name -o json | ConvertFrom-Json
 }
+function Assert-Ch021BlockedPod {
+    param([string]$Name, [string]$ExpectedUid)
+    $live = Get-Ch021Pod $Name
+    if (!$ExpectedUid -or $live.metadata.uid -cne $ExpectedUid -or $live.metadata.deletionTimestamp -or
+        $live.spec.nodeName -or $live.status.phase -ne 'Pending') { throw 'Target changed. Repeat diagnosis.' }
+}
 function Wait-Ch021Blocked {
     param([string]$Name,[string]$Pattern)
+    $observedUid = $null
     $deadline = (Get-Date).AddSeconds(120)
     do {
         $p = Get-Ch021Pod $Name
         if ($p.spec.nodeName) { throw "Unexpected placement of $Name" }
         $uid = $p.metadata.uid
+        if (!$uid -or $p.metadata.deletionTimestamp -or ($observedUid -and $uid -cne $observedUid)) {
+            throw "Missing, deleting or replaced Pod $Name"
+        }
+        $observedUid = $uid
         $condition = $p.status.conditions | Where-Object type -eq PodScheduled
         $events = Invoke-Ch021Kubectl -n ch021 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
-        $reason = $events.items | Where-Object { $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
+        $reason = $events.items | Where-Object { $_.involvedObject.uid -ceq $uid -and $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
         if ($p.status.phase -eq 'Pending' -and $condition.status -eq 'False' -and
-            $condition.reason -eq 'Unschedulable' -and $reason) {
+            $condition.reason -eq 'Unschedulable' -and $condition.message -match $Pattern -and $reason) {
             $reason | Format-Table reason,message -Wrap | Out-Host
             return $uid
         }
@@ -279,6 +297,8 @@ function Wait-Ch021Blocked {
     throw "Inspect conditions and events for $Name"
 }
 ```
+
+Require the current PodScheduled message and a FailedScheduling event for the same UID to agree on the cause. If they disagree, inspect both records and leave the result open. A preflight read cannot make a later name-based delete atomic. Stop on concurrent changes.
 
 ## 9. Lab A — Observe normal scheduling and binding
 
@@ -432,6 +452,7 @@ spec:
 '@.Replace('PLACEHOLDER', $hostLabel) | Set-Content -Encoding ascii .\taint-tolerated.yaml
 
 Invoke-Ch021Kubectl create --dry-run=client -f .\taint-tolerated.yaml -o yaml
+Assert-Ch021BlockedPod taint-blocked $taintUid
 Invoke-Ch021Kubectl -n ch021 delete pod taint-blocked --timeout=120s
 Invoke-Ch021Kubectl apply -f .\taint-tolerated.yaml
 Invoke-Ch021Kubectl -n ch021 wait --for=condition=Ready pod/taint-blocked --timeout=180s
@@ -491,6 +512,7 @@ Invoke-Ch021Kubectl describe node $workers[0]
 (Get-Content .\resource-blocked.yaml -Raw).Replace('cpu: "1000"','cpu: 25m') | Set-Content -Encoding ascii .\resource-fixed.yaml
 $corrected = Invoke-Ch021Kubectl create --dry-run=client -f .\resource-fixed.yaml -o json | ConvertFrom-Json
 if ($corrected.spec.containers[0].resources.requests.cpu -ne '25m') { throw 'Request was not corrected' }
+Assert-Ch021BlockedPod resource-blocked $resourceUid
 Invoke-Ch021Kubectl -n ch021 delete pod resource-blocked --timeout=120s
 Invoke-Ch021Kubectl apply --dry-run=server -f .\resource-fixed.yaml
 Invoke-Ch021Kubectl apply -f .\resource-fixed.yaml
@@ -703,6 +725,9 @@ Invoke-Ch021Kubectl get pods -A
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch021-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 Invoke-Ch021Kubectl delete namespace ch021 --timeout=180s
 $first = Invoke-Ch021Kubectl get node $workers[0] -o json | ConvertFrom-Json
 $second = Invoke-Ch021Kubectl get node $workers[1] -o json | ConvertFrom-Json

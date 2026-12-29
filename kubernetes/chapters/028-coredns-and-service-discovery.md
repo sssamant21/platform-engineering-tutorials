@@ -218,9 +218,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -430,12 +435,18 @@ function Wait-Ch028Web {
             !$_.metadata.deletionTimestamp -and $_.status.podIP -and
             ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
         } |
-            ForEach-Object { $_.status.podIP } | Sort-Object -Unique)
+            ForEach-Object { "$($_.metadata.uid)/$($_.status.podIP)" } | Sort-Object -Unique)
         $slices = (Invoke-Ch028Kubectl -n ch028 get endpointslices -l "kubernetes.io/service-name=$Service" -o json | ConvertFrom-Json).items
         $ready = @($slices | ForEach-Object { $_.endpoints } |
             Where-Object { $_.conditions.ready -eq $true -and !$_.conditions.terminating } |
-            ForEach-Object { $_.addresses } | Sort-Object -Unique)
-        if ($ready.Count -eq 2 -and ($wanted -join ',') -eq ($ready -join ',')) { return $ready }
+            ForEach-Object {
+                if ($_.targetRef.kind -ne 'Pod' -or !$_.targetRef.uid -or $_.addresses.Count -ne 1) { throw 'Check IPv4 Pod endpoint' }
+                "$($_.targetRef.uid)/$($_.addresses[0])"
+            } | Sort-Object -Unique)
+        if ($ready.Count -eq 2 -and ($wanted -join ',') -eq ($ready -join ',')) {
+            $addresses = @($ready | ForEach-Object { ($_ -split '/')[1] } | Sort-Object -Unique)
+            if ($addresses.Count -eq 2) { return $addresses }
+        }
         Start-Sleep 2
     }
     throw "Inspect $Service Pod and EndpointSlice convergence"
@@ -457,7 +468,7 @@ $missing = Invoke-Ch028Kubectl -n ch028 get service does-not-exist --ignore-not-
 if ($missing) { throw 'Negative control exists' }
 $negative = Invoke-Ch028Kubectl -n ch028 exec client '--' sh -c 'nslookup -type=a does-not-exist.ch028.svc.cluster.local. 2>&1; echo result=$?'
 $negative | Tee-Object -FilePath .\evidence\missing.txt
-if (!($negative -match 'NXDOMAIN')) { throw 'No explicit NXDOMAIN response' }
+if (!($negative -match 'NXDOMAIN') -or !($negative -match '^result=[1-9][0-9]*$') -or ($negative -match '^Name:')) { throw 'No explicit NXDOMAIN response' }
 if (((Read-Ch028A $webName) -join ',') -ne $webIP) { throw 'Positive control failed' }
 Test-Ch028Web web
 ```
@@ -793,6 +804,9 @@ Invoke-Ch028Kubectl get pods -A
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch028-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 Invoke-Ch028Kubectl delete namespace ch028 --timeout=180s
 if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
 $currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch028-control-plane

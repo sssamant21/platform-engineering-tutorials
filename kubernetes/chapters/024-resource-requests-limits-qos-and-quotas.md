@@ -113,6 +113,8 @@ Two replicas together request 200m CPU and 128Mi memory. With one extra surge re
 
 For the container-level manifests here, inspect admitted CPU and memory values for all regular and init containers, including sidecars. An ephemeral-storage request alone does not change the CPU/memory QoS class. If Pod-level resources are enabled and specified, consult the cluster version’s rules and verify `status.qosClass`.
 
+Kubernetes v1.38 documents stable Pod-level resources. When CPU or memory is specified at Pod level, use the Pod-level QoS criteria for your version. The container-only table below is insufficient for that case.
+
 | QoS class | Typical configuration | Operational implication |
 |---|---|---|
 | **Guaranteed** | Every container has CPU and memory requests equal to limits, both specified (or defaulted equivalently) | Usually less exposed to memory-pressure eviction |
@@ -221,9 +223,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -280,18 +287,29 @@ function Get-Ch024Pod {
     param([string]$Name)
     Invoke-Ch024Kubectl -n ch024 get pod $Name -o json | ConvertFrom-Json
 }
+function Assert-Ch024BlockedPod {
+    param([string]$Name, [string]$ExpectedUid)
+    $live = Get-Ch024Pod $Name
+    if (!$ExpectedUid -or $live.metadata.uid -cne $ExpectedUid -or $live.metadata.deletionTimestamp -or
+        $live.spec.nodeName -or $live.status.phase -ne 'Pending') { throw 'Target changed. Repeat diagnosis.' }
+}
 function Wait-Ch024Blocked {
     param([string]$Name,[string]$Pattern)
+    $observedUid = $null
     $deadline = (Get-Date).AddSeconds(120)
     do {
         $p = Get-Ch024Pod $Name
         if ($p.spec.nodeName) { throw "Unexpected placement of $Name" }
         $uid = $p.metadata.uid
+        if (!$uid -or $p.metadata.deletionTimestamp -or ($observedUid -and $uid -cne $observedUid)) {
+            throw "Missing, deleting or replaced Pod $Name"
+        }
+        $observedUid = $uid
         $condition = $p.status.conditions | Where-Object type -eq PodScheduled
         $events = Invoke-Ch024Kubectl -n ch024 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
-        $reason = $events.items | Where-Object { $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
+        $reason = $events.items | Where-Object { $_.involvedObject.uid -ceq $uid -and $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
         if ($p.status.phase -eq 'Pending' -and $condition.status -eq 'False' -and
-            $condition.reason -eq 'Unschedulable' -and $reason) {
+            $condition.reason -eq 'Unschedulable' -and $condition.message -match $Pattern -and $reason) {
             $reason | Format-Table reason,message -Wrap | Out-Host
             return $uid
         }
@@ -300,6 +318,8 @@ function Wait-Ch024Blocked {
     throw "Inspect conditions and events for $Name"
 }
 ```
+
+Require the current PodScheduled message and a FailedScheduling event for the same UID to agree on the cause. If they disagree, inspect both records and leave the result open. A preflight read cannot make a later name-based delete atomic. Stop on concurrent changes.
 
 ## 11. Lab A — Inspect node allocatable and Pod requests
 
@@ -372,6 +392,7 @@ Use a replacement for this standalone lab Pod. Supported clusters can also resiz
 (Get-Content .\cpu-blocked.yaml -Raw).Replace('cpu: "1000"','cpu: 25m') | Set-Content -Encoding ascii .\cpu-fixed.yaml
 $fixed = Invoke-Ch024Kubectl create --dry-run=client -f .\cpu-fixed.yaml -o json | ConvertFrom-Json
 if ($fixed.spec.containers[0].resources.requests.cpu -ne '25m') { throw 'Review CPU replacement' }
+Assert-Ch024BlockedPod cpu-blocked $blockedUid
 Invoke-Ch024Kubectl -n ch024 delete pod cpu-blocked --timeout=120s
 Invoke-Ch024Kubectl apply -f .\cpu-fixed.yaml
 Invoke-Ch024Kubectl -n ch024 wait --for=condition=Ready pod/cpu-blocked --timeout=180s
@@ -473,9 +494,15 @@ spec:
         limits:
           memory: 32Mi
 '@ | Set-Content -Encoding ascii .\oom-demo.yaml
-Invoke-Ch024Kubectl apply -f .\oom-demo.yaml
+$oomUid = Invoke-Ch024Kubectl create -f .\oom-demo.yaml -o jsonpath='{.metadata.uid}'
+if (!$oomUid) { throw 'Missing new experiment UID' }
 Invoke-Ch024Kubectl -n ch024 wait --for=jsonpath='{.status.containerStatuses[0].state.terminated.reason}' pod/oom-demo --timeout=180s
 $oom = Get-Ch024Pod oom-demo
+if ($oom.metadata.uid -cne $oomUid -or $oom.metadata.deletionTimestamp -or
+    $oom.spec.restartPolicy -ne 'Never' -or $oom.spec.containers.Count -ne 1 -or
+    $oom.spec.containers[0].resources.limits.memory -cne '32Mi') {
+    throw 'Verify the new Pod identity and admitted memory limit'
+}
 $end = $oom.status.containerStatuses[0].state.terminated
 $end | Format-List reason,exitCode,startedAt,finishedAt
 if ($end.reason -ne 'OOMKilled' -or $oom.status.containerStatuses[0].restartCount -ne 0) {
@@ -642,7 +669,8 @@ The existing `defaulted` Pod consumes one Pod and its admitted default resources
 
 ```powershell
 (Get-Content .\defaulted.yaml -Raw).Replace('name: defaulted','name: quota-second') | Set-Content -Encoding ascii .\quota-second.yaml
-Invoke-Ch024Kubectl create -f .\quota-second.yaml
+$budgetUid = Invoke-Ch024Kubectl create -f .\quota-second.yaml -o jsonpath='{.metadata.uid}'
+if (!$budgetUid) { throw 'Missing new experiment UID' }
 Invoke-Ch024Kubectl -n ch024-policy wait --for=condition=Ready pod/quota-second --timeout=180s
 Wait-Ch024Budget 2
 Invoke-Ch024Kubectl -n ch024-policy describe resourcequota team-budget
@@ -672,6 +700,10 @@ Wait-Ch024Budget 2
 Recover by deleting the disposable second Pod and retrying:
 
 ```powershell
+$control = Invoke-Ch024Kubectl -n ch024-policy get pod quota-second -o json | ConvertFrom-Json
+if (!$budgetUid -or $control.metadata.uid -cne $budgetUid -or $control.metadata.deletionTimestamp) {
+    throw 'Quota control Pod changed. Inspect the namespace before deletion.'
+}
 Invoke-Ch024Kubectl -n ch024-policy delete pod quota-second --timeout=120s
 Wait-Ch024Budget 1
 Invoke-Ch024Kubectl create -f .\quota-third.yaml
@@ -875,6 +907,9 @@ Proceed only when the entire cluster belongs to this exercise. Deletion removes 
 
 ```powershell
 if ($policyUid) { Invoke-Ch024Kubectl delete namespace ch024-policy --timeout=180s }
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch024-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 Invoke-Ch024Kubectl delete namespace ch024 --timeout=180s
 if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
 $currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch024-control-plane

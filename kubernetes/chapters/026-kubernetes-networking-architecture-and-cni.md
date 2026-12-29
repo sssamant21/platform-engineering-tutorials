@@ -224,9 +224,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -511,11 +516,12 @@ function Get-Ch026Probe {
 }
 '{"spec":{"selector":{"app":"no-such-app"}}}' | Set-Content -Encoding ascii .\broken.json
 '{"spec":{"selector":{"app":"crossnode-web"}}}' | Set-Content -Encoding ascii .\restore.json
+# Expect ordinary ClusterIP records. Check for the CoreDNS ignore empty_service option first.
 try {
     Invoke-Ch026Kubectl -n ch026 patch service web --type=merge --patch-file .\broken.json
     Wait-Ch026Targets 0
     Invoke-Ch026Kubectl -n ch026 get endpointslices -l kubernetes.io/service-name=web -o yaml > .\evidence\broken-slices.yaml
-    Invoke-Ch026Kubectl -n ch026 exec net-client '--' nslookup $fqdn
+    Invoke-Ch026Kubectl -n ch026 exec net-client '--' nslookup "$fqdn."
     Test-Ch026Http $ipA
     Test-Ch026Http $ipB
     $deadline = (Get-Date).AddSeconds(30)
@@ -547,8 +553,8 @@ If a request fails immediately after the target change, allow forwarding to conv
 ```powershell
 Test-Ch026Http $vip
 Invoke-Ch026Kubectl -n ch026 exec net-client '--' cat /etc/resolv.conf
-Invoke-Ch026Kubectl -n ch026 exec net-client '--' nslookup web.ch026.svc.cluster.local
-Invoke-Ch026Kubectl -n ch026 exec net-client '--' nslookup kubernetes.default.svc.cluster.local
+Invoke-Ch026Kubectl -n ch026 exec net-client '--' nslookup web.ch026.svc.cluster.local.
+Invoke-Ch026Kubectl -n ch026 exec net-client '--' nslookup kubernetes.default.svc.cluster.local.
 Invoke-Ch026Kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
 $vip
 Test-Ch026Http $fqdn
@@ -810,6 +816,9 @@ Invoke-Ch026Kubectl get pods -A
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch026-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 Invoke-Ch026Kubectl delete namespace ch026 --timeout=180s
 if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
 $currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch026-control-plane

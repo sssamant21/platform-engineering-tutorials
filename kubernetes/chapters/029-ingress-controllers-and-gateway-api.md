@@ -70,9 +70,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -215,7 +220,7 @@ helm show chart traefik --repo https://traefik.github.io/charts --version 43.3.1
 if ($LASTEXITCODE -ne 0) { throw 'Check Helm repository and version' }
 ```
 
-Review the downloaded cluster-scoped definitions and their provenance before applying. A local hash records the artifact but cannot authenticate it by itself.
+Review the downloaded cluster-scoped definitions and their provenance before applying. The v1.7.0 standard bundle also installs a ValidatingAdmissionPolicy and binding named `safe-upgrades.gateway.networking.k8s.io`. These can deny CRD downgrades and changes from standard to experimental. Use only the fresh lab cluster and stop if any part of installation fails. A local hash records the artifact but cannot authenticate it by itself.
 
 ```powershell
 Invoke-Ch029Kubectl apply --server-side -f .\standard-install.yaml
@@ -417,11 +422,20 @@ spec:
           port: 80
 '@ | Set-Content -Encoding ascii .\gateway.yaml
 Invoke-Ch029Kubectl apply -f .\gateway.yaml
+$gatewayUid = Invoke-Ch029Kubectl -n ch029 get gateway web-gateway -o jsonpath='{.metadata.uid}'
+$routeUid = Invoke-Ch029Kubectl -n ch029 get httproute web-route -o jsonpath='{.metadata.uid}'
 function Wait-Ch029Route {
     param([string]$Resolved)
     foreach ($attempt in 1..45) {
         $g = Invoke-Ch029Kubectl -n ch029 get gateway web-gateway -o json | ConvertFrom-Json
         $r = Invoke-Ch029Kubectl -n ch029 get httproute web-route -o json | ConvertFrom-Json
+        if (!$gatewayUid -or !$routeUid -or $g.metadata.uid -cne $gatewayUid -or $r.metadata.uid -cne $routeUid -or
+            $g.metadata.deletionTimestamp -or $r.metadata.deletionTimestamp) { throw 'Gateway or Route identity changed' }
+        $expectedBackend = if ($Resolved -eq 'True') { 'web' } else { 'missing-service' }
+        $backends = @($r.spec.rules | ForEach-Object { $_.backendRefs })
+        if ($backends.Count -ne 1 -or $backends[0].name -cne $expectedBackend -or $backends[0].port -ne 80) {
+            throw 'Check the intended HTTPRoute backend before evaluating status'
+        }
         $parent = @($r.status.parents | Where-Object {
             $_.controllerName -eq 'traefik.io/gateway-controller' -and
             (!$_.parentRef.namespace -or $_.parentRef.namespace -ceq 'ch029') -and
@@ -584,6 +598,9 @@ Invoke-Ch029Kubectl get pods -A
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch029-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 Invoke-Ch029Kubectl delete namespace ch029 --timeout=180s
 if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
 $currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch029-control-plane
