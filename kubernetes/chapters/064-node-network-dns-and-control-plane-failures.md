@@ -71,6 +71,7 @@ $p.metadata | Select-Object -Property @('name','uid','creationTimestamp')
 $p.status | Select-Object -Property @('phase','podIP','hostIP')
 kubectl --context $ctx -n $ns get pods -o wide
 kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$($p.metadata.uid)"
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
 ```
 
@@ -320,14 +321,21 @@ do {
 $demo.status.phase
 $demo.spec.nodeName
 kubectl --context $lab -n ch064 get events --field-selector "involvedObject.uid=$demoUid"
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 kubectl --context $lab -n ch064 logs dns-debug -c toolbox '--tail=20'
 if ($LASTEXITCODE -ne 0) { throw "Resolver evidence unavailable. Preserve Events and clean up." }
 $loggedUid = kubectl --context $lab -n ch064 get pod dns-debug -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or $loggedUid -ne $demoUid) { throw "Resolver Pod changed" }
 kubectl --context $lab -n default get service kubernetes -o 'jsonpath={.spec.clusterIPs}'
+if ($LASTEXITCODE -ne 0) { throw 'Service IP comparison unavailable' }
+$tool = @($demo.status.containerStatuses | Where-Object name -eq toolbox)
+if ($demo.metadata.deletionTimestamp -or $demo.status.phase -ne 'Succeeded' -or $tool.Count -ne 1 -or
+    $tool[0].state.terminated.exitCode -ne 0 -or $tool[0].restartCount -ne 0) {
+    throw 'Resolver test incomplete or failed. Keep the diagnostic output and clean up.'
+}
 ```
 
-**Interpretation.** The trailing dot makes the first name absolute. The second relies on search expansion. Require Succeeded and compare both answers with the kubernetes Service IPs for the available address families. A successful absolute lookup and failed relative lookup points toward search paths or resolver behavior. A missing suffix, blocked image pull or scheduling failure leaves DNS untested. A resolver error code alone does not reveal the DNS response code. Use resolver telemetry to distinguish NXDOMAIN, SERVFAIL and timeouts.
+**Interpretation.** The trailing dot makes the first name absolute. The second relies on search expansion. Both lookups could agree on an unexpected address. Require Succeeded and compare both answers with the kubernetes Service IPs for the available address families. A successful absolute lookup and failed relative lookup points toward search paths or resolver behavior. A missing suffix, blocked image pull or scheduling failure leaves DNS untested. A resolver error code alone does not reveal the DNS response code. Use resolver telemetry to distinguish NXDOMAIN, SERVFAIL and timeouts.
 
 The resolver script opens no application connection to the API. The kubectl commands do contact the API. It measures one Pod's resolver path, which can differ from the affected client's namespace, node, policy, runtime or cache. For a headless Service, expect endpoint addresses instead of a virtual IP. Clean up using Section 19.
 

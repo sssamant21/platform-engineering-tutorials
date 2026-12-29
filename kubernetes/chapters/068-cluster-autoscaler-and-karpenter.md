@@ -86,6 +86,7 @@ $uid = kubectl --context $lab -n $ns get pod $pod -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$uid) { throw 'Check Pod identity' }
 kubectl --context $lab -n $ns describe pod $pod
 kubectl --context $lab -n $ns get events "--field-selector=involvedObject.uid=$uid" '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 Events expire and repeated messages may be aggregated. Use timestamps from controller and provider logs to reconstruct the sequence.
@@ -285,19 +286,28 @@ $demoUid = kubectl --context $lab -n ch068 create -f .\ch068-pending.yaml -o 'js
 if ($LASTEXITCODE -ne 0 -or !$demoUid) { throw 'Check admission and namespace policy' }
 kubectl --context $lab -n ch068 get pod unschedulable-demo -o yaml
 kubectl --context $lab -n ch068 describe pod unschedulable-demo
-$raw = kubectl --context $lab -n ch068 get pod unschedulable-demo -o json
-if ($LASTEXITCODE -ne 0) { throw "Cannot verify Pod" }
-$checkPod = $raw | ConvertFrom-Json -ErrorAction Stop
-$scheduled = @($checkPod.status.conditions | Where-Object type -eq PodScheduled)
-if ($checkPod.metadata.uid -ne $demoUid -or $checkPod.metadata.deletionTimestamp -or
-    $checkPod.spec.nodeName -or $checkPod.status.phase -ne 'Pending' -or
-    $scheduled.Count -ne 1 -or $scheduled[0].status -ne 'False' -or
-    $scheduled[0].reason -ne 'Unschedulable') { throw "Scheduling evidence incomplete. Inspect placement." }
+$clock = [Diagnostics.Stopwatch]::StartNew()
+do {
+    $raw = kubectl --context $lab -n ch068 '--request-timeout=10s' get pod unschedulable-demo -o json
+    if ($LASTEXITCODE -ne 0) { throw "Cannot verify Pod" }
+    $checkPod = $raw | ConvertFrom-Json -ErrorAction Stop
+    if ($checkPod.metadata.uid -ne $demoUid -or $checkPod.metadata.deletionTimestamp -or
+        $checkPod.spec.nodeName -or $checkPod.status.phase -in 'Failed','Succeeded') {
+        throw 'Unexpected scheduling or Pod change. Stop and follow section 18.'
+    }
+    $scheduled = @($checkPod.status.conditions | Where-Object type -eq PodScheduled)
+    $blocked = $checkPod.status.phase -eq 'Pending' -and $scheduled.Count -eq 1 -and
+        $scheduled[0].status -eq 'False' -and $scheduled[0].reason -eq 'Unschedulable'
+    if ($blocked) { break }
+    Start-Sleep -Seconds 3
+} while ($clock.Elapsed.TotalSeconds -lt 90)
+if (!$blocked) { throw 'No unschedulable condition observed. Inspect Events and clean up.' }
+$scheduled[0].message
 kubectl --context $lab -n ch068 get events "--field-selector=involvedObject.uid=$demoUid"
 if ($LASTEXITCODE -ne 0) { throw "Cannot verify scheduler Events" }
 ```
 
-Use a cluster with Ready Linux workers. Allow a scheduling attempt and repeat the reads if necessary. Verify that `spec.nodeName` is empty, `PodScheduled=False` has reason `Unschedulable`, and a scheduler event cites selector mismatch. Record other reasons separately. A quota rejection or an image pull error does not pass this test. Proceed immediately to section 18 for cleanup. The sleep timer starts only after container startup.
+Use a cluster with Ready Linux workers. The loop allows about 90 seconds for scheduling evidence. If you need to repeat the observation, repeat only the reads against the original UID. Do not resubmit the create command. Verify that `spec.nodeName` is empty, `PodScheduled=False` has reason `Unschedulable`, and a scheduler event cites selector mismatch. Record other reasons separately. A quota rejection or an image pull error does not pass this test. Proceed immediately to section 18 for cleanup. The sleep timer starts only after container startup.
 
 For a separate approved provisioning test, use a compatible pool with bounded growth and a cost ceiling. Record time from unschedulable demand to launch, registration, node readiness and Pod readiness. Remove the test workload and confirm capacity returns to the expected baseline under the configured policies.
 
@@ -337,7 +347,7 @@ Expiration and infrastructure interruptions can bypass NodePool disruption budge
 | Launch evidence | Auto Scaling activity or NodeClaim, EC2 quota, subnet and role errors | AKS diagnostics, Azure activity logs, regional and VM family quota, identity errors |
 | Network evidence | Check subnet availability and VPC CNI allocation for the configured networking mode | Check node subnet space and the Pod address pool for the selected Azure CNI mode |
 
-The manifest in section 8 targets self-managed AWS Karpenter. Discover the actual provider API before adapting any example. Managed controllers may require control-plane logging through the cloud service. Verify supported combinations before planning migration.
+The manifest in section 8 targets self-managed AWS Karpenter. The upstream NodePool schema can accept a structurally valid nodeClassRef even when that provider, class or matching subnet is absent. Check the NodePool conditions, class readiness and NodeClaim lifecycle before treating the pool as usable. Discover the actual provider API before adapting any example. Managed controllers may require control-plane logging through the cloud service. Verify supported combinations before planning migration.
 
 ## 13. Lab 10 — Capacity and cost modeling
 

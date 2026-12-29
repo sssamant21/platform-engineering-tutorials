@@ -153,6 +153,7 @@ kubectl --context $lab top nodes
 kubectl --context $lab -n $ns describe deployment $deployment
 kubectl --context $lab -n $ns get pods -o wide
 kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 ### Prometheus examples
@@ -204,6 +205,7 @@ kubectl --context $lab -n $ns describe hpa $hpa
 kubectl --context $lab -n $ns get hpa $hpa -o yaml
 kubectl --context $lab -n $ns get deployment $deployment -o wide
 kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 ### Worked example
@@ -258,6 +260,7 @@ For recommendation-only analysis use an existing `Off` policy. Compare `target` 
 ```powershell
 kubectl --context $lab -n $ns get pods '--field-selector=status.phase=Pending' -o wide
 kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 kubectl --context $lab get nodes -L topology.kubernetes.io/zone -o wide
 kubectl --context $lab -n $ns get replicasets
 $pod = Read-Host 'One affected Pod name'
@@ -316,6 +319,7 @@ kubectl --context $lab -n $ns get pvc
 kubectl --context $lab get pv
 kubectl --context $lab get storageclasses
 kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 **Expected:** distinguish free disk space from available I/O performance. A disk may have free bytes while being saturated by IOPS or throughput.
@@ -335,7 +339,7 @@ Potential overcommit = 150
 
 The 350 budget already excludes emergency reserves. After other clients, 250 remain. At 20 connections per Pod, at most 12 simultaneous API Pods fit. For a Deployment with 25% maxSurge and two additional terminating Pods holding connections, eight desired replicas fit (8 + 2 + 2 = 12). Nine would require 9 + 3 + 2 = 14. The two terminating Pods are a planning assumption, not a Kubernetes guarantee.
 
-To retain 20 desired replicas under the same assumptions, budget for 20 + 5 + 2 = 27 Pods. At most floor(250 / 27) = 9 connections per Pod fit across all its processes. Test pool waits, throughput and failover before adopting this ceiling. The demo in section 14 opens no database connections.
+To retain 20 desired replicas under the same assumptions, budget for 20 + 5 + 2 = 27 Pods. At most floor(250 / 27) = 9 connections per Pod fit across all its processes. Test pool waits, throughput and failover before adopting this ceiling. Use the sum of all per-process pool ceilings as the Pod budget. For example, two equal pools of four connections fit the nine-connection ceiling, while two pools of five exceed it. The demo in section 14 opens no database connections.
 
 ### Required checks
 
@@ -574,7 +578,8 @@ spec:
                   try:
                       conn.request("GET", "/work")
                       reply = conn.getresponse()
-                      if reply.status == 200 and reply.read() == b"ok":
+                      declared = reply.length
+                      if reply.status == 200 and declared in (None, 2) and reply.read(3) == b"ok":
                           good += 1
                           times.append((time.monotonic() - sent) * 1000)
                       else:
@@ -605,7 +610,7 @@ spec:
 
 If unrelated workloads are affected or monitoring fails, interrupt polling and run the first cleanup block in section 20 immediately. Ctrl+C alone leaves the client running.
 
-The next block samples the named HPA and Deployment for 10 minutes unless a failure interrupts it. Keep the full output. It checks for high CPU and then at least two Ready replicas while the client is Running. It requires a healthy one-replica sample after client completion at the last observed point. If any required phase is missing, record the exercise as inconclusive. Confirm AbleToScale and ScalingActive are both true when scoring a sample. Polls are separate API reads and can miss short transitions. Check scaling Events, rollout history and other writers before attributing the change to the HPA. If any command fails during load, follow section 20 to stop the client.
+The next block samples the named HPA and Deployment for 10 minutes unless a failure interrupts it. Keep the full output. It checks for above-target CPU and at least two updated, Ready and available replicas in the same or a later sample while the client is Running. It rejects a changed HPA generation or serialized Deployment template. A formatting or field-order change can also require rechecking. Scaling changes the Deployment generation, so compare it to its own observed generation at each sample. When the HPA omits observedGeneration, confirm freshness from controller evidence. Above-target CPU alone does not establish a scale decision. It requires a healthy one-replica sample after client completion at the last observed point. If any required phase is missing, record the exercise as inconclusive. Confirm AbleToScale and ScalingActive are both true when scoring a sample. Polls are separate API reads and can miss short transitions. Check scaling Events, rollout history and other writers before attributing the change to the HPA. If any command fails during load, follow section 20 to stop the client.
 
 ```powershell
 Confirm-Ch070Namespace
@@ -621,7 +626,8 @@ function Get-Ch070Scale {
     if (!$h.metadata.uid -or !$d.metadata.uid -or $h.metadata.deletionTimestamp -or
         $d.metadata.deletionTimestamp -or $ref.name -cne $d.metadata.name -or
         $ref.kind -cne 'Deployment' -or $ref.apiVersion -cne 'apps/v1' -or
-        $metric.Count -ne 1 -or $metric[0].resource.name -ne 'cpu' -or
+        !$h.metadata.generation -or $metric.Count -ne 1 -or $metric[0].type -cne 'Resource' -or
+        $metric[0].resource.target.type -cne 'Utilization' -or $metric[0].resource.name -ne 'cpu' -or
         $metric[0].resource.target.averageUtilization -ne 60 -or
         $h.spec.minReplicas -ne 1 -or $h.spec.maxReplicas -ne 3) {
         throw "Unexpected HPA or target. Reassess the exercise."
@@ -630,7 +636,9 @@ function Get-Ch070Scale {
     $pct = if ($cpu.Count -eq 1) { $cpu[0].resource.current.averageUtilization }
     $active = @($h.status.conditions | Where-Object { $_.type -eq 'ScalingActive' -and $_.status -eq 'True' })
     $able = @($h.status.conditions | Where-Object { $_.type -eq 'AbleToScale' -and $_.status -eq 'True' })
-    $healthy = $able.Count -eq 1 -and $active.Count -eq 1 -and $null -ne $pct -and $pct -ge 0
+    # Some controller versions omit observedGeneration. Never accept an explicit mismatch.
+    $observed = $null -eq $h.status.observedGeneration -or $h.status.observedGeneration -eq $h.metadata.generation
+    $healthy = $observed -and $able.Count -eq 1 -and $active.Count -eq 1 -and $null -ne $pct -and $pct -ge 0
     $current = $d.metadata.generation -and $d.status.observedGeneration -eq $d.metadata.generation
     $idle = $healthy -and $pct -lt 60 -and $current -and $h.status.desiredReplicas -eq 1 -and
         $h.status.currentReplicas -eq 1 -and $d.spec.replicas -eq 1 -and $d.status.replicas -eq 1 -and
@@ -638,18 +646,21 @@ function Get-Ch070Scale {
     [pscustomobject]@{
         UTC = [DateTime]::UtcNow.ToString('o')
         HpaUid = $h.metadata.uid
+        HpaGeneration = $h.metadata.generation
+        Template = ($d.spec.template | ConvertTo-Json -Depth 100 -Compress)
         TargetUid = $d.metadata.uid
         CPU = $pct
         Desired = $h.status.desiredReplicas
         Ready = $d.status.readyReplicas
-        HighCPU = ($healthy -and $pct -gt 60)
+        HighCPU = ($healthy -and $current -and $pct -gt 60)
         Expanded = ($healthy -and $current -and $h.status.desiredReplicas -ge 2 -and
-            $d.spec.replicas -ge 2 -and $d.status.readyReplicas -ge 2 -and $d.status.updatedReplicas -ge 2)
+            $d.spec.replicas -ge 2 -and $d.status.readyReplicas -ge 2 -and $d.status.updatedReplicas -ge 2 -and
+            $d.status.availableReplicas -ge 2)
         Idle = $idle
     }
 }
 $baseline = Get-Ch070Scale
-$baseline
+$baseline | Select-Object UTC,HpaUid,HpaGeneration,TargetUid,CPU,Desired,Ready,Idle
 if (!$baseline.Idle) { throw "Wait for a healthy one-replica baseline before starting traffic" }
 $clientUid = kubectl --context $lab -n ch070 create -f .\ch070-load.yaml -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$clientUid) { throw "Verify client creation and stop any partial run" }
@@ -670,6 +681,9 @@ do {
     $sample = Get-Ch070Client
     if ($point.HpaUid -ne $baseline.HpaUid -or $point.TargetUid -ne $baseline.TargetUid) {
         throw "Autoscaler or Deployment replaced. Stop traffic using section 20."
+    }
+    if ($point.HpaGeneration -ne $baseline.HpaGeneration -or $point.Template -cne $baseline.Template) {
+        throw 'HPA generation or Deployment template changed. Stop the client using the cleanup procedure.'
     }
     $phase = $sample.status.phase
     $point | Select-Object UTC,CPU,Desired,Ready,Idle,@{Name='Client';Expression={$phase}} | Format-List
@@ -696,6 +710,7 @@ if ($client.status.phase -ne 'Succeeded' -or $result.Count -ne 1 -or $result[0].
 if (!$recovered) { throw "Incomplete scaling evidence. Inspect samples and Events before cleanup." }
 kubectl --context $lab -n ch070 describe hpa scaling-demo
 kubectl --context $lab -n ch070 get events '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 Record the first high CPU sample, desired replica change, additional Ready worker, client finish time and return to one Ready worker. The policy permits one added Pod per 60 seconds. The 120-second downscale window considers recent recommendations, then the removal policy limits reductions. Neither interval promises an exact response time.

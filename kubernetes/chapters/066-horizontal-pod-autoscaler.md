@@ -265,7 +265,8 @@ spec:
                   try:
                       conn.request("GET", "/work")
                       reply = conn.getresponse()
-                      if reply.status == 200 and reply.read() == b"ok":
+                      declared = reply.length
+                      if reply.status == 200 and declared in (None, 2) and reply.read(3) == b"ok":
                           good += 1
                       else:
                           bad += 1
@@ -292,7 +293,7 @@ spec:
 
 Start the client and record the observations. If node pressure, unexpected traffic or unrelated impact occurs, interrupt polling and follow Section 17 immediately. Interrupting PowerShell does not terminate the client Pod.
 
-The next block samples the named HPA and Deployment for 8 minutes unless a failure interrupts it. Keep the full output. It checks for high CPU and then at least two Ready replicas while the client is Running. It requires a healthy one-replica sample after client completion at the last observed point. If any required phase is missing, record the exercise as inconclusive. Confirm AbleToScale and ScalingActive are both true when scoring a sample. Polls are separate API reads and can miss short transitions. Check scaling Events, rollout history and other writers before attributing the change to the HPA. If any command fails during load, follow section 17 to stop the client.
+The next block samples the named HPA and Deployment for 8 minutes unless a failure interrupts it. Keep the full output. It checks for above-target CPU and at least two updated, Ready and available replicas in the same or a later sample while the client is Running. It rejects a changed HPA generation or serialized Deployment template. A formatting or field-order change can also require rechecking. Scaling changes the Deployment generation, so compare it to its own observed generation at each sample. In Kubernetes 1.37 the HPAGeneration feature gate controls whether the controller reports observedGeneration. When omitted, confirm freshness from controller evidence. Above-target CPU alone does not establish a scale decision. It requires a healthy one-replica sample after client completion at the last observed point. If any required phase is missing, record the exercise as inconclusive. Confirm AbleToScale and ScalingActive are both true when scoring a sample. Polls are separate API reads and can miss short transitions. Check scaling Events, rollout history and other writers before attributing the change to the HPA. If any command fails during load, follow section 17 to stop the client.
 
 ```powershell
 Confirm-Ch066Namespace
@@ -308,7 +309,8 @@ function Get-Ch066Scale {
     if (!$h.metadata.uid -or !$d.metadata.uid -or $h.metadata.deletionTimestamp -or
         $d.metadata.deletionTimestamp -or $ref.name -cne $d.metadata.name -or
         $ref.kind -cne 'Deployment' -or $ref.apiVersion -cne 'apps/v1' -or
-        $metric.Count -ne 1 -or $metric[0].resource.name -ne 'cpu' -or
+        !$h.metadata.generation -or $metric.Count -ne 1 -or $metric[0].type -cne 'Resource' -or
+        $metric[0].resource.target.type -cne 'Utilization' -or $metric[0].resource.name -ne 'cpu' -or
         $metric[0].resource.target.averageUtilization -ne 60 -or
         $h.spec.minReplicas -ne 1 -or $h.spec.maxReplicas -ne 3) {
         throw "Unexpected HPA or target. Reassess the exercise."
@@ -317,7 +319,9 @@ function Get-Ch066Scale {
     $pct = if ($cpu.Count -eq 1) { $cpu[0].resource.current.averageUtilization }
     $active = @($h.status.conditions | Where-Object { $_.type -eq 'ScalingActive' -and $_.status -eq 'True' })
     $able = @($h.status.conditions | Where-Object { $_.type -eq 'AbleToScale' -and $_.status -eq 'True' })
-    $healthy = $able.Count -eq 1 -and $active.Count -eq 1 -and $null -ne $pct -and $pct -ge 0
+    # Some controller versions omit observedGeneration. Never accept an explicit mismatch.
+    $observed = $null -eq $h.status.observedGeneration -or $h.status.observedGeneration -eq $h.metadata.generation
+    $healthy = $observed -and $able.Count -eq 1 -and $active.Count -eq 1 -and $null -ne $pct -and $pct -ge 0
     $current = $d.metadata.generation -and $d.status.observedGeneration -eq $d.metadata.generation
     $idle = $healthy -and $pct -lt 60 -and $current -and $h.status.desiredReplicas -eq 1 -and
         $h.status.currentReplicas -eq 1 -and $d.spec.replicas -eq 1 -and $d.status.replicas -eq 1 -and
@@ -325,18 +329,21 @@ function Get-Ch066Scale {
     [pscustomobject]@{
         UTC = [DateTime]::UtcNow.ToString('o')
         HpaUid = $h.metadata.uid
+        HpaGeneration = $h.metadata.generation
+        Template = ($d.spec.template | ConvertTo-Json -Depth 100 -Compress)
         TargetUid = $d.metadata.uid
         CPU = $pct
         Desired = $h.status.desiredReplicas
         Ready = $d.status.readyReplicas
-        HighCPU = ($healthy -and $pct -gt 60)
+        HighCPU = ($healthy -and $current -and $pct -gt 60)
         Expanded = ($healthy -and $current -and $h.status.desiredReplicas -ge 2 -and
-            $d.spec.replicas -ge 2 -and $d.status.readyReplicas -ge 2 -and $d.status.updatedReplicas -ge 2)
+            $d.spec.replicas -ge 2 -and $d.status.readyReplicas -ge 2 -and $d.status.updatedReplicas -ge 2 -and
+            $d.status.availableReplicas -ge 2)
         Idle = $idle
     }
 }
 $baseline = Get-Ch066Scale
-$baseline
+$baseline | Select-Object UTC,HpaUid,HpaGeneration,TargetUid,CPU,Desired,Ready,Idle
 if (!$baseline.Idle) { throw "Wait for a healthy one-replica baseline before starting traffic" }
 $clientUid = kubectl --context $lab -n ch066 create -f .\ch066-load.yaml -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$clientUid) { throw "Verify client creation and stop any partial run" }
@@ -357,6 +364,9 @@ do {
     $sample = Get-Ch066Client
     if ($point.HpaUid -ne $baseline.HpaUid -or $point.TargetUid -ne $baseline.TargetUid) {
         throw "Autoscaler or Deployment replaced. Stop traffic using section 17."
+    }
+    if ($point.HpaGeneration -ne $baseline.HpaGeneration -or $point.Template -cne $baseline.Template) {
+        throw 'HPA generation or Deployment template changed. Stop the client using the cleanup procedure.'
     }
     $phase = $sample.status.phase
     $point | Select-Object UTC,CPU,Desired,Ready,Idle,@{Name='Client';Expression={$phase}} | Format-List
@@ -400,6 +410,7 @@ $hpa = $raw | ConvertFrom-Json
 $hpa.status | Select-Object -Property @('currentReplicas','desiredReplicas','lastScaleTime')
 $hpa.status.conditions | Select-Object -Property @('type','status','reason','message')
 kubectl --context $lab -n ch066 get events --field-selector "involvedObject.uid=$($hpa.metadata.uid)"
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 ### HPA conditions
@@ -467,6 +478,7 @@ kubectl --context $lab -n ch066 describe hpa cpu-demo
 kubectl --context $lab -n ch066 get 'deployment,replicasets,pods' -o wide
 kubectl --context $lab -n ch066 top pods -l 'app=cpu-demo' --containers
 kubectl --context $lab -n ch066 get events
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 | Observation | Next check |
@@ -543,6 +555,7 @@ HPA updates the workload's desired replica count. The workload controller create
 kubectl --context $lab -n ch066 get pods -o wide
 kubectl --context $lab get nodes -L topology.kubernetes.io/zone
 kubectl --context $lab -n ch066 get events
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 ### Failure modes

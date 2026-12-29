@@ -51,6 +51,7 @@ kubectl --context $lab get nodes -L topology.kubernetes.io/zone -o wide
 kubectl --context $lab top nodes
 kubectl --context $lab -n $ns get pods -o wide
 kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 `kubectl top` needs a working resource metrics API. Missing samples mean unknown usage. Events expire and can combine repeated occurrences. Keep time-series history for trends.
@@ -116,15 +117,18 @@ $assignedMilli = 800 + 5900
 $initPeakMilli = 100 + 800
 $steadyMilli = 100 + 500
 $podMilli = [Math]::Max($initPeakMilli, $steadyMilli) + 20
-$remainingMilli = $allocatableMilli - $assignedMilli - $podMilli
+$freeBeforeMilli = $allocatableMilli - $assignedMilli
+$remainingMilli = $freeBeforeMilli - $podMilli
 [pscustomobject]@{
+    FreeBeforeMilli = $freeBeforeMilli
     RequestMilli = $podMilli
+    AdditionalIdenticalPodsByCPU = [Math]::Floor([Math]::Max(0, $freeBeforeMilli) / $podMilli)
     FitsCPU = ($remainingMilli -ge 0)
     ShortfallMilli = [Math]::Max(0, -$remainingMilli)
 }
 ```
 
-Expect 920m requested, a failed CPU fit and 120m short. If the old and new Pods overlap during a rollout, include both in the peak calculation. Repeat the check for memory and available Pod slots on each eligible node.
+Expect 800m free before placement, 920m requested, zero additional identical Pods by CPU and a 120m shortfall. For several nodes, sum the per-node whole-Pod counts after filtering eligibility. Pooling free millicores before rounding can overstate capacity. If the old and new Pods overlap during a rollout, include both in the peak calculation. Repeat the check for memory and available Pod slots on each eligible node.
 
 ### CPU throttling investigation
 
@@ -162,6 +166,7 @@ kubectl --context $lab -n $ns top pods --containers
 kubectl --context $lab describe node $node
 kubectl --context $lab get nodes -o wide
 kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 ### Memory model
@@ -203,6 +208,7 @@ The query returns a current working-set estimate in bytes. To capture a concurre
 kubectl --context $lab get nodes -o 'custom-columns=NAME:.metadata.name,PODS_ALLOC:.status.allocatable.pods'
 kubectl --context $lab get pods -A -o wide
 kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 kubectl --context $lab get daemonsets -A
 ```
 
@@ -239,6 +245,7 @@ kubectl --context $lab -n kube-system get pods -o wide
 kubectl --context $lab get nodes -o wide
 kubectl --context $lab get pods -A -o wide
 kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 ### Estimate the traffic envelope
@@ -284,6 +291,7 @@ kubectl --context $lab get pv
 kubectl --context $lab get pvc -A
 kubectl --context $lab get pods -A -o wide
 kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 ### Storage capacity dimensions
@@ -437,6 +445,7 @@ kubectl --context $lab get vpa -A
 kubectl --context $lab get nodes -o wide
 kubectl --context $lab get pods -A '--field-selector=status.phase=Pending'
 kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 The VPA command requires the VPA CRD; skip if not installed.
