@@ -361,6 +361,8 @@ lab_kube create -n argocd -f team-a-demo.yaml
 
 Switch to the intended tenant operator and verify both contexts again. Bind the team to a separately reviewed endpoint, repository and revision. Adapt the example domain names to the approved inventory. Stop if comparison defaults differ until the difference is understood.
 
+Each command must return a single JSON document. A Service and an EndpointSlice list answer different questions. Check the routing settings before counting the ready Pod UIDs.
+
 ```bash
 set -eu -o pipefail
 read -r -p "Approved tenant (team-a or team-b): " team
@@ -372,7 +374,7 @@ esac
 # The login helper reserves server for the Argo CD endpoint. Keep the tenant API separate.
 read -r -p "Independently verified full workload image reference: " approved_image
 [[ "$approved_image" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+(:[1-9][0-9]{0,4})?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]] || exit 1
-[[ "$approved_image" != registry.example.invalid/* && ! "$approved_image" =~ @sha256:a{64}$ ]] || exit 1
+[[ "$approved_image" != registry.example.invalid/* && "$approved_image" != registry.example.invalid:* && ! "$approved_image" =~ @sha256:a{64}$ ]] || exit 1
 app="$team-demo"
 ns="$team-dev"
 repo="https://gitlab.example.internal/platform/$team-gitops.git"
@@ -382,8 +384,10 @@ verify_app() {
   [[ "$endpoint" == "$tenant_api" ]] || return 1
   verify_remote || return 1
   lab_argo app get "$app" --app-namespace argocd --refresh --timeout 60 -o json |
-    jq -e --arg app "$app" --arg team "$team" --arg server "$tenant_api" \
+    jq -se --arg app "$app" --arg team "$team" --arg server "$tenant_api" \
       --arg ns "$ns" --arg repo "$repo" --arg rev "$rev" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == $app and .metadata.namespace == "argocd" and
       (.metadata.ownerReferences // []) == [] and .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and
       .spec.project == $team and .spec.destination == {server:$server,namespace:$ns} and
@@ -417,7 +421,8 @@ lab_argo app sync "$app" --app-namespace argocd --timeout 300
 lab_argo app wait "$app" --app-namespace argocd --operation --sync --health --timeout 300
 verify_app || exit 1
 lab_argo app get "$app" --app-namespace argocd -o json |
-  jq -e --arg rev "$rev" '
+  jq -se --arg rev "$rev" '
+    select(length == 1) | .[0] |
     .status.operationState.phase == "Succeeded" and
     .status.operationState.syncResult.revision == $rev and
     .status.sync.revision == $rev and .status.sync.status == "Synced" and
@@ -425,15 +430,27 @@ lab_argo app get "$app" --app-namespace argocd -o json |
 verify_remote || exit 1
 remote_kube -n "$ns" rollout status deploy/demo-web --timeout=5m
 remote_kube -n "$ns" get deploy demo-web -o json |
-  jq -e --arg image "$approved_image" '
+  jq -se --arg image "$approved_image" '
+    select(length == 1) | .[0] |
     .metadata.deletionTimestamp == null and .metadata.generation != null and
+    .spec.template.metadata.labels.app == "demo-web" and
     .status.observedGeneration == .metadata.generation and
     (.spec.template.spec.containers | length) == 1 and
     .spec.template.spec.containers[0].image == $image and
     .spec.replicas == 2 and .status.readyReplicas == 2 and
     .status.updatedReplicas == 2 and .status.availableReplicas == 2'
+remote_kube -n "$ns" get service demo-web -o json |
+  jq -se --arg ns "$ns" '
+    select(length == 1) | .[0] |
+    .metadata.name == "demo-web" and .metadata.namespace == $ns and
+    .metadata.deletionTimestamp == null and .spec.type == "ClusterIP" and
+    (.spec.clusterIP | type == "string" and length > 0 and . != "None") and
+    (.spec.externalIPs // []) == [] and .spec.publishNotReadyAddresses != true and
+    .spec.selector == {app:"demo-web"} and (.spec.ports | length) == 1 and
+    (.spec.ports[0] | .port == 80 and .targetPort == 8080 and .protocol == "TCP")'
 remote_kube -n "$ns" get endpointslices -l kubernetes.io/service-name=demo-web -o json |
-  jq -e --arg ns "$ns" '
+  jq -se --arg ns "$ns" '
+    select(length == 1) | .[0] |
     [.items[] | select(.metadata.deletionTimestamp == null) |
       select(any(.ports[]?; .port == 8080 and .protocol == "TCP")) |
       .endpoints[]? | select(.conditions.ready == true and
@@ -443,7 +460,7 @@ remote_kube -n "$ns" get endpointslices -l kubernetes.io/service-name=demo-web -
       .targetRef.uid] | unique | length == 2'
 ```
 
-This lab requires two distinct ready Pod UIDs on TCP port 8080. Counting UIDs avoids double counting across [EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/). The operator needs permission to list EndpointSlices. Keep the reconciliation Role scoped as shown. Verify the UIDs against the current Deployment’s Pods and confirm the Service has `publishNotReadyAddresses` disabled. If discovery is still converging, repeat the read checks before proceeding.
+This lab requires two distinct ready Pod UIDs on TCP port 8080. Counting UIDs avoids double counting across [EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/). The operator needs permission to read the Service and list EndpointSlices. Check the Service first because publishing unready addresses changes the meaning of endpoint readiness. Keep the reconciliation Role scoped as shown. Verify the UIDs against the current Deployment’s Pods and confirm the Service has `publishNotReadyAddresses` disabled. If discovery is still converging, repeat the read checks before proceeding.
 
 Confirm ready endpoints, actual image digest and HTTP probes for both tenants. If no diff was reported, verify actual applied history and runtime health separately. Do not force a sync to manufacture evidence. After any error or timeout inspect operation state and peer impact before retrying.
 
@@ -661,6 +678,10 @@ Waivers apply only to noncritical supporting gaps, never required tests. Require
 8. How can you restore Argo CD when its own GitOps reconciliation is unavailable?
 
 ## 22. References
+
+- [jq input streams, slurp and exit status](https://jqlang.org/manual/)
+
+- [Service fields and traffic exposure](https://kubernetes.io/docs/concepts/services-networking/service/)
 
 - [Kubernetes workload creation and RBAC risks](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
 - [Argo CD Operator Manual](https://argo-cd.readthedocs.io/en/stable/operator-manual/)

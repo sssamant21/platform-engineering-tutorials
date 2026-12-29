@@ -191,6 +191,8 @@ Use an approved disposable installation with the exact section 4 release names. 
 
 Check that both server and repo-server replicas are Ready on different nodes within each pair, the server budget selects both, the Deployment is stable, and there are no concurrent disruptions. Require spare capacity and a tested recovery route. Use a dedicated Bash session with the verified helpers.
 
+Require a single Pod list with two distinct Pod UIDs and two nonempty node names. Stop if the budget lookup produces zero or multiple documents.
+
 ```bash
 set -eu -o pipefail
 selector='app.kubernetes.io/name=argocd-server,app.kubernetes.io/instance=argocd'
@@ -201,11 +203,14 @@ read -r -p "Reviewed server Pod name: " pod
 [[ "$pod" =~ ^argocd-server-[a-z0-9]+-[a-z0-9]+$ ]] || exit 1
 server_uid() {
   lab_kube -n argocd get pods -l "$selector" -o json |
-    jq -er --arg pod "$pod" '
+    jq -ser --arg pod "$pod" '
+      select(length == 1) | .[0] |
       .items | select(length == 2) |
       select(all(.[]; .metadata.deletionTimestamp == null and
-        .spec.nodeName != null and
+        (.spec.nodeName | type == "string" and length > 0) and
+        (.metadata.uid | type == "string" and length > 0) and
         any(.status.conditions[]?; .type == "Ready" and .status == "True"))) |
+      select((map(.metadata.uid) | unique | length) == 2) |
       select((map(.spec.nodeName) | unique | length) == 2) |
       .[] | select(.metadata.name == $pod) | .metadata.uid | select(length > 0)'
 }
@@ -221,13 +226,14 @@ read -r -p "Retype the approved Pod name to evict: " confirm
 current=$(server_uid)
 [[ "$current" == "$uid" ]] || exit 1
 lab_kube -n argocd get pdb argocd-server -o json |
-  jq -e '.metadata.deletionTimestamp == null and
+  jq -se '
+    select(length == 1) | .[0] | .metadata.deletionTimestamp == null and
          .spec.selector == {matchLabels:{"app.kubernetes.io/name":"argocd-server",
                                         "app.kubernetes.io/instance":"argocd"}} and
          .spec.minAvailable == 1 and .metadata.generation != null and
          .status.observedGeneration == .metadata.generation and
          .status.expectedPods == 2 and .status.currentHealthy == 2 and
-         (.status.disruptionsAllowed | type == "number" and . >= 1)' >/dev/null
+         (.status.disruptionsAllowed | type == "number" and . >= 1)' >/dev/null || exit 1
 jq -n --arg name "$pod" --arg uid "$uid" '
   {apiVersion:"policy/v1",kind:"Eviction",
    metadata:{name:$name,namespace:"argocd"},deleteOptions:{preconditions:{uid:$uid}}}' |
@@ -249,14 +255,16 @@ read -r -p "Approved values commit: " rev
 [[ "$rev" =~ ^[0-9a-f]{40}$ && ! "$rev" =~ ^0{40}$ ]] || exit 1
 check_staging() {
   lab_argo app get "$app" --app-namespace argocd --hard-refresh --timeout 60 -o json |
-    jq -e --arg rev "$rev" --arg uid "$expected_uid" '
+    jq -se --arg rev "$rev" --arg uid "$expected_uid" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == "demo-app-staging" and .metadata.namespace == "argocd" and
       .spec.project == "demo-platform" and
       .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-staging"} and
       .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and .spec.source == null and
       (.metadata.ownerReferences | length) == 1 and
       (.metadata.ownerReferences[0] | .name == "demo-multisource" and
-       .kind == "ApplicationSet" and .controller == true and .uid == $uid) and
+       .apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet" and .controller == true and .uid == $uid) and
       .spec.sources == [
         {repoURL:"https://charts.example.com",chart:"demo-app",targetRevision:"0.1.0",
          helm:{valueFiles:["$values/environments/staging/values.yaml"]}},
@@ -438,6 +446,8 @@ Record each drill as **PASS**, **FAIL** or **NOT TESTED**, with the actual obser
 8. Which risks remain after a Helm rollback?
 
 ## 18. References
+
+- [jq input streams, slurp and exit status](https://jqlang.org/manual/)
 
 - [Argo CD operator manual](https://argo-cd.readthedocs.io/en/stable/operator-manual/)
 - [Argo CD high availability](https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/)

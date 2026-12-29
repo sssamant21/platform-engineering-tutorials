@@ -1,5 +1,9 @@
 # GitOps validation tracker
 
+## Additional verification · Chapters 041–050
+
+The [December 29 ApplicationSet and fleet checks](READINESS.md#additional-checks-for-chapters-041050) cover resource identity, ownership, paired sources, local RBAC, HA rendering and simulated remote operations. Live controller, SSO, failover and tenant recovery checks remain open.
+
 ## Additional verification · Chapters 031–040
 
 See the [December 29 Helm and Argo CD review](READINESS.md#additional-checks-for-chapters-031040) for updated rendering, package, Service exposure, local RBAC, sync and recovery tests. Production deployment and disaster recovery remain unverified.

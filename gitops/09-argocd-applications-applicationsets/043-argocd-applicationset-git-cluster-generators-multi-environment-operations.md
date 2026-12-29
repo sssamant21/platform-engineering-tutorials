@@ -274,19 +274,23 @@ lab_kube get applicationsets.argoproj.io demo-git-environments -n argocd \
 
 Wait for reconciliation. Use jq to check the child inventory against the parent's UID. Retry the read after investigating any mismatch. Do not retry creation.
 
+Require one list response and verify the Git generator’s owner reference on each child. Matching a child name alone cannot establish ownership.
+
 ```bash
 parent_uid=$(lab_kube get applicationsets.argoproj.io demo-git-environments -n argocd \
   -o jsonpath='{.metadata.uid}')
 [[ "$parent_uid" == "${created_uid:?use the recorded parent UID}" ]] || exit 1
 lab_kube get applications.argoproj.io -n argocd -o json |
-  jq -e --arg uid "${parent_uid:?missing parent UID}" '
+  jq -se --arg uid "${parent_uid:?missing parent UID}" '
+    select(length == 1) | .[0] |
     [.items[] | select(any(.metadata.ownerReferences[]?;
-      .kind == "ApplicationSet" and .name == "demo-git-environments" and
+      .apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet" and .name == "demo-git-environments" and
       .controller == true and .uid == $uid))] as $children |
     ([$children[].metadata.name] | sort) ==
       ["demo-app-dev","demo-app-prod","demo-app-staging","demo-app-test"] and
     all($children[];
       (.metadata.name | sub("^demo-app-"; "")) as $e |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.namespace == "argocd" and .metadata.deletionTimestamp == null and
       (.metadata.ownerReferences | length) == 1 and .operation == null and
       (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
@@ -310,11 +314,13 @@ Chapter 039 checks a standalone Application and rejects any owner. For this gene
 ```bash
 verify_target() {
   lab_argo app get "$app" --app-namespace argocd --refresh -o json |
-    jq -e --arg uid "${parent_uid:?verify the parent first}" --arg repo "$repo" --arg rev "$revision" '
+    jq -se --arg uid "${parent_uid:?verify the parent first}" --arg repo "$repo" --arg rev "$revision" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == "demo-app-dev" and .metadata.namespace == "argocd" and
       .metadata.deletionTimestamp == null and
       (.metadata.ownerReferences | length) == 1 and
-      (.metadata.ownerReferences[0] | .controller == true and .kind == "ApplicationSet" and
+      (.metadata.ownerReferences[0] | .controller == true and .apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet" and
        .name == "demo-git-environments" and .uid == $uid) and
       (.metadata.finalizers // []) == [] and
       .spec.project == "demo-platform" and
@@ -619,6 +625,8 @@ Decision: PASS / NOT READY / NOT TESTED
 **Pass:** You can manage an approved four-environment inventory using a Git file generator, enforce template and destination policy, inspect registered clusters safely, and recover from unexpected generator changes with evidence.
 
 ## Official references
+
+- [jq input streams, slurp and exit status](https://jqlang.org/manual/)
 
 - [Git file globbing](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Git-File-Globbing/)
 - [Controller modification policies](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)

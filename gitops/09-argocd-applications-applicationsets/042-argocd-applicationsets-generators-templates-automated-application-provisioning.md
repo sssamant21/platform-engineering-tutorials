@@ -271,19 +271,23 @@ lab_kube get applicationsets.argoproj.io demo-environments -n argocd \
 
 Wait for reconciliation. Use jq to check the child inventory against the parent's UID. Retry the read after investigating any mismatch. Do not retry creation.
 
+The API should return one list of children. With jq, `-s` collects all input documents so the check can reject an empty or combined response. Require the expected ApplicationSet API version, controller and UID on each child.
+
 ```bash
 parent_uid=$(lab_kube get applicationsets.argoproj.io demo-environments -n argocd \
   -o jsonpath='{.metadata.uid}')
 [[ "$parent_uid" == "${created_uid:?use the recorded parent UID}" ]] || exit 1
 lab_kube get applications.argoproj.io -n argocd -o json |
-  jq -e --arg uid "${parent_uid:?missing parent UID}" '
+  jq -se --arg uid "${parent_uid:?missing parent UID}" '
+    select(length == 1) | .[0] |
     [.items[] | select(any(.metadata.ownerReferences[]?;
-      .kind == "ApplicationSet" and .name == "demo-environments" and
+      .apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet" and .name == "demo-environments" and
       .controller == true and .uid == $uid))] as $children |
     ([$children[].metadata.name] | sort) ==
       ["demo-app-dev","demo-app-prod","demo-app-staging","demo-app-test"] and
     all($children[];
       (.metadata.name | sub("^demo-app-"; "")) as $e |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.namespace == "argocd" and .metadata.deletionTimestamp == null and
       (.metadata.ownerReferences | length) == 1 and .operation == null and
       (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
@@ -307,11 +311,13 @@ Chapter 039 checks a standalone Application and rejects any owner. For this gene
 ```bash
 verify_target() {
   lab_argo app get "$app" --app-namespace argocd --refresh -o json |
-    jq -e --arg uid "${parent_uid:?verify the parent first}" --arg repo "$repo" --arg rev "$revision" '
+    jq -se --arg uid "${parent_uid:?verify the parent first}" --arg repo "$repo" --arg rev "$revision" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == "demo-app-dev" and .metadata.namespace == "argocd" and
       .metadata.deletionTimestamp == null and
       (.metadata.ownerReferences | length) == 1 and
-      (.metadata.ownerReferences[0] | .controller == true and .kind == "ApplicationSet" and
+      (.metadata.ownerReferences[0] | .controller == true and .apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet" and
        .name == "demo-environments" and .uid == $uid) and
       (.metadata.finalizers // []) == [] and
       .spec.project == "demo-platform" and
@@ -570,6 +576,8 @@ Decision: PASS / NOT READY / NOT TESTED
 **Pass:** You can safely generate four manual-sync Applications from a List generator, validate source/destination policy, inspect generated ownership, and recover from generator failures through reviewed GitOps changes.
 
 ## Official references
+
+- [jq input streams, slurp and exit status](https://jqlang.org/manual/)
 
 - [Controller modification policies](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)
 - [Deletion and retention](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/)

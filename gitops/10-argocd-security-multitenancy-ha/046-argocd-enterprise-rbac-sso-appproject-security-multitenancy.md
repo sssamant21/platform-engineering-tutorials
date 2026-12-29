@@ -165,13 +165,13 @@ for subject in platform-demo-observers platform-demo-dev-operators \
     esac
     check_access "$read_ok" "$subject" get applications "demo-platform/demo-app-$env"
     check_access "$sync_ok" "$subject" sync applications "demo-platform/demo-app-$env"
+    for action in update delete override; do
+      check_access No "$subject" "$action" applications "demo-platform/demo-app-$env"
+    done
   done
   check_access No "$subject" get applications other/demo-app-dev
   check_access No "$subject" sync applications other/demo-app-dev
   check_access No "$subject" get applications demo-platform/demo-app-extra
-  check_access No "$subject" update applications demo-platform/demo-app-dev
-  check_access No "$subject" delete applications demo-platform/demo-app-dev
-  check_access No "$subject" override applications demo-platform/demo-app-dev
   check_access No "$subject" create applicationsets demo-platform/demo-multisource
   check_access No "$subject" update projects demo-platform
   check_access No "$subject" create applications demo-platform/demo-app-prod
@@ -181,7 +181,7 @@ for subject in platform-demo-observers platform-demo-dev-operators \
 done
 ```
 
-Expect 100 decisions, including 10 allows and 90 denials. These are individual subject checks against a local file. They cannot establish SSO membership, session revocation or the deployed policy.
+Expect 145 decisions, including 10 allows and 135 denials. Test update, delete and override for every environment, including the Applications each operator can sync. These are individual subject checks against a local file. They cannot establish SSO membership, session revocation or the deployed policy.
 
 For live checks use [Chapter 038](../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) helpers in a verified session. Sign in separately as each approved non-admin test user. Repeat the matrix with `lab_argo account can-i` and capture redacted decisions. For the Dev group alone expect yes, yes, no and no in order.
 

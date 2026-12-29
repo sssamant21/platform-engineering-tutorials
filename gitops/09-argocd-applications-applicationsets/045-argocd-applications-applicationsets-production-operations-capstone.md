@@ -310,6 +310,8 @@ printf 'Record parent UID: %s\n' "${created_uid:?missing parent UID}"
 
 Wait for reconciliation. Check parent conditions and compare its UID with the creation record. Run the following read-only check before every promotion and after recovery using the independently reviewed values commit.
 
+Require one inventory response and check the controller API version as well as its UID. If the controller adds an unfamiliar spec field, review it before continuing.
+
 ```bash
 read -r -p "Approved values commit: " rev
 [[ "$rev" =~ ^[0-9a-f]{40}$ && ! "$rev" =~ ^0{40}$ ]] || exit 1
@@ -317,14 +319,16 @@ uid=$(lab_kube get applicationsets.argoproj.io demo-multisource -n argocd \
   -o jsonpath='{.metadata.uid}')
 [[ "$uid" == "${created_uid:?restore recorded parent UID}" ]] || exit 1
 lab_kube get applications.argoproj.io -n argocd -o json |
-  jq -e --arg uid "${uid:?missing parent UID}" --arg rev "$rev" '
+  jq -se --arg uid "${uid:?missing parent UID}" --arg rev "$rev" '
+    select(length == 1) | .[0] |
     [.items[] | select(any(.metadata.ownerReferences[]?;
-      .kind == "ApplicationSet" and .name == "demo-multisource" and
+      .apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet" and .name == "demo-multisource" and
       .controller == true and .uid == $uid))] as $children |
     ([$children[].metadata.name] | sort) ==
       ["demo-app-dev","demo-app-prod","demo-app-staging","demo-app-test"] and
     all($children[];
       (.metadata.name | sub("^demo-app-"; "")) as $e |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.namespace == "argocd" and (.metadata.ownerReferences | length) == 1 and
       .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and
       .operation == null and
@@ -615,6 +619,8 @@ Part 09 — Argo CD Applications and ApplicationSets:
 - **045:** Applications and ApplicationSets Production Operations Capstone.
 
 ## Official references
+
+- [jq input streams, slurp and exit status](https://jqlang.org/manual/)
 
 - [Multiple sources](https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/)
 - [Helm integration](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)

@@ -356,6 +356,8 @@ lab_kube create -n argocd -f "$parent" -o jsonpath='{.metadata.uid}{"\n"}'
 
 Record the UID. After reconciliation, check parent conditions and compare children against the independent approved inventory. Supply the recorded UID and exact commit. Keep the literal URLs in this check synchronized with the approved inventory, independently of the generated output.
 
+Require one inventory response. Verify the controller API version and UID before comparing the two destination servers.
+
 ```bash
 read -r -p "Recorded ApplicationSet UID: " uid
 read -r -p "Approved commit: " rev
@@ -366,14 +368,16 @@ check_fleet() {
     -o jsonpath='{.metadata.uid}') || return 1
   [[ "$actual" == "$uid" ]] || return 1
   lab_kube -n argocd get applications.argoproj.io -o json |
-    jq -e --arg uid "$uid" --arg rev "$rev" '
+    jq -se --arg uid "$uid" --arg rev "$rev" '
+      select(length == 1) | .[0] |
       {"team-a-eks-staging":"https://eks-staging.example.invalid",
        "team-a-aks-staging":"https://aks-staging.example.invalid"} as $targets |
       [.items[] | select(any(.metadata.ownerReferences[]?;
-        .kind == "ApplicationSet" and .controller == true and .uid == $uid))] as $apps |
+        .apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet" and .controller == true and .uid == $uid))] as $apps |
       ([$apps[].metadata.name] | sort) == ($targets | keys) and
       all($apps[];
         .metadata.name as $name |
+        ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
         .metadata.namespace == "argocd" and (.metadata.ownerReferences | length) == 1 and
         .metadata.ownerReferences[0].name == "team-a-staging-fleet" and
         .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and
@@ -546,6 +550,8 @@ Record PASS, FAIL or NOT TESTED per destination with the reviewer, UTC evidence 
 8. How would you demonstrate that a cluster outage was isolated from the rest of the fleet?
 
 ## 21. References
+
+- [jq input streams, slurp and exit status](https://jqlang.org/manual/)
 
 - [Kubernetes workload creation and RBAC risks](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
 - [Argo CD Declarative Setup](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/)

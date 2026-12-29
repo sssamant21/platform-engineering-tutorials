@@ -256,6 +256,8 @@ lab_kube create -n argocd -f "$file"
 
 Use the same verified Bash session. Enter the independently approved values commit. The chart is source position 1 and Git is position 2. Compare the entire ordered source list, including the absence of inline overrides. Adjust the approved URLs in this check alongside the manifests. Fail closed on unexpected defaults and investigate any mismatch.
 
+Each lookup must return exactly one Application. The jq filter rejects combined responses and unexpected spec fields before comparing the two source positions.
+
 ```bash
 set -eu -o pipefail
 app=demo-app-dev
@@ -266,11 +268,13 @@ read -r -p "Enter standalone or the recorded demo-multisource parent UID: " owne
 [[ -n "$owner" ]] || exit 1
 verify_pair() {
   lab_argo app get "$app" --app-namespace argocd --refresh -o json |
-    jq -e --arg rev "$rev" --arg owner "$owner" '
+    jq -se --arg rev "$rev" --arg owner "$owner" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == "demo-app-dev" and .metadata.namespace == "argocd" and
       (if $owner == "standalone" then (.metadata.ownerReferences // []) == []
        else (.metadata.ownerReferences | length) == 1 and
-         (.metadata.ownerReferences[0] | .kind == "ApplicationSet" and .controller == true and
+         (.metadata.ownerReferences[0] | .apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet" and .controller == true and
            .name == "demo-multisource" and .uid == $owner) end) and
       (.metadata.finalizers // []) == [] and
       .spec.project == "demo-platform" and .spec.source == null and
@@ -309,7 +313,8 @@ lab_argo app sync "$app" --app-namespace argocd "${pins[@]}" --timeout 300
 lab_argo app wait "$app" --app-namespace argocd --operation --sync --health --timeout 300
 verify_pair || exit 1
 lab_argo app get "$app" --app-namespace argocd -o json |
-  jq -e --arg rev "$rev" '
+  jq -se --arg rev "$rev" '
+    select(length == 1) | .[0] |
     .status.operationState.phase == "Succeeded" and
     .status.operationState.syncResult.revisions == ["0.1.0",$rev] and
     .status.sync.status == "Synced" and .status.health.status == "Healthy"'
@@ -586,6 +591,8 @@ Decision: PASS / NOT READY / NOT TESTED
 **Pass:** You can securely combine approved Helm charts and GitLab values, generate four controlled Applications, troubleshoot multi-source failures, and recover through GitOps with SLO evidence.
 
 ## Official references
+
+- [jq input streams, slurp and exit status](https://jqlang.org/manual/)
 
 - [Multiple sources](https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/)
 - [Helm integration](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)

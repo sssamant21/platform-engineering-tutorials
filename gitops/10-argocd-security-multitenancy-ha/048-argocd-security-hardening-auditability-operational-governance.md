@@ -373,6 +373,8 @@ data:
 
 Confirm the object is not consumed by any workload, the marker is tracked in Git and no comparison customization ignores it. Freeze concurrent changes. Require an independent recovery operator, a time limit and working audit collection. Use the same verified Bash session throughout.
 
+The Application and ConfigMap reads must each return one document. A combined response cannot safely identify the object and resource version to patch.
+
 ```bash
 set -eu -o pipefail
 app=tenant-dev-demo
@@ -380,7 +382,9 @@ read -r -p "Approved canary commit: " rev
 [[ "$rev" =~ ^[0-9a-f]{40}$ && ! "$rev" =~ ^0{40}$ ]] || exit 1
 check_app() {
   lab_argo app get "$app" --app-namespace argocd --refresh --timeout 60 -o json |
-    jq -e --arg rev "$rev" --arg state "$1" '
+    jq -se --arg rev "$rev" --arg state "$1" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == "tenant-dev-demo" and .metadata.namespace == "argocd" and
       .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and (.metadata.ownerReferences // []) == [] and
       .operation == null and
@@ -398,7 +402,8 @@ check_app() {
 }
 snapshot() {
   lab_kube -n demo-dev get configmap audit-canary -o json |
-    jq -er --arg val "$1" 'select(.data == {marker:$val} and .metadata.deletionTimestamp == null and
+    jq -ser --arg val "$1" '
+      select(length == 1) | .[0] | select(.data == {marker:$val} and .metadata.deletionTimestamp == null and
        (.binaryData // {}) == {} and .immutable != true and
        (.metadata.uid | type == "string" and length > 0) and
        (.metadata.resourceVersion | type == "string" and length > 0)) |
@@ -538,6 +543,8 @@ Record each control as PASS, FAIL or NOT TESTED with an owner, UTC time and reda
 8. Why is a Git commit SHA insufficient as the sole evidence of production deployment?
 
 ## 20. References
+
+- [jq input streams, slurp and exit status](https://jqlang.org/manual/)
 
 - [Argo CD RBAC](https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/)
 - [Argo CD declarative setup and project privileges](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/)

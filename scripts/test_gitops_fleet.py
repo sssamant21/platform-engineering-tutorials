@@ -19,7 +19,7 @@ def one(n, pattern):
 
 
 def policy():
-    for n, totals in [(46, (10, 90)), (48, (2, 20)), (50, (4, 38))]:
+    for n, totals in [(46, (10, 135)), (48, (2, 20)), (50, (4, 38))]:
         policy = next(s for s in blocks(n, "yaml") if "policy.csv:" in s)
         put("argocd-rbac-cm.yaml", policy)
         results = run(one(n, "check_access()"))
@@ -99,6 +99,12 @@ def inventory():
         )
         put(f"inventory/{env}.json", json.dumps({"name": env}))
     run(one(41, "ownership.py"))
+    for template, old, replacement in [
+        ("service.yaml", "apiVersion: v1", "apiVersion: custom.example/v1"),
+        ("configmap.yaml", "}}-config", "}}-wrong"),
+    ]:
+        invalid(Path("charts/demo-app/templates") / template, "python tests/ownership.py",
+                old, replacement)
     for n, file, tool in [
         (42, "demo-environments", "check-set"),
         (43, "demo-git-environments", "check-git"),
@@ -216,7 +222,7 @@ def generated(n, env):
     app["metadata"]["ownerReferences"] = [
         dict(
             name=doc["metadata"]["name"],
-            kind="ApplicationSet",
+            kind="ApplicationSet", apiVersion="argoproj.io/v1alpha1",
             controller=True,
             uid="parent",
         )
@@ -240,10 +246,14 @@ def guards():
         prefix = 'created_uid=parent\nlab_kube(){ if [[ "$*" == *applicationsets.* ]]; then echo parent; else cat response.json; fi; }\n'
         if n == 45:
             prefix += 'exec <<< "' + SHA + '"\n'
-        for case in ("ok", "missing", "wrong", "auto", "owner", "extra", "active"):
+        for case in ("ok", "missing", "wrong", "auto", "owner", "extra", "active", "version", "field", "multiple"):
             data = json.loads(json.dumps(apps))
             if case == "active":
                 data[0]["status"]["operationState"]["phase"] = "Running"
+            if case == "version":
+                data[0]["metadata"]["ownerReferences"][0]["apiVersion"] = "other/v1"
+            if case == "field":
+                data[0]["spec"]["revisionHistoryLimit"] = 0
             if case == "missing":
                 data.pop()
             if case == "owner":
@@ -254,9 +264,13 @@ def guards():
                 data.append(data[0])
             if case == "wrong":
                 data[0]["spec"]["destination"]["namespace"] = "argocd"
-            put("response.json", json.dumps(dict(items=data)))
+            put("response.json", json.dumps(dict(items=data)) * (2 if case == "multiple" else 1))
             run(prefix + script, case != "ok")
         if n != 45:
+            put("response.json", json.dumps(apps[0]) * 2)
+            run(stub + one(n, "verify_target()") + "\nverify_target", True,
+                parent_uid="parent", repo=apps[0]["spec"]["source"]["repoURL"],
+                app="demo-app-dev", revision=SHA)
             put("response.json", json.dumps(apps[0]))
             for uid in ["parent", "wrong"]:
                 run(
@@ -279,12 +293,16 @@ def guards():
             + "'\n"
             + script
         )
-        for case in ("ok", "source", "revision", "owner", "warning", "active", "finalizer"):
+        for case in ("ok", "source", "revision", "owner", "warning", "active", "finalizer", "version", "field", "multiple"):
             app = json.loads(json.dumps(data))
             if case == "active":
                 app["status"]["operationState"]["phase"] = "Terminating"
             if case == "finalizer":
                 app["metadata"]["finalizers"] = ["resources-finalizer.argocd.argoproj.io"]
+            if case == "field":
+                app["spec"]["revisionHistoryLimit"] = 0
+            if case == "version":
+                app["metadata"]["ownerReferences"][0]["apiVersion"] = "other/v1"
             if case == "source":
                 app["spec"]["sources"][0]["repoURL"] = "https://wrong.invalid"
             if case == "revision":
@@ -293,9 +311,9 @@ def guards():
                 app["metadata"]["ownerReferences"][0]["uid"] = "other"
             if case == "warning":
                 app["status"]["conditions"] = [dict(type="SharedResourceWarning")]
-            put("response.json", json.dumps(app))
+            put("response.json", json.dumps(app) * (2 if case == "multiple" else 1))
             run(script, case != "ok")
-    print("39 simulated child, owner and revision checks")
+    print("56 simulated child, owner and revision checks")
 
 
 def tenants():
@@ -314,6 +332,7 @@ def tenants():
  }
  remote_kube() {
  case "$*" in
+ *"get service "*) cat service.json ;;
  *"get deploy "*) cat deployment.json ;;
  *"rollout status "*) return 0 ;;
  *"get endpointslices "*) cat slices.json ;;
@@ -381,10 +400,28 @@ def tenants():
         )
         for case in (
             "ok", "api", "project", "stale", "image", "health", "active", "finalizer",
+            "exposure", "publish", "selector", "headless", "target", "multiple", "extra",
             "empty", "duplicate", "unready", "terminating", "port", "namespace",
         ):
             obj = json.loads(json.dumps(app))
             live = json.loads(json.dumps(dep))
+            service = json.loads(json.dumps(svc))
+            fields = service["spec"]
+            fields.update(type="ClusterIP", clusterIP="10.0.0.3")
+            fields["ports"][0]["protocol"] = "TCP"
+            if case == "exposure":
+                fields["externalIPs"] = ["192.0.2.1"]
+            if case == "publish":
+                fields["publishNotReadyAddresses"] = True
+            if case == "selector":
+                fields["selector"] = {"app": "other"}
+            if case == "headless":
+                fields["clusterIP"] = "None"
+            if case == "target":
+                fields["ports"][0]["targetPort"] = 9090
+            if case == "extra":
+                obj["spec"]["revisionHistoryLimit"] = 0
+            put("service.json", json.dumps(service) * (2 if case == "multiple" else 1))
             endpoints = [
                 dict(conditions=dict(ready=True, terminating=False),
                      targetRef=dict(kind="Pod", namespace=ns, uid=uid))
@@ -418,7 +455,7 @@ def tenants():
             put("app.json", json.dumps(obj))
             put("deployment.json", json.dumps(live))
             run(cmd, case != "ok", endpoint="wrong" if case == "api" else endpoint)
-    print("Two Kustomize overlays and 28 simulated tenant workflows")
+    print("Two Kustomize overlays and 42 simulated tenant workflows")
 
 
 def operations():
@@ -503,6 +540,13 @@ def operations():
         run(script, bool(spec))
     put("cm.json", json.dumps(dict(metadata=dict(uid="uid", resourceVersion="5"),
                                    data=dict(marker="baseline"))))
+    put("canary.json", json.dumps(fixture) * 2)
+    run(script, True)
+    put("canary.json", json.dumps(fixture))
+    original = Path("cm.json").read_text()
+    put("cm.json", original * 2)
+    run(script, True)
+    put("cm.json", original)
     fixture["status"]["operationState"] = dict(phase="Terminating")
     put("canary.json", json.dumps(fixture))
     run(script, True)
@@ -510,7 +554,7 @@ def operations():
     fixture["metadata"]["finalizers"] = ["resources-finalizer.argocd.argoproj.io"]
     put("canary.json", json.dumps(fixture))
     run(script, True)
-    print("Four remote identity and six canary checks")
+    print("Four remote identity and eight canary checks")
 
 
 def disruptions():
@@ -541,7 +585,7 @@ def disruptions():
         "app.kubernetes.io/name": "argocd-server",
         "app.kubernetes.io/instance": "argocd",
     }
-    for case in ("ok", "nodes", "budget", "selector", "generation"):
+    for case in ("ok", "nodes", "budget", "selector", "generation", "uid", "empty-node", "multiple"):
         pods = [
             dict(
                 metadata=dict(name=n, uid=n),
@@ -566,8 +610,12 @@ def disruptions():
             budget["spec"]["selector"] = {}
         if case == "generation":
             budget["status"]["observedGeneration"] = 0
+        if case == "uid":
+            pods[1]["metadata"]["uid"] = pods[0]["metadata"]["uid"]
+        if case == "empty-node":
+            pods[1]["spec"]["nodeName"] = ""
         put("pods.json", json.dumps({"items": pods}))
-        put("budget.json", json.dumps(budget))
+        put("budget.json", json.dumps(budget) * (2 if case == "multiple" else 1))
         p = Path("request.json")
         p.unlink(missing_ok=True)
         run(cmd, case != "ok")
@@ -588,7 +636,7 @@ def disruptions():
     }
     """
     cmd = cluster_stub + "exec <<< 'parent\n" + SHA + "'\n" + one(49, "check_fleet()")
-    for case in ("ok", "owner", "extra", "missing", "endpoint", "sync", "active"):
+    for case in ("ok", "owner", "extra", "missing", "endpoint", "sync", "active", "version", "field", "multiple"):
         apps = []
         for provider in ("eks", "aks"):
             app = json.loads(
@@ -600,7 +648,7 @@ def disruptions():
             )
             app["metadata"]["ownerReferences"] = [
                 dict(
-                    kind="ApplicationSet",
+                    kind="ApplicationSet", apiVersion="argoproj.io/v1alpha1",
                     name="team-a-staging-fleet",
                     uid="parent",
                     controller=True,
@@ -614,15 +662,19 @@ def disruptions():
             apps.append(apps[0])
         if case == "missing":
             apps.pop()
+        if case == "version":
+            apps[0]["metadata"]["ownerReferences"][0]["apiVersion"] = "other/v1"
+        if case == "field":
+            apps[0]["spec"]["revisionHistoryLimit"] = 0
         if case == "endpoint":
             apps[0]["spec"]["destination"] = apps[1]["spec"]["destination"]
         if case == "active":
             apps[0]["status"]["operationState"] = dict(phase="Running")
         if case == "sync":
             apps[0]["spec"]["syncPolicy"] = {"automated": {}}
-        put("response.json", json.dumps({"items": apps}))
+        put("response.json", json.dumps({"items": apps}) * (2 if case == "multiple" else 1))
         run(cmd, case != "ok")
-    print("Five eviction and seven fleet scenarios")
+    print("Eight eviction and ten fleet scenarios")
 
 
 if __name__ == "__main__":

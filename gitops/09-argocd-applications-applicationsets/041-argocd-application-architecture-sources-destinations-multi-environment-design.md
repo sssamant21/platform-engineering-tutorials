@@ -236,6 +236,8 @@ class Unique(yaml.SafeLoader):
             raise ValueError("duplicate mapping key")
         return result
 
+versions = dict(Service="v1", ServiceAccount="v1", ConfigMap="v1", Deployment="apps/v1",
+                HorizontalPodAutoscaler="autoscaling/v2", PodDisruptionBudget="policy/v1")
 owners = {}
 for env in ("dev", "test", "staging", "prod"):
     release, ns = "demo-app-" + env, "demo-" + env
@@ -277,6 +279,9 @@ for env in ("dev", "test", "staging", "prod"):
         require(obj["kind"] in expected, "unexpected or repeated kind")
         expected.remove(obj["kind"])
         meta = obj["metadata"]
+        suffix = "-config" if obj["kind"] == "ConfigMap" else ""
+        require(meta["name"] == release + "-demo-app" + suffix and
+                obj["apiVersion"] == versions[obj["kind"]], "unexpected name or API version")
         key = (spec["destination"]["server"], obj["apiVersion"].rpartition("/")[0],
                obj["kind"], meta.get("namespace"), meta["name"])
         if key in owners:
@@ -292,7 +297,7 @@ for env in ("dev", "test", "staging", "prod"):
 bash tests/preflight.sh && python tests/ownership.py
 ```
 
-Expect 20 identities. For this chart every resource must declare the expected namespace. The preflight restricts resource kinds. General-purpose tooling also needs API discovery to identify cluster-scoped kinds and resolve effective namespaces. Neither check sees unmanaged live objects. Inspect the actual image, probes, security context, resource limits, scaling policy and checksum before deployment.
+Expect 20 identities. For this chart every resource must declare the expected namespace. This fixture requires exact names and API versions. Kubernetes resource identity uses the API group, resource type, namespace and name. An API version change alone does not create a second identity. General-purpose tooling also needs API discovery to identify cluster-scoped kinds and resolve effective namespaces. Neither check sees unmanaged live objects. Inspect the actual image, probes, security context, resource limits, scaling policy and checksum before deployment.
 
 ## 11. Lab B — Application validation
 
@@ -507,6 +512,8 @@ Decision: PASS / NOT READY / NOT TESTED
 **Pass:** You can design four namespace-specific Applications, validate their Git/Helm sources and destinations, enforce AppProject restrictions, detect ownership collisions and recover safely through GitOps.
 
 ## Official references
+
+- [Kubernetes object identity](https://kubernetes.io/docs/concepts/overview/working-with-objects/names/)
 
 - [Multiple sources](https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/)
 - [Application fields](https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/)
