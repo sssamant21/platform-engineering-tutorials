@@ -109,6 +109,8 @@ python -m py_compile headroom.py
 
 Expected statuses: healthy, warning, critical, critical. Exit codes are 0, 1, 2, 2 respectively; nonzero status is intentional. Expected: nine passing tests.
 
+The status uses the unrounded floating-point ratio. For example, 89.999 out of 100 displays as 90.0 but stays below a critical threshold of 90. A usage error also exits with 2. It sends diagnostics to stderr and produces no JSON report. Check both the exit code and the report.
+
 ## Step 4: Negative scenarios
 ```bash
 python headroom.py --requested 100 --allocatable 0

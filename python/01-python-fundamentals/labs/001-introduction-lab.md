@@ -90,7 +90,7 @@ Expected: one passing test and successful compilation. JSON mode should produce 
 - Run from a different directory without a path to the file: observe a file-not-found error, then correct the path.
 
 ## Step 5 — Operational review
-This utility performs no writes, does not collect credentials and needs no third-party packages. It intentionally avoids hostnames, usernames and environment variables, which can contain sensitive information.
+This utility writes its report to standard output, leaves the input files unchanged, does not collect credentials and needs no third-party packages. It intentionally avoids hostnames, usernames and environment variables, which can contain sensitive information.
 
 ## Completion checklist
 - [ ] Interpreter version verified

@@ -72,7 +72,7 @@ def main() -> int:
         with args.input.open(encoding="utf-8") as handle:
             nodes = json.load(handle)
         result = analyze(nodes)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, allow_nan=False))
     return {"healthy": 0, "warning": 1, "critical": 2, "unknown": 3}[result["overall"]]
@@ -147,7 +147,7 @@ The overall severity policy prioritizes critical over unknown over warning; this
 ## Troubleshooting
 - `FileNotFoundError`: verify working directory and fixture path.
 - `JSONDecodeError`: validate JSON syntax (no trailing commas).
-- Nonzero exit code: expected for critical or unknown classification.
+- Nonzero exit code: warning returns 1, critical returns 2 and unknown returns 3. A usage error also returns 2 but has no JSON report.
 - `ModuleNotFoundError`: run tests in the same directory as `fleet_check.py`.
 
 ## Acceptance checklist

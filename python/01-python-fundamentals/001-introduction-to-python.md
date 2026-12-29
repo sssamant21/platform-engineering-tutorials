@@ -80,7 +80,7 @@ Python is well suited to automation, but scripts need explicit timeouts, safe re
 
 ## Acceptance criteria
 - Python 3 runs successfully.
-- The first program prints the greeting. The extension also prints a timestamp with a UTC offset.
+- The first program prints `My reading log`. The separate `hello.py` prints `Hello, Python!`. Its timestamp extension also prints a UTC offset.
 - Explain how editing, saving and running a file differ. For the extension, explain imports and the entry point.
 - Optional extension — the lab's system information script passes the supplied checks.
 

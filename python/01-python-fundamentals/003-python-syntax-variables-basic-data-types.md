@@ -55,7 +55,7 @@ print(classify_cpu(82.5))  # warning
 Never mix tabs and spaces within a block. Use meaningful `snake_case` names for variables/functions and `UPPER_CASE` for constants by convention.
 
 ## 2. Variables, assignment and object identity
-Assignment binds a name to an object; it does not declare a fixed storage type. `type(value)` inspects the runtime type, `id(value)` identifies an object within the current process, and `is` checks identity (not value equality).
+Assignment binds a name to an object; it does not declare a fixed storage type. `type(value)` inspects the runtime type, `id(value)` identifies an object during its lifetime and may be reused afterward, and `is` checks identity (not value equality).
 
 ```python
 node_count = 4
@@ -140,15 +140,18 @@ def validate_percentage(value: str) -> float:
 ## 8. Capacity warning
 ```python
 def disk_status(used_bytes: int, total_bytes: int) -> str:
+    if type(used_bytes) is not int or type(total_bytes) is not int:
+        raise ValueError("use integer byte counts")
     if total_bytes <= 0 or used_bytes < 0 or used_bytes > total_bytes:
         raise ValueError("invalid disk capacity")
-    usage_pct = used_bytes / total_bytes * 100
-    return "critical" if usage_pct >= 90 else "warning" if usage_pct >= 80 else "healthy"
+    if 100 * used_bytes >= 90 * total_bytes:
+        return "critical"
+    return "warning" if 100 * used_bytes >= 80 * total_bytes else "healthy"
 
 print(disk_status(85, 100))  # warning
 ```
 
-This is a demonstration of configurable alert thresholds, not a substitute for filesystem monitoring, trends, or production SLO design.
+These fixed thresholds compare integer products to avoid rounding at the boundary. The lab makes both thresholds configurable. A single measurement cannot establish a trend.
 
 ## 9. Troubleshooting
 | Error | Cause | Recovery |

@@ -4,7 +4,7 @@
 
 ## Use the same Python each time
 
-If Chapter 001 ran successfully on a supported Python 3.10 or newer, keep that installation for Part 1. If you need to install Python, follow section 1 first. Create reading.py from Chapter 001 before running it. For the reading project, work in the existing `reading` folder and skip the commands that create and enter `python-ch02`. The separate health-check lab uses that second folder.
+If Chapter 001 ran successfully on a supported interpreter such as Python 3.12, keep that installation for Part 1. If you need to install Python, follow section 1 first. Create reading.py from Chapter 001 before running it. For the reading project, work in the existing `reading` folder and skip the commands that create and enter `python-ch02`. The separate health-check lab uses that second folder.
 
 A virtual environment gives a project its own installed packages. Create it once in your project folder. No additional packages are needed for the reading log.
 
@@ -14,7 +14,7 @@ A virtual environment gives a project its own installed packages. Create it once
 | Run the log | `.\.venv\Scripts\python.exe reading.py` | `./.venv/bin/python reading.py` |
 | Check isolation | `.\.venv\Scripts\python.exe -c "import sys; print(sys.prefix != sys.base_prefix)"` | `./.venv/bin/python -c "import sys; print(sys.prefix != sys.base_prefix)"` |
 
-Look for your title and `True`. The full path works even after reopening the terminal. In later examples, replace `python` with that path if you have not activated the environment. You can now continue to Chapter 003 with any editor.
+Expect `My reading log` and `True`. These paths are relative to the project folder. After reopening the terminal, return to that folder first. In later examples, replace `python` with that path if you have not activated the environment. You can now continue to Chapter 003 with any editor.
 
 [Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/library/venv.html) · [Next chapter](003-python-syntax-variables-basic-data-types.md)
 
@@ -37,10 +37,12 @@ Project directory -- .venv/ (local, untracked)
        +-- .gitignore
        +-- README.md
 ```
+The layout shows the finished project. The lab creates only the files it needs. The README and project metadata are optional.
+
 A virtual environment isolates Python packages for one project. It is not a security boundary, a container, or a replacement for an OS-level dependency manager.
 
 ## 1. Install Python
-Use an organization-approved supported Python 3 release. This chapter uses Python 3.10+ syntax. Choose **Python 3.12** for the full route because later lessons require 3.11+; check package compatibility and security support before choosing a release.
+Use an organization-approved supported Python 3 release. Python 3.10 is the syntax minimum for Part 1 and has reached end of life. A version check alone cannot establish support status. Choose **Python 3.12** for the full route because later lessons require 3.11+; check package compatibility and security support before choosing a release.
 
 ### Windows 11 / PowerShell
 Download Python from [Python.org](https://www.python.org/downloads/) or use an approved Windows package manager. During installation, select the launcher and PATH integration when offered. Reopen PowerShell.
@@ -51,6 +53,8 @@ py -3 --version
 py -3 -m pip --version
 Get-Command py, python -ErrorAction SilentlyContinue
 ```
+
+The listing shows installed interpreters. `py -3` may select a different minor version. With 3.12 installed, use `py -3.12 -m venv .venv` to select it explicitly. On macOS or Linux, use `python3.12 -m venv .venv` if available.
 
 The Windows launcher `py` is optional on some installations; if absent, use the installed `python` command. If `python` opens the Microsoft Store, check Windows App Execution Aliases and your PATH configuration.
 
@@ -142,7 +146,7 @@ print("Site packages:", site.getsitepackages())
 | Activation blocked on Windows | PowerShell policy | Run `.venv\Scripts\python.exe` directly |
 | Module not found | Wrong interpreter | Inspect `sys.executable`; install with `-m pip` |
 | Permission denied | Protected directory | Work in user-owned directory |
-| Git author identity missing | Local Git config unset | Set `git config user.name` and `user.email` appropriately |
+| Git author identity missing | Local Git config unset | In the project, run `git config user.name "Your Name"` and `git config user.email "you@example.org"` with your own details |
 
 ## 8. Optional production considerations
 - Pin and audit third-party dependencies; keep runtime versions supported.
@@ -156,7 +160,7 @@ print("Site packages:", site.getsitepackages())
 Complete [Chapter 002 Lab](labs/002-python-development-environment-lab.md) and record command output without secrets.
 
 ## Acceptance criteria
-1. Interpreter is Python 3.10+.
+1. Interpreter is a supported Python release such as 3.12.
 2. `.venv` exists and `sys.executable` points into it.
 3. If used, VS Code selects the project interpreter.
 4. If you chose the lab, the standard-library health check and unit test pass.

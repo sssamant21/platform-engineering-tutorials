@@ -142,7 +142,7 @@ An operational CLI should define inputs, outputs, exit statuses, ordering, failu
 Complete [Chapter 009 — SRE CLI Report Generator Lab](labs/009-sre-cli-report-generator-lab.md). It reads local JSON telemetry and emits JSON, CSV or text summaries with validation and tests.
 
 ## 12. Exercises
-1. Add `--environment` filtering with tests.
+1. Test the existing `--environment prod` filter. Confirm that it returns two services and that an unsupported choice produces a usage error.
 2. Explain why machine-readable stdout must be clean.
 3. Add malformed JSON and missing file failure tests.
 4. Explain how `input()` differs from `argparse`.

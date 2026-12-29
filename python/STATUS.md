@@ -13,9 +13,13 @@ Local checks used CPython 3.12 on Linux.
 
 ### Fundamentals review · Chapters 001–010
 
-Ran all 79 Python lesson blocks as separate programs, supplying input or arguments where needed. Verified 34 lab command invocations, including expected nonzero exits. Checked 16 additional reading-log cases covering decisions, interactive entry and the final summaries. The two Chapter 005 implementations agreed across 12 boundary and invalid inputs. All ten chapter reference pages opened.
+The [section review](quality/fundamentals.csv) maps 152 lesson sections and 102 lab sections to 60 distinct source URLs. Each row identifies the topic, evidence type and relevant documentation. Runtime checks establish the sample behavior. Thresholds, exercise choices and scoring rules belong to the course. The sources describe underlying APIs and tools. A section entry does not establish independent proof of every sentence.
 
-The labs now check the interpreter path, handle overflow in the capacity calculation, treat an empty fleet as unknown and validate environment values before set membership. These results cover Linux and CPython 3.12. Windows and macOS setup remain untested.
+On Linux with CPython 3.12.16, ran all 79 lesson blocks and extracted the 20 lab Python blocks into isolated project folders. All 94 tests passed. Checked the eight opening outputs in 003–010, the six-line capstone transcript and its five summary cases. Verified the documented CLI exit sequences and ran 54 additional checks including invalid inputs, malformed files, missing paths, threshold rounding and alternate reading sessions. The additional checks overlap some lab scenarios and are excluded from the course test count.
+
+Verified virtual environment creation, activation, direct interpreter invocation, pip discovery, Git staging and ignore behavior in temporary projects. Parsed the project TOML. Windows, macOS, OS package installation and VS Code were reviewed from documentation only. No infrastructure was contacted by the lab programs.
+
+Corrections cover Python release support, the two Chapter 001 scripts, project-relative paths, exact integer capacity comparisons, missing data precedence, generator timing, UTC log parsing, stable set displays, service identifiers and Boolean page counts. The JSON labs assume small local fixtures. A critical report and an argument error can both return status 2. Check for a valid report before interpreting the alert.
 
 ### Collections and algorithms review · Chapters 011–020
 

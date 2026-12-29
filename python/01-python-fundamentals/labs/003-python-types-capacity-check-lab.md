@@ -111,6 +111,8 @@ python -m py_compile capacity_check.py
 
 Expected CLI classifications are `healthy`, `warning`, and `critical`. Exit codes are 0, 1, and 2 respectively; nonzero codes are intentional alert states. Run commands separately so your shell doesn't treat an alert state as an unexpected pipeline failure.
 
+The status uses the unrounded floating-point ratio. For example, 89.999 out of 100 displays as 90.0 but stays below a critical threshold of 90. A usage error also exits with 2. It sends diagnostics to stderr and produces no JSON report. Check both the exit code and the report.
+
 ## Step 4 — Negative testing
 ```bash
 python capacity_check.py --used 101 --total 100

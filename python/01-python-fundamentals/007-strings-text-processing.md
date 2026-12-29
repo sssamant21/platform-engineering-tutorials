@@ -91,7 +91,7 @@ Files and network payloads are bytes; decoding requires an agreed encoding. Pref
 ## 6. Regular expressions
 ```python
 import re
-pattern = re.compile(r"\bstatus=(\d{3})\b")
+pattern = re.compile(r"\bstatus=([0-9]{3})\b")
 match = pattern.search("service=api status=503 latency_ms=1200")
 print(match.group(1) if match else None)
 ```

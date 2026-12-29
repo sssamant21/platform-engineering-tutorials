@@ -44,7 +44,7 @@ Choose the appropriate collection for a task; understand mutability, iteration, 
 | `set` | No guaranteed order | Yes | No | Deduplicate service names |
 | `dict` | Insertion ordered | Yes | Keys unique | Node name → metadata |
 
-Membership in a list is typically O(n); dictionary and set membership are typically O(1) average, with worst cases dependent on hashing. Lists support O(1) amortized append, but insertion at the front shifts elements.
+These are typical CPython costs for inexpensive comparisons and hashes. Membership in a list is typically O(n); dictionary and set membership are typically O(1) average, with worst cases dependent on hashing. Lists support O(1) amortized append, but insertion at the front shifts elements.
 
 ## 2. Lists
 ```python
@@ -69,9 +69,9 @@ Tuple immutability does not freeze mutable objects stored inside a tuple.
 ```python
 expected = {"api", "worker", "scheduler"}
 observed = {"api", "worker", "worker"}
-print(expected - observed)  # {'scheduler'}
-print(expected & observed)  # common elements
-print(expected | observed)  # union
+print(sorted(expected - observed))  # ['scheduler']
+print(sorted(expected & observed))  # common elements
+print(sorted(expected | observed))  # union
 ```
 Do not rely on set iteration order for reports. Sort before emitting deterministic results.
 
@@ -130,7 +130,7 @@ A reconciliation process compares expected versus observed resources, identifies
 Complete [Chapter 008 — Inventory Reconciliation Lab](labs/008-sre-inventory-reconciliation-lab.md). It uses local JSON fixtures, validates schema and duplicates, reports missing/unexpected resources, and includes ten unit tests.
 
 ## Exercises
-1. Add environment filtering to the inventory.
+1. Extend the inventory comparison with an optional environment filter.
 2. Compare the runtime cost of list versus set membership.
 3. Explain why dict key uniqueness requires explicit duplicate detection.
 4. Sort reconciliation results for stable CI output.

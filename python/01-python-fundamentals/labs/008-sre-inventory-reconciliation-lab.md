@@ -91,7 +91,7 @@ def main() -> int:
         with args.observed.open(encoding="utf-8") as source:
             observed = json.load(source)
         result = reconcile(expected, observed)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0 if result["in_sync"] else 1

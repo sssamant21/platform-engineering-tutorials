@@ -41,7 +41,7 @@ def validate(records: object) -> list[dict]:
         if not isinstance(row, dict):
             raise ValueError(f"entry {number} must be an object")
         name, env, latency = row.get("service"), row.get("environment"), row.get("latency_ms")
-        if not isinstance(name, str) or not name or not name.replace("-", "").replace("_", "").isalnum():
+        if not isinstance(name, str) or not name or not name[0].isalnum() or not name.replace("-", "").replace("_", "").isalnum():
             raise ValueError(f"entry {number}: invalid service")
         if not isinstance(env, str) or env not in ENVIRONMENTS:
             raise ValueError(f"entry {number}: invalid environment")
@@ -84,7 +84,7 @@ def main() -> int:
         if args.environment:
             rows = [row for row in rows if row["environment"] == args.environment]
         output = render(rows, args.format)
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         parser.error(str(exc))
     print(output, end="")
     return 0
@@ -116,7 +116,9 @@ class ServiceReportTests(unittest.TestCase):
     def test_invalid_root(self):
         with self.assertRaises(ValueError):
             validate({})
-    def test_missing_name(self):
+    def test_invalid_service_names(self):
+        with self.assertRaises(ValueError):
+            validate([entry("-2")])
         with self.assertRaises(ValueError):
             validate([entry(name="")])
     def test_invalid_environment(self):
@@ -175,7 +177,7 @@ Expected: three services overall, two for prod, and fifteen passing tests. All s
 - No production system calls or writes.
 - JSON and CSV are deterministic and machine-readable.
 - Missing telemetry is a validation error, not a healthy result.
-- The fixture uses trusted service identifiers. If exporting arbitrary strings to spreadsheets, address CSV formula injection explicitly.
+- The lab requires a letter or digit first and allows letters, digits, hyphens and underscores afterward. This excludes leading formula characters. If exporting arbitrary strings to spreadsheets, address CSV formula injection explicitly.
 - Empty input currently produces an empty report; production monitoring should define a separate no-data policy.
 
 ## Acceptance checklist

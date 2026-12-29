@@ -117,7 +117,7 @@ def batches(items: list[str], size: int):
 for batch in batches(["a", "b", "c"], 2):
     print(batch)
 ```
-Generators yield results incrementally. They help avoid materializing every intermediate item, though the input list above is already in memory.
+Calling this generator function creates an iterator. The size check runs when you start consuming it. Generators yield results incrementally. They help avoid materializing every intermediate item, though the input list above is already in memory.
 
 ## 8. Classify a fleet with prevalidated data
 ```python

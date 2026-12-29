@@ -7,6 +7,8 @@ Use a separate folder for this optional project. Run commands there with the sam
 ## Goal
 Parse a small local log file and produce an aggregate JSON summary by service and HTTP status. The lab never contacts production systems.
 
+This format requires ASCII digits and a literal `Z` indicating UTC. The parser attaches UTC to the clock reading because the format already specifies UTC. It does not convert local time.
+
 The limit applies after the file iterator reads a line. This exercise assumes a small trusted file. A huge line or many distinct service names could still consume substantial memory.
 
 ## Prerequisites
@@ -26,16 +28,16 @@ malformed log record
 """Read-only parser for a deliberately fixed log schema."""
 import argparse
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
 
 LINE_PATTERN = re.compile(
-    r"(?P<timestamp>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z) "
+    r"(?P<timestamp>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z) "
     r"level=(?P<level>INFO|WARNING|ERROR) "
     r"service=(?P<service>[A-Za-z0-9_-]{1,64}) "
-    r"status=(?P<status>\d{3}) latency_ms=(?P<latency>\d{1,9})"
+    r"status=(?P<status>[0-9]{3}) latency_ms=(?P<latency>[0-9]{1,9})"
 )
 MAX_LINE_CHARS = 4096  # Includes a trailing newline, if present.
 
@@ -48,7 +50,7 @@ def parse_line(line: str) -> dict | None:
         return None
     parts = match.groupdict()
     try:
-        timestamp = datetime.strptime(parts["timestamp"], "%Y-%m-%dT%H:%M:%SZ")
+        timestamp = datetime.strptime(parts["timestamp"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except ValueError:
         return None
     status = int(parts["status"])
@@ -56,7 +58,7 @@ def parse_line(line: str) -> dict | None:
     if not 100 <= status <= 599:
         return None
     return {
-        "timestamp": timestamp.isoformat() + "Z",
+        "timestamp": timestamp.isoformat().replace("+00:00", "Z"),
         "level": parts["level"],
         "service": parts["service"],
         "status": status,

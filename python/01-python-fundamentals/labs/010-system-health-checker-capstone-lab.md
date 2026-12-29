@@ -89,7 +89,7 @@ def main() -> int:
         with args.input.open(encoding="utf-8") as handle:
             data = json.load(handle)
         report = analyze(data)
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
     return EXIT_CODES[report["overall"]]

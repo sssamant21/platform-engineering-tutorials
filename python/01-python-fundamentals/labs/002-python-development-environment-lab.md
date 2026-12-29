@@ -11,7 +11,7 @@ Create a portable, read-only health-check project that a teammate can reproduce 
 Python 3.10+, a text editor, terminal access and a writable local workspace. No cloud credentials required.
 
 ## Step 1 — Create the environment
-If you already created `python-ch02` in the lesson, enter that folder and skip the directory and environment creation commands. Create the src and tests folders if missing.
+If you already created `python-ch02` in the lesson, enter that folder and skip the directory and environment creation commands. Run the last directory-creation line for your platform even if the environment already exists. The health check tests the 3.10 syntax floor and environment isolation. Use a supported release such as 3.12.
 
 Windows PowerShell:
 ```powershell
@@ -120,7 +120,7 @@ git add .gitignore src tests
 git status --short
 git status --ignored --short
 ```
-Confirm `.venv/` is ignored and not staged. Do not push this lab to a production repository without review.
+Expect `!! .venv/` in the ignored listing. Ignore rules apply to untracked files. Review the staged paths before committing. Do not push this lab to a production repository without review.
 
 ## Step 6 — Failure injection and recovery
 1. Run the script with the **system interpreter** instead of the venv interpreter. It should return nonzero when no other venv is active. Restore the correct interpreter.

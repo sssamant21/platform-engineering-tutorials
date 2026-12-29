@@ -19,7 +19,7 @@ Add a count of books started. Expect 2 for this sample and 0 for an empty dictio
 
 The opening example assumes clean data. Its `if` skips a negative number without explaining the mistake. Build a version that validates each session before counting it. Keep a list of sessions so one book can appear more than once.
 
-Save this as `reading.py`. Each pair contains a title and the pages read in that session. The sample assumes each pair has a text title and an integer page count.
+Save this as `reading.py`. Each pair contains a title and the pages read in that session. Each entry must unpack into two values. Reject a non-text title, a blank title or a page count that is negative or not an integer. Exclude Booleans even though `bool` is a subclass of `int`.
 
 ```python
 sessions = [
@@ -34,6 +34,9 @@ sessions = [
 books = {}
 rejected = 0
 for raw_title, pages in sessions:
+    if not isinstance(raw_title, str) or type(pages) is not int:
+        rejected += 1
+        continue
     title = " ".join(raw_title.split())
     if not title or pages < 0:
         rejected += 1
@@ -121,7 +124,7 @@ documented process exit code
 The design separates validation, classification and presentation so each component can be tested independently. The fixture contains synthetic telemetry; the program does not query actual host metrics.
 
 ## 2. Data contract
-Use a nonempty list. Each host has a unique `name` and numeric `cpu_pct`, `memory_pct`, `disk_pct` values in the closed interval [0, 100]. All fields are required. Booleans, nulls, non-finite values, negative values and percentages above 100 are invalid.
+Use a small, trusted UTF-8 JSON file containing a nonempty list. Names are trimmed before duplicate checks and are case-sensitive. Extra fields are ignored. The default JSON decoder keeps the last occurrence of a repeated field name within one object. Each host has a unique `name` and numeric `cpu_pct`, `memory_pct`, `disk_pct` values in the closed interval [0, 100]. All fields are required. Booleans, nulls, non-finite values, negative values and percentages above 100 are invalid.
 
 Example:
 ```json

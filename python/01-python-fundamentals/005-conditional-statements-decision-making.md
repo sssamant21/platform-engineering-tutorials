@@ -138,11 +138,11 @@ def action_for(severity: str) -> str:
 `match` dispatches based on patterns; it does not replace threshold comparison. Avoid routing production actions directly from untrusted labels without authorization.
 
 ## 6. Alert policy: precedence and unknown states
-Example policy (illustrative only):
+Apply this illustrative policy in order. First check every required value. A missing or invalid value makes the result unknown even if another metric is critical.
 - Critical if CPU >= 95%, memory >= 95%, or error rate >= 10%.
 - Warning if CPU >= 80%, memory >= 85%, or error rate >= 5%.
 - Healthy otherwise.
-- Unknown if any required metric is missing, invalid or non-finite. Do **not** treat missing telemetry as healthy.
+- Never substitute zero for missing telemetry. The lab CLI rejects invalid supplied arguments before classification. Omitted values reach the classifier.
 
 ```python
 
