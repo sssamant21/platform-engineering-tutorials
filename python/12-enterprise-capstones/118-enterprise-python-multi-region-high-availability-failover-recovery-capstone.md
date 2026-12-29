@@ -107,7 +107,7 @@ Order prerequisites: cloud identity/KMS -> network/DNS -> Kubernetes control pla
 
 ## 10. RPO, RTO and reconciliation
 
-RPO is measured data loss (e.g., missing acknowledged transactions or events); RTO is measured time to restore acceptable service. Replication lag is a useful proxy but not a complete measurement. Verify backup age, source/sink offsets, entity versions, CDC checkpoints, tombstones, counts and content hashes. Reconcile divergent writes before reintroducing old primary or enabling both regions. Define acceptance thresholds and immutable audit evidence.
+RPO sets the maximum acceptable interval of recent data loss. RTO sets the maximum acceptable interruption. Compare those objectives with the last verified recovery point and the elapsed time from disruption through validated service restoration. For example, restoring files in 20 minutes and spending 15 more minutes validating service misses a 30-minute RTO. Replication lag is a useful proxy but not a complete measurement. Verify backup age, source/sink offsets, entity versions, CDC checkpoints, tombstones, counts and content hashes. Reconcile divergent writes before reintroducing old primary or enabling both regions. Define acceptance thresholds and immutable audit evidence.
 
 ## 11. Chaos testing and fault injection
 

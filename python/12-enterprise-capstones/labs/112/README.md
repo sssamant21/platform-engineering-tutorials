@@ -2,6 +2,8 @@
 
 [Offline API simulator](api_lab.py) · [Automated unit tests](test_api_lab.py) · [Full SRE/DBRE lab](../112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md)
 
+In `handle` the search dictionary represents URL query parameters. A real request would use `GET /v1/search?q=Example`. Creation returns 201. Updating an existing record or replaying the same request returns 200. The single-client example keeps keys in memory and uses a fixed cache clock. Real deployments need caller-scoped, durable idempotency records and a policy for expiry and concurrent requests. The p99 here uses nearest rank.
+
 ## Run
 
 Python 3.11+ standard library only. No packages, listening sockets, cloud credentials, databases, network calls or production writes.

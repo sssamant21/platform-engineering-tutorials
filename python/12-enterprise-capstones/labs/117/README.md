@@ -4,6 +4,8 @@
 
 Python 3.11+ standard library only. No Kubernetes, databases, cloud accounts, network calls, load generation, real billing or production changes.
 
+Report the sampling policy with the result. Here 1,000 requests require 1,000 latency values and p99 is the 990th sorted value. The demo repeats four synthetic timings. The overload example uses 500 requests per second for both CPU and replica estimates. Each replica in the storage formula adds one full copy. Billing, measured performance and autoscaler behavior require separate evidence.
+
 ## Run
 
 ```bash

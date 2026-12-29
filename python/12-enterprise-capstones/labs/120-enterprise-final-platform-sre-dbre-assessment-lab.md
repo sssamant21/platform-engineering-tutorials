@@ -122,7 +122,7 @@ Collect commit SHA, Python version, test output, reports and reviewer sign-off. 
 | Owner approval/evidence | 5 |
 | **Total** | **100** |
 
-**Passing threshold:** 90+ and all mandatory domain gates passing. Real operational acceptance additionally requires executed tests, security review, staging integration, backup/restore drills, game days, and accountable sign-off.
+The simulator requires 100/100 because all nine domain gates are mandatory. Real operational acceptance additionally requires executed tests, security review, staging integration, backup/restore drills, game days, and accountable sign-off.
 
 ## Curriculum audit checklist
 

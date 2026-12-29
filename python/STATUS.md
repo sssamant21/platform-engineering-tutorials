@@ -137,9 +137,17 @@ The project uses synthetic identities, metadata, advisories and incident scenari
 
 ### Enterprise capstones and community library · Chapters 111–120
 
+The [capstone register](quality/capstones.csv) maps 171 lesson sections, 68 lab sections, 39 project README sections, three community library sections and seven library functions to 85 distinct source URLs. The 288 entries record section-level review. Product documentation supports the underlying behavior. Scores, age limits and simulated service contracts are local teaching choices.
+
+All ten opening examples matched. The ten CI templates passed local YAML, path, permission and shell syntax checks. Three separate Chapter 115 PromQL queries parsed successfully. No live series were queried.
+
+- Chapters 111–114 cover connection budgets, create and update responses, publication acknowledgement, next-offset commits and reconciliation of both sinks.
+- Chapters 115–118 cover fractional request rates, nested windows, authorization expiry, complete latency samples and ambiguous votes. Recovery targets are distinguished from observations.
+- Chapters 119–120 cover evidence freshness, tenant-scoped administration and the difference between a weighted score with critical controls and nine mandatory binary gates.
+
 The general route now has worked examples through Chapter 120. The [community library](12-enterprise-capstones/community-library/README.md) passed 12 tests and the seven-line demo matched its expected output. After restoring a temporary SQLite backup the demo rejected a replayed return and compared every record in all three tables.
 
-Ran 475 tests and 18 CLI examples in the ten engineering capstones. Checked exact error-budget boundaries, conflicting replays, checkpoint progression after a sink failure, invalid recovery evidence, missing caller identity and extra warehouse records. Chapter 120’s healthy simulation scored 100 and the failure simulation scored 45. Both reported zero production changes. These are simulator results only.
+Ran 475 tests and 18 CLI examples in the ten engineering capstones. Checked exact error-budget boundaries, conflicting replays, checkpoint progression after a sink failure, invalid recovery evidence, missing caller identity and extra warehouse records. Chapter 120’s healthy simulation scored 100 and the failure simulation scored 45. Both reported zero production changes. These are simulator results only. External identity, hosted workflows, production services, staging load, chaos, failover and real restore drills remain unverified.
 
 ### Course-wide local regression
 

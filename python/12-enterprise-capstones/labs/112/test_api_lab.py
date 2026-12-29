@@ -58,7 +58,11 @@ class Tests(unittest.TestCase):
     def test_api_search(self):
         a=API();self.create(a);self.assertEqual(len(a.handle("GET","/v1/search",{"q":"Patient"})[1]["items"]),1)
     def test_api_forbidden(self):self.assertEqual(API().handle("POST","/v1/records",self.payload(),role="reader",key="request001")[0],403)
-    def test_api_missing_key(self):self.assertEqual(API().handle("POST","/v1/records",self.payload(),role="writer")[0],422)
+    def test_api_missing_key(self):
+        api=API()
+        self.assertEqual(api.handle("POST","/v1/records",self.payload(),"writer","request001")[0],201)
+        self.assertEqual(api.handle("POST","/v1/records",dict(self.payload(),revision=2),"writer","request002",1)[0],200)
+        self.assertEqual(API().handle("POST","/v1/records",self.payload(),role="writer")[0],422)
     def test_api_idempotency(self):
         a=API();self.create(a);self.assertEqual(self.create(a)[0],200);self.assertEqual(len(a.postgres.records),1)
     def test_api_key_conflict(self):

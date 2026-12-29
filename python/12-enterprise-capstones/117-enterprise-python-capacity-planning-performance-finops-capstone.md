@@ -91,7 +91,7 @@ Translate transactions/sec into IO operations/sec and bytes/sec using observed r
 
 ## 8. Snowflake and data pipeline cost
 
-Attribute Snowflake warehouse credits, cloud services, storage, Time Travel, fail-safe, tasks, streams and data transfer by owner/workload. Use query history and warehouse load to distinguish concurrency pressure from inefficient SQL. Compare warehouse size vs runtime, auto-suspend/resume, multi-cluster policy, materialization and pruning. For data pipelines, measure CDC freshness and cost per processed GB/event; throttling cost cannot violate agreed freshness SLOs.
+Allocate compute, storage and data transfer by owner and workload. Account for retained data such as Time Travel and Fail-safe where applicable. Trace tasks to warehouse or serverless usage and check whether streams extend retention. Avoid counting these costs twice. Use query history and warehouse load to distinguish concurrency pressure from inefficient SQL. Compare warehouse size vs runtime, auto-suspend/resume, multi-cluster policy, materialization and pruning. For data pipelines, measure CDC freshness and cost per processed GB/event; throttling cost cannot violate agreed freshness SLOs.
 
 ## 9. FinOps attribution and optimization
 

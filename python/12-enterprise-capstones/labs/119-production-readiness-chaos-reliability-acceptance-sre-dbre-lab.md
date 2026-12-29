@@ -24,7 +24,7 @@ Record Python version, commit SHA, test output, decision, fingerprint and proof 
 
 **Lab 1 — Architecture and evidence:** map APIs, workers, data stores, secrets, IAM, queues, CDC, SLO ownership and DR. Populate typed evidence for architecture, deployment, observability, reliability, security, capacity, disaster recovery and operations.
 
-**Lab 2 — Acceptance score:** calculate the 100-point PRR, require all critical controls, enforce a 90-point threshold, approval and tested rollback. Prove that a critical failure cannot be overridden by a high score.
+**Lab 2 — Acceptance score:** calculate the 100-point PRR, require all critical controls, enforce a 90-point threshold, approval and tested rollback. Fail deployment while all other domains pass. The score is still 90 but a critical failure blocks readiness. Repeat with a future timestamp and with a record older than the 30-day exercise limit.
 
 **Lab 3 — SLOs:** calculate availability, remaining event error budget, short/long burn rates and no-traffic unknown state. Design multiwindow alerts and pager routes.
 

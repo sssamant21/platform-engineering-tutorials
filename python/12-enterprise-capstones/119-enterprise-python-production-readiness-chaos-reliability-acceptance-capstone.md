@@ -123,7 +123,7 @@ Assign incident commander, operations lead, communications and scribe. Define SE
 | Operational ownership and runbooks | 10 | No |
 | **Total** | **100** | |
 
-Acceptance: **90+ points**, all mandatory critical domains passing, named owners and evidence for every domain, approval recorded, and rollback tested. A missing domain, critical failure, untested rollback or absent approval means HOLD. Real acceptance additionally requires security/DBRE/SRE sign-off and live staging evidence.
+Acceptance: **90+ points**, all mandatory critical domains passing, named owners and evidence for every domain, approval recorded, and rollback tested. A missing domain, stale or future evidence, critical failure, untested rollback or absent approval means HOLD. The offline exercise uses a 30-day evidence window. Real acceptance additionally requires security/DBRE/SRE sign-off and live staging evidence.
 
 ## 12. Production troubleshooting runbooks
 

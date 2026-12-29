@@ -7,7 +7,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(sli(9,10,.9)["remaining_events"], 0)
 
     def test_exact_page_threshold(self):
-        self.assertEqual(multiwindow(144, 1000, 144, 1000, .99)["status"], "page")
+        self.assertEqual(multiwindow(144, 1000, 144, 1000, .99)["status"], "observe")
+        self.assertEqual(multiwindow(145, 1000, 145, 1000, .99)["status"], "page")
 
     def bad(self,fn):
         with self.assertRaises(EvidenceError):fn()
@@ -20,7 +21,9 @@ class Tests(unittest.TestCase):
     def test_bad_percentile(self):self.bad(lambda:percentile([1],101))
     def test_redact(self):self.assertEqual(redact({"api_key":"abc"})["api_key"],"[REDACTED]")
     def test_redact_patient(self):self.assertEqual(redact({"patient_id":"123"})["patient_id"],"[REDACTED]")
-    def test_redact_safe(self):self.assertEqual(redact({"status":"ok"})["status"],"ok")
+    def test_redact_safe(self):
+        self.assertEqual(redact({"message":{"token":"hidden"}})["message"],"[REDACTED]")
+        self.assertEqual(redact({"status":"ok"})["status"],"ok")
     def test_redact_invalid(self):self.bad(lambda:redact("x"))
     def test_trace(self):self.assertEqual(validate_trace([self.span()])["spans"],1)
     def test_trace_parent(self):self.assertEqual(validate_trace([self.span(),self.span("child_001","root_001")])["spans"],2)
@@ -39,7 +42,10 @@ class Tests(unittest.TestCase):
     def test_burn(self):self.assertAlmostEqual(burn(1,1000),1)
     def test_burn_unknown(self):self.assertIsNone(burn(0,0))
     def test_burn_invalid(self):self.bad(lambda:burn(2,1))
-    def test_multi_page(self):self.assertEqual(multiwindow(20,1000,40,2000)["status"],"page")
+    def test_multi_page(self):
+        self.bad(lambda:multiwindow(3,10,2,20))
+        self.bad(lambda:multiwindow(0,10,10,15))
+        self.assertEqual(multiwindow(20,1000,40,2000)["status"],"page")
     def test_multi_observe(self):self.assertEqual(multiwindow(1,1000,1,1000)["status"],"observe")
     def test_multi_unknown(self):self.assertEqual(multiwindow(0,0,1,1000)["status"],"unknown")
     def test_red(self):self.assertEqual(red(2,1,[10,20])["error_ratio"],.5)

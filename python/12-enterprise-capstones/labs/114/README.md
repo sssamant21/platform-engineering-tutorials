@@ -4,6 +4,8 @@
 
 The simulator numbers each source’s inputs from zero without gaps. If a sink fails, retry the same event at that offset before advancing. This is a teaching convention. Production sources may have gaps or opaque resume tokens.
 
+The tutorial loop saves the next index. The simulator saves the last completed offset, starting at 0 for its first completed event. After a warehouse failure, retry `ingest` with the original offset and event. A separate `repair` can replay the pending event to both projections, but only successful ingestion advances the checkpoint. Check both sinks for missing, extra and changed records.
+
 ## Run locally
 
 Python 3.11+ standard library only. No PostgreSQL, MongoDB, Kafka, Elasticsearch, Snowflake, orchestration engine, credentials, network or production mutations.

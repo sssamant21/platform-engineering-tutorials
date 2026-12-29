@@ -11,7 +11,7 @@ import sqlite3
 from contextlib import closing
 
 with closing(sqlite3.connect(":memory:")) as source, closing(sqlite3.connect(":memory:")) as restored:
-    source.execute("CREATE TABLE returns(event TEXT PRIMARY KEY)")
+    source.execute("CREATE TABLE returns(event TEXT PRIMARY KEY NOT NULL)")
     with source:
         source.execute("INSERT INTO returns VALUES ('R1')")
     source.backup(restored)
@@ -26,7 +26,7 @@ Expected output
 1
 ```
 
-The primary key still protects the restored table. This miniature version records only event IDs. [Run the full community library](community-library/README.md) to check out a copy, return it, replay the event and verify every table after a restore.
+The example uses SQLite 3.24.0 or later for UPSERT. The primary key still protects the restored table. This miniature version records only event IDs. [Run the full community library](community-library/README.md) to check out a copy, return it, replay the event and verify every table after a restore.
 
 [Python reference · sqlite3](https://docs.python.org/3.12/library/sqlite3.html) · [Community library](community-library/README.md)
 
@@ -157,7 +157,7 @@ No external services, network, cloud credentials, live failure injection, or pro
 | Owner approval and audit evidence | 5 |
 | **Total** | **100** |
 
-**Acceptance:** 90+ points, **all nine domain gates passing**, zero unresolved reconciliation errors/lag, security/DR approval, executed test evidence, demonstrated rollback and production owner sign-off. The offline simulator cannot provide production acceptance. A passing offline report is only a rehearsal.
+**Acceptance** requires 100/100 with **all nine domain gates passing**, zero unresolved reconciliation errors/lag, security/DR approval, executed test evidence, demonstrated rollback and production owner sign-off. The offline simulator cannot provide production acceptance. A passing offline report is only a rehearsal.
 
 ## 14. Curriculum completion and validation standards
 

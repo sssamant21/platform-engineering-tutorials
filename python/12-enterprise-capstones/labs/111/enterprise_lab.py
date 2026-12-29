@@ -14,12 +14,12 @@ class Dependency:
     max_inflight:int
     retries:int
     def validate(self):
-        if (self.source,self.target) not in EDGES:raise ArchitectureError("unsupported edge")
+        if type(self.source) is not str or type(self.target) is not str or (self.source,self.target) not in EDGES:raise ArchitectureError("unsupported edge")
         if type(self.timeout_ms) is not int or not 1<=self.timeout_ms<=60000:raise ArchitectureError("timeout")
         if type(self.max_inflight) is not int or not 1<=self.max_inflight<=1000:raise ArchitectureError("inflight")
         if type(self.retries) is not int or not 0<=self.retries<=3:raise ArchitectureError("retries")
 def topology(edges):
-    if not isinstance(edges,list):raise ArchitectureError("edges")
+    if not isinstance(edges,list) or not edges:raise ArchitectureError("edges")
     seen=set();out=[]
     for e in edges:
         if not isinstance(e,Dependency):raise ArchitectureError("dependency")

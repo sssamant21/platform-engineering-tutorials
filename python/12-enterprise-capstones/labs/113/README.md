@@ -4,6 +4,8 @@
 
 Python 3.11+ standard library. No Kafka broker, database, credentials, network calls or production writes.
 
+Call `relay(broker, 10)` to publish a batch. The lab keeps the head event until publication succeeds. A lost acknowledgement can still cause a replay. After processing offset 0, `committed` stores 1, the next position. A reused event ID with changed content stops processing. Quarantining version 1 leaves version 2 blocked until the missing change is resolved.
+
 ## Execute
 
 ```bash
@@ -20,7 +22,7 @@ The simulator includes validated event envelopes, stable hash-based partitioning
 1. Validate event IDs, versions and payloads.
 2. Preserve per-key partition routing.
 3. Reject out-of-order aggregate versions.
-4. Drain outbox in bounded batches.
+4. Use `drain` to preview a batch and `relay` to publish it. Simulate a publish failure and verify the pending list.
 5. Publish and read ordered offsets.
 6. Suppress duplicate event IDs.
 7. Simulate poison message and DLQ handling.

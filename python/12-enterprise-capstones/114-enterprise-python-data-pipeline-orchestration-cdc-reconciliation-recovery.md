@@ -31,7 +31,7 @@ Expected output
 True
 ```
 
-The checkpoint is the next index to read. After two edits the next index is 2. Try pausing at index 1. In the optional lab, offsets are consecutive by design. A failed write must be retried before advancing to another record.
+In this loop the checkpoint is the next index to read. The extended lab stores the last completed offset instead. Add one there to resume its consecutive inputs. After two edits the next index is 2. Try pausing at index 1. In the optional lab, offsets are consecutive by design. A failed write must be retried before advancing to another record.
 
 [Python reference · functions](https://docs.python.org/3.12/library/functions.html) · [Community library](community-library/README.md)
 

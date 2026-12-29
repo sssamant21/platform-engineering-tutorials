@@ -4,6 +4,8 @@
 
 **Requirements:** Python 3.11+, standard library only. No cloud account, database, Kafka, Kubernetes cluster, credentials or network access required.
 
+Both writer and admin are tenant-scoped here. Reconciliation checks the entire event, including its tenant and key, in both projections. Lag includes the unpublished outbox as well as unread partition entries. The nine checks are binary and mandatory, so only 100/100 can pass. Approval, security, telemetry, rollback and test flags are simulated inputs. A passing report cannot authorize a release.
+
 ## Run locally
 
 ```bash

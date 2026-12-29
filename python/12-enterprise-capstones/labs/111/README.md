@@ -4,6 +4,8 @@
 
 Python 3.11+ standard library only. No cloud credentials, external services, database writes, network requests, Kubernetes mutations or real fault injection.
 
+Start with one API process per replica and one pool per process. Four replicas with 20 connections each can request 80 connections. With 100 slots and 10 reserved, only 10 more remain for this workload. Count every worker pool and temporary rollout replica before using this estimate. The topology check validates the supplied edges, not completeness or reachability.
+
 ## Execute
 
 ```bash

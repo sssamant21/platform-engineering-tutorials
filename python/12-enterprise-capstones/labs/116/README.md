@@ -4,6 +4,8 @@
 
 Python 3.11+ standard library only. No cloud account, credentials, KMS, real encryption, network calls, backup/restore operations or production mutations.
 
+The caller supplies a simulated clock to `allowed`. Try `now=1000` on the demo principal and expect an expiry error. The principal and the approval flags are trusted fixtures. Recheck identity and authorization for every real request. This restore estimate assumes the backup represents the latest verified recovery point and that duration includes full service recovery.
+
 ## Run
 
 ```bash
@@ -24,7 +26,7 @@ PowerShell: `py -3 -m unittest -v test_security_dr_lab.py`.
 - `restore`: backup age/RPO, estimated restore duration/RTO, checksum, encryption, immutability, drill and approval gate.
 - `supply`: artifact digest format, signature/SBOM evidence flags, critical findings and approval.
 - `controls`: compliance checklist results, not certification.
-- `redact`: key-based sample log redaction, not complete DLP.
+- `redact`: Fixed-value sample log filtering, not complete DLP.
 - `demo`: synthetic ready and failure scenarios with zero external actions.
 
 ## Exercises

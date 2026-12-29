@@ -9,7 +9,7 @@ Reviewed December 29, 2026 · [Course directory](README.md) · [Reference invent
 | Check | Result |
 |---|---|
 | Course structure | All 12 parts, 120 chapters and 120 lab guides appear in the directory. All 119 forward links resolve. Each chapter links to its lab and each lab links back. |
-| Markdown | Parsed 289 pages with one top-level heading each. All 1,661 local link occurrences resolve, including the part anchors. |
+| Markdown | Parsed 289 pages with one top-level heading each. All 1,662 local link occurrences resolve, including the part anchors. |
 | Markdown references | 127 linked citations, 85 distinct URLs. All retrieved successfully and all 11 URL fragments matched a destination ID or name. |
 | Syntax | Compiled 104 Python files including the checker and 646 Python code blocks. |
 | Worked examples | Ran each opening program in Chapters 003–120 in a fresh temporary directory. All 118 matched the printed result after trimming outer whitespace. Chapters 001 and 002 cover first steps and installation. |

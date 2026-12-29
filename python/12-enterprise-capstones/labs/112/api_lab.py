@@ -33,6 +33,7 @@ class Pool:
     active:int=0
     def __post_init__(self):
         require(type(self.limit) is int and self.limit>0,422,"INVALID_POOL","pool limit must be positive")
+        require(type(self.active) is int and 0 <= self.active <= self.limit,422,"INVALID_POOL","invalid active count")
     def acquire(self):
         require(self.active<self.limit,503,"POOL_EXHAUSTED","bounded pool exhausted")
         self.active+=1
@@ -106,7 +107,7 @@ class Telemetry:
         self.requests+=1;self.errors+=int(status>=500);self.latency_ms.append(elapsed_ms)
     def snapshot(self):
         samples=sorted(self.latency_ms)
-        p99=None if not samples else samples[math.floor((len(samples)-1)*.99)]
+        p99=None if not samples else samples[math.ceil(len(samples)*.99)-1]
         return {"requests":self.requests,"server_errors":self.errors,"p99_ms":p99}
 class API:
     def __init__(self):
@@ -115,11 +116,12 @@ class API:
     def handle(self,method,path,body=None,role="reader",key=None,expected_revision=None):
         start=time.perf_counter_ns();status=500
         try:
-            require(role in {"reader","writer"},403,"FORBIDDEN","role not permitted")
+            require(role in ("reader","writer"),403,"FORBIDDEN","role not permitted")
             require(type(method) is str and type(path) is str,400,"BAD_REQUEST","invalid method/path")
             if method=="POST" and path=="/v1/records":
                 require(role=="writer",403,"FORBIDDEN","writer role required")
                 require(type(key) is str and bool(re.fullmatch(r"[a-zA-Z0-9_-]{8,64}",key)),422,"IDEMPOTENCY_KEY","valid key required")
+                require(expected_revision is None or type(expected_revision) is int,422,"INVALID_REVISION","integer revision required")
                 item=validate_payload(body);fingerprint=hashlib.sha256(json.dumps({"body":item,"expected":expected_revision},sort_keys=True).encode()).hexdigest()
                 if key in self.idempotency:
                     prior_fp,prior=self.idempotency[key]
@@ -128,7 +130,7 @@ class API:
                 saved=self.postgres.upsert(item,expected_revision)
                 # In production: transactional outbox, CDC, or reconciliation, not this inline projection.
                 self.search.project(saved);self.cache.set(saved["id"],saved,60)
-                self.idempotency[key]=(fingerprint,dict(saved));status=201;return status,saved
+                self.idempotency[key]=(fingerprint,dict(saved));status=201 if expected_revision is None else 200;return status,saved
             if method=="GET" and path.startswith("/v1/records/"):
                 ident=validate_id(path[len("/v1/records/"):])
                 cached=self.cache.get(ident)
@@ -136,7 +138,8 @@ class API:
                 status=200;return status,result
             if method=="GET" and path=="/v1/search":
                 require(type(body) is dict and set(body)=={"q"},422,"INVALID_QUERY","q required")
-                status=200;return status,{"items":self.search.query(body["q"])}
+                items=self.search.query(body["q"])
+                status=200;return status,{"items":items}
             raise APIError(404,"ROUTE_NOT_FOUND","route not found")
         except APIError as exc:
             status=exc.status;return status,exc.body()

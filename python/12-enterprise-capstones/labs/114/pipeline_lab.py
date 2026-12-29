@@ -78,6 +78,7 @@ class Pipeline:
         return {"status":canonical_result,"checkpointed":True}
     def repair(self,e):
         # Safe replay to projections after a previously failed sink.
+        check(self.pending.get(e["source"]) == e,"unverified_repair")
         self.search.apply(e);self.warehouse.apply(e)
         return {"search":self.search.snapshot(),"warehouse":self.warehouse.snapshot()}
 def diff(expected,actual):
@@ -99,9 +100,10 @@ def dag(tasks):
         visiting.remove(node);visited.add(node);order.append(node)
     for name in sorted(tasks):visit(name)
     return order
-def gate(missing,mismatched,lag,lag_limit,approved):
-    check(all(type(x) is int and x>=0 for x in (missing,mismatched,lag,lag_limit)) and type(approved) is bool,"gate")
+def gate(missing,mismatched,lag,lag_limit,approved,extra=0):
+    check(all(type(x) is int and x>=0 for x in (missing,mismatched,lag,lag_limit,extra)) and type(approved) is bool,"gate")
     blockers=[]
+    if extra:blockers.append("extra_records")
     if missing:blockers.append("missing_records")
     if mismatched:blockers.append("mismatched_records")
     if lag>lag_limit:blockers.append("cdc_lag")
@@ -110,7 +112,9 @@ def gate(missing,mismatched,lag,lag_limit,approved):
 def demo(partial=False):
     p=Pipeline();e=event("postgres","patient_001",1,"upsert",{"name":"Example","amount":7})
     outcome=p.ingest("postgres",0,e,"warehouse" if partial else None)
-    report={"mode":"offline","dag":dag({"extract":[],"normalize":["extract"],"project":["normalize"],"reconcile":["project"]}),"outcome":outcome,"checkpoint":dict(p.checkpoints.offsets),"search_diff":diff(p.canonical.snapshot(),p.search.snapshot()),"warehouse_diff":diff(p.canonical.snapshot(),p.warehouse.snapshot()),"backfill":plan_backfill(0,9,4),"gate":gate(0,len(diff(p.canonical.snapshot(),p.warehouse.snapshot())["missing"]),0,10,True),"dlq":p.dlq,"network_calls":0,"production_mutations":0}
+    diffs=[diff(p.canonical.snapshot(),sink.snapshot()) for sink in (p.search,p.warehouse)]
+    counts={k:sum(len(result[k]) for result in diffs) for k in diffs[0]}
+    report={"mode":"offline","dag":dag({"extract":[],"normalize":["extract"],"project":["normalize"],"reconcile":["project"]}),"outcome":outcome,"checkpoint":dict(p.checkpoints.offsets),"search_diff":diff(p.canonical.snapshot(),p.search.snapshot()),"warehouse_diff":diff(p.canonical.snapshot(),p.warehouse.snapshot()),"backfill":plan_backfill(0,9,4),"gate":gate(counts["missing"],counts["mismatched"],len(p.pending),0,True,counts["extra"]),"dlq":p.dlq,"network_calls":0,"production_mutations":0}
     report["fingerprint"]=hashlib.sha256(json.dumps(report,sort_keys=True).encode()).hexdigest()
     return report
 def main(argv=None):

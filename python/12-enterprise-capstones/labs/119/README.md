@@ -4,6 +4,8 @@
 
 Python 3.11+ standard library only. No cloud, network calls, real security scanning, fault injection, production writes or release promotion.
 
+The sample fixes the review clock at 20 October 2026 UTC for repeatable results. By default `review` uses the current UTC time. This lab allows evidence up to 30 days old. Future or older records block readiness and earn no points. Invalid dates are rejected. This age limit is an exercise policy. Authentication of the evidence and owner remains an external responsibility.
+
 ## Execute
 
 ```bash

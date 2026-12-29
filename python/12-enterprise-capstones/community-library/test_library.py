@@ -77,6 +77,16 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(available(restored, "Atlas"), 2)
 
     def test_refuse_existing_database(self):
+        with closing(sqlite3.connect(":memory:")) as target:
+            target.execute("CREATE TABLE keep_me (id INTEGER)")
+            with self.assertRaises(ValueError):
+                copy_database(self.db, target)
+        self.db.execute("PRAGMA foreign_keys = OFF")
+        with self.db:
+            self.db.execute("INSERT INTO returns VALUES ('orphan', 999)")
+        with closing(sqlite3.connect(":memory:")) as target:
+            with self.assertRaisesRegex(RuntimeError, "Broken foreign key"):
+                copy_database(self.db, target)
         with self.assertRaises(ValueError):
             copy_database(self.db, self.db)
 

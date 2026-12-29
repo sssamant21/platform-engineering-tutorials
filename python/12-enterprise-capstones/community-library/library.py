@@ -11,7 +11,11 @@ def initialize(db, title, copies):
         raise ValueError("A title is required")
     if type(copies) is not int or copies < 1:
         raise ValueError("Use a positive number of copies")
+    if db.in_transaction:
+        raise ValueError("Finish the transaction before setup")
     db.execute("PRAGMA foreign_keys = ON")
+    if db.execute("PRAGMA foreign_keys").fetchone() != (1,):
+        raise RuntimeError("Foreign key enforcement unavailable")
     db.executescript("""
         CREATE TABLE books (
             title TEXT PRIMARY KEY NOT NULL,
@@ -93,12 +97,20 @@ def snapshot(db):
 
 
 def copy_database(source, destination):
+    if source is destination:
+        raise ValueError("Choose a separate destination")
     if source.in_transaction or destination.in_transaction:
         raise ValueError("Finish open transactions before copying")
     if destination.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
         raise ValueError("Choose an empty destination")
     source.backup(destination)
     destination.execute("PRAGMA foreign_keys = ON")
+    if destination.execute("PRAGMA foreign_keys").fetchone() != (1,):
+        raise RuntimeError("Foreign key enforcement unavailable")
+    if destination.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+        raise RuntimeError("SQLite integrity check failed")
+    if destination.execute("PRAGMA foreign_key_check").fetchone() is not None:
+        raise RuntimeError("Broken foreign key")
     if snapshot(source) != snapshot(destination):
         raise RuntimeError("Record comparison failed")
 

@@ -134,11 +134,11 @@ Use ports/adapters to keep domain logic independent of cloud SDKs. Apply typed i
 
 Prefer an async-capable web framework where appropriate; do not block the event loop with synchronous database clients. Separate authentication, input validation, request correlation, domain services and persistence adapters. Use bounded async semaphores and thread/process pools. Define idempotency keys, deadlines, per-dependency connection pools, cancellation and graceful shutdown.
 
-Kafka workers must control inflight messages, partition ordering, offset commits and rebalance handling. At-least-once delivery requires idempotent handlers; exactly-once semantics depend on end-to-end system boundaries, not Kafka configuration alone.
+Kafka workers must control inflight messages, partition ordering, offset commits and rebalance handling. At-least-once delivery can repeat a message. Make effects idempotent or deduplicate them transactionally. The scope of exactly-once semantics depends on end-to-end system boundaries, not Kafka configuration alone.
 
 ## 4. PostgreSQL integration
 
-Use PostgreSQL as authoritative transactional storage for explicitly owned entities. Define migrations, isolation levels, indexes, pool limits, statement timeouts, TLS, IAM/secret rotation, replication, PITR and connection budgets. **Aggregate pool demand = replicas × per-replica max pool**; reserve headroom for migrations, admin and other services. Monitor `pg_stat_activity`, lock waits, slow queries, WAL and replica lag.
+Use PostgreSQL as authoritative transactional storage for explicitly owned entities. Define migrations, isolation levels, indexes, pool limits, statement timeouts, TLS, IAM/secret rotation, replication, PITR and connection budgets. With one pool per process, estimate peak client connections as replicas × processes per replica × maximum connections per pool. Sum across services and include surge replicas during deployments. Reserve capacity for maintenance and administrators. If a proxy multiplexes connections, calculate client and server limits separately. Monitor `pg_stat_activity`, lock waits, slow queries, WAL and replica lag.
 
 ## 5. Elasticsearch/OpenSearch integration
 

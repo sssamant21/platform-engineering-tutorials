@@ -54,6 +54,10 @@ class Tests(unittest.TestCase):
     def test_ingest_warehouse_failure(self):
         p=Pipeline();self.assertFalse(p.ingest("postgres",0,self.ev(),"warehouse")["checkpointed"]);self.assertEqual(p.checkpoints.offsets,{})
     def test_repair(self):
+        with self.assertRaises(PipelineError):
+            Pipeline().repair(self.ev())
+        self.assertIn("extra_records",gate(0,0,0,10,True,1)["blockers"])
+        self.assertIn("missing_records",demo(True)["gate"]["blockers"])
         p=Pipeline();p.ingest("postgres",0,self.ev(),"warehouse");p.repair(self.ev());self.assertEqual(p.canonical.snapshot(),p.warehouse.snapshot())
     def test_replay_after_failure(self):
         p=Pipeline();p.ingest("postgres",0,self.ev(),"warehouse");self.assertTrue(p.ingest("postgres",0,self.ev())["checkpointed"])

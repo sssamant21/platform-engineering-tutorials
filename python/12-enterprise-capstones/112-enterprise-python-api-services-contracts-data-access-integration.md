@@ -74,12 +74,13 @@ Define resource-oriented routes such as `POST /v1/records`, `GET /v1/records/{id
 |---|---:|---|
 | Create | 201 | Record canonical response |
 | Successful read | 200 | Honor cache policy |
-| Invalid request | 422 | Correct request, do not retry blindly |
+| Malformed request | 400 | Check syntax and framing |
+| Valid syntax but invalid fields | 422 | Correct the data before retrying |
 | Unauthorized/forbidden | 401/403 | Reauthenticate/request access |
 | Missing resource | 404 | Resolve ID or lifecycle |
 | Revision/idempotency conflict | 409 | Reconcile current state |
 | Dependency unavailable/pool exhausted | 503 | Bounded retry if safe |
-| Rate limited | 429 | Honor `Retry-After` and backoff |
+| Rate limited | 429 | Honor `Retry-After` when supplied and apply bounded backoff |
 
 ## 2. Validation and error handling
 
@@ -87,7 +88,7 @@ Validate path IDs, field types, length limits, numeric bounds, Unicode/control c
 
 ## 3. Authentication, authorization and tenancy
 
-At the edge, validate issuer, audience, signature, expiration, scopes and tenant context using reviewed OIDC/OAuth2 libraries and trusted JWKS; rotate signing keys. Apply authorization at the service/domain boundary, not only in a gateway. Enforce row-level or tenant filters consistently across PostgreSQL, Elasticsearch, MongoDB and Redis. Audit privileged writes with trace/request IDs and privacy-safe fields.
+For JWT access tokens, validate issuer, audience, signature, expiration, scopes and tenant context using reviewed OIDC/OAuth2 libraries and trusted JWKS; rotate signing keys. Apply authorization at the service/domain boundary, not only in a gateway. Enforce row-level or tenant filters consistently across PostgreSQL, Elasticsearch, MongoDB and Redis. Audit privileged writes with trace/request IDs and privacy-safe fields.
 
 **Lab limitation:** `role="reader"/"writer"` is a teaching-only authorization switch; it is not authentication, token verification, tenancy isolation or a secure identity implementation.
 

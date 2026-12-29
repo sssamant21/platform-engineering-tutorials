@@ -15,7 +15,9 @@ class Tests(unittest.TestCase):
     def test_timeout(self):self.reject(lambda:replace(self.edge(),timeout_ms=0).validate())
     def test_inflight(self):self.reject(lambda:replace(self.edge(),max_inflight=0).validate())
     def test_retry(self):self.reject(lambda:replace(self.edge(),retries=4).validate())
-    def test_topology(self):self.assertEqual(topology([self.edge()])["count"],1)
+    def test_topology(self):
+        self.reject(lambda:topology([]))
+        self.assertEqual(topology([self.edge()])["count"],1)
     def test_topology_duplicate(self):self.reject(lambda:topology([self.edge(),self.edge()]))
     def test_topology_type(self):self.reject(lambda:topology([{}]))
     def test_topology_digest(self):self.assertEqual(topology([self.edge()])["fingerprint"],topology([self.edge()])["fingerprint"])

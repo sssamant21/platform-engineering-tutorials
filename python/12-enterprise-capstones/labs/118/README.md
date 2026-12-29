@@ -4,6 +4,8 @@
 
 Python 3.11+ standard library only. No cloud accounts, database clients, actual leader election, network calls, region failover, traffic changes or production mutations.
 
+The tally needs exactly one candidate at the supplied threshold. A conflicting tally returns no winner. The caller must establish voter membership and majority independently. The healthy demo compares equal records. Run `--failure` to see a mismatch block recovery. The comparison and lag checks are a rehearsal. Verify the last recoverable commit and elapsed outage in a real drill.
+
 ## Execute
 
 ```bash

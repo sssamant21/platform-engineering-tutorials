@@ -71,9 +71,9 @@ For production Python, use an actively maintained Kafka client (such as `conflue
 
 ## 2. Consumers, offsets and ordering
 
-Consumer groups divide partitions among members. Each partition has a monotonically increasing offset. Commit offsets **after** durable processing and idempotency evidence; avoid committing ahead of effects. Handle rebalances, cooperative assignment, graceful shutdown and in-flight work. Distinguish consumer position, committed offset, end offset and consumer lag. Kafka ordering is per partition, not global. Concurrent processing of one partition requires a careful commit frontier and ordering policy.
+Consumer groups divide partitions among members. Each record has an offset within its partition. Offsets can have gaps. Commit the next position to resume from. The simulator uses consecutive positions and stores 1 after completing record 0. Commit offsets **after** durable processing and idempotency evidence; avoid committing ahead of effects. Handle rebalances, cooperative assignment, graceful shutdown and in-flight work. Distinguish consumer position, committed offset, end offset and consumer lag. Kafka ordering is per partition, not global. Concurrent processing of one partition requires a careful commit frontier and ordering policy.
 
-The offline consumer uses a single sequential loop per partition; it is not thread-safe or crash-durable. Its synthetic DLQ behavior commits a failed offset after recording an in-memory DLQ entry; **production must durably publish the DLQ record or persist failure state before advancing the offset**.
+The offline consumer uses a single sequential loop per partition; it is not thread-safe or crash-durable. Its synthetic DLQ behavior advances past the failed record after recording an in-memory DLQ entry; **production must durably publish the DLQ record or persist failure state before advancing the offset**.
 
 ## 3. Delivery semantics and idempotency
 
@@ -85,7 +85,7 @@ Write business state and outbox row in one PostgreSQL transaction. A publisher o
 
 ## 5. Python worker architecture
 
-Separate polling, decoding, validation, domain processing, persistence and offset management. Use typed schemas, bounded concurrency, cooperative cancellation and graceful shutdown. Set `max.poll.interval.ms`, heartbeat/session timeouts, fetch sizes and batch sizes to match processing time. Avoid CPU-bound work blocking heartbeats; isolate expensive transforms into worker pools. Partition-key affinity and bounded queues preserve order and prevent OOM.
+Separate polling, decoding, validation, domain processing, persistence and offset management. Use typed schemas, bounded concurrency, cooperative cancellation and graceful shutdown. Check the client and consumer group protocol first. With Kafka’s consumer group protocol, the broker controls heartbeat interval and session timeout. For the classic protocol configure those on the client. Review `max.poll.interval.ms`, heartbeat/session timeouts, fetch sizes and batch sizes to match processing time. Avoid CPU-bound work blocking heartbeats; isolate expensive transforms into worker pools. Use sequential processing per key or partition to preserve order. Bound queue length and message size to reduce memory pressure, and budget for in-flight work and client buffers.
 
 ## 6. Backpressure, retry and DLQ
 

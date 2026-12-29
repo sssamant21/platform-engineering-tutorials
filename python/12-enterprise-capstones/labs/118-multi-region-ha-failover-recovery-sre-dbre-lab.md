@@ -28,7 +28,7 @@ python failover_lab.py --failure
 
 **Lab 4 — Recovery DAG:** order identity, networking, PostgreSQL, Kafka, API and derived services; reject cycles/missing prerequisites.
 
-**Lab 5 — Chaos and reconciliation:** label synthetic region outage/partition, compare source-target records, design staged fault injection and define measured RPO/RTO evidence.
+**Lab 5 — Chaos and reconciliation:** label synthetic region outage/partition, compare source-target records, design staged fault injection and compare measured data loss and elapsed recovery time with the RPO and RTO.
 
 ## Forty production incident simulations
 

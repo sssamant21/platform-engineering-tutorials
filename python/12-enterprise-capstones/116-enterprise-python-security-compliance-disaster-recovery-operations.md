@@ -98,7 +98,7 @@ Map organizational requirements (SOC 2, HIPAA where applicable, ISO 27001, inter
 
 ## 6. Backup and recovery design
 
-Define recovery scope by workload, dependency, data classification and region. RPO = maximum tolerable data loss; RTO = maximum tolerable service recovery time. Design retention, encryption, immutability, offsite/isolated copies, independent identity/key access and restoration sequencing. Validate **restorability**, not merely backup job success.
+Define recovery scope by workload, dependency, data classification and region. The recovery point objective (RPO) sets the maximum tolerable loss of recent data expressed in time. The recovery time objective (RTO) sets the maximum acceptable service interruption. Design retention, encryption, immutability, offsite/isolated copies, independent identity/key access and restoration sequencing. Validate **restorability**, not merely backup job success.
 
 - **PostgreSQL:** physical base backups plus WAL/PITR, logical backups for selected use cases, replication slots, roles/extensions and transaction consistency.
 - **MongoDB:** operator/Ops Manager snapshots or reviewed backup tools, replica consistency, oplog coverage, sharded-cluster considerations and point-in-time recovery.

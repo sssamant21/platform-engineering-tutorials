@@ -2,6 +2,9 @@ import json,unittest
 from io import StringIO
 from contextlib import redirect_stdout
 from readiness_lab import ReadinessError,Evidence,WEIGHTS,review,slo,load_gate,chaos_plan,incident,sample,main
+from datetime import datetime, timezone
+from functools import partial
+check_review=partial(review,now=datetime(2026,10,20,tzinfo=timezone.utc))
 class Tests(unittest.TestCase):
     def test_exact_budget(self):
         self.assertEqual(slo(9,10,.9,1,10,1,10)["remaining_budget"], 0)
@@ -13,25 +16,33 @@ class Tests(unittest.TestCase):
     def test_evidence(self):self.assertEqual(self.evidence()[0].owner,"platform_team")
     def test_invalid_owner(self):self.bad(lambda:Evidence("security",True,"!","evidence/security/20261019","2026-10-19T20:00:00Z"))
     def test_invalid_control(self):self.bad(lambda:Evidence("magic",True,"platform_team","evidence/magic/20261019","2026-10-19T20:00:00Z"))
-    def test_invalid_timestamp(self):self.bad(lambda:Evidence("security",True,"platform_team","evidence/security/20261019","today"))
-    def test_ready(self):self.assertEqual(review(self.evidence(),True,True)["decision"],"advisory-ready")
-    def test_score(self):self.assertEqual(review(self.evidence(),True,True)["score"],100)
-    def test_missing(self):self.assertIn("operations",review(self.evidence()[:-1],True,True)["missing"])
+    def test_invalid_timestamp(self):
+        self.bad(lambda:Evidence("security",True,"team","ref","2026-02-31T00:00:00Z"))
+        for month in (9,12):
+            result=review(self.evidence(),True,True,now=datetime(2026,month,1,tzinfo=timezone.utc))
+            self.assertEqual(result["decision"],"hold")
+            self.assertEqual(result["score"],0)
+        self.bad(lambda:Evidence("security",True,"platform_team","evidence/security/20261019","today"))
+    def test_ready(self):self.assertEqual(check_review(self.evidence(),True,True)["decision"],"advisory-ready")
+    def test_score(self):self.assertEqual(check_review(self.evidence(),True,True)["score"],100)
+    def test_missing(self):self.assertIn("operations",check_review(self.evidence()[:-1],True,True)["missing"])
     def test_critical_failed(self):
         items=self.evidence();items[4]=Evidence("security",False,"platform_team","evidence/security/20261019","2026-10-19T20:00:00Z")
-        self.assertIn("failed:security",review(items,True,True)["blockers"])
+        self.assertIn("failed:security",check_review(items,True,True)["blockers"])
     def test_noncritical_failed(self):
         items=self.evidence();items[0]=Evidence("architecture",False,"platform_team","evidence/architecture/20261019","2026-10-19T20:00:00Z")
-        self.assertEqual(review(items,True,True)["score"],90)
-    def test_duplicate(self):self.bad(lambda:review(self.evidence()+[self.evidence()[0]],True,True))
-    def test_no_approval(self):self.assertIn("approval_missing",review(self.evidence(),False,True)["blockers"])
-    def test_no_rollback(self):self.assertIn("rollback_not_tested",review(self.evidence(),True,False)["blockers"])
-    def test_no_prod(self):self.assertEqual(review(self.evidence(),True,True)["production_actions"],0)
-    def test_slo_pass(self):self.assertEqual(slo(9999,10000,.999,1,1000,2,2000)["status"],"pass")
+        self.assertEqual(check_review(items,True,True)["score"],90)
+    def test_duplicate(self):self.bad(lambda:check_review(self.evidence()+[self.evidence()[0]],True,True))
+    def test_no_approval(self):self.assertIn("approval_missing",check_review(self.evidence(),False,True)["blockers"])
+    def test_no_rollback(self):self.assertIn("rollback_not_tested",check_review(self.evidence(),True,False)["blockers"])
+    def test_no_prod(self):self.assertEqual(check_review(self.evidence(),True,True)["production_actions"],0)
+    def test_slo_pass(self):self.assertEqual(slo(9998,10000,.999,1,1000,2,2000)["status"],"pass")
     def test_slo_breach(self):self.assertEqual(slo(9900,10000,.999,1,1000,2,2000)["status"],"breach")
     def test_slo_unknown(self):self.assertEqual(slo(0,0,.999,0,0,0,0)["status"],"unknown")
-    def test_slo_budget(self):self.assertGreater(slo(9999,10000,.999,1,1000,2,2000)["remaining_budget"],0)
-    def test_slo_burn(self):self.assertGreater(slo(9999,10000,.999,20,1000,2,2000)["fast_burn"],10)
+    def test_slo_budget(self):self.assertGreater(slo(9998,10000,.999,1,1000,2,2000)["remaining_budget"],0)
+    def test_slo_burn(self):
+        self.bad(lambda:slo(9999,10000,.999,20,1000,2,2000))
+        self.assertGreater(slo(9980,10000,.999,20,1000,20,2000)["fast_burn"],10)
     def test_slo_invalid(self):self.bad(lambda:slo(100,10,.999,1,100,1,100))
     def test_slo_target(self):self.bad(lambda:slo(10,10,1,0,10,0,10))
     def test_load_pass(self):self.assertEqual(load_gate(80,150,0,.001,.5,.6,.6)["decision"],"pass")

@@ -23,7 +23,7 @@ Validate event envelope and aggregate versions. Confirm stable per-key partition
 
 ## Lab 3 — Outbox and CDC
 
-Commit aggregate revision plus outbox event in the in-memory model, drain batches and publish. Design a real PostgreSQL transaction, outbox schema, replication slot/CDC connector, restart checkpoint, WAL retention and backfill strategy. Verify that the simulator does not prove atomicity or crash durability.
+Commit aggregate revision plus outbox event in the in-memory model, read bounded batches and remove each item only after the broker acknowledges it. Design a real PostgreSQL transaction, outbox schema, replication slot/CDC connector, restart checkpoint, WAL retention and backfill strategy. Verify that the simulator does not prove atomicity or crash durability.
 
 ## Lab 4 — Consumer, retry, DLQ
 

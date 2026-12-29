@@ -21,7 +21,7 @@ python observability_lab.py --partial
 ## Hands-on sequence
 
 1. Validate parent/child spans, detect cycles, missing parents and duplicate IDs; design OTel propagation.
-2. Redact sample log fields; design JSON logs, privacy controls and trace IDs.
+2. Test that a nested value under `message` is masked. Design JSON logs, privacy controls and trace IDs.
 3. Calculate RED request/error/p99 and USE utilization/saturation/error signals.
 4. Compute availability SLI, remaining error budget and no-traffic unknown state.
 5. Evaluate multiwindow burn-rate page/observe decisions.
