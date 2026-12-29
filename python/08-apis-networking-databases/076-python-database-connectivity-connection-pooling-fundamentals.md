@@ -68,6 +68,8 @@ Install `psycopg[binary]` for local labs, or use the deployment-approved build i
 ## 4. SQLAlchemy Engine and pools
 The Engine owns a dialect, connection management and pool. For a synchronous SQLAlchemy engine using `QueuePool`, pass the options to `create_engine(url, pool_size=5, max_overflow=2, pool_timeout=3, pool_pre_ping=True, pool_recycle=1800)`. The numbers are illustrative and time values are in seconds. The direct pool constructor takes a connection creator and uses `timeout`, `pre_ping` and `recycle` instead. With a positive pool size `N` and finite overflow `M >= 0`, one pool can check out up to `N + M` connections (seven here). Count all pools across processes, pods and overlapping rollout replicas when calculating total server load. `pool_pre_ping` detects stale connections at checkout but does not make an in-flight transaction safe to replay. `pool_recycle` limits connection age at checkout; it does not terminate an active long query. SQLAlchemy `engine.begin()` commits on success and rolls back on exception. `engine.connect()` does not imply automatic commit. A pool timeout means a connection could not be checked out within its budget; distinguish it from PostgreSQL connect timeout and SQL statement timeout.
 
+The SQLite lab identifies a reading by both engine and service. Two engines can report the same service name. Bind both values on lookup to avoid ambiguous results. SQLite connection context managers handle transactions. Use `closing` to release the underlying DB-API connection.
+
 ## 5. Transactions and isolation
 Transactions guarantee atomicity of grouped writes. Use explicit boundaries and keep them short; avoid network calls inside open transactions. Understand PostgreSQL READ COMMITTED, REPEATABLE READ and SERIALIZABLE, plus MVCC snapshots, deadlocks and serialization failures. A retryable SQLSTATE (`40001` serialization failure or `40P01` deadlock) may justify retrying the **entire transaction** with a bounded budget when its external side effects are safe. Never blindly retry a transaction after an ambiguous network failure; commit may have succeeded. Use idempotency keys and reconciliation.
 
@@ -109,7 +111,7 @@ Enforce budgets at several layers: client admission timeout, pool checkout timeo
 | Connection refused | Listener, endpoint, network policy | Restore service path; avoid retry storm |
 
 ## 10. Runbooks
-**Pool exhaustion:** check pod count × (pool_size + max_overflow), active checkouts, slow queries, blocked transactions and DB connection ceiling. Restore a safe pool budget and rollback unapproved scaling.
+**Pool exhaustion:** sum the capacity of every pool across workers and rollout replicas, active checkouts, slow queries, blocked transactions and DB connection ceiling. Restore a safe pool budget and rollback unapproved scaling.
 
 **Transaction failures:** classify SQLSTATE, verify idempotency, retry entire safe transaction with bounded backoff; never repeat unknown committed external actions.
 
@@ -122,4 +124,4 @@ Enforce budgets at several layers: client admission timeout, pool checkout timeo
 ## 11. Companion lab and acceptance
 [Chapter 076 — Database Connectivity, Pooling and Transactions SRE/DBRE Lab](labs/076-database-connectivity-pooling-transactions-sre-dbre-lab.md) contains complete executable Python, unit/integration tests, a SQLite default profile, optional PostgreSQL profile, fault injection, runbooks and a 100-point assessment. The PostgreSQL profile requires an explicit disposable database and is **not** run automatically.
 
-**Next proposed:** Chapter 077 — Python PostgreSQL Transactions, Isolation and Reliable Database Operations.
+**Next:** Chapter 077 — Python PostgreSQL Transactions, Isolation and Reliable Database Operations.

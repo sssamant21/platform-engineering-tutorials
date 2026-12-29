@@ -55,16 +55,16 @@ SRE/DBRE Python client
   -> JSON schema validation and safe structured diagnostics
   -> bounded retry and alert/report
 ```
-An HTTP request passes through name resolution, connection establishment, TLS negotiation, request transmission, response headers and response body. Distinguish DNS failures, connection refusals, timeouts, HTTP errors, malformed JSON and schema violations. A `200` response does not guarantee that its payload is valid.
+The diagram shows a new HTTPS connection over TCP. A pooled connection can skip setup. The loopback lab uses plain HTTP, and some responses have no body. Distinguish DNS failures, connection refusals, timeouts, HTTP errors, malformed JSON and schema violations. A `200` response does not guarantee that its payload is valid.
 
 ## 2. HTTP fundamentals
-- Methods: GET reads, HEAD inspects metadata, POST submits, PUT replaces, PATCH modifies, DELETE removes. **Idempotency** describes the effect of repeated requests, not whether a method can fail.
-- Status families: 2xx success; 3xx redirects; 4xx client/auth/rate-limit; 5xx server failures. `429` commonly means throttling; `503` may indicate temporary unavailability.
+- Methods: GET reads, HEAD inspects metadata, POST submits, PUT replaces, PATCH modifies, DELETE removes. A safe method requests a read-only action. An idempotent method has the same intended effect after one or more identical requests. PUT and DELETE are idempotent even when a repeat returns a different status. POST and PATCH have no general idempotency guarantee.
+- Status families: 1xx informational, 2xx success, 3xx redirection (including 304 cache validation); 4xx client/auth/rate-limit; 5xx server failures. `429` commonly means throttling; `503` may indicate temporary unavailability.
 - Headers: `Accept`, `Content-Type`, `Authorization`, `Retry-After`, `ETag`, `If-None-Match`, `X-Request-ID`. Avoid logging sensitive header values.
 - REST resources should use consistent URIs and documented contracts. Never rely on arbitrary JSON keys without validation.
 
 ## 3. urllib.request and urllib.error
-Python's standard library provides `urllib.request.Request`, `urlopen`, `HTTPError`, `URLError` and `urllib.parse`. Always set a finite timeout, enforce maximum response size and validate JSON types. `HTTPError` is an exception that also exposes the HTTP response status. Avoid disabling TLS verification. The lab uses a local `ThreadingHTTPServer` on loopback; it does not make external network calls.
+Python's standard library provides `urllib.request.Request`, `urlopen`, `HTTPError`, `URLError` and `urllib.parse`. Always set a finite timeout, enforce maximum response size and validate JSON types. `HTTPError` is an exception that also exposes the HTTP response status. Avoid disabling TLS verification. The lab accepts uncompressed UTF-8 JSON. It rejects an incomplete response when the declared length exceeds the bytes received, even if those bytes form valid JSON. It uses a local `ThreadingHTTPServer` on loopback; it does not make external network calls.
 
 ## 4. Timeouts and retries
 A timeout limits a blocking operation, but `urllib`'s timeout is not a guaranteed total end-to-end deadline across all phases. Enforce an application-level budget where appropriate. Retry only **safe/idempotent** operations or requests with a server-supported idempotency key. Use bounded attempts, exponential backoff, optional jitter and a maximum delay. Handle `429`, `502`, `503`, `504` and transient transport failures according to a documented policy. Avoid retrying malformed payloads, `401`, `403`, or `404` without a specific contract.
@@ -74,6 +74,8 @@ Use HTTPS with default certificate validation for remote APIs. Keep tokens in ap
 
 ## 6. Pagination and rate limits
 Prefer bounded pagination with explicit page size and total page caps. Validate continuation tokens and avoid infinite loops. Treat `Retry-After` as a server hint, bound its value and keep within a global retry budget. Use client-side concurrency limits and respect API quotas.
+
+For example, a server may ask you to wait 30 seconds when only five seconds remain. Stop or defer the operation. Retrying after five seconds would ignore the requested delay. The local labs use synthetic backoff and do not parse `Retry-After`.
 
 ## 7. Observability and reliability
 Record method, trusted endpoint template, response status class, retry count, elapsed duration and sanitized correlation ID. Do not label metrics by raw URL/query/token or log raw response bodies. Track request success rate, latency percentiles, timeouts, retry amplification, 429s, schema errors and upstream saturation. Use SLO-based alerts rather than alerting on every transient retry.
@@ -117,4 +119,4 @@ Record method, trusted endpoint template, response status class, retry count, el
 ## 11. Lab
 [Chapter 071 — Reliable HTTP API Client SRE/DBRE Lab](labs/071-reliable-http-api-client-sre-dbre-lab.md) includes an executable loopback HTTP fixture server, a retrying API client, strict JSON validation, 20+ automated tests, fault injection, production runbooks and a 100-point assessment.
 
-**Next:** Chapter 072 — Python HTTP Authentication, API Security and Production Client Patterns (proposed; not yet in the master curriculum).
+**Next:** Chapter 072 — Python HTTP Authentication, API Security and Production Client Patterns.

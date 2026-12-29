@@ -22,6 +22,7 @@ ch072/
 from __future__ import annotations
 
 from dataclasses import dataclass
+from http.client import HTTPException
 import json
 import math
 import re
@@ -29,7 +30,7 @@ import time
 from typing import Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 MAX_BODY = 8192
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
@@ -88,6 +89,11 @@ class Credential:
             raise ValueError("invalid credential")
         if any(ord(char) < 33 or ord(char) > 126 for char in self.secret):
             raise ValueError("invalid credential characters")
+
+        if self.scheme == "bearer" and not re.fullmatch(
+            r"[A-Za-z0-9._~+/-]+=*", self.secret
+        ):
+            raise ValueError("invalid bearer syntax")
 
     def header(self) -> tuple[str, str]:
         if self.scheme == "api_key":
@@ -149,7 +155,7 @@ class SecureClient:
         if (
             parts.scheme != "http"
             or parts.hostname != "127.0.0.1"
-            or port is None
+            or not port
             or parts.username is not None
             or parts.password is not None
             or parts.path not in ("", "/")
@@ -171,7 +177,7 @@ class SecureClient:
         self.timeout = timeout
         self.max_delay = max_delay
         self.sleep = sleep
-        self.opener = build_opener(NoRedirect())
+        self.opener = build_opener(ProxyHandler({}), NoRedirect())
 
     def get(self, engine: str) -> Reading:
         if engine not in POLICY:
@@ -193,15 +199,24 @@ class SecureClient:
                         raise ClientError("unexpected status")
                     if response.headers.get_content_type() != "application/json":
                         raise ContractError("unexpected content type")
+                    if (
+                        response.headers.get("Content-Encoding", "identity").lower()
+                        != "identity"
+                    ):
+                        raise ContractError("expected uncompressed content")
+                    expected = response.length
                     raw = response.read(MAX_BODY + 1)
                     if len(raw) > MAX_BODY:
                         raise ContractError("response too large")
+                    if expected is not None and len(raw) != expected:
+                        raise ContractError("incomplete response")
                 try:
-                    payload = json.loads(raw)
-                except (ValueError, UnicodeDecodeError) as exc:
+                    payload = json.loads(raw.decode("utf-8"))
+                except (ValueError, RecursionError) as exc:
                     raise ContractError("invalid JSON") from exc
                 return parse_payload(payload, engine)
             except HTTPError as exc:
+                exc.close()
                 # Never echo the response body or Authorization header.
                 if exc.code == 401:
                     raise AuthenticationError("authentication rejected") from None
@@ -211,7 +226,7 @@ class SecureClient:
                     if exc.code == 429:
                         raise RateLimitError("rate limit exhausted") from None
                     raise ClientError("HTTP request failed") from None
-            except (URLError, TimeoutError, OSError):
+            except (URLError, TimeoutError, OSError, HTTPException):
                 if attempt + 1 == self.attempts:
                     raise TransportError("transport unavailable") from None
             # Deterministic bounded backoff for lab; production should add jitter
@@ -313,6 +328,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.fail_remaining:
             self.server.fail_remaining -= 1
             self.send_response(self.server.fail_status)
+            if self.server.fail_status == 401:
+                self.send_header("WWW-Authenticate", 'Bearer realm="synthetic"')
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
@@ -335,6 +352,9 @@ class Handler(BaseHTTPRequestHandler):
             else self.server.body_override
         )
         self.send_response(200)
+        self.send_header(
+            "Content-Encoding", getattr(self.server, "encoding", "identity")
+        )
         self.send_header("Content-Type", self.server.content_type)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(payload)))
@@ -381,6 +401,8 @@ class CredentialTests(unittest.TestCase):
             )
 
     def test_bad_scheme(self):
+        with self.assertRaises(ValueError):
+            Credential("bearer", "not:a:token")
         with self.assertRaises(ValueError):
             Credential("basic", "fake")
 
@@ -485,6 +507,11 @@ class HTTPTests(unittest.TestCase):
             with self.assertRaises(ContractError):
                 SecureClient(base, Credential("api_key", FAKE_KEY)).get("postgresql")
 
+            srv.content_type = "application/json"
+            srv.encoding = "gzip"
+            with self.assertRaises(ContractError):
+                SecureClient(base, Credential("api_key", FAKE_KEY)).get("postgresql")
+
     def test_oversized(self):
         with server() as (srv, base):
             srv.body_override = b"x" * 10000
@@ -539,7 +566,7 @@ python -m compileall -q secure_client.py test_secure_client.py
 python -m unittest -v test_secure_client.py
 python secure_client.py
 ```
-Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, then `py -m unittest -v test_secure_client.py`. Local sockets must be permitted.
+Windows PowerShell: `py -3 -m venv .venv`, `.\.venv\Scripts\Activate.ps1`, then `python -m unittest -v test_secure_client.py`. Local sockets must be permitted.
 
 ## 4. Optional quality gates
 ```bash

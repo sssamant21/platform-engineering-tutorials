@@ -84,10 +84,12 @@ def teardown() -> None:
 
 def transfer_once(conn, item: Transfer) -> bool:
     """Run within caller-owned transaction. Return False for exact duplicate."""
-    if (not isinstance(item.request_id, str) or not item.request_id
+    if (not isinstance(item, Transfer) or not isinstance(item.request_id, str) or not item.request_id
             or len(item.request_id) > 80 or item.source == item.destination
             or type(item.source) is not int or type(item.destination) is not int
-            or type(item.amount) is not int or item.amount <= 0):
+            or not 1 <= item.source < 2**31 or not 1 <= item.destination < 2**31
+            or type(item.amount) is not int or not 1 <= item.amount < 2**63
+            or "\x00" in item.request_id):
         raise ValueError("invalid transfer")
     with conn.cursor() as cur:
         # Reserve the key in this transaction before changing balances.
@@ -300,16 +302,22 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 self.assertEqual(cur.fetchone()["n"],0)
 
     def test_invalid_transfer(self):
-        for item in (Transfer("",1,2,1),Transfer("bad",1,1,1),Transfer("bad",1,2,0)):
+        for item in (Transfer("",1,2,1),Transfer("bad",1,1,1),Transfer("bad",1,2,0),
+                     Transfer("bad",1,2**31,1),Transfer("bad",1,2,2**63)):
             with self.assertRaises(ValueError):
                 transfer_with_retry(item)
 
     def test_read_committed_isolation(self):
-        with connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SHOW transaction_isolation")
-                self.assertIn(cur.fetchone()["transaction_isolation"],
-                              ("read committed","repeatable read","serializable"))
+        query = "SELECT balance FROM ch077_lab.account WHERE id = 1"
+        for level, change in ((psycopg.IsolationLevel.READ_COMMITTED, 1),
+                              (psycopg.IsolationLevel.REPEATABLE_READ, 0)):
+            with self.subTest(level=level), connect() as reader:
+                reader.isolation_level = level
+                before = reader.execute(query).fetchone()["balance"]
+                with connect() as writer:
+                    writer.execute("UPDATE ch077_lab.account SET balance=balance+1 WHERE id=1")
+                after = reader.execute(query).fetchone()["balance"]
+                self.assertEqual(after, before + change)
 
     def test_unique_violation_sqlstate(self):
         with connect() as conn:
@@ -339,6 +347,8 @@ python -m unittest -v test_pg_transactions.py
 ```
 Do not paste real passwords into shell history; use a local environment file with restrictive permissions or a secret manager. The example DSN contains a placeholder only. On Windows PowerShell, set environment variables with `$env:CH077_TEST_DSN=...` and `$env:CH077_ALLOW_DESTRUCTIVE_TESTS="YES"`.
 
+The suite drops its schema during teardown. For the following exercises start a new shell in this directory, set the same guarded variables for the disposable database and run `python -c "import pg_transactions as lab; lab.setup()"`. After closing both sessions run `python -c "import pg_transactions as lab; lab.teardown()"` and clear the variables. The attempt limit bounds retries only. Configure statement and lock timeouts before contention exercises.
+
 ## 5. Advanced concurrency exercises (isolated database only)
 The core automated suite covers transactions, savepoints, rollback, idempotency and SQLSTATE classification. The following are **guided incident exercises** rather than automatically executed tests:
 
@@ -352,7 +362,7 @@ The core automated suite covers transactions, savepoints, rollback, idempotency 
 
 **Long transaction:** inspect `pg_stat_activity.xact_start` and `backend_xmin`; validate vacuum impact only on disposable data.
 
-## 6. Diagnostic SQL (read-only; run with authorization)
+## 6. Diagnostic SQL (read-only, authorized sessions only)
 ```sql
 SELECT pid, state, wait_event_type, wait_event, now()-xact_start AS xact_age
 FROM pg_stat_activity

@@ -110,6 +110,8 @@ def locked_balance(test_dsn, account_id):
 ```
 This helper assumes the lab schema exists. The row lock ends when its transaction finishes. Put any dependent write inside that transaction. For practice, use a disposable test database and configure TLS verification and scoped credentials. Avoid changing isolation level while a transaction is active.
 
+Under Read Committed, two SELECT statements in one transaction can see different committed balances. The revised test commits a change on another connection between reads. Under Repeatable Read, the second query keeps the original snapshot. A serialization failure may occur at commit, so the retry boundary must include transaction exit.
+
 ## 8. PostgreSQL production observability
 Inspect `pg_stat_activity`, `pg_locks`, `pg_stat_database.deadlocks`, `pg_stat_statements` where installed, transaction age and `pg_blocking_pids(pid)`. Track SQLSTATE classes, retry attempts, lock wait duration, serialization failures, connection utilization and idempotency conflicts without exposing parameters or PII. Never log raw DSNs or customer identifiers.
 
@@ -139,7 +141,7 @@ Inspect `pg_stat_activity`, `pg_locks`, `pg_stat_database.deadlocks`, `pg_stat_s
 | Serialization conflict | 40001 | Retry whole safe transaction with bounded jitter |
 | Deadlock | 40P01 | Enforce lock order; bounded whole-transaction retry |
 | Unique violation | 23505 | Resolve business/idempotency conflict |
-| Lock timeout | 55P03 | Inspect blockers, shorten transactions |
+| Lock unavailable | 55P03 (lock timeout or NOWAIT) | Inspect blockers, shorten transactions |
 | Statement timeout | 57014 | Optimize query or approved budget |
 | Connection failure | 08xxx | Determine commit outcome before replay |
 | Idle in transaction | `pg_stat_activity` | Close transactions, set session timeouts |
@@ -161,4 +163,4 @@ Inspect `pg_stat_activity`, `pg_locks`, `pg_stat_database.deadlocks`, `pg_stat_s
 ## 12. Lab
 [Chapter 077 — PostgreSQL Transactions, Isolation and Reliability SRE/DBRE Lab](labs/077-postgresql-transactions-isolation-reliability-sre-dbre-lab.md) contains complete psycopg 3 source, an explicitly gated disposable PostgreSQL test profile, automated integration tests, fault injection, runbooks and a 100-point assessment. PostgreSQL is required for the live integration tests; they are not represented as SQLite-equivalent.
 
-**Next proposed:** Chapter 078 — Python Database Query Performance, Batching and Streaming Results.
+**Next:** Chapter 078 — Python Database Query Performance, Batching and Streaming Results.

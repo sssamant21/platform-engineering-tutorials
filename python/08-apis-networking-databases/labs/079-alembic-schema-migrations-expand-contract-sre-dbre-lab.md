@@ -147,7 +147,7 @@ Downgrading revision 0002 **drops data stored only in display_name**. The lab te
 from __future__ import annotations
 
 import os
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import bindparam, create_engine, inspect, text
 from sqlalchemy.engine import Engine
 
 class MigrationError(RuntimeError): pass
@@ -173,22 +173,25 @@ def backfill(engine: Engine, *, batch_size: int = 10) -> int:
     if "display_name" not in {c["name"] for c in inspect(engine).get_columns("patients")}:
         raise MigrationError("expand migration not applied")
     updated = 0
-    last_id = 0
+    last_id = None
     while True:
         with engine.begin() as conn:
             rows = conn.execute(text("""
                 SELECT id FROM patients
-                WHERE id > :last_id AND display_name IS NULL
+                WHERE (CAST(:last_id AS INTEGER) IS NULL OR id > :last_id)
+                  AND display_name IS NULL
                 ORDER BY id LIMIT :limit
             """), {"last_id":last_id,"limit":batch_size}).scalars().all()
             if not rows:
                 break
-            conn.execute(text("""
+            result = conn.execute(text("""
                 UPDATE patients SET display_name=full_name
                 WHERE id IN :ids AND display_name IS NULL
-            """).bindparams(__import__("sqlalchemy").bindparam("ids", expanding=True)),
+            """).bindparams(bindparam("ids", expanding=True)),
             {"ids":rows})
-            updated += len(rows)
+            if result.rowcount < 0:
+                raise MigrationError("driver did not report affected rows")
+            updated += result.rowcount
             last_id = rows[-1]
     return updated
 
@@ -283,6 +286,11 @@ class SQLiteMigrationTests(unittest.TestCase):
         with self.engine.begin() as conn:
             conn.execute(text("INSERT INTO patients(id,full_name) VALUES (1,'Legacy')"))
         self.assertEqual(validate_expansion(self.engine),(1,1))
+        with self.engine.begin() as conn:
+            conn.execute(text("INSERT INTO patients(id,full_name) VALUES (-1,'Earlier'),(0,'Zero')"))
+        self.assertEqual(backfill(self.engine, batch_size=1), 3)
+        self.assertEqual(validate_expansion(self.engine), (3, 0))
+        self.assertEqual(backfill(self.engine), 0)
 
     def test_guard(self):
         with patch.dict(os.environ,{"CH079_ALLOW_DESTRUCTIVE_TESTS":"NO"},clear=True):
@@ -337,10 +345,10 @@ python -m pip install -r requirements.txt
 python -m compileall -q env.py migration_ops.py test_migrations.py versions
 python -m unittest -v test_migrations.py
 ```
-The default run executes local SQLite smoke tests and skips PostgreSQL. For a **verified empty disposable PostgreSQL database**, set `CH079_TEST_PG_URL` to a SQLAlchemy psycopg URL and `CH079_ALLOW_DESTRUCTIVE_TESTS=YES`; then run the same test command. PostgreSQL tests use the public schema and downgrade to base: **never run on any database containing valuable objects**. Avoid pasting real credentials into shell history. Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, `py -m unittest -v test_migrations.py`.
+The default run executes local SQLite smoke tests and skips PostgreSQL. For a **verified empty disposable PostgreSQL database**, set `CH079_TEST_PG_URL` to a SQLAlchemy psycopg URL and `CH079_ALLOW_DESTRUCTIVE_TESTS=YES`; then run the same test command. PostgreSQL tests use the public schema and downgrade to base: **never run on any database containing valuable objects**. Avoid pasting real credentials into shell history. Windows PowerShell: `py -3 -m venv .venv`, `.\.venv\Scripts\Activate.ps1`, `python -m pip install -r requirements.txt`, then `python -m unittest -v test_migrations.py`.
 
 ## 9. Online DDL PostgreSQL extension (not automated)
-Only on disposable PostgreSQL:
+The tests downgrade to base and remove `patients`. In the same disposable database, restore the schema first. From the lab directory with both test variables still set, run `python -c "from test_migrations import config_for, command, require_disposable_postgres; command.upgrade(config_for(require_disposable_postgres()), 'head')"`. Connect a SQL client to that same database with autocommit enabled. Run the two statements separately.
 ```sql
 -- Must be outside an explicit transaction block:
 CREATE INDEX CONCURRENTLY IF NOT EXISTS patients_full_name_idx ON patients(full_name);
@@ -348,6 +356,8 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS patients_full_name_idx ON patients(full_
 SELECT indexrelid::regclass, indisvalid FROM pg_index WHERE NOT indisvalid;
 ```
 Review locks, free disk and rollback path. Concurrent index creation is not executed by the default lab. Use `lock_timeout` and `statement_timeout` under approved test settings.
+
+Verify the index with `SELECT indisvalid, pg_get_indexdef(indexrelid) FROM pg_index WHERE indexrelid = 'patients_full_name_idx'::regclass`. Check both the definition and validity. `IF NOT EXISTS` can preserve an invalid or differently defined index. Disconnect, clean up the disposable database and clear the opt-in variables.
 
 ## 10. Incident drills
 1. Run upgrade to head and inspect Alembic version.

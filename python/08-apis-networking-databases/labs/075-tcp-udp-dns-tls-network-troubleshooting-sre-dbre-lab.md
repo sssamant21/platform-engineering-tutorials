@@ -18,6 +18,7 @@ No network scanning, packet sniffing, cloud credentials or external requests are
 """Safe bounded network probes for disposable local TCP/UDP fixtures."""
 from __future__ import annotations
 
+from ipaddress import ip_address
 import socket
 import ssl
 import struct
@@ -89,13 +90,13 @@ def udp_echo(host: str, port: int, payload: bytes, *, timeout: float = 1.0) -> P
     return ProbeResult("udp", result, (time.monotonic() - start) * 1000)
 
 def resolve_loopback() -> list[tuple[int, str]]:
-    """Resolve localhost without contacting external DNS services."""
+    """Ask the configured system resolver for localhost and verify the result."""
     try:
         records = socket.getaddrinfo("localhost", 0, type=socket.SOCK_STREAM)
     except socket.gaierror as exc:
         raise ProbeError("local resolver failure") from exc
     addresses = sorted({(family, sockaddr[0]) for family, _, _, _, sockaddr in records})
-    if not addresses:
+    if not addresses or any(not ip_address(address).is_loopback for _, address in addresses):
         raise ProbeError("no loopback addresses")
     return addresses
 
@@ -143,7 +144,7 @@ def tcp_server(*, truncate=False, delay=0.0):
                     length = struct.unpack("!I", read_exact(conn, 4))[0]
                     payload = read_exact(conn, length)
                     response = struct.pack("!I", len(payload)) + payload
-                    # Fragment intentionally to verify exact-frame reads.
+                    # Separate writes can still arrive together on a TCP stream.
                     conn.sendall(response[:2])
                     conn.sendall(response[2:])
             except (OSError, ProbeError):
@@ -196,6 +197,10 @@ class TCPTests(unittest.TestCase):
                 tcp_echo("127.0.0.1", port, b"request")
 
     def test_read_exact_bad_length(self):
+        from unittest.mock import Mock
+        stream = Mock()
+        stream.recv.side_effect = [b"A", b"tl", b"as"]
+        self.assertEqual(read_exact(stream, 5), b"Atlas")
         with socket.socket() as sock:
             for length in (-1, MAX_FRAME + 1, True):
                 with self.assertRaises(ProbeError):
@@ -251,6 +256,11 @@ class UDPTests(unittest.TestCase):
 
 class DNSTLSTests(unittest.TestCase):
     def test_localhost_resolves(self):
+        from unittest.mock import patch
+        bad = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 0))]
+        with patch("network_probe.socket.getaddrinfo", return_value=bad):
+            with self.assertRaises(ProbeError):
+                resolve_loopback()
         addresses = resolve_loopback()
         self.assertTrue(addresses)
         self.assertTrue(any(address in ("127.0.0.1", "::1") for _, address in addresses))
@@ -275,7 +285,7 @@ python3 -m venv .venv
 python -m compileall -q network_probe.py test_network_probe.py
 python -m unittest -v test_network_probe.py
 ```
-Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, `py -m unittest -v test_network_probe.py`. Local sockets must be permitted.
+Windows PowerShell: `py -3 -m venv .venv`, `.\.venv\Scripts\Activate.ps1`, `python -m unittest -v test_network_probe.py`. Local sockets must be permitted.
 
 ## 5. Packet-level troubleshooting exercises
 Use only authorized captures in a disposable environment. Interpret the sequence:

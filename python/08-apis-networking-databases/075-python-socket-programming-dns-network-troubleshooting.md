@@ -62,7 +62,9 @@ TCP is a reliable, ordered byte stream. A client creates `socket.socket(AF_INET,
 UDP sends datagrams without delivery, ordering or duplicate guarantees. Use `sendto` and `recvfrom`. Datagram boundaries are preserved, but large datagrams may fragment and be dropped; use conservative payload sizes. UDP health checks need an application-level acknowledgement and must tolerate packet loss. The lab uses a local echo service and never broadcasts or scans networks.
 
 ## 4. DNS
-`socket.getaddrinfo(host, port, type=SOCK_STREAM)` resolves candidate IPv4/IPv6 addresses and protocols. A successful lookup does not prove TCP connectivity. Resolver caches, split-horizon DNS, search domains, TTLs, stale records and IPv6/IPv4 preference can affect incidents. Avoid logging sensitive hostnames or querying untrusted hosts in the lab. `getaddrinfo` may block; its duration is not necessarily governed by the subsequent socket timeout. In production, measure DNS separately and consider dual-stack connection policies.
+`socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)` resolves candidate IPv4/IPv6 addresses and protocols. A successful lookup does not prove TCP connectivity. Resolver caches, split-horizon DNS, search domains, TTLs, stale records and IPv6/IPv4 preference can affect incidents. Avoid logging sensitive hostnames or querying untrusted hosts in the lab. `getaddrinfo` may block; its duration is not necessarily governed by the subsequent socket timeout. In production, measure DNS separately and consider dual-stack connection policies.
+
+A system resolver can consult local files or other configured sources. The lab checks the returned addresses and makes no connection to them. The TLS test checks context settings only. It cannot establish that a remote certificate is trusted or matches the requested name.
 
 ## 5. TLS
 TLS authenticates the server when the client validates its certificate chain and hostname using an approved trust store. `ssl.create_default_context()` enables verification. Wrap a connected TCP socket with `SSLContext.wrap_socket(..., server_hostname=hostname)`. Never set `CERT_NONE` or disable hostname checks as an outage workaround. mTLS additionally authenticates clients with certificates. The executable lab checks the TLS policy configuration offline; a full certificate-backed handshake is an optional extension, not an executed test.
@@ -117,4 +119,4 @@ Understand the TCP three-way handshake (SYN, SYN-ACK, ACK), FIN versus RST, retr
 ## 11. Hands-on lab
 [Chapter 075 — TCP, UDP, DNS and TLS Diagnostics SRE/DBRE Lab](labs/075-tcp-udp-dns-tls-network-troubleshooting-sre-dbre-lab.md) includes a complete Python probe library, local TCP and UDP servers, automated integration tests, fault injection, runbooks, CI template and a 100-point assessment.
 
-**Next proposed:** Chapter 076 — Python Database Connectivity and Connection Pooling Fundamentals.
+**Next:** Chapter 076 — Python Database Connectivity and Connection Pooling Fundamentals.

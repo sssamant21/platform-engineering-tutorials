@@ -52,11 +52,11 @@ def connect():
 def validate(event: Event) -> None:
     if not isinstance(event, Event):
         raise ValueError("Event required")
-    if type(event.event_id) is not int or event.event_id <= 0:
+    if type(event.event_id) is not int or not 1 <= event.event_id < 2**63:
         raise ValueError("invalid event id")
-    if not isinstance(event.source, str) or not event.source or len(event.source) > 32:
+    if not isinstance(event.source, str) or not event.source or len(event.source) > 32 or "\x00" in event.source:
         raise ValueError("invalid source")
-    if type(event.value) is not int or event.value < 0:
+    if type(event.value) is not int or not 0 <= event.value < 2**63:
         raise ValueError("invalid value")
 
 def setup() -> None:
@@ -123,7 +123,6 @@ def stream_events(*, batch_size: int = 64) -> Iterator[Event]:
         raise ValueError("invalid batch size")
     with connect() as conn:
         with conn.cursor(name="ch078_stream") as cur:
-            cur.itersize = batch_size
             cur.execute("SELECT event_id,source,value FROM ch078_lab.events ORDER BY event_id")
             while True:
                 rows = cur.fetchmany(batch_size)
@@ -134,7 +133,7 @@ def stream_events(*, batch_size: int = 64) -> Iterator[Event]:
 
 def explain_source(source: str) -> list[str]:
     """EXPLAIN ANALYZE executes SELECT against isolated lab table."""
-    if not isinstance(source, str) or len(source) > 32:
+    if not isinstance(source, str) or not source or len(source) > 32 or "\x00" in source:
         raise ValueError("invalid source")
     with connect() as conn:
         with conn.cursor() as cur:
@@ -196,9 +195,13 @@ class OfflineTests(unittest.TestCase):
     def test_invalid_event_id(self):
         with self.assertRaises(ValueError):
             validate(Event(0,"pg",1))
+        with self.assertRaises(ValueError):
+            validate(Event(2**63,"pg",1))
     def test_invalid_value(self):
         with self.assertRaises(ValueError):
             validate(Event(1,"pg",-1))
+        with self.assertRaises(ValueError):
+            validate(Event(1,"pg",2**63))
     def test_boolean_value_rejected(self):
         with self.assertRaises(ValueError):
             validate(Event(1,"pg",True))
@@ -303,6 +306,8 @@ python -m unittest -v test_pg_performance.py
 ```
 Avoid storing real passwords in shell history; use a secret provider or restricted local environment file. For remote PostgreSQL enforce `sslmode=verify-full` and trusted root certificates. Windows PowerShell uses `$env:CH078_TEST_DSN=...` and `$env:CH078_ALLOW_DESTRUCTIVE_TESTS="YES"`.
 
+The test suite removes the schema on exit. For manual exercises in the same guarded disposable environment, run `python -c "import pg_performance as lab; lab.setup()"`. Load a finite set of unique event IDs before comparing plans. Use `python -c "import pg_performance as lab; lab.teardown()"` after closing readers, then clear both test variables.
+
 ## 6. Incident drills
 1. Compare `executemany` versus COPY throughput with equal row counts.
 2. Stream 250 rows in batches of 17; inspect bounded client batches.
@@ -312,9 +317,9 @@ Avoid storing real passwords in shell history; use a secret provider or restrict
 6. Inject statement timeout and classify SQLSTATE 57014.
 7. Simulate failure before COMMIT and verify rollback.
 8. Attempt SQL injection as bound source value.
-9. Run huge eager fetch as a **disposable extension** and compare RSS.
+9. Compare eager and streaming reads on the same small dataset under a memory limit. Process and discard each streamed row. The unit test uses `list` to verify ordering and retains every row.
 10. Keep a named cursor open and observe `xact_start`.
-11. Cause slow scan by removing index in disposable DB.
+11. Compare plans with and without the index on disposable data. A small table may use a sequential scan in both cases.
 12. Compare keyset versus OFFSET pagination.
 13. Measure COPY-induced WAL and replica lag in a disposable replica lab.
 14. Examine temp-file spill in a controlled workload.

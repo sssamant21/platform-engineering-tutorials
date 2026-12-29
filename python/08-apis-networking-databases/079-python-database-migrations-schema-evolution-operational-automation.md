@@ -67,8 +67,10 @@ A schema migration is a versioned change to tables, indexes, constraints, data s
 ## 2. SQLAlchemy and Alembic
 SQLAlchemy's `MetaData`, `Table`, `Column`, constraints and indexes describe schema. Alembic's `env.py` configures the migration context and `target_metadata`. `alembic revision --autogenerate` proposes changes, **not** a production-safe migration. Review inferred drops, renames, type changes, defaults, constraints and data transformations. Use `alembic upgrade head`, `alembic current`, `alembic history`, and `alembic downgrade` only with an approved rollback plan.
 
+The lab uses handwritten revisions. With `target_metadata = None` the example cannot compare application models with the database for autogeneration. To try that separately, load the application metadata in `env.py`, generate a candidate revision and review every operation. In particular a rename can appear as a drop and an addition.
+
 ## 3. Expand–migrate–contract
-Example: rename `patients.full_name` to `display_name`.
+Suppose a directory needs to show a preferred name. The lab keeps the existing `patients.full_name` while introducing `display_name`. The same sequence works for a membership directory.
 1. **Expand:** add nullable `display_name`; old clients continue using `full_name`.
 2. **Migrate:** deploy compatible code, backfill in small idempotent batches with checkpoints, validate row counts and null ratios.
 3. **Cutover:** switch reads to new column with feature flags; observe errors and replica lag.
@@ -81,6 +83,8 @@ PostgreSQL DDL takes locks, even when execution is fast. `ALTER TABLE ADD COLUMN
 
 ## 5. Data migrations and backfills
 Use stable primary-key ranges and small transactions, avoid large OFFSET scans, checkpoint progress and throttle by replication lag/IOPS. Backfills should be idempotent, restartable and observable. Consider `FOR UPDATE SKIP LOCKED` only when work partitioning semantics support it. Record processed rows, errors and lag without logging PII.
+
+The sample scans missing values again on restart. Its cursor is in memory. During a mixed-version rollout, an older writer may change `full_name` after a row has been copied. A null count cannot detect that drift. Coordinate writers and reconcile differences under a defined source-of-truth policy before switching reads.
 
 ## 6. Transactional DDL and downgrade limits
 PostgreSQL supports transactional DDL for many operations, but not every command. SQLite has different DDL and locking behavior; its tests are smoke tests, not PostgreSQL proof. A downgrade may be structurally possible but unable to recover dropped data. For irreversible changes, favor restore or forward-fix plans, rehearsed backups and explicit approval rather than promising automatic rollback.
@@ -134,4 +138,4 @@ Pipeline stages: syntax/format/lint, Alembic history consistency, migration dry-
 ## 11. Lab
 [Chapter 079 — Alembic, Expand–Contract and Schema Migration SRE/DBRE Lab](labs/079-alembic-schema-migrations-expand-contract-sre-dbre-lab.md) includes full project files, Alembic revisions, automated smoke and PostgreSQL integration tests, incident drills, runbooks and a 100-point assessment.
 
-**Next proposed:** Chapter 080 — Python APIs, Networking and Databases Production Integration Capstone.
+**Next:** Chapter 080 — Python APIs, Networking and Databases Production Integration Capstone.

@@ -21,6 +21,7 @@ Do not expose the fixture server publicly. No production databases or remote API
 from __future__ import annotations
 
 from dataclasses import dataclass
+from http.client import HTTPException
 import json
 import math
 import re
@@ -28,7 +29,7 @@ import time
 from typing import Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 MAX_BYTES = 16384
 METRICS = {
@@ -117,6 +118,7 @@ class Client:
             or parsed.query
             or parsed.fragment
             or parsed.path not in ("", "/")
+            or parsed.port == 0
             or parsed.port is None
         ):
             raise ValueError("base URL must be loopback http://127.0.0.1:<port>")
@@ -131,7 +133,7 @@ class Client:
         self.timeout = timeout
         self.max_delay = max_delay
         self.sleep = sleep
-        self.opener = build_opener(NoRedirect())
+        self.opener = build_opener(ProxyHandler({}), NoRedirect())
 
     def get(self, engine: str) -> Reading:
         if engine not in METRICS:
@@ -148,18 +150,27 @@ class Client:
                         raise APIError("unexpected success status")
                     if response.headers.get_content_type() != "application/json":
                         raise ContractError("unexpected content type")
+                    if (
+                        response.headers.get("Content-Encoding", "identity").lower()
+                        != "identity"
+                    ):
+                        raise ContractError("expected uncompressed content")
+                    expected = response.length
                     raw = response.read(MAX_BYTES + 1)
                     if len(raw) > MAX_BYTES:
                         raise ContractError("response too large")
+                    if expected is not None and len(raw) != expected:
+                        raise ContractError("incomplete response")
                 try:
-                    payload = json.loads(raw)
-                except (ValueError, UnicodeDecodeError) as exc:
+                    payload = json.loads(raw.decode("utf-8"))
+                except (ValueError, RecursionError) as exc:
                     raise ContractError("invalid JSON") from exc
                 return validate_payload(payload, engine)
             except HTTPError as exc:
+                exc.close()
                 if exc.code not in RETRYABLE or attempt + 1 == self.attempts:
                     raise APIError(f"HTTP status {exc.code}") from None
-            except (URLError, TimeoutError, OSError):
+            except (URLError, TimeoutError, OSError, HTTPException):
                 if attempt + 1 == self.attempts:
                     raise TransportError("transport unavailable") from None
             delay = min(self.max_delay, 0.05 * (2**attempt))
@@ -244,6 +255,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.fail_remaining > 0:
             self.server.fail_remaining -= 1
             self.send_response(self.server.fail_status)
+            if self.server.fail_status == 401:
+                self.send_header("WWW-Authenticate", 'Bearer realm="synthetic"')
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
@@ -259,6 +272,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.override_body is not None:
             payload = self.server.override_body
         self.send_response(200)
+        self.send_header(
+            "Content-Encoding", getattr(self.server, "encoding", "identity")
+        )
         self.send_header(
             "Content-Type", self.server.override_content_type or "application/json"
         )
@@ -379,6 +395,11 @@ class HTTPIntegrationTests(unittest.TestCase):
             with self.assertRaises(ContractError):
                 Client(base).get("postgresql")
 
+            srv.override_content_type = "application/json"
+            srv.encoding = "gzip"
+            with self.assertRaises(ContractError):
+                Client(base).get("postgresql")
+
     def test_oversized(self):
         with server() as (srv, base):
             srv.override_body = b"x" * 20000
@@ -438,7 +459,7 @@ python -m compileall -q api_client.py test_api_client.py
 python -m unittest -v test_api_client.py
 python api_client.py
 ```
-Windows: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, then `py -m unittest -v test_api_client.py`. The tests open an ephemeral loopback port and require local socket permissions.
+Windows: `py -3 -m venv .venv`, `.\.venv\Scripts\Activate.ps1`, then `python -m unittest -v test_api_client.py`. The tests open an ephemeral loopback port and require local socket permissions.
 
 ## 5. Optional pytest, lint and CI
 ```bash

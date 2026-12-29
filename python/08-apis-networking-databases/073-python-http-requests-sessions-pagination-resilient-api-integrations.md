@@ -53,7 +53,7 @@ synthetic DBRE collector
   -> trusted endpoint + scoped credential provider
   -> requests.Session + HTTPAdapter(pool_connections, pool_maxsize, pool_block)
   -> GET /v1/telemetry?cursor=...&limit=...
-  -> bounded retries: 429/502/503/504 + Retry-After
+  -> bounded retries: 429/502/503/504 (local delay policy)
   -> cursor validation + duplicate detection + page and item limits
   -> schema validation + sanitized metrics
   -> circuit breaker: CLOSED -> OPEN -> HALF_OPEN -> CLOSED
@@ -62,14 +62,18 @@ synthetic DBRE collector
 ## 1. requests and sessions
 `requests.get` is convenient for isolated calls. `requests.Session` reuses connection pools, cookies and default headers, reducing repeated TCP/TLS handshakes. Configure `HTTPAdapter(pool_connections=..., pool_maxsize=..., pool_block=True)` to bound connections under concurrency. Close sessions with a context manager. A `Session` is not a guarantee of thread safety; prefer one session per worker or externally synchronize shared mutable state. Keep sensitive headers scoped to trusted origins.
 
+`pool_connections` counts cached pools. With blocking enabled, `pool_maxsize` limits checked-out connections per pool. The Requests timeout tuple does not bound waiting for a free pool slot. The lab makes sequential calls. Consume the response or close it before sleeping or requesting the next page.
+
 ## 2. Timeouts and deadlines
 `requests` accepts a timeout tuple `(connect_seconds, read_seconds)`. These are socket phase/inactivity timeouts, **not** a strict end-to-end deadline. Implement an application-level budget and consider streaming response limits for large bodies. Never omit timeouts in production. Distinguish `ConnectTimeout`, `ReadTimeout`, `ConnectionError`, `HTTPError` and invalid JSON.
 
 ## 3. Retries, backoff and idempotency
-Only retry safe/idempotent operations under an explicit policy. A `GET` may be retried for transient 429/502/503/504 and connection errors; a POST requires documented idempotency semantics or a server-supported idempotency key. Use exponential backoff, bounded delay, jitter and an overall attempt cap. `Retry-After` can be seconds or an HTTP date; cap it to a safe operational budget. Avoid nested automatic retries in adapters and application code; choose one owner of retry policy. The lab disables adapter-level retries and implements observable application-level retries.
+Only retry safe/idempotent operations under an explicit policy. A `GET` may be retried for transient 429/502/503/504 and connection errors; a POST requires documented idempotency semantics or a server-supported idempotency key. Use exponential backoff, bounded delay, jitter and an overall attempt cap. `Retry-After` can be seconds or an HTTP date; defer the request if that wait exceeds the remaining budget. Avoid nested automatic retries in adapters and application code; choose one owner of retry policy. The lab disables adapter-level retries and implements observable application-level retries.
 
 ## 4. Cursor pagination
 A cursor is opaque and must not be interpreted as an offset unless documented. Validate its type and length, detect repeated cursors, cap pages and total items, and deduplicate stable resource identifiers if required. Use a snapshot/version contract where supported to avoid missing/duplicated items during concurrent changes. Treat cursor strings as potentially sensitive and avoid logging them. Do not concatenate raw user-supplied URLs.
+
+The fixture accepts cursors of 1–128 letters, digits, underscores or hyphens. This is a local API contract. Adapt it to the provider. A service identifier uses a separate 64-character limit.
 
 ## 5. Circuit breakers
 A circuit breaker protects an unhealthy upstream: CLOSED permits calls, OPEN rejects quickly, HALF_OPEN allows a limited probe after cooldown. Count defined transient failures, not every 4xx. Successful probes reset failure counts; failed probes reopen. A breaker is not a substitute for timeouts, rate limiting or retry budgets. Use a monotonic clock; in distributed systems, local breakers may not coordinate globally.
@@ -125,4 +129,4 @@ Always use HTTPS and verify certificates for remote services. Allowlist scheme, 
 ## 11. Lab
 [Chapter 073 — Resilient HTTP Sessions and Pagination SRE/DBRE Lab](labs/073-resilient-http-sessions-pagination-sre-dbre-lab.md) includes complete client/server Python code, automated tests, deterministic fault injection, incident drills, a CI template and a 100-point acceptance rubric.
 
-**Next proposed:** Chapter 074 — Python Async HTTP Clients and Concurrent API Operations.
+**Next:** Chapter 074 — Python Async HTTP Clients and Concurrent API Operations.

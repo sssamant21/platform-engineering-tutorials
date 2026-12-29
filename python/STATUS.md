@@ -89,9 +89,17 @@ Parsed six workflow templates and checked shell syntax. Hosted CI, repository pr
 
 ### APIs, networking and databases · Chapters 071–080
 
-Ran 21 lesson blocks on CPython 3.12.16 on Linux. The 20 beginner outputs matched. The Chapter 077 locking helper returned the expected balance in the lab schema. All 174 distinct lab tests passed across the default and PostgreSQL runs. This total counts each case once, including 23 database tests that skip by default. Verified the separate Chapter 080 Alembic upgrade, insert and readback against a new database. PostgreSQL 16.2 ran on loopback with a temporary password and separate disposable databases for Chapters 077–080. The server stopped after testing.
+The [section register](quality/networking.csv) covers 159 lesson sections, 104 lab sections and two catalog exercises. It links to 124 distinct official references. Protocol and library behavior comes from those references. Retry budgets, grading thresholds and release decisions are course policies. Runbooks were reviewed as procedures.
 
-The tests cover sibling cleanup on async failure, oversized timeout values, simultaneous duplicate transfers, response limits and PostgreSQL integer bounds. Ruff lint and formatting passed for the Chapter 071 and 072 labs. The catalog project passed eight tests using local HTTP and SQLite. External endpoints, remote TLS, production scale and failover were outside these checks.
+On Linux with CPython 3.12.16, all 20 beginner transcripts matched and the Chapter 077 locking helper returned 1000. All **174 distinct lab tests passed** including 23 PostgreSQL cases that skip by default. The catalog passed eight separate tests. A repeated page stopped the catalog before printing rows. The lab directories shared a virtual environment with Requests 2.34.2, HTTPX 0.29.0, SQLAlchemy 2.1.10, Psycopg 3.3.11 and Alembic 1.20.1.
+
+- **071–073** — Loopback checks exercised status handling, cursor loops, body limits and rejected content encodings. Both urllib clients bypassed a synthetic proxy and rejected a truncated body containing valid JSON. Ruff lint and formatting passed for 071 and 072. Bandit reported no medium or high findings for the 072 application.
+- **074–075** — Verified concurrency limits, failure cleanup, cancellation, TCP framing, UDP timeouts, localhost address filtering and TLS context settings. No external resolver or certificate behavior was certified.
+- **076–077** — Verified compound lookup keys, pool exhaustion and recovery. Direct Psycopg and pooled SQLAlchemy both returned 42. Two connections showed the difference between Read Committed and Repeatable Read. Concurrent duplicate transfers changed balances once. Additional contention exercises reproduced deadlock 40P01 and serialization failure 40001.
+- **078** — Exercised EXPLAIN ANALYZE with buffers, COPY, statement cancellation, early cursor closure and rollback across batches. Executed the six diagnostic queries in 077 and 078. These are functional checks without production throughput targets.
+- **079–080** — Ran migration and backfill tests including zero and negative keys. Restored the schema after teardown, built the index concurrently and verified validity and definition. The capstone rolled back a real constraint failure in SQLite. The PostgreSQL smoke test upgraded, inserted and read back a row. Separate checks confirmed exact replay, conflicting payload rejection and export.
+
+PostgreSQL 16.2 ran on loopback with temporary credentials and separate disposable databases for 076–080. The server was stopped after testing. Parsed ten workflow templates, checked shell syntax and verified the required files in extracted directories. Hosted runners, native Windows and macOS, remote TLS and OAuth providers, packet capture, failover, ambiguous commit recovery and production-scale load were outside the executed checks.
 
 ### Automation and reliability · Chapters 081–090
 

@@ -123,6 +123,7 @@ The fixture serves uncompressed JSON. The client counts bytes during the read an
 from __future__ import annotations
 
 import asyncio
+import re
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -159,8 +160,8 @@ def validate_payload(raw: bytes) -> Observation:
     if not isinstance(raw, bytes) or len(raw) > MAX_BODY:
         raise ValidationError("invalid response size")
     try:
-        data = json.loads(raw)
-    except (ValueError, UnicodeError) as exc:
+        data = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError) as exc:
         raise ValidationError("invalid JSON") from exc
     if not isinstance(data, dict) or set(data) != {"event_id", "service", "value"}:
         raise ValidationError("unexpected JSON schema")
@@ -169,6 +170,13 @@ def validate_payload(raw: bytes) -> Observation:
         raise ValidationError("invalid event_id")
     if not isinstance(service, str) or not 1 <= len(service) <= 64:
         raise ValidationError("invalid service")
+    for field in (event_id, service):
+        if not field.strip() or "\x00" in field:
+            raise ValidationError("invalid text")
+        try:
+            field.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ValidationError("invalid Unicode") from exc
     if type(value) is not int or not 0 <= value <= 2_147_483_647:
         raise ValidationError("invalid value")
     return Observation(event_id, service, value)
@@ -225,13 +233,19 @@ def _loopback_url(url: str) -> None:
     parsed = urlsplit(url)
     if parsed.scheme != "http" or parsed.hostname != "127.0.0.1":
         raise ValueError("capstone fixture allows loopback HTTP only")
-    if parsed.username or parsed.password or not parsed.port:
+    if parsed.username is not None or parsed.password is not None or not parsed.port or parsed.fragment:
         raise ValueError("invalid fixture URL")
+
+def check_token(token: str) -> None:
+    if (not isinstance(token, str) or len(token) > 4096
+            or not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token)):
+        raise ValueError("invalid synthetic bearer token")
 
 async def fetch_one(client: httpx.AsyncClient, url: str, token: str, *,
                     attempts: int = 3) -> Observation:
     _loopback_url(url)
-    if not isinstance(token, str) or not token or type(attempts) is not int or attempts not in range(1, 6):
+    check_token(token)
+    if type(attempts) is not int or attempts not in range(1, 6):
         raise ValueError("invalid token or retry budget")
     for index in range(attempts):
         try:
@@ -265,7 +279,8 @@ async def collect(urls: list[str], engine: Engine, token: str, *,
                   concurrency: int = 3) -> Summary:
     if type(concurrency) is not int or not 1 <= concurrency <= 20:
         raise ValueError("invalid concurrency")
-    if len(urls) > 100:
+    check_token(token)
+    if not isinstance(urls, list) or len(urls) > 100:
         raise ValueError("too many fixture URLs")
     for url in urls:
         _loopback_url(url)
@@ -283,7 +298,9 @@ async def collect(urls: list[str], engine: Engine, token: str, *,
                     return "inserted" if store(engine, item) else "duplicate"
                 except (UpstreamError, ValidationError, httpx.HTTPError):
                     return "failed"
-        results = await asyncio.gather(*(worker(url) for url in urls))
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(worker(url)) for url in urls]
+        results = [task.result() for task in tasks]
     return Summary(
         attempted=len(results),
         succeeded=results.count("inserted"),
@@ -322,6 +339,7 @@ def fixture_http():
             counts[self.path] = counts.get(self.path, 0) + 1
             if self.headers.get("Authorization") != "Bearer lab-token":
                 self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Bearer realm="synthetic"')
                 self.end_headers()
                 return
             if self.path == "/unavailable":
@@ -395,6 +413,12 @@ class CapstoneTests(unittest.TestCase):
             store(self.engine,Observation("e1","postgresql",99))
 
     def test_rollback_on_constraint(self):
+        from sqlalchemy.exc import IntegrityError
+        sql = text("INSERT INTO observations(event_id,service,value) VALUES (:id,'demo',:v)")
+        with self.assertRaises(IntegrityError):
+            with self.engine.begin() as conn:
+                conn.execute(sql, {"id":"first", "v":1})
+                conn.execute(sql, {"id":"second", "v":-1})
         with self.assertRaises(ValidationError):
             store(self.engine,Observation("bad","postgresql",-1))
         self.assertEqual(list(export_batches(self.engine)),[])
@@ -414,6 +438,10 @@ class CapstoneTests(unittest.TestCase):
             list(export_batches(self.engine,size=0))
 
     def test_payload_validation(self):
+        for name in (" ", "bad\x00name", "\ud800"):
+            raw = json.dumps({"event_id":"e", "service":name, "value":1}).encode()
+            with self.assertRaises(ValidationError):
+                validate_payload(raw)
         for raw in (b"not-json",b"[]",b'{"value":1}',b"x"*5000):
             with self.assertRaises(ValidationError):
                 validate_payload(raw)
@@ -475,6 +503,8 @@ class CapstoneTests(unittest.TestCase):
 
     def test_concurrency_validation(self):
         with self.assertRaises(ValueError):
+            asyncio.run(collect([], self.engine, "bad\ntoken"))
+        with self.assertRaises(ValueError):
             asyncio.run(collect([],self.engine,"lab-token",concurrency=0))
 
     def test_empty_batch(self):
@@ -497,7 +527,7 @@ python -m pip install -r requirements.txt
 python -m compileall -q collector.py env.py test_capstone.py versions
 python -m unittest -v test_capstone.py
 ```
-Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, `py -m unittest -v test_capstone.py`. The HTTP fixture binds only to 127.0.0.1. If local loopback is prohibited by workstation policy, run on an approved development machine.
+Windows PowerShell: `py -3 -m venv .venv`, `.\.venv\Scripts\Activate.ps1`, `python -m pip install -r requirements.txt`, then `python -m unittest -v test_capstone.py`. The HTTP fixture binds only to 127.0.0.1. If local loopback is prohibited by workstation policy, run on an approved development machine.
 
 ## 8. Optional PostgreSQL / psycopg 3 integration
 **Disposable database only.** These checks are not run by the default suite. Explicitly verify the PostgreSQL host, database, user, privileges and TLS configuration. Never run on production or shared staging.
@@ -530,15 +560,17 @@ try:
             VALUES (:id,:service,:value)
         """), {"id":"pg-canary","service":"postgresql","value":42})
     with engine.connect() as conn:
-        assert conn.execute(
+        result = conn.execute(
             text("SELECT value FROM observations WHERE event_id=:id"),
             {"id":"pg-canary"},
-        ).scalar_one() == 42
+        ).scalar_one()
+        if result != 42:
+            raise RuntimeError("unexpected PostgreSQL readback")
 finally:
     engine.dispose()
 # Intentionally NO automatic downgrade: review and clean up disposable DB manually.
 ```
-For remote PostgreSQL, enforce `sslmode=verify-full` and approved CA roots. The optional code is a smoke test for PostgreSQL connectivity and schema migration, not a full deadlock/serialization/COPY performance test. Production-grade bulk loading, async DB calls and concurrent migrations are extensions.
+Set `CH080_TEST_PG_URL` privately to the SQLAlchemy psycopg URL for a fresh, empty database. Set `CH080_ALLOW_DESTRUCTIVE_TESTS=YES` and run `python optional_postgres.py` once from the project directory. Success exits silently. A repeat against the same database conflicts with the existing canary. Clear both variables and retire the disposable database afterward. For remote PostgreSQL, enforce `sslmode=verify-full` and approved CA roots. The optional code is a smoke test for PostgreSQL connectivity and schema migration, not a full deadlock/serialization/COPY performance test. Production-grade bulk loading, async DB calls and concurrent migrations are extensions.
 
 ## 9. Production hardening checklist
 - Replace the synthetic loopback fixture with approved HTTPS endpoints, trust store, secret manager and egress allowlist.

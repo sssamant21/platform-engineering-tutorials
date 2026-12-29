@@ -62,22 +62,24 @@ Python client -> URL allowlist -> TLS/hostname validation -> Authorization heade
 An API key identifies a caller or project; its security properties depend on the provider. Send keys in an approved header such as `X-API-Key` rather than URLs. Restrict scopes, rotate keys, maintain separate credentials per environment and store in an approved secret manager. Do not embed keys in source, shell history, metrics labels or logs. API keys do not automatically provide user-level authorization.
 
 ## 2. Bearer tokens and OAuth 2.0
-A bearer token grants access to whoever possesses it. The `Authorization: Bearer <token>` header is appropriate only over verified HTTPS in production. OAuth 2.0 is an authorization framework, not an authentication protocol; OpenID Connect adds an identity layer. Client credentials flow is suited to machine-to-machine services where supported. An OAuth client authenticates to a token endpoint, receives an access token, caches it until near expiration and refreshes/reacquires according to provider policy. Do not assume refresh tokens are issued with client credentials. Scope tokens narrowly; verify issuer/audience/expiry at the **resource server** according to token format and trust policy. Do not confuse decoding a JWT with validating its signature.
+A bearer token grants access to whoever possesses it. The `Authorization: Bearer <token>` header is appropriate only over verified HTTPS in production. OAuth 2.0 is an authorization framework, not an authentication protocol; OpenID Connect adds an identity layer. The client credentials grant is for confidential clients acting on their own behalf or under a prior arrangement. The authorization server normally omits a refresh token. An OAuth client authenticates to a token endpoint, receives an access token, caches it until near expiration and refreshes/reacquires according to provider policy. Do not assume refresh tokens are issued with client credentials. Scope tokens narrowly; verify issuer/audience/expiry at the **resource server** according to token format and trust policy. Do not confuse decoding a JWT with validating its signature.
 
 ## 3. TLS, mTLS and certificate trust
 HTTPS protects tokens in transit only when certificate chain, hostname and protocol validation remain enabled. Use default `ssl.create_default_context()` or provider-approved trust bundles. Never use `verify=False` or unverified contexts. mTLS adds client certificate authentication; protect private keys and rotate certificates. A loopback-only HTTP fixture is acceptable for a synthetic lab; it must not be used as a production security pattern.
 
 ## 4. Headers and redirects
-Avoid tokens in query strings. Validate `Content-Type` and `Accept`; set `Cache-Control: no-store` for sensitive responses. Limit allowed hosts and reject redirects unless their destinations are independently verified; cross-origin redirects can leak credentials. Avoid following redirect chains with authorization headers by default. Correlation IDs should be validated and should never contain credentials.
+Avoid tokens in query strings. Send `Accept` to express a preference and check the response `Content-Type` before parsing; set `Cache-Control: no-store` for sensitive responses. Limit allowed hosts and reject redirects unless their destinations are independently verified; cross-origin redirects can leak credentials. Avoid following redirect chains with authorization headers by default. Correlation IDs should be validated and should never contain credentials.
 
 ## 5. Authentication failure semantics
 `401 Unauthorized` means authentication is absent or invalid and [requires a WWW-Authenticate challenge](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2); `403 Forbidden` means the request is understood but access is denied. Do not repeatedly retry either status with the same credential. Refresh or rotate credentials through an approved workflow with a strict retry budget and never leak token values to diagnostics. `429` indicates rate limiting; `503` indicates temporary service unavailability. Retry only safe/idempotent requests.
 
 ## 6. Retry, backoff and rate limits
-Use a bounded attempt count, exponential delay and jitter. Interpret `Retry-After` as seconds or HTTP-date when supported, cap delays and honor an overall request budget. Never retry POST automatically without a provider-supported idempotency key and documented semantics. Control concurrency, prevent retry storms and use circuit breakers where needed.
+Use a bounded attempt count, exponential delay and jitter. Interpret `Retry-After` as seconds or HTTP-date when supported, defer retries that would exceed the overall request budget. Never retry POST automatically without a provider-supported idempotency key and documented semantics. Control concurrency, prevent retry storms and use circuit breakers where needed.
 
 ## 7. Input validation and SSRF
 Never fetch arbitrary user-provided URLs. Allowlist scheme, host, port and path; reject embedded credentials, fragments, redirects, IP literal surprises and DNS rebinding risks. Limit response body size and parse only expected JSON fields. Treat external status messages and error bodies as untrusted, especially in logs.
+
+The loopback client disables environment proxies and redirects, and uses fake credentials only. A redacted `repr` protects that representation alone. The header, instance attributes and a dataclass converted to a dictionary can still expose the value.
 
 ## 8. Operational observability
 Track status class, latency, attempts, rate limiting and sanitized error categories. Never record raw Authorization, API keys, client secrets, cookies, full URLs with sensitive query strings or complete response bodies. Maintain metrics cardinality using stable route templates. Use alerting on sustained SLO degradation, not individual expected 401 tests.
@@ -124,4 +126,4 @@ Track status class, latency, attempts, rate limiting and sanitized error categor
 ## 12. Lab and assessment
 [Chapter 072 — Secure HTTP Authentication and API Client SRE/DBRE Lab](labs/072-secure-http-authentication-api-client-sre-dbre-lab.md) contains complete Python source, a loopback HTTP server, automated tests, fault injection, CI example, security runbooks and a 100-point acceptance rubric. The fixture demonstrates header authentication, **not** a full OAuth provider, JWT validator or TLS endpoint; those require separate provider-specific integration tests.
 
-**Next proposed:** Chapter 073 — Python HTTP Requests, Sessions, Pagination and Resilient API Integrations.
+**Next:** Chapter 073 — Python HTTP Requests, Sessions, Pagination and Resilient API Integrations.
