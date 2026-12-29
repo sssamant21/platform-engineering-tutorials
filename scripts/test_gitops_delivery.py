@@ -273,7 +273,10 @@ lab() {
  "get deployment demo-app -o json") echo "$live" ;;
  "patch "*)
     printf '%s' "$6" > patch.json
-    if [[ "$#" == 6 ]]; then
+    if [[ "$#" == 7 ]]; then
+      [[ "$7" == --dry-run=server && "$revision" != dry-denied ]] || return 8
+    elif [[ "$#" == 6 ]]; then
+      touch attempted
       jq -e --arg v "$revision" '.[0].value == $v' patch.json >/dev/null || return 9
       touch changed
     fi ;;
@@ -283,8 +286,9 @@ lab() {
 """
     for candidate, image, rev, observed, rc in [
         (new, old, "7", new, 0),
-        (new, old, "8", new, 9),
-        (new, new, "7", new, 4),
+        (new, old, "8", new, 1),
+        (new, new, "7", new, 1),
+        (new, old, "dry-denied", new, 1),
         (old, old, "7", new, 1),
         (new.replace("team", "other"), old, "7", new, 1),
         (new, old, "7", old, 1),
@@ -297,6 +301,8 @@ lab() {
                 }
             },
         }
+        attempted = work / "attempted"
+        attempted.unlink(missing_ok=True)
         marker = work / "changed"
         marker.unlink(missing_ok=True)
         run(
@@ -309,6 +315,7 @@ lab() {
             revision=rev,
             observed=observed,
         )
+        assert attempted.exists() == (candidate == new and image == old and rev != "dry-denied")
         assert marker.exists() == (observed == old or rc == 0)
         if not rc:
             path = "/spec/template/spec/containers/0/image"
@@ -329,7 +336,18 @@ git() {
   *) return 2 ;;
  esac
 }
-curl() { echo '{"status":"ok"}'; }
+curl() {
+  local output=
+  while (( $# )); do
+    case "$1" in
+      --output) output=$2; shift ;;
+    esac
+    shift
+  done
+  [[ "$output" == "$work/health.json" ]] || return 2
+  printf '%s' "$body" > "$output"
+  printf '%s' "$http_code"
+}
 docker() {
  case "$*" in
   "image inspect "*Config.User*) echo 65532:65532 ;;
@@ -353,12 +371,17 @@ docker() {
         "SecurityOpt": ["no-new-privileges=true"],
     }
     env = dict(
+        body='{"status":"ok"}', http_code="200",
         dirty="", config=json.dumps(good), receipt=sha, remote=sha, pulled="local-id"
     )
     for i, changes in enumerate(
         [
             {},
             dict(dirty="!! ignored"),
+            dict(http_code="302"),
+            dict(body='{"status":"ok","status":"ok"}'),
+            dict(body='{"status":"ok"}' + " " * 4096),
+            dict(target="registry.example.org:65536/group/project"),
             dict(config=json.dumps(dict(good, ReadonlyRootfs=False))),
             dict(config=json.dumps(dict(good, CapDrop=[]))),
             dict(config=json.dumps(dict(good, SecurityOpt=[]))),

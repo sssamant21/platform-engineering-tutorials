@@ -1,10 +1,27 @@
 # GitOps publication readiness
 
-**2026-12-28 · 100 chapters · 20 modules**
+**2026-12-29 · 100 chapters · 20 modules**
 
 **Status — published curriculum with reviewed citations.** The original integration shipped in [PR #6](https://github.com/sssamant21/platform-engineering-tutorials/pull/6). The [chapter source review](#chapter-source-review) documents the corrections merged in [PR #7](https://github.com/sssamant21/platform-engineering-tutorials/pull/7). Publication and live operational acceptance are separate decisions.
 
 [Curriculum](README.md) · [Chapter evidence](VALIDATION.md) · [Reference inventory](references.csv)
+
+## Release audit for Chapters 001–100
+
+**December 29, 2026.** The review candidate includes `a92fce4` on top of `main` at `7a592aa`. The combined preview uses Pages export `db8d733`. All 20 supporting regression scripts passed after the fixture corrections. The source and Pages branches are separate. Rebuild with the merged revision before publishing. Older results below describe their individual snapshots.
+
+| Area | Result and interpretation |
+|---|---|
+| Curriculum | All 100 chapter IDs appear once across 20 modules. The tracker, course index, headings and 298 chapter navigation links agree. |
+| Examples | The repository checker found 1,544 fenced blocks, including 602 Bash blocks, 119 Python blocks and 30 JSON blocks. Parsing and structural tests do not execute every command. |
+| Kubernetes | Checked 163 native objects against Kubernetes 1.35 schemas and 84 custom objects against pinned schemas. Rendered six overlays and checked two resource relationships. Eight Kustomizations, one generated Gatekeeper constraint and one BackendConfig were outside direct schema coverage. One Deployment patch was checked through composition. |
+| Delivery | Chapter 021 now rejects registry ports above 65535. Its curl fixture writes the response body to the requested file and returns the status separately. The 14 build cases include a redirect, duplicate fields, oversized content and an out-of-range port. Chapter 029 tests seven rollout paths. A refused dry run must prevent a write attempt, while a resource version conflict must prevent a successful replacement. |
+| External references | All 591 distinct chapter URLs matched the chapter inventory. Direct GETs reached 482 destinations including redirects. The other 109 AWS and Google Cloud pages returned 403 on that route and opened through a separate documentation reader. The three URL fragments resolved. All 16 file, sample and provider source records were also readable through GitHub. Reachability alone cannot establish technical correctness. |
+| Publication | The local preview contains 103 GitOps pages including the index, validation tracker and this report. It preserves the Kubernetes and OpenShift directories byte for byte. Recheck both against the latest Pages snapshot at deployment time. |
+
+**Reproduction.** Run `python gitops/check_gitops.py` and follow the build procedure in GITOPS-PAGES.md at the repository root. Run the chapter suites listed below in a disposable checkout without live credentials. Use the exact pinned CRD specs and exclude unrelated definitions with colliding kind names. The delivery suite uses synthetic registry and cluster responses and a local loopback server. Check these results separately from tests that use provider credentials.
+
+**Publication boundary.** Suitable for educational release with the existing safety notices. Live GitLab protections, registry and signing services, cluster admission, reconciliation, cloud IAM, provider-backed plans, data restore, failover and independent assessment remain open. The Chapter 097 Terraform provider socket restriction is recorded below. Passing this audit grants no production change authority.
 
 ## Additional checks for Chapters 091–100
 
