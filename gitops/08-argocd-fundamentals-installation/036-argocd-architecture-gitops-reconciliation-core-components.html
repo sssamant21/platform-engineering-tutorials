@@ -32,7 +32,7 @@
 <h2 id="2-why-argo-cd-exists">2. Why Argo CD exists</h2>
 <p>Traditional deployment pipelines often push manifests directly into clusters using privileged CI credentials. This increases credential exposure, obscures drift and can make recovery dependent on an external job.</p>
 <p>Argo CD implements a <strong>pull-oriented GitOps model</strong>: an in-cluster controller observes an approved desired-state source and reconciles Kubernetes resources toward it. Git remains the reviewable source of truth for declarative configuration.</p>
-<figure><img src="../flow-036-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+<figure><p class="diagram-caption"><a href="../flow-036-1.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:553px"><img src="../flow-036-1.svg" alt="Flowchart with text equivalent below"></div><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
   CI[GitLab CI] --&gt;|Publish image| R[OCI registry]
   CI --&gt;|Propose digest for review| G[GitOps repository]
   G --&gt;|Read approved revision| RS[Repository server]

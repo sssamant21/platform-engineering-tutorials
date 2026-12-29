@@ -232,7 +232,15 @@ Access</title>
     code span.vs { color: #4070a0; } /* VerbatimString */
     code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1
@@ -275,13 +283,13 @@ OCP minor version and workstation OS/architecture; do not blindly
 download a generic or latest binary.</p>
 <p><strong>Windows 11 PowerShell (illustrative; extracted binary must be
 approved):</strong></p>
-<div class="sourceCode" id="cb1"><pre
+<div class="sourceCode" id="cb1"><pre tabindex="0"
 class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Extract the official Windows archive into a controlled tools directory.</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Add that directory to PATH through approved workstation management.</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">Get-Command</span> oc</span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>oc version <span class="op">--</span>client</span></code></pre></div>
 <p><strong>Linux:</strong></p>
-<div class="sourceCode" id="cb2"><pre
+<div class="sourceCode" id="cb2"><pre tabindex="0"
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">command</span> <span class="at">-v</span> oc</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> version <span class="at">--client</span></span></code></pre></div>
 <p>A missing command means the client is not installed or is absent from
@@ -295,7 +303,7 @@ exposing secrets</h2>
 independently verify the exact approved HTTPS API endpoint, expected
 identity and certificate trust. Login is itself a network request, so do
 not use a guessed hostname or stale context:</p>
-<div class="sourceCode" id="cb3"><pre
+<div class="sourceCode" id="cb3"><pre tabindex="0"
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> login https://api.example.com:6443</span></code></pre></div>
 <p>If the CLI provides a browser-assisted authentication flow, follow
 the approved organizational procedure. <strong>Do not put
@@ -317,7 +325,7 @@ exact permission check returns exit 0 and <code>yes</code>. Denial or
 failure is an evidence gap. For local context inventory, use the first
 command below. Inspect the selected project only after the target gate
 succeeds; check its exit status and match the approved namespace.</p>
-<div class="sourceCode" id="cb4"><pre
+<div class="sourceCode" id="cb4"><pre tabindex="0"
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> config get-contexts</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> project <span class="at">-q</span></span></code></pre></div>
 <p><code>oc version</code> may fail to query the server when network
@@ -330,7 +338,7 @@ because its name contains 'staging'.</p>
 <p>To inspect a different existing context, record the prior context
 before login or switching, then confirm the new context's mapping in the
 inventory; switching context is a local configuration change:</p>
-<div class="sourceCode" id="cb5"><pre
+<div class="sourceCode" id="cb5"><pre tabindex="0"
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> config use-context <span class="op">&lt;</span>approved-context-name<span class="op">&gt;</span></span></code></pre></div>
 <p>After switching, repeat the full <a
 href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
@@ -343,7 +351,7 @@ context state. For an unambiguous read-only query, prefer
 project.</p>
 <h2 id="4-check-rbac-without-escalating-privileges">4. Check RBAC
 without escalating privileges</h2>
-<div class="sourceCode" id="cb6"><pre
+<div class="sourceCode" id="cb6"><pre tabindex="0"
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list pods <span class="at">-n</span> <span class="op">&lt;</span>approved-project<span class="op">&gt;</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list deployments <span class="at">-n</span> <span class="op">&lt;</span>approved-project<span class="op">&gt;</span></span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list routes.route.openshift.io <span class="at">-n</span> <span class="op">&lt;</span>approved-project<span class="op">&gt;</span></span>
@@ -375,13 +383,13 @@ uses a unified console perspective rather than the older default
 Administrator/Developer split.</p>
 <p>If already logged in, this read-only command can reveal the console
 URL:</p>
-<div class="sourceCode" id="cb7"><pre
+<div class="sourceCode" id="cb7"><pre tabindex="0"
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> whoami <span class="at">--show-console</span></span></code></pre></div>
 <p>The API enforces RBAC for console actions; a visible menu does not
 establish authorization. Never use an emergency <code>kubeadmin</code>
 identity for ordinary exercises.</p>
 <h2 id="6-common-failures-and-triage">6. Common failures and triage</h2>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Symptom</th>
@@ -445,5 +453,5 @@ href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22
 href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/web_console/web-console">OCP
 4.22 web console</a></li>
 </ul>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="001-ocp-architecture-and-cluster-health.html">← Previous 001</a><a href="../index.html">All chapters</a><a href="003-ocp-control-plane-rhcos-crio-and-nodes.html">Next 003 →</a></nav></body>
 </html>

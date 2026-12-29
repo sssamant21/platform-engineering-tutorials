@@ -96,7 +96,7 @@
 </table>
 </div><p>Two regions using one DNS provider, identity tenant or decryption key can fail together. Specify a test for each shared dependency before claiming independence.</p>
 <h2 id="3-reference-architecture">3. Reference architecture</h2>
-<figure><img src="../flow-091-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+<figure><p class="diagram-caption"><a href="../flow-091-1.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:651px"><img src="../flow-091-1.svg" alt="Flowchart with text equivalent below"></div><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
   CI[GitLab CI] --&gt; Registry[Signed images]
   CI --&gt; Git[Approved GitOps revision]
   Git --&gt; Repo[Argo CD repo-server]

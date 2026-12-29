@@ -31,7 +31,7 @@
 <li>SRE readiness scoring and operational evidence.</li>
 </ol>
 <h2 id="2-reference-architecture">2. Reference architecture</h2>
-<figure><img src="../flow-030-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+<figure><p class="diagram-caption"><a href="../flow-030-1.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:668px"><img src="../flow-030-1.svg" alt="Flowchart with text equivalent below"></div><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
     A["Reviewed source and CI tests"] --&gt; B["Build once and verify registry digest"]
     B --&gt; C["Reviewed GitOps promotion"]
     C --&gt; D["Argo CD Application per namespace"]

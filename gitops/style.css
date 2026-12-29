@@ -3,3 +3,17 @@
 figure{margin:1rem 0}figure img{margin:1rem auto;height:auto}
 pre:focus,.scroll:focus{outline:3px solid #00766f;outline-offset:2px}
 blockquote{margin:1rem 0;padding:0 1rem;border-left:4px solid #087269}
+
+/* Chapter navigation and readable diagrams */
+@media screen and (max-width:850px){
+  .layout>aside:has(a){display:block;position:static;max-height:10rem;overflow:auto;
+    padding:.6rem 1rem;background:#f2f7fb;border-left:3px solid #087269;
+    margin-bottom:1.4rem;scrollbar-gutter:stable}
+  .layout>aside a{padding:.45rem 0;margin:0;line-height:1.45;text-decoration:underline}
+  nav a{padding:.35rem 0}
+}
+.diagram-view{overflow-x:auto;max-width:100%;background:white;border:1px solid #cbd8e2}
+.diagram-view img{width:var(--drawing);max-width:none;min-width:0;margin:0 auto;height:auto}
+.diagram-caption{font-size:.9rem;color:#3f5872;margin:1rem 0 .5rem}
+.diagram-view:focus-visible,aside a:focus-visible,pre:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media print{.diagram-view img{max-width:100%}.diagram-caption{display:none}}

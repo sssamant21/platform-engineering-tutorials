@@ -20,7 +20,7 @@
 </ol>
 <h2 id="2-architecture-and-fault-domains">2. Architecture and fault domains</h2>
 <p>Use the Pod's actual claim reference to decide which events matter. A second Pending claim in the same namespace can be unrelated.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow11.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<p class="diagram-caption"><a href="../flow11.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:877px"><img alt="Flowchart. Expand the diagram source for a text description." src="../flow11.svg"/></div><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
   A[Unavailable workload] --&gt; B{Referenced claim Bound?}
   B --&gt;|No| C[Inspect provisioning and consumer placement]
   B --&gt;|Yes| D{Pod assigned a node?}

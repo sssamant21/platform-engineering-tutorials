@@ -19,7 +19,7 @@
 </ol>
 <h2 id="2-architecture">2. Architecture</h2>
 <p>DNS resolves the hostname before the connection. The diagram separates live traffic from the controller's configuration work.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow5.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<p class="diagram-caption"><a href="../flow5.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:586px"><img alt="Flowchart. Expand the diagram source for a text description." src="../flow5.svg"/></div><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
   A[Client] --&gt; B[Edge proxy or load balancer]
   B --&gt; C[Ready backend]
   R[Ingress or Gateway and HTTPRoute] -. desired routes .-&gt; D[Controller]

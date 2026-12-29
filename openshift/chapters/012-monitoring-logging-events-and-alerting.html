@@ -167,7 +167,15 @@
     }
     .display.math{display: block; text-align: center; margin: 0.5rem auto;}
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1 id="chapter-012--monitoring-logs-events-and-alerting">Chapter 012 —
@@ -212,7 +220,7 @@ its installed components and whether the project is excluded before
 treating missing workload metrics as a fault. Configure the stack
 through its supported interfaces, not directly edited Operator-managed
 deployments.</p>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Signal</th>
@@ -337,7 +345,7 @@ actual target from inventory. Start with an instant/table query or a
 short interval; avoid wide high-cardinality or all-cluster queries.
 These are illustrative PromQL expressions, not a guarantee of exporter
 names/labels:</p>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Query or signal</th>
@@ -368,7 +376,7 @@ error ratio; if the denominator is zero or evidence is missing, do not
 treat the ratio as zero or success. Compare actual request volume, time
 window and known deployment events. A quiet alert list, single scrape
 result or green dashboard cannot certify an SLO.</p>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Owner</th>
@@ -478,5 +486,5 @@ href="https://prometheus.io/docs/tutorials/understanding_metric_types/">Promethe
 <li><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b/kubernetes/README.md">Kubernetes fundamentals in this
 repository</a></li>
 </ul>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="011-olm-addon-operators-and-machineconfig.html">← Previous 011</a><a href="../index.html">All chapters</a><a href="013-capacity-resource-pressure-and-autoscaling.html">Next 013 →</a></nav></body>
 </html>

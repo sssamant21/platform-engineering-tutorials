@@ -31,7 +31,7 @@
 </ul>
 <p>A green pipeline alone is <strong>not</strong> the acceptance criterion: you must show that deliberate failures are detected, enforced and recovered.</p>
 <h2 id="2-reference-architecture">2. Reference architecture</h2>
-<figure><img src="../flow-020-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+<figure><p class="diagram-caption"><a href="../flow-020-1.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:626px"><img src="../flow-020-1.svg" alt="Flowchart with text equivalent below"></div><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
     P["MR or default-branch push"] --&gt; L["Lint"]
     P --&gt; R["Repository policy"]
     P --&gt; S["Security sentinel"]

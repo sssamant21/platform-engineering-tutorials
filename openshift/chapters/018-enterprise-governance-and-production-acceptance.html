@@ -168,7 +168,15 @@ Acceptance</title>
     }
     .display.math{display: block; text-align: center; margin: 0.5rem auto;}
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1
@@ -207,7 +215,7 @@ rights (15 minutes)</h2>
 default. Record named primary and deputy, on-call coverage, escalation
 deadline, delegation and approval boundaries in the service catalog.
 Distinguish responsibility to execute from authority to accept risk.</p>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Domain</th>
@@ -354,7 +362,7 @@ records is insufficient.</p>
 <h2
 id="production-acceptance-and-publication-are-different-10-minutes">Production
 acceptance and publication are different (10 minutes)</h2>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Gate</th>
@@ -524,5 +532,5 @@ Hat OpenShift 4.22 monitoring stack</a></li>
 <li><a href="../MASTER-PLAN.html">Track master plan</a> · <a
 href="../PROGRESS-TRACKER.html">Progress tracker</a></li>
 </ul>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="017-stateful-services-ha-and-data-safety.html">← Previous 017</a><a href="../index.html">All chapters</a></nav></body>
 </html>

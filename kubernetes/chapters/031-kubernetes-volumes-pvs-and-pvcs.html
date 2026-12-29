@@ -20,7 +20,7 @@
 </ol>
 <h2 id="2-storage-architecture">2. Storage architecture</h2>
 <p>Follow a filesystem mount from the container to its backing storage.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow7.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<p class="diagram-caption"><a href="../flow7.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:743px"><img alt="Flowchart. Expand the diagram source for a text description." src="../flow7.svg"/></div><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
   A[Container mount at /data] --&gt; B[Named Pod volume]
   B --&gt;|Ephemeral| C[emptyDir for this Pod UID]
   B --&gt;|Persistent| D[PVC in Pod namespace]

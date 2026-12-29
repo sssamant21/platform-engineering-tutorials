@@ -14,7 +14,7 @@
 </ol>
 <h2 id="2-architecture-overview">2. Architecture overview</h2>
 <p>Imagine that the API accepts a request for two web replicas, yet neither Pod has started. Which component should you investigate? First find the last change recorded in the API. Each component reads the state it needs and writes back the result of its work.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow1.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<p class="diagram-caption"><a href="../flow1.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:973px"><img alt="Flowchart. Expand the diagram source for a text description." src="../flow1.svg"/></div><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
     Client["kubectl or CI"] --&gt;|Submits desired state| API["API server"]
     API &lt;--&gt;|Reads and persists state| DB["etcd"]
     Controllers["Controllers"] &lt;--&gt;|Watch and reconcile objects| API

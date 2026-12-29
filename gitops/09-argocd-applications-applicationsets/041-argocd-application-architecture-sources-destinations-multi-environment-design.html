@@ -31,7 +31,7 @@
 <li>Diagnose source, destination, render and reconciliation failures.</li>
 </ol>
 <h2 id="2-enterprise-architecture">2. Enterprise architecture</h2>
-<figure><img src="../flow-041-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+<figure><p class="diagram-caption"><a href="../flow-041-1.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:651px"><img src="../flow-041-1.svg" alt="Flowchart with text equivalent below"></div><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
   CI[GitLab CI] --&gt;|Publish signed image| R[OCI registry]
   CI --&gt;|Propose digest| G[Reviewed GitOps repository]
   G --&gt;|Chart and overlays| RS[Argo CD repo-server]

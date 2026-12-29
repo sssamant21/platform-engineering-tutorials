@@ -232,7 +232,15 @@ Architecture</title>
     code span.vs { color: #4070a0; } /* VerbatimString */
     code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1
@@ -280,7 +288,7 @@ nodes host components that implement cluster state and reconciliation.
 Worker nodes run scheduled workloads. Compact, single-node,
 hosted-control-plane and provider-managed topologies differ; <strong>do
 not assume a three-control-plane / three-worker deployment</strong>.</p>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Component</th>
@@ -367,7 +375,7 @@ mapping and sanitized aggregate counts. Role labels describe configured
 roles, not proof of placement. For named runtime information, substitute
 the same approved node in both commands; run the second only when the
 permission check returns exact <code>yes</code> and exit 0.</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get nodes/example-node</span>
+<div class="sourceCode" id="cb1"><pre tabindex="0" class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get nodes/example-node</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get nodes example-node <span class="at">-o</span> <span class="st">&#39;custom-columns=NAME:.metadata.name,OS:.status.nodeInfo.osImage,RUNTIME:.status.nodeInfo.containerRuntimeVersion,KUBELET:.status.nodeInfo.kubeletVersion,KERNEL:.status.nodeInfo.kernelVersion&#39;</span></span></code></pre></div>
 <p>The <a
 href="../labs/016-incident-read-only-triage.html#platform-and-compute-follow-up">named
@@ -443,7 +451,7 @@ configuration has converged. Conversely, a temporarily
 <code>UPDATING</code> pool may be normal during a rollout.</p>
 <h2 id="7-failure-patterns-and-safe-responses">7. Failure patterns and
 safe responses</h2>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Symptom</th>
@@ -521,5 +529,5 @@ Hat OCP 4.22 documentation</a></li>
 href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/node_apis/node-v1">OCP
 4.22 Node API (nodeInfo fields)</a></li>
 </ul>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="002-ocp-cli-console-and-access.html">← Previous 002</a><a href="../index.html">All chapters</a><a href="004-cluster-operators-cvo-and-update-state.html">Next 004 →</a></nav></body>
 </html>

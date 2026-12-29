@@ -232,7 +232,15 @@ Ingress</title>
     code span.vs { color: #4070a0; } /* VerbatimString */
     code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1
@@ -264,7 +272,7 @@ when application, platform or network teams own remediation.</p>
 <h2 id="1-architecture-and-traffic-flow">1. Architecture and traffic
 flow</h2>
 <p>For an externally exposed HTTP application, the common path is:</p>
-<pre class="text"><code>Client -&gt; external DNS -&gt; load balancer / ingress VIP
+<pre tabindex="0" class="text"><code>Client -&gt; external DNS -&gt; load balancer / ingress VIP
        -&gt; OpenShift router (Ingress Controller)
        -&gt; router selects backend endpoint for Route&#39;s target Service -&gt; application pod
           (Route, Service and endpoint objects inform configuration; not packet hops)</code></pre>
@@ -317,7 +325,7 @@ Cluster networking and Operator health (if authorized)</h2>
 exact authorization and independent target verification. Use the
 approved controller name; the IngressController API objects are in the
 <code>openshift-ingress-operator</code> namespace.</p>
-<div class="sourceCode" id="cb2"><pre
+<div class="sourceCode" id="cb2"><pre tabindex="0"
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get network.config.openshift.io/cluster</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get network.config.openshift.io cluster <span class="at">-o</span> custom-columns=<span class="st">&#39;CONFIGURED:.spec.networkType,OBSERVED:.status.networkType&#39;</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -405,7 +413,7 @@ healthy router or endpoint in one zone does not prove all paths
 work.</p>
 <h2 id="5-failure-patterns-and-evidence">5. Failure patterns and
 evidence</h2>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Symptom</th>
@@ -530,5 +538,5 @@ fundamentals</a></p></li>
 href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/routes">OCP
 4.22 Routes and TLS termination</a></p></li>
 </ul>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="008-persistent-storage-pv-pvc-storageclass-and-csi.html">← Previous 008</a><a href="../index.html">All chapters</a><a href="010-authentication-rbac-scc-and-serviceaccounts.html">Next 010 →</a></nav></body>
 </html>

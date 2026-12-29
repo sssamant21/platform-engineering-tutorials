@@ -19,7 +19,7 @@
 </ol>
 <h2 id="2-architecture">2. Architecture</h2>
 <p>Follow a dynamically provisioned filesystem volume through two stages. The first creates and binds storage. The second makes it usable by a specific Pod.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow8.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<p class="diagram-caption"><a href="../flow8.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:551px"><img alt="Flowchart. Expand the diagram source for a text description." src="../flow8.svg"/></div><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
   C[PVC and StorageClass] --&gt; P[External provisioner]
   S[Scheduler selects a candidate node] -. delayed binding .-&gt; P
   P --&gt; D[CSI controller creates volume]

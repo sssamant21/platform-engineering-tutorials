@@ -231,7 +231,15 @@
     code span.vs { color: #4070a0; } /* VerbatimString */
     code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1 id="chapter-001--openshift-architecture-and-cluster-health">Chapter
@@ -259,7 +267,7 @@ permissions, or tabletop-only review.</p>
 <h2 id="1-openshift-architecture">1. OpenShift architecture</h2>
 <p>OpenShift is a supported Kubernetes distribution with a coordinated
 platform lifecycle. Core components include:</p>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Component</th>
@@ -339,7 +347,7 @@ context, HTTPS endpoint, principal and version. Stop on mismatch or
 failure. Use an authorized isolated lab target. Read only after the
 exact permission check returns exit 0 and <code>yes</code>. Denial or
 failure is an evidence gap.</p>
-<div class="sourceCode" id="cb1"><pre
+<div class="sourceCode" id="cb1"><pre tabindex="0"
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> version <span class="at">--client</span></span></code></pre></div>
 <p>Use interactive login only against an independently approved HTTPS
 endpoint; never disable TLS verification. A named object needs
@@ -351,7 +359,7 @@ perform secondary reads.</p>
 <h2 id="3-read-only-cluster-audit">3. Read-only cluster audit</h2>
 <p>For a first example, enter the permission check separately; continue
 only if it returns exit 0 and <code>yes</code>.</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get clusterversions.config.openshift.io/version</span>
+<div class="sourceCode" id="cb2"><pre tabindex="0" class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get clusterversions.config.openshift.io/version</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get clusterversions.config.openshift.io version <span class="at">-o</span> <span class="st">&#39;custom-columns=GEN:.metadata.generation,OBSERVED:.status.observedGeneration,DESIRED:.status.desired.version&#39;</span></span></code></pre></div>
 <p>The desired release is the reconciliation target, not proof that an
 update completed. Compare generation and observed generation; establish
@@ -371,7 +379,7 @@ every namespace. A projection reduces displayed fields, not API
 privileges; retain output only in approved evidence storage. A denied or
 missing check is unknown, never healthy.</p>
 <h2 id="4-interpretation-checklist">4. Interpretation checklist</h2>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Signal</th>
@@ -471,5 +479,5 @@ health troubleshooting</a></li>
 href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes">Overview
 of nodes</a></li>
 </ul>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="../index.html">All chapters</a><a href="002-ocp-cli-console-and-access.html">Next 002 →</a></nav></body>
 </html>

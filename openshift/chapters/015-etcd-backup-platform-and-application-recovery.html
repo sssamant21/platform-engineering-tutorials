@@ -168,7 +168,15 @@ Data Protection</title>
     }
     .display.math{display: block; text-align: center; margin: 0.5rem auto;}
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1
@@ -223,7 +231,7 @@ dedicated documented recovery path. Hosted or managed control planes can
 require provider-owned recovery rather than tenant-run etcd
 operations.</p>
 <h3 id="protection-layers-and-owners">Protection layers and owners</h3>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Layer</th>
@@ -352,7 +360,7 @@ diagnosed independently; an unavailable API alone does not prove quorum
 loss. Determine which recovery branch applies with Platform and Red
 Hat/provider Support <strong>before</strong> selecting the execution
 procedure:</p>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Evidence or topology</th>
@@ -583,5 +591,5 @@ repository</a></li>
 href="../labs/015-recovery-read-only-readiness-audit.html">Lab 015</a> and
 <a href="../runbooks/etcd-backup-recovery-readiness-triage.html">Recovery
 readiness runbook</a>.</p>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="014-upgrade-planning-gates-and-post-checks.html">← Previous 014</a><a href="../index.html">All chapters</a><a href="016-incident-response-and-cluster-failure-triage.html">Next 016 →</a></nav></body>
 </html>

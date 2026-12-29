@@ -168,7 +168,15 @@ Workload Lifecycle</title>
     }
     .display.math{display: block; text-align: center; margin: 0.5rem auto;}
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1
@@ -284,7 +292,7 @@ names) → inspect Deployment/ReplicaSet/Pods → check rollout and events →
 remove only resources demonstrably created by this run (record and
 compare UIDs) → verify cleanup.</p>
 <h2 id="5-troubleshooting">5. Troubleshooting</h2>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Symptom</th>
@@ -362,5 +370,5 @@ with projects</a></p></li>
 href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/security_and_compliance/seccomp-profiles">OCP
 4.22 seccomp profiles</a></p></li>
 </ul>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="005-machine-api-machinesets-and-node-operations.html">← Previous 005</a><a href="../index.html">All chapters</a><a href="007-projects-quotas-limitranges-and-multitenancy.html">Next 007 →</a></nav></body>
 </html>

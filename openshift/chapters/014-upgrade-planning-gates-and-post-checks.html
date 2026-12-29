@@ -232,7 +232,15 @@ Post-Checks</title>
     code span.vs { color: #4070a0; } /* VerbatimString */
     code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1
@@ -277,7 +285,7 @@ payload transition and a node-pool rollout are different observations;
 neither alone proves application availability.</p>
 <h3 id="choose-a-supported-update-path">Choose a supported update
 path</h3>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Strategy</th>
@@ -436,7 +444,7 @@ decision is not a perpetual approval.</p>
 interpretation (synthetic API excerpt)</h3>
 <p>The numbers below are fictional release examples for interpreting
 fields, not a graph recommendation or a complete API object.</p>
-<div class="sourceCode" id="cb1"><pre
+<div class="sourceCode" id="cb1"><pre tabindex="0"
 class="sourceCode json"><code class="sourceCode json"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;metadata&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;generation&quot;</span><span class="fu">:</span> <span class="dv">7</span><span class="fu">},</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;status&quot;</span><span class="fu">:</span> <span class="fu">{</span></span>
@@ -594,5 +602,5 @@ href="https://docs.redhat.com/de/documentation/openshift_container_platform/4.22
 and offline syntax/structure review; live execution and independent
 approval remain pending. Check current official support guidance at
 change time; this draft is not an upgrade authorization.</p>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="013-capacity-resource-pressure-and-autoscaling.html">← Previous 013</a><a href="../index.html">All chapters</a><a href="015-etcd-backup-platform-and-application-recovery.html">Next 015 →</a></nav></body>
 </html>

@@ -29,7 +29,7 @@
 <li>Recover through a reviewed GitOps revert and validate application SLOs.</li>
 </ol>
 <h2 id="2-platform-architecture">2. Platform architecture</h2>
-<figure><img src="../flow-026-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+<figure><p class="diagram-caption"><a href="../flow-026-1.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:445px"><img src="../flow-026-1.svg" alt="Flowchart with text equivalent below"></div><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
     A["Protected GitLab build"] --&gt; B["Verified image digest and evidence"]
     B --&gt; C["Reviewed GitOps change"]
     C --&gt; D["Argo CD Application per namespace"]

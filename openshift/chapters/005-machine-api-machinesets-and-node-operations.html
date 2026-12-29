@@ -232,7 +232,15 @@ Operations</title>
     code span.vs { color: #4070a0; } /* VerbatimString */
     code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1
@@ -277,7 +285,7 @@ nodes. On user-provisioned infrastructure, bare-metal or other
 configurations, machinesets might be absent or managed differently.
 <strong>Never infer that a Node is safe to delete because no Machine
 object matches it.</strong></p>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Object</th>
@@ -348,7 +356,7 @@ policy/remediation evidence when necessary.</p>
 <p>For one approved Machine, substitute its name in both commands.
 Execute the second only after exit 0 and <code>yes</code> from the
 first.</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get machines.machine.openshift.io/example-machine <span class="at">-n</span> openshift-machine-api</span>
+<div class="sourceCode" id="cb1"><pre tabindex="0" class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get machines.machine.openshift.io/example-machine <span class="at">-n</span> openshift-machine-api</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get machines.machine.openshift.io example-machine <span class="at">-n</span> openshift-machine-api <span class="at">-o</span> <span class="st">&#39;custom-columns=NAME:.metadata.name,UID:.metadata.uid,PHASE:.status.phase,NODE:.status.nodeRef.name&#39;</span></span></code></pre></div>
 <p>Map the Machine's node reference to a separately authorized Node
 read; resource names need not match. A missing reference can mean the
@@ -364,7 +372,7 @@ contain infrastructure identifiers: store them privately and sanitize
 conclusions. Request any more sensitive provider or remediation evidence
 through its accountable owner.</p>
 <h2 id="4-diagnose-discrepancies">4. Diagnose discrepancies</h2>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Symptom</th>
@@ -435,7 +443,7 @@ and escalation contacts.</li>
 </ol>
 <p><strong>Reference only — do not execute without
 approval:</strong></p>
-<div class="sourceCode" id="cb2"><pre
+<div class="sourceCode" id="cb2"><pre tabindex="0"
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># STATE-CHANGING EXAMPLES — NOT PART OF THIS LAB</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># oc adm cordon &lt;node-name&gt;</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># oc adm drain &lt;node-name&gt; --ignore-daemonsets</span></span>
@@ -470,5 +478,5 @@ href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22
 href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/machine-config-index">OpenShift
 4.22: Machine Config Operator</a></li>
 </ul>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="004-cluster-operators-cvo-and-update-state.html">← Previous 004</a><a href="../index.html">All chapters</a><a href="006-projects-pods-deployments-and-workload-lifecycle.html">Next 006 →</a></nav></body>
 </html>

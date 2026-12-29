@@ -20,7 +20,7 @@
 </ol>
 <h2 id="2-security-architecture-and-limits">2. Security architecture and limits</h2>
 <p>For each new Pod-to-Pod TCP connection, evaluate two independent questions.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow6.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<p class="diagram-caption"><a href="../flow6.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:432px"><img alt="Flowchart. Expand the diagram source for a text description." src="../flow6.svg"/></div><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
   A[New connection] --&gt; B{Source egress permits it?}
   B --&gt;|No| C[Blocked]
   B --&gt;|Yes| D{Destination ingress permits it?}

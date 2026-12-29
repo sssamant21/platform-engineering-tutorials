@@ -20,7 +20,7 @@
 </ol>
 <h2 id="2-lifecycle-architecture">2. Lifecycle architecture</h2>
 <p>Three operations can start with the same bound claim. Each has a different success criterion.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow10.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<p class="diagram-caption"><a href="../flow10.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:1069px"><img alt="Flowchart. Expand the diagram source for a text description." src="../flow10.svg"/></div><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
   A[Source PVC] --&gt; B[Increase requested capacity]
   B --&gt; C[CSI expansion and filesystem growth]
   A --&gt; D[VolumeSnapshot]

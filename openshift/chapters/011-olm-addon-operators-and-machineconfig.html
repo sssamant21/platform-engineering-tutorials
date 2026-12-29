@@ -168,7 +168,15 @@ MachineConfig</title>
     }
     .display.math{display: block; text-align: center; margin: 0.5rem auto;}
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1
@@ -201,7 +209,7 @@ permissions where granted. Use the approved target gate below; do not
 expose kubeconfig contents or tokens.</p>
 <h2 id="lifecycle-models-and-failure-domains">Lifecycle models and
 failure domains</h2>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Model</th>
@@ -348,7 +356,7 @@ full CR YAML, embedded InstallPlan manifests, MachineConfig file
 contents and token-bearing logs. Selected output is not field-level
 RBAC.</p>
 <h2 id="diagnostic-decision-points">Diagnostic decision points</h2>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Observation</th>
@@ -463,5 +471,5 @@ configuration</a></p></li>
 href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/extensions/architecture">OCP
 4.22 OLM v1 extension architecture</a></p></li>
 </ul>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="010-authentication-rbac-scc-and-serviceaccounts.html">← Previous 010</a><a href="../index.html">All chapters</a><a href="012-monitoring-logging-events-and-alerting.html">Next 012 →</a></nav></body>
 </html>

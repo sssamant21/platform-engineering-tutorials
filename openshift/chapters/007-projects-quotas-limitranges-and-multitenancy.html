@@ -232,7 +232,15 @@ and Multitenancy</title>
     code span.vs { color: #4070a0; } /* VerbatimString */
     code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1
@@ -278,7 +286,7 @@ center, environment classification, support contact, data
 classification, SLO, access review schedule, approved image sources, and
 retention/backup responsibility. Project labels are useful for
 inventory, but labels alone do not enforce network or data security.</p>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Control</th>
@@ -377,7 +385,7 @@ selected fields and sanitized owner handoffs.</p>
 limit ranges</h2>
 <p>Example <em>illustrative</em> ResourceQuota for a disposable project
 (not an instruction to apply in production):</p>
-<div class="sourceCode" id="cb1"><pre
+<div class="sourceCode" id="cb1"><pre tabindex="0"
 class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">apiVersion</span><span class="kw">:</span><span class="at"> v1</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">kind</span><span class="kw">:</span><span class="at"> ResourceQuota</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">metadata</span><span class="kw">:</span></span>
@@ -390,7 +398,7 @@ class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb1-1"><a href="
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">limits.memory</span><span class="kw">:</span><span class="at"> 8Gi</span></span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">pods</span><span class="kw">:</span><span class="at"> </span><span class="st">&quot;10&quot;</span></span></code></pre></div>
 <p>Example <em>illustrative</em> LimitRange:</p>
-<div class="sourceCode" id="cb2"><pre
+<div class="sourceCode" id="cb2"><pre tabindex="0"
 class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">apiVersion</span><span class="kw">:</span><span class="at"> v1</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="fu">kind</span><span class="kw">:</span><span class="at"> LimitRange</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="fu">metadata</span><span class="kw">:</span></span>
@@ -438,14 +446,14 @@ and cleanup are outside this lab. Use
 to avoid updating existing objects. Never change quota or LimitRange in
 a production project merely to unblock a workload.</p>
 <p><strong>Example RBAC prechecks:</strong></p>
-<div class="sourceCode" id="cb3"><pre
+<div class="sourceCode" id="cb3"><pre tabindex="0"
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i create resourcequotas <span class="at">-n</span> <span class="op">&lt;</span>training-project<span class="op">&gt;</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i create limitranges <span class="at">-n</span> <span class="op">&lt;</span>training-project<span class="op">&gt;</span></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get resourcequotas/training-compute-budget <span class="at">-n</span> <span class="op">&lt;</span>training-project<span class="op">&gt;</span></span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get limitranges/training-container-bounds <span class="at">-n</span> <span class="op">&lt;</span>training-project<span class="op">&gt;</span></span></code></pre></div>
 <p>Permission checks do not replace change approval.</p>
 <h2 id="5-common-incidents">5. Common incidents</h2>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Symptom</th>
@@ -532,5 +540,5 @@ href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22
 href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/schedule_and_quota_apis/schedule-and-quota-apis">OCP
 4.22 Schedule and quota API reference</a></p></li>
 </ul>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="006-projects-pods-deployments-and-workload-lifecycle.html">← Previous 006</a><a href="../index.html">All chapters</a><a href="008-persistent-storage-pv-pvc-storageclass-and-csi.html">Next 008 →</a></nav></body>
 </html>

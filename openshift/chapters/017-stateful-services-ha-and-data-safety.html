@@ -168,7 +168,15 @@ Safety</title>
     }
     .display.math{display: block; text-align: center; margin: 0.5rem auto;}
   </style>
-<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style>
+<style>
+.chapter-links{border-top:1px solid #bbc8d4;margin-top:2em;padding-top:1em;
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8em}
+.chapter-links a{padding:.5em 0}
+pre:focus-visible,table:focus-visible{outline:3px solid #00766f;outline-offset:-3px}
+@media screen and (max-width:600px){body{font-size:1rem}nav a{line-height:2}}
+</style>
+</head>
 <body>
 <nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
 <h1
@@ -218,7 +226,7 @@ with OCP 4.22 and the CSI driver before choosing procedures.
 Operator-managed custom resources are the intended configuration
 interface; direct generated StatefulSet edits may be overwritten or
 violate the vendor's reconciliation design.</p>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Layer</th>
@@ -265,7 +273,7 @@ discovery or proxy. A stable ordinal such as 0 does not inherently
 identify the primary.</p>
 <h3 id="database-specific-availability-checks">Database-specific
 availability checks</h3>
-<table>
+<table tabindex="0">
 <thead>
 <tr class="header">
 <th>Workload</th>
@@ -509,5 +517,5 @@ Sentinel</a> and <a
 href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis
 Cluster</a>.</li>
 </ul>
-</body>
+<nav class="chapter-links" aria-label="Chapters"><a href="016-incident-response-and-cluster-failure-triage.html">← Previous 016</a><a href="../index.html">All chapters</a><a href="018-enterprise-governance-and-production-acceptance.html">Next 018 →</a></nav></body>
 </html>

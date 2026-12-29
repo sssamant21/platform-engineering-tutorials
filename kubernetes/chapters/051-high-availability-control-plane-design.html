@@ -20,7 +20,7 @@
 </ol>
 <h2 id="2-how-requests-reach-cluster-state">2. How requests reach cluster state</h2>
 <p>A stable endpoint gives clients one address even as API server instances change. The address can be backed by redundant load balancers. One DNS name alone says nothing about how many independent paths serve it.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow14.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<p class="diagram-caption"><a href="../flow14.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:517px"><img alt="Flowchart. Expand the diagram source for a text description." src="../flow14.svg"/></div><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
     Clients["Operators and kubelets"] --&gt; LB["Stable API endpoint"]
     LB --&gt; A["API server A"]
     LB --&gt; B["API server B"]

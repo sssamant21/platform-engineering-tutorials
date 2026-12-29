@@ -20,7 +20,7 @@
 </ol>
 <h2 id="2-dynamic-provisioning-architecture">2. Dynamic provisioning architecture</h2>
 <p>A PVC can bind to existing storage or trigger provisioning. Check which happened before attributing a successful mount to the provisioner.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow9.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<p class="diagram-caption"><a href="../flow9.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:386px"><img alt="Flowchart. Expand the diagram source for a text description." src="../flow9.svg"/></div><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
   A[PVC requests a class and access mode] --&gt; B{Binding mode}
   B --&gt;|Immediate| C[Match or provision storage]
   B --&gt;|WaitForFirstConsumer| D[Scheduler considers consumer placement]

@@ -16,7 +16,7 @@
 </ol>
 <h2 id="2-scheduler-architecture">2. Scheduler architecture</h2>
 <p>A scheduling attempt has two cycles. The scheduling cycle selects a node. The binding cycle commits the assignment through the API. In the normal single-Pod path, scheduling cycles run serially within a scheduler, while binding cycles can overlap.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow2.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<p class="diagram-caption"><a href="../flow2.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:793px"><img alt="Flowchart. Expand the diagram source for a text description." src="../flow2.svg"/></div><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
     Q["Eligible queued Pod"] --&gt; F["PreFilter and Filter"]
     F --&gt; D{"Any feasible node?"}
     D --&gt;|No| P["PostFilter, possible preemption"]

@@ -21,7 +21,7 @@
 </ol>
 <h2 id="2-dns-architecture">2. DNS architecture</h2>
 <p>A typical Linux Pod uses its resolver settings to choose a DNS server. This diagram shows a query after a local cache miss. The dashed arrow represents a background watch.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow4.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<p class="diagram-caption"><a href="../flow4.svg">Open diagram</a> · Scroll sideways if needed.</p><div class="diagram-view" tabindex="0" role="region" aria-label="Flowchart" style="--drawing:642px"><img alt="Flowchart. Expand the diagram source for a text description." src="../flow4.svg"/></div><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
   A[Application resolver] --&gt; B[Configured nameserver]
   B --&gt;|Direct or via node cache| C[CoreDNS]
   C --&gt;|Cached response| D[Return answer]
