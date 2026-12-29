@@ -113,9 +113,22 @@ if (!$bsl) { throw 'Storage location required' }
 $location = kubectl --context $lab -n $vns get backupstoragelocations.velero.io $bsl -o json
 if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect backup location' }
 $location = $location | ConvertFrom-Json
-if ($location.status.phase -ne 'Available' -or $location.spec.accessMode -eq 'ReadOnly') { throw 'Check backup storage' }
+if (!$location.metadata.uid -or $location.metadata.deletionTimestamp -or $location.status.phase -ne 'Available' -or
+    ($location.spec.accessMode -and $location.spec.accessMode -cne 'ReadWrite')) { throw 'Check backup storage' }
 $location.status.lastValidationTime
+function Confirm-Ch073Store {
+    $raw = kubectl --context $lab -n $vns get backupstoragelocations.velero.io $bsl -o json
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot recheck storage' }
+    $store = $raw | ConvertFrom-Json -ErrorAction Stop
+    if (!$location.metadata.generation -or $store.metadata.uid -cne $location.metadata.uid -or
+        $store.metadata.generation -ne $location.metadata.generation -or $store.metadata.deletionTimestamp -or
+        $store.status.phase -ne 'Available' -or ($store.spec.accessMode -and $store.spec.accessMode -cne 'ReadWrite')) {
+        throw 'Backup storage changed or unavailable'
+    }
+}
 ```
+
+Review the last validation time against the configured validation interval. A location can retain its UID when the bucket or prefix changes. Recheck the configuration generation before each submission and verify the credentials and object access separately.
 
 The following inventory is optional. A Velero VolumeSnapshotLocation configures provider snapshot plugins. CSI integration uses Kubernetes VolumeSnapshotClass objects for the matching driver. Neither is a prerequisite for the FSB exercise.
 
@@ -250,7 +263,7 @@ function Wait-Ch073Job([string]$Resource, [string]$Name, [string]$ExpectedUid) {
         }
         $phase = $job.status.phase
         if ($phase -eq 'Completed') {
-            if ($job.status.errors -gt 0 -or $job.status.warnings -gt 0) { throw 'Review warnings or errors before proceeding' }
+            if (!$job.status.completionTimestamp -or $job.status.errors -gt 0 -or $job.status.warnings -gt 0) { throw 'Review completion time, warnings and errors before proceeding' }
             return $job
         }
         if ($phase -match '^(FailedValidation|Failed|PartiallyFailed|Deleting|Canceled|Cancelled)$') { throw "Inspect $Name in phase $phase" }
@@ -276,6 +289,7 @@ $backupRequest = @{
         defaultVolumesToFsBackup = $false
     }
 }
+Confirm-Ch073Store
 $backupUid = $backupRequest | ConvertTo-Json -Depth 8 | kubectl --context $lab -n $vns create -f '-' -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0) { throw 'Backup submission failed' }
 $backupResult = Wait-Ch073Job 'backups.velero.io' $backup $backupUid
@@ -325,6 +339,9 @@ Use the original session and approved backup. Check for a target immediately bef
 
 ```powershell
 $verifiedBackup = Wait-Ch073Job 'backups.velero.io' $backup $backupUid
+if ($verifiedBackup.spec.storageLocation -cne $bsl -or ($verifiedBackup.spec.includedNamespaces -join ',') -cne $src) {
+    throw 'Unexpected backup location or scope'
+}
 if (!$verifiedBackup.status.expiration -or [DateTimeOffset]$verifiedBackup.status.expiration -le [DateTimeOffset]::UtcNow) {
     throw 'Missing expiry or expired backup'
 }
@@ -340,6 +357,7 @@ $restoreRequest = @{
         namespaceMapping = @{'ch073-source'='ch073-restore'}
     }
 }
+Confirm-Ch073Store
 $restoreUid = $restoreRequest | ConvertTo-Json -Depth 8 | kubectl --context $lab -n $vns create -f '-' -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0) { throw 'Restore submission failed' }
 $restoreResult = Wait-Ch073Job 'restores.velero.io' $restore $restoreUid

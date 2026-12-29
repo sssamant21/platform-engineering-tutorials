@@ -251,10 +251,15 @@ function Confirm-Ch078Lab {
     if (!$labUid -or $liveUid -cne $labUid) { throw 'Namespace changed' }
 }
 Confirm-Ch078Lab
-Invoke-Ch078 -n ch078 create '--dry-run=server' -f .\ch078-service.yaml
 $ids = @{}
 function New-Ch078Resources($file, $names) {
     Confirm-Ch078Lab
+    $reviewed = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
+    Invoke-Ch078 -n ch078 create '--dry-run=server' -f $file
+    Confirm-Ch078Lab
+    if (!$reviewed -or (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -cne $reviewed) {
+        throw 'Manifest changed during admission preview'
+    }
     $records = Invoke-Ch078 -n ch078 create -f $file -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
     $seen = @{}
     foreach ($entry in (($records -join '') -split ';')) {
@@ -446,7 +451,6 @@ Confirm-Ch078Lab
 $scName = 'approved-gp3'
 $sc = Invoke-Ch078 get storageclass $scName -o json | ConvertFrom-Json
 if ($sc.provisioner -ne 'ebs.csi.aws.com' -or $sc.volumeBindingMode -ne 'WaitForFirstConsumer' -or $sc.reclaimPolicy -ne 'Delete' -or $sc.parameters.type -ne 'gp3' -or $sc.parameters.encrypted -ne 'true') { throw 'Review storage class' }
-Invoke-Ch078 -n ch078 create '--dry-run=server' -f .\ch078-ebs-pvc.yaml
 New-Ch078Resources '.\ch078-ebs-pvc.yaml' @('pvc/ebs-test','pod/ebs-writer')
 Invoke-Ch078 -n ch078 get 'pvc,pods' -o wide
 Invoke-Ch078 -n ch078 describe pvc ebs-test
@@ -464,7 +468,7 @@ $rawDisk = aws ec2 describe-volumes --volume-ids $volume @awsOptions --output js
 if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect EBS volume' }
 $volumes = @(($rawDisk | ConvertFrom-Json -ErrorAction Stop).Volumes)
 if ($volumes.Count -ne 1 -or $volumes[0].VolumeId -cne $volume -or
-    $volumes[0].Encrypted -ne $true -or $volumes[0].VolumeType -cne 'gp3') { throw 'Unexpected EBS inventory' }
+    $volumes[0].Encrypted -isnot [bool] -or !$volumes[0].Encrypted -or $volumes[0].VolumeType -cne 'gp3') { throw 'Unexpected EBS inventory' }
 $volumes[0] | Select-Object VolumeId,AvailabilityZone,VolumeType,Encrypted,State
 $marker = Invoke-Ch078 -n ch078 exec ebs-writer -c writer '--' cat /data/marker.txt
 if (@($marker).Count -ne 1 -or [string]$marker -cne 'ch078-ebs-data') { throw 'Marker mismatch' }

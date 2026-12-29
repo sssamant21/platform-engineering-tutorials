@@ -339,7 +339,10 @@ def assess(impact, points, verified, *, fenced, consistent, probes):
         gaps[name] = impact - point if point is not None else None
     within_rpo = all(gaps[k] is not None and gaps[k] <= timedelta(minutes=v)
                      for k, v in targets.items())
-    complete = all(x is True for x in (fenced, consistent, probes))
+    checks = (fenced, consistent, probes)
+    if any(x is not None and type(x) is not bool for x in checks):
+        raise ValueError("Use True, False or None for evidence")
+    complete = all(x is True for x in checks) and None not in gaps.values()
     elapsed = verified - impact if complete and verified is not None else None
     within_rto = elapsed is not None and elapsed <= timedelta(minutes=120)
     return gaps, elapsed, within_rpo and within_rto
@@ -363,7 +366,7 @@ for label, result in (("A", a), ("B", b)):
     print("Verified recovery time", elapsed if elapsed is not None else "unverified")
 ```
 
-A missing recovery stream leaves its gap unknown. Unexpected stream names require scope review before scoring. The clock helper uses a single fictional date. For multi-day drills pass full timezone-aware datetimes to `assess`. The helper converts each instant to UTC before subtraction so daylight saving transitions do not distort elapsed time. For repeated local hours, record an explicit offset. Report missed objectives separately from any approved business exception.
+A missing recovery stream leaves its gap unknown and the verified recovery time unset. Record raw elapsed time separately while evidence is incomplete. A known gap that exceeds its target still permits timing a verified recovery, but the combined result fails. Unexpected stream names require scope review before scoring. The clock helper uses a single fictional date. For multi-day drills pass full timezone-aware datetimes to `assess`. The helper converts each instant to UTC before subtraction so daylight saving transitions do not distort elapsed time. For repeated local hours, record an explicit offset. Report missed objectives separately from any approved business exception.
 
 ### Recovery critical-path table
 

@@ -59,6 +59,8 @@ function Confirm-Ch079Target {
     $caller = Invoke-Ch079Aws sts get-caller-identity | ConvertFrom-Json
     $info = Invoke-Ch079Aws eks describe-cluster --name $cluster | ConvertFrom-Json
     if ($caller.Account -cne $expectedAccount -or $caller.Arn -cne $approvedCaller -or $info.cluster.arn -cne $expectedArn -or $info.cluster.status -ne 'ACTIVE') { throw 'Check identity and cluster' }
+    if (!$kubeHash079 -or (Get-FileHash -LiteralPath $kube -Algorithm SHA256 -ErrorAction Stop).Hash -cne $kubeHash079 -or
+        !$created079 -or $info.cluster.createdAt -ne $created079) { throw 'Cluster or kubeconfig changed' }
     $url = Invoke-Ch079Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
     if (!$url -or $url -cne $info.cluster.endpoint) { throw 'Wrong API endpoint' }
 }
@@ -68,12 +70,14 @@ Invoke-Ch079Aws sts get-caller-identity
 $kube = Join-Path $HOME ("ch079-" + [guid]::NewGuid().ToString() + ".yaml")
 $ctx = 'ch079-staging'
 Invoke-Ch079Aws eks update-kubeconfig --name $cluster --kubeconfig $kube --alias $ctx
+$kubeHash079 = (Get-FileHash -LiteralPath $kube -Algorithm SHA256 -ErrorAction Stop).Hash
 function Invoke-Ch079Kube {
     kubectl --kubeconfig $kube --context $ctx @args
     if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
 }
-Confirm-Ch079Target
 $eks = (Invoke-Ch079Aws eks describe-cluster --name $cluster | ConvertFrom-Json).cluster
+$created079 = $eks.createdAt
+Confirm-Ch079Target
 $eks | Select-Object -Property @('arn','version','accessConfig','logging')
 Invoke-Ch079Kube auth whoami
 Invoke-Ch079Kube get nodes -o wide
@@ -82,6 +86,8 @@ Invoke-Ch079Kube get nodes -o wide
 **Stop:** account, cluster or Kubernetes context mismatch. The AWS CLI profile and kubeconfig exec-auth profile may differ; verify both. Do not run mutating commands in production as part of this tutorial.
 
 **Expected:** recorded AWS principal, cluster identity, version and current logging configuration.
+
+Keep the dedicated kubeconfig private and unchanged throughout this session. The checks compare the EKS creation timestamp and local file digest with the session baseline. They cannot authenticate the first download or detect a credential change outside the file. Reconfirm the approved Kubernetes identity with `kubectl auth whoami` using this file and context before writes.
 
 ## 4. Lab 2 — Inventory EKS access entries and authentication modes
 

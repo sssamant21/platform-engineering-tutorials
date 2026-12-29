@@ -179,9 +179,10 @@ function Confirm-Ch074Backup {
     $store = Get-Ch074Object $vns 'backupstoragelocations.velero.io' $bsl
     if (!$copyUid -or $live.metadata.uid -cne $copyUid -or $live.metadata.deletionTimestamp -or
         $live.spec.storageLocation -cne $bsl -or $live.status.phase -ne 'Completed' -or
-        $live.status.errors -gt 0 -or $live.status.warnings -gt 0 -or
+        !$live.status.completionTimestamp -or $live.status.errors -gt 0 -or $live.status.warnings -gt 0 -or
         !$live.status.expiration -or [DateTimeOffset]$live.status.expiration -le [DateTimeOffset]::UtcNow -or
         ($live.spec.includedNamespaces -join ',') -cne 'ch073-source' -or
+        !$location.metadata.generation -or $store.metadata.generation -ne $location.metadata.generation -or
         $store.metadata.deletionTimestamp -or $store.metadata.uid -cne $location.metadata.uid -or $store.spec.accessMode -ne 'ReadOnly' -or
         $store.status.phase -ne 'Available') { throw 'Backup or recovery location changed or expired' }
     $live.status.expiration
@@ -287,7 +288,8 @@ do {
     if ($phase -eq 'Completed') { break }
     Start-Sleep -Seconds 10
 } while ($timer.Elapsed.TotalMinutes -lt 20)
-if ($phase -ne 'Completed' -or $job.status.errors -gt 0 -or $job.status.warnings -gt 0) { throw 'Investigate restore status' }
+if ($phase -ne 'Completed' -or !$job.status.completionTimestamp -or $job.spec.backupName -cne $backup -or
+    $job.spec.namespaceMapping.'ch073-source' -cne $dst -or $job.status.errors -gt 0 -or $job.status.warnings -gt 0) { throw 'Investigate restore status' }
 ```
 
 ## 9. Lab 7 — Validate data and application readiness
