@@ -4,7 +4,40 @@
 
 Create a sharing policy for draft and published articles. Reject public access to a draft and test an unknown visibility setting.
 
+## Check article visibility
+
+```python
+from enum import Enum
+
+class Visibility(Enum):
+    PRIVATE = "private"
+    PUBLIC = "public"
+
+def allowed(state, value):
+    try:
+        visibility = Visibility(value)
+    except ValueError:
+        return False
+    return state == "published" or (state == "draft" and visibility is Visibility.PRIVATE)
+
+print(allowed("draft", "public"), allowed("published", "public"))
+print(allowed("published", "unknown"))
+```
+
+Expected output
+
+```text
+False True
+False
+```
+
+Check the visibility first so an unknown value never slips through for a published article. Try a private draft. For real approval records use verified account identifiers. The lab compares simulated names after trimming and case folding.
+
+[Python reference · enum](https://docs.python.org/3.12/library/enum.html)
+
 [Course directory](../README.md) · [Extended lab](labs/099-cloud-security-secrets-compliance-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 099/120 | Python 3.11+**
 
@@ -104,6 +137,6 @@ Bind each advisory plan to provider, scope, resource ID, action, incident ticket
 
 The [full lab](labs/099-cloud-security-secrets-compliance-sre-dbre-lab.md) includes an offline Python 3.11+ metadata-only simulator, 36 local automated tests, policy checks, rotation advisory planning, pagination, audit boundaries, incident drills, runbooks and a 100-point assessment.
 
-**Validation boundary:** Local Python syntax compilation and 36 tests passed on an equivalent implementation before publication. No real AWS, Azure, GCP or Kubernetes secret API integration, credential rotation or CI run has been performed.
+**Validation boundary:** Local Python syntax compilation and 37 tests passed on an equivalent implementation before publication. No real AWS, Azure, GCP or Kubernetes secret API integration, credential rotation or CI run has been performed.
 
 **Next proposed:** Chapter 100 — Python Cloud-Native Platform Engineering Production Capstone.

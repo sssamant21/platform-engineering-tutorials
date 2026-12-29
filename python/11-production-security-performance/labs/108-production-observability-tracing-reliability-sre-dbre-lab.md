@@ -114,4 +114,4 @@ Join a slow Python trace with PostgreSQL query/pool wait, Elasticsearch shard fa
 
 **Pass:** ≥90 points, local tests executed, correct unknown-coverage behavior, no-write evidence and reviewed production instrumentation/rollback design.
 
-**Validation:** Test source published; exact committed execution, CI, real exporters and live SLO validation pending.
+**Local checks** · 51 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

@@ -1,6 +1,6 @@
 # Chapter 100 — Cloud-Native Platform Engineering Production Capstone Lab
 
-[Project README](100/README.md) · [Python engine](100/capstone.py) · [51 automated tests](100/test_capstone.py)
+[Project README](100/README.md) · [Python engine](100/capstone.py) · [54 automated tests](100/test_capstone.py)
 
 ## Scenario
 
@@ -132,6 +132,8 @@ Bind a safe advisory action to provider, scope, resource ID, incident ticket and
 | Automated tests, simulations and runbooks | 15 |
 | **Total** | **100** |
 
-**Pass:** ≥90 points, 51 offline tests passing, no-write evidence, incident runbook review and explicit statement of missing live integration acceptance.
+**Pass:** ≥90 points, all offline tests passing, no-write evidence, incident runbook review and explicit statement of missing live integration acceptance.
 
 **Part 10 acceptance:** Theory, hands-on lab and executable project are published for Chapters 091–100. Live SDKs, CI and production readiness require separate engineering and security sign-off.
+
+**Local checks** · 54 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

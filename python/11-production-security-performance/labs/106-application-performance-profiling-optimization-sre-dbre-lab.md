@@ -115,4 +115,4 @@ Correlate application traces with PostgreSQL locks/query plans, Elasticsearch se
 
 **Pass:** ≥90 points, offline tests executed, baseline/optimized correctness preserved, explicit profiler limitations, and production change plan with SLO guardrails and rollback.
 
-**Validation:** Offline test source published; execution of exact committed revision, CI, py-spy and production workload validation pending.
+**Local checks** · 40 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

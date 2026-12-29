@@ -4,7 +4,38 @@
 
 Accept only known export formats. Test csv, json, a blank value and an unsupported format before opening any file.
 
+## Validate an export choice
+
+```python
+def export_format(value):
+    choices = ("csv", "json")
+    if value not in choices:
+        raise ValueError("Unsupported format")
+    return value
+
+for value in ["csv", "json", "", "html"]:
+    try:
+        print(export_format(value))
+    except ValueError:
+        print("rejected")
+```
+
+Expected output
+
+```text
+csv
+json
+rejected
+rejected
+```
+
+The function validates input before any file operation. Try uppercase CSV and decide whether the contract should allow it. When adding a command line, argparse can check a list of choices too.
+
+[Python reference · argparse](https://docs.python.org/3.12/library/argparse.html)
+
 [Course directory](../README.md) · [Extended lab](labs/101-production-security-secure-coding-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 11 — Production Security and Performance | Chapter 101 of 120 | Python 3.11+**
 
@@ -140,6 +171,6 @@ The [complete lab](labs/101-production-security-secure-coding-sre-dbre-lab.md) a
 
 **100-point assessment:** threat modeling (20), input/OWASP defenses (20), authn/authz and least privilege (20), dependencies/secrets (15), operational safety and incident response (15), tests and runbooks (10). Passing score ≥90 with test evidence and reviewed production limitations.
 
-**Validation boundary:** Python source and tests are published. CI, exact committed runtime execution, live identity providers and production security review remain pending.
+**Validation boundary:** Python source and tests are published. CI, live identity providers and production security review remain pending.
 
 **Next proposed:** Chapter 102 — Python Identity, Authentication and Authorization for Production Systems.

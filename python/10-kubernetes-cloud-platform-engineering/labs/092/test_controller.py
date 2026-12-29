@@ -5,6 +5,12 @@ from io import StringIO
 from controller import (CR,FINALIZER,FakeAPI,Queue,Lease,ControllerError,Transient,
                         plan,reconcile,retry_read,watch_to_queue,relist,run_queue,demo,main)
 class Tests(unittest.TestCase):
+    def test_invalid_watch(self):
+        with self.assertRaises(ControllerError):
+            watch_to_queue([None], Queue())
+        with self.assertRaises(ValueError):
+            watch_to_queue([], Queue(), max_events=True)
+
     def setUp(self):
         self.obj=CR("sre-lab","postgres-check",finalizers=[FINALIZER])
         self.api=FakeAPI([self.obj])

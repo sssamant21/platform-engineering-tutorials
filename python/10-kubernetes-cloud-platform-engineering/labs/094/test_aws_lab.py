@@ -4,6 +4,14 @@ from contextlib import redirect_stdout
 from io import StringIO
 from aws_lab import Scope,LabError,paginate,inventory,metric,capacity,cost_proxy,Change,approve,FakePages,demo,main
 class Tests(unittest.TestCase):
+    def test_empty_page_and_invalid_cursor(self):
+        data = {None: {"items": [], "next_token": "more"}, "more": {"items": [42]}}
+        self.assertEqual(paginate(data.get), [42])
+        with self.assertRaises(LabError):
+            paginate(lambda _: {"items": [], "next_token": False})
+        with self.assertRaises(LabError):
+            paginate(data.get, max_pages=True)
+
     def setUp(self):
         self.scope=Scope("123456789012","us-east-1")
         self.change=Change(self.scope,"db1","review-capacity","INC-094")

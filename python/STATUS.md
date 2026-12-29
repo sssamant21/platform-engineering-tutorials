@@ -71,7 +71,19 @@ All ten worked examples matched their expected output. The ten lab suites passed
 
 The in-memory photo planner passed eight tests, including destination collisions and a second pass after simulated moves. No user files were moved. No live cloud, cluster or production remediation operations were performed. These checks used CPython 3.12.16 on Linux. Windows and macOS remain untested.
 
-The local exercises in Chapters 091–120 are independent practice prompts. The remaining embedded lab procedures, external services, platform-specific setup, live deployments and production acceptance still need separate verification.
+### Kubernetes and cloud concepts · Chapters 091–100
+
+Ran all ten opening examples and matched their expected output. The stock report passed eight tests. The ten optional lab suites passed 385 tests. Ran 17 offline CLI examples including partial inventories, simulated capacity pressure and a failed canary. The checks cover malformed continuation values, empty intermediate pages, incomplete inventory baselines and exact SLO boundaries.
+
+The Azure example uses azure-mgmt-postgresqlflexibleservers 3.0.0. Constructed and closed the Azure and Google Cloud clients without making service calls. No cluster or cloud inventory was queried. The synthetic approval examples compare normalized labels. Production systems need trusted principal IDs and independent authorization.
+
+### Security, performance and reliability · Chapters 101–110
+
+Executed all ten opening examples and matched their expected output. Ran the two optional Python snippets for tracemalloc and OpenTelemetry locally. The span example had no remote exporter. The ten lab suites passed 442 tests and 17 CLI examples ran locally, including profiling and the process worker demo. The text importer passed eight tests, including the exact size limit, malformed input and deterministic timing.
+
+Both parts used CPython 3.12.16 on Linux. These results cover the local simulations. Hosted CI, Windows, macOS, real identity and secret providers, live scanning and signing, remote telemetry, fault injection and production performance remain unverified.
+
+The local exercises in Chapters 111–120 are independent practice prompts. The remaining embedded lab procedures, external services, platform-specific setup, live deployments and production acceptance still need separate verification.
 
 ## Original publication record · October 19, 2026
 

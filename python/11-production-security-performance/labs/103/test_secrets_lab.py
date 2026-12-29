@@ -4,6 +4,10 @@ from contextlib import redirect_stdout
 from io import StringIO
 from secrets_lab import Secret,LabError,evaluate,paginate,Pager,RotationPlan,gate,samples,demo,main
 class Tests(unittest.TestCase):
+    def test_normalized_self_approval(self):
+        a=self.approval();a["approver"]=" " + a["owner"].upper() + " "
+        self.assertFalse(gate(self.p,a,100)["approval_valid"])
+
     def setUp(self):
         self.rs=samples()
         self.p=RotationPlan("aws","123456789012",self.rs[0].resource_id,"v7","kms-v2","INC-103")

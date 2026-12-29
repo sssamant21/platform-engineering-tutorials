@@ -4,7 +4,32 @@
 
 Record start and finish events for a mock checkout. Match them by order ID and report a missing finish event.
 
+## Find an unfinished checkout
+
+```python
+events = [(1, "start"), (2, "start"), (1, "finish")]
+open_orders = set()
+for order, event in events:
+    if event == "start":
+        open_orders.add(order)
+    elif event == "finish":
+        open_orders.remove(order)
+print(sorted(open_orders))
+```
+
+Expected output
+
+```text
+[2]
+```
+
+Each finish removes the matching start. This model assumes ordered events and unique starts. Missing evidence could mean a delayed event or an unfinished checkout. Add a finish for order 2.
+
+[Python reference · collections](https://docs.python.org/3.12/library/collections.html)
+
 [Course directory](../README.md) · [Extended lab](labs/108-production-observability-tracing-reliability-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 11 — Production Security and Performance | Chapter 108/120 | Python 3.11+**
 

@@ -40,7 +40,7 @@ class Resource:
             raise GovernanceError("invalid storage headroom")
 
 def paginate(fetch,*,max_pages=20,max_items=1000):
-    if not 1<=max_pages<=100 or not 1<=max_items<=100000:raise GovernanceError("invalid budget")
+    if type(max_pages) is not int or type(max_items) is not int or not 1<=max_pages<=100 or not 1<=max_items<=100000:raise GovernanceError("invalid budget")
     token=None;seen=set();out=[]
     for _ in range(max_pages):
         response=fetch(token)
@@ -49,7 +49,7 @@ def paginate(fetch,*,max_pages=20,max_items=1000):
         out.extend(response["items"])
         if len(out)>max_items:raise GovernanceError("item budget exceeded")
         nxt=response.get("next")
-        if not nxt:return out
+        if nxt is None or nxt == "":return out
         if not isinstance(nxt,str) or nxt in seen:raise GovernanceError("pagination loop")
         seen.add(nxt);token=nxt
     raise GovernanceError("page budget exceeded")
@@ -68,9 +68,9 @@ def drift(before,after):
     old=before["resources"];new=after["resources"]
     added=sorted(new.keys()-old.keys());removed=sorted(old.keys()-new.keys())
     changed=sorted(k for k in old.keys()&new.keys() if old[k]!=new[k])
-    return {"added":len(added),"removed":len(removed) if before["complete"] and after["complete"] else None,
+    return {"added":len(added) if before["complete"] else None,"removed":len(removed) if before["complete"] and after["complete"] else None,
             "changed":len(changed),"removal_status":"verified" if before["complete"] and after["complete"] else "unknown",
-            "added_ids":[list(k) for k in added],"removed_ids":[list(k) for k in removed] if before["complete"] and after["complete"] else [],
+            "added_ids":[list(k) for k in added] if before["complete"] else [],"removed_ids":[list(k) for k in removed] if before["complete"] and after["complete"] else [],
             "changed_ids":[list(k) for k in changed]}
 
 def compliance(records):

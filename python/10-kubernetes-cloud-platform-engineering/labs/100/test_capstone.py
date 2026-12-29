@@ -4,6 +4,15 @@ from io import StringIO
 from contextlib import redirect_stdout
 from capstone import Resource,Signal,PolicyError,paginate,FakePager,inventory,drift,policies,slo,incidents,finops,Plan,gate,samples,demo,main
 class Tests(unittest.TestCase):
+    def test_incomplete_baseline(self):
+        self.assertIsNone(drift(inventory([], False), inventory(self.rs))["added"])
+
+    def test_normalized_self_approval(self):
+        a=self.approved();a["approver"]=" " + a["owner"].upper() + " ";self.assertFalse(gate(self.p,a,100)["approved"])
+
+    def test_exact_target(self):
+        self.assertFalse(slo([replace(self.sig, total_requests=10, bad_requests=1)], 1100, .9)["breached"])
+
     def setUp(self):
         self.rs=samples();self.sig=Signal("aws","123","svc",2,1000,1000)
         self.p=Plan("aws","123","rds-pg","review-capacity","INC-100","sha256:a1")

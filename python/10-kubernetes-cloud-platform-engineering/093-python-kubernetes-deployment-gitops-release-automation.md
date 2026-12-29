@@ -4,7 +4,35 @@
 
 Publish a new draft to a simulated two-version catalog. If the draft lacks a title, keep the previous version active.
 
+## Keep the last good draft
+
+```python
+from copy import deepcopy
+
+def publish(active, draft):
+    if not draft.get("title", "").strip():
+        return active
+    return deepcopy(draft)
+
+active = {"title": "First"}
+active = publish(active, {"title": "Second"})
+active = publish(active, {"title": " "})
+print(active["title"])
+```
+
+Expected output
+
+```text
+Second
+```
+
+Validate the draft before changing the active copy. A blank title leaves the second version in place. Try changing a valid draft after publishing and check that the active copy stays independent.
+
+[Python reference · copy](https://docs.python.org/3.12/library/copy.html)
+
 [Course directory](../README.md) · [Extended lab](labs/093-kubernetes-gitops-release-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 093/120 | Python 3.11+**
 

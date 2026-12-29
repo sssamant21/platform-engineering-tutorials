@@ -4,7 +4,35 @@
 
 Compare a list of package names and versions to a reviewed manifest. Flag an unexpected version and a missing entry without installing anything.
 
+## Compare package versions
+
+```python
+reviewed = {"reader": "2", "writer": "1"}
+observed = {"reader": "3", "extra": "1"}
+for name in sorted(reviewed.keys() | observed.keys()):
+    if name not in reviewed:
+        print(name, "unexpected")
+    elif name not in observed:
+        print(name, "missing")
+    elif reviewed[name] != observed[name]:
+        print(name, "changed")
+```
+
+Expected output
+
+```text
+extra unexpected
+reader changed
+writer missing
+```
+
+The union of keys catches missing and unexpected names. This is a comparison of invented names and exact strings. It does not install packages or establish whether a dependency is safe.
+
+[Python reference · collections](https://docs.python.org/3.12/library/collections.html)
+
 [Course directory](../README.md) · [Extended lab](labs/105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 11 — Production Security and Performance | Chapter 105/120 | Python 3.11+**
 

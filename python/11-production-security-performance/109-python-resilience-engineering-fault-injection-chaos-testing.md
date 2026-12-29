@@ -2,9 +2,44 @@
 
 ## Local exercise
 
-Make a fake reader fail twice then succeed. Bound attempts at three and verify that a permanent failure stops at the limit.
+Make a fake reader fail twice then succeed. Bound attempts at three and verify that repeated timeouts stop at the limit.
+
+## Stop after three attempts
+
+```python
+from unittest.mock import Mock
+
+def read(fetch):
+    for attempt in range(3):
+        try:
+            return fetch()
+        except TimeoutError:
+            if attempt == 2:
+                raise
+
+reader = Mock(side_effect=[TimeoutError(), TimeoutError(), "Atlas"])
+print(read(reader), reader.call_count)
+unavailable = Mock(side_effect=TimeoutError())
+try:
+    read(unavailable)
+except TimeoutError:
+    print("stopped", unavailable.call_count)
+```
+
+Expected output
+
+```text
+Atlas 3
+stopped 3
+```
+
+The fake reader times out on every call in the second case. Only a temporary timeout is retried. Change the failure to ValueError and it propagates immediately. Use this pattern for safe repeatable reads.
+
+[Python reference · unittest.mock](https://docs.python.org/3.12/library/unittest.mock.html)
 
 [Course directory](../README.md) · [Extended lab](labs/109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 11 — Production Security and Performance | Chapter 109/120 | Python 3.11+**
 

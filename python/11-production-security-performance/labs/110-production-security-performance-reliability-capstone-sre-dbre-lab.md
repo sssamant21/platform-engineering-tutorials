@@ -94,4 +94,4 @@ Compute availability SLI, remaining error budget and retry classification. Desig
 
 Pass: at least 90 points, local tests executed, no-write evidence, documented security/privacy limitations, and independently reviewed staging/production rollout and rollback plans.
 
-**Validation:** This is a complete offline educational capstone, not a production-certified implementation. Exact committed test execution, CI, real integrations, cryptographic verification and production acceptance remain pending.
+**Local checks** · 49 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

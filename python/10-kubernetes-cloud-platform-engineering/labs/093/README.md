@@ -86,4 +86,4 @@ jobs:
 
 Pin reviewed GitHub Actions SHAs before enabling.
 
-**Validation:** 33 tests passed locally against a development copy of the lab. The exact committed files, GitHub Actions CI and live Kubernetes/Argo CD/Flux integration have not been independently executed.
+**Local checks** · 33 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

@@ -4,7 +4,34 @@
 
 Compare requested and current mailing lists. Return additions and removals, then apply the plan in memory and confirm the next plan is empty.
 
+## Reconcile a mailing list
+
+```python
+def changes(wanted, current):
+    return wanted - current, current - wanted
+
+wanted = {"Ada", "Bo"}
+current = {"Ada", "Cam"}
+add, remove = changes(wanted, current)
+print(sorted(add), sorted(remove))
+current = (current | add) - remove
+print(changes(wanted, current))
+```
+
+Expected output
+
+```text
+['Bo'] ['Cam']
+(set(), set())
+```
+
+The first difference finds missing people. The second finds extra people. Repeating the calculation after updating the set produces no work. Try adding Cam to the requested list.
+
+[Python reference · stdtypes](https://docs.python.org/3.12/library/stdtypes.html)
+
 [Course directory](../README.md) · [Extended lab](labs/092-kubernetes-controllers-operators-reconciliation-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 10 — Kubernetes, AWS, Azure and GCP · Chapter 092/120 · Python 3.11+**
 

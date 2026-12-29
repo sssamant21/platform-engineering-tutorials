@@ -4,7 +4,32 @@
 
 Use a mock identity that can read a calendar but cannot edit it. Test both actions and deny an unknown action.
 
+## Check calendar permissions
+
+```python
+from unittest.mock import Mock
+
+identity = Mock(permissions={"calendar.read"})
+
+def allowed(action):
+    return action in identity.permissions
+
+print(allowed("calendar.read"), allowed("calendar.edit"), allowed("other"))
+```
+
+Expected output
+
+```text
+True False False
+```
+
+The mock stands in for a signed-in user. Only listed actions pass. Add edit permission and verify the unknown action still fails. The example assumes that another component verified the identity.
+
+[Python reference · unittest.mock](https://docs.python.org/3.12/library/unittest.mock.html)
+
 [Course directory](../README.md) · [Extended lab](labs/095-azure-infrastructure-cloud-operations-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 095 of 120 | Python 3.11+**
 
@@ -37,18 +62,22 @@ Azure SDK clients accept `TokenCredential`. In Azure-hosted workloads, prefer **
 
 ## 2. Azure SDK packages and clients
 
-Install reviewed/pinned versions of `azure-identity`, `azure-mgmt-compute`, `azure-mgmt-containerservice`, `azure-mgmt-rdbms`, `azure-monitor-query` and `azure-mgmt-resource`. Examples:
+Install reviewed/pinned versions of `azure-identity`, `azure-mgmt-compute`, `azure-mgmt-containerservice`, `azure-mgmt-postgresqlflexibleservers==3.0.0`, `azure-monitor-query` and `azure-mgmt-resource`. Examples:
 
 ```python
 from azure.identity import AzureCliCredential
 from azure.mgmt.compute import ComputeManagementClient
 from azure.mgmt.containerservice import ContainerServiceClient
-from azure.mgmt.rdbms.postgresql_flexibleservers import PostgreSQLManagementClient
+from azure.mgmt.postgresqlflexibleservers import PostgreSQLManagementClient
 
+# Placeholder for construction only. This example sends no API requests.
+subscription_id = "00000000-0000-0000-0000-000000000000"
 credential = AzureCliCredential()
 compute = ComputeManagementClient(credential, subscription_id)
 aks = ContainerServiceClient(credential, subscription_id)
 postgres = PostgreSQLManagementClient(credential, subscription_id)
+for client in (compute, aks, postgres):
+    client.close()
 ```
 
 SDK import paths and API versions vary; pin and test the chosen releases. The optional adapter implements VM and AKS listing; PostgreSQL Flexible Server collection is a production extension because package compatibility and permissions vary.

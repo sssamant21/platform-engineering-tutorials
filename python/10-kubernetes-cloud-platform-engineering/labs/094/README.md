@@ -82,4 +82,4 @@ jobs:
       - run: python -m unittest -v test_aws_lab.py
 ```
 
-Pin reviewed action SHAs before enabling. **Validation:** GitHub files published; runtime execution of committed tests, CI and live AWS adapter remains pending.
+Pin reviewed action SHAs before enabling. **Local checks** · 36 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

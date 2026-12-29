@@ -4,6 +4,19 @@ from io import StringIO
 from dataclasses import replace
 from multicloud import Resource,GovernanceError,paginate,snapshot,drift,compliance,finops,fingerprint,gate,FakePager,examples,demo,main
 class Tests(unittest.TestCase):
+    def test_empty_page_and_invalid_cursor(self):
+        data = {None: {"items": [], "next": "more"}, "more": {"items": [42]}}
+        self.assertEqual(paginate(data.get), [42])
+        with self.assertRaises(GovernanceError):
+            paginate(lambda _: {"items": [], "next": False})
+        with self.assertRaises(GovernanceError):
+            paginate(data.get, max_pages=True)
+
+    def test_incomplete_baseline(self):
+        result = drift(snapshot([], complete=False), snapshot(self.items))
+        self.assertIsNone(result["added"])
+        self.assertEqual(result["added_ids"], [])
+
     def setUp(self):self.items=examples()
     def test_three_clouds(self):self.assertEqual({r.provider for r in self.items},{"aws","azure","gcp"})
     def test_valid(self):self.items[0].validate()

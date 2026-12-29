@@ -4,7 +4,31 @@
 
 Merge two bookstore catalogs that both use item 42. Preserve both records by keying each on the store and item number.
 
+## Keep both stores’ records
+
+```python
+stock = {}
+for store, item, count in [("East", 42, 3), ("West", 42, 0)]:
+    key = (store, item)
+    if key in stock:
+        raise ValueError("Repeated record")
+    stock[key] = count
+print(stock[("East", 42)], stock[("West", 42)])
+```
+
+Expected output
+
+```text
+3 0
+```
+
+A tuple lets the store and item number identify a record together. Using only 42 would overwrite one store’s count. If the previous snapshot was incomplete, a newly visible item might already have existed.
+
+[Python reference · stdtypes](https://docs.python.org/3.12/library/stdtypes.html)
+
 [Course directory](../README.md) · [Extended lab](labs/097-multi-cloud-inventory-governance-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 10 | Chapter 097 of 120 | Python 3.11+**
 

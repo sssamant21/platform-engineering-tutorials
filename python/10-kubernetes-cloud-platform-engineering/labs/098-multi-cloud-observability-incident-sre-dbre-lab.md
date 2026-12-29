@@ -108,4 +108,4 @@ Generate a canonical SHA-256 fingerprint for the `investigate` advisory action. 
 
 **Pass:** ≥90/100 plus independently executed offline tests, no-write evidence and reviewed incident runbooks.
 
-**Validation:** Equivalent offline source and 36 tests passed locally before publication; GitHub CI and live cloud integrations remain pending.
+**Local checks** · 38 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

@@ -4,7 +4,38 @@
 
 Build an offline text importer. Reject oversized input, omit private text from logs and measure processing time on two input sizes.
 
+## Count without printing content
+
+```python
+from time import perf_counter_ns
+
+def measure(data):
+    if len(data) > 4096:
+        raise ValueError("Too large")
+    start = perf_counter_ns()
+    words = len(data.decode("utf-8").split())
+    elapsed = perf_counter_ns() - start
+    return words, elapsed
+
+for size in (1, 100):
+    words, elapsed = measure(b"one two " * size)
+    print(words, elapsed >= 0)
+```
+
+Expected output
+
+```text
+2 True
+200 True
+```
+
+The clock measures decoding and splitting. The printed flag checks that elapsed time is nonnegative. [Run the text importer](text-import/README.md) to test malformed data, the exact size limit and output that excludes the original text.
+
+[Python reference · time](https://docs.python.org/3.12/library/time.html)
+
 [Course directory](../README.md) · [Extended lab](labs/110-production-security-performance-reliability-capstone-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 11 — Production Security and Performance | Chapter 110/120 | Python 3.11+**
 

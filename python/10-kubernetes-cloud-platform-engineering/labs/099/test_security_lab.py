@@ -4,6 +4,10 @@ from contextlib import redirect_stdout
 from io import StringIO
 from security_lab import SecretMetadata,PolicyError,evaluate,paginate,Plan,approval_gate,FakePager,sample,demo,main
 class Tests(unittest.TestCase):
+    def test_normalized_self_approval(self):
+        a=self.approved();a["approver"]=" " + a["owner"].upper() + " "
+        self.assertFalse(approval_gate(self.plan,a,100)["approval_valid"])
+
     def setUp(self):
         self.resources=sample()
         self.plan=Plan("aws","123456789012",self.resources[0].resource_id,"propose-rotation","INC-099","v17")

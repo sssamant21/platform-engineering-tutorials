@@ -115,4 +115,4 @@ Bind release plan to repository, immutable commit, artifact SHA-256, SBOM digest
 
 **Pass:** ≥90 points, local tests executed, no-write evidence, reviewed release trust chain, valid production SBOM/signature design and independently reviewed CI policy.
 
-**Validation:** Test code published; exact committed runtime execution, live vulnerability scans, actual SBOM generation, signing and CI remain pending.
+**Local checks** · 46 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

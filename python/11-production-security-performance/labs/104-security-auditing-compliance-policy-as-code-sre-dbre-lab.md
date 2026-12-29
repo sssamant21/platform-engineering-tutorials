@@ -113,4 +113,4 @@ Bind a review plan to provider, scope, resource, control, ticket and expected ev
 
 **Pass:** ≥90 points, local tests executed, no-write evidence, documented coverage limitations, signed-evidence production design and independent compliance/security review.
 
-**Validation:** Offline test code published; runtime execution, CI and real provider evidence collection remain pending.
+**Local checks** · 45 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

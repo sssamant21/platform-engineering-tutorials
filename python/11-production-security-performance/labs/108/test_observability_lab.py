@@ -4,6 +4,10 @@ from contextlib import redirect_stdout
 from io import StringIO
 from observability_lab import TelemetryError,Span,traces,percentile,red,use,sli,error_budget,burn_rate,sanitize,log_event,fingerprint,incident,demo,main
 class Tests(unittest.TestCase):
+    def test_exact_target(self):
+        self.assertEqual(error_budget(10, .9, 9)["remaining"], 0)
+        self.assertEqual(burn_rate(144, 1000, 144, 1000, .99)["status"], "investigate")
+
     def setUp(self):
         self.root=Span("a"*32,"1"*16,None,"api","request",10,"ok")
         self.child=Span("a"*32,"2"*16,"1"*16,"postgres","query",8,"error")

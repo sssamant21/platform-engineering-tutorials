@@ -1,4 +1,5 @@
 """Offline three-cloud incident lab. Python 3.11+. No network or mutations."""
+from decimal import Decimal
 from dataclasses import dataclass
 from collections import defaultdict
 import argparse,hashlib,json,math
@@ -37,7 +38,7 @@ def normalize(raw,now,max_age=300):
     return result
 
 def paginate(fetch,max_pages=20,max_items=1000):
-    if not 1<=max_pages<=100 or not 1<=max_items<=100000:raise LabError("invalid budget")
+    if type(max_pages) is not int or type(max_items) is not int or not 1<=max_pages<=100 or not 1<=max_items<=100000:raise LabError("invalid budget")
     token=None;seen=set();items=[]
     for _ in range(max_pages):
         page=fetch(token)
@@ -45,7 +46,7 @@ def paginate(fetch,max_pages=20,max_items=1000):
         items.extend(page["items"])
         if len(items)>max_items:raise LabError("item budget exceeded")
         token=page.get("next")
-        if not token:return items
+        if token is None or token == "":return items
         if not isinstance(token,str) or token in seen:raise LabError("pagination loop")
         seen.add(token)
     raise LabError("page budget exceeded")
@@ -53,7 +54,7 @@ def paginate(fetch,max_pages=20,max_items=1000):
 def slo(good,total,target=.999):
     if any(type(x) not in (int,float) or not math.isfinite(x) for x in (good,total,target)) or not (0<=good<=total and total>0 and 0<target<1):
         raise LabError("invalid SLO")
-    budget=total*(1-target);bad=total-good
+    budget=float(total * (1 - Decimal(str(target))));bad=total-good
     return {"availability":round(good/total,6),"target":target,"budget_events":round(budget,3),
             "bad_events":bad,"burn_ratio":round(bad/budget,3),"breached":good/total<target}
 

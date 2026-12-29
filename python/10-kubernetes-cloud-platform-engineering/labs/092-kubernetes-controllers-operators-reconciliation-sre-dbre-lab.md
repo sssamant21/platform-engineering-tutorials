@@ -100,4 +100,4 @@ Test holder identity, lease epoch and expiration. Stale leaders must not proceed
 
 **Acceptance:** ≥90/100 plus independent test execution, dry-run verification and an operator-reviewed production extension plan.
 
-**Validation:** GitHub source and tests are published; committed runtime tests, CI and real-cluster integration remain pending.
+**Local checks** · 38 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

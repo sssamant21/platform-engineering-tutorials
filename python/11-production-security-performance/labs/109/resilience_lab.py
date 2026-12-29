@@ -1,5 +1,6 @@
 """Offline deterministic resilience simulator. No sleeps, network, or production faults."""
 from __future__ import annotations
+from decimal import Decimal
 from dataclasses import dataclass
 import argparse,json,math,random
 class ResilienceError(ValueError):pass
@@ -67,7 +68,7 @@ def chaos_gate(environment,approved,rollback_ready,healthy,error_budget_remainin
 def sli(good,total,target=.999):
     if type(good) is not int or type(total) is not int or not 0<=good<=total:raise ResilienceError("events")
     if type(target) not in (int,float) or not math.isfinite(target) or not 0<target<1:raise ResilienceError("target")
-    allowed=total*(1-target);bad=total-good
+    allowed=float(total * (1 - Decimal(str(target))));bad=total-good
     return {"availability":None if total==0 else good/total,"remaining_bad_events":allowed-bad,
             "status":"unknown" if total==0 else "breached" if bad>allowed else "within-budget"}
 def scenario(name,failures,max_attempts,capacity,queue,arrivals):

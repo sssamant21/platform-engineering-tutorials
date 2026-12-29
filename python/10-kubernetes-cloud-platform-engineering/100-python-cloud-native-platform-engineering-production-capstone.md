@@ -4,7 +4,39 @@
 
 Combine two mock suppliers into a stock report. Mark it incomplete if one supplier fails and avoid treating missing items as sold out.
 
+## Report missing stock
+
+```python
+def stock(read):
+    try:
+        return read()
+    except TimeoutError:
+        return None
+
+def offline():
+    raise TimeoutError
+
+counts = [stock(lambda: 0), stock(offline)]
+print(counts)
+print(all(count is not None for count in counts))
+```
+
+Expected output
+
+```text
+[0, None]
+False
+```
+
+Zero is a known quantity. None signals a missing response. [Run the stock report](stock-report/README.md) to combine both suppliers and keep their item numbers distinct.
+
+[Python reference · collections](https://docs.python.org/3.12/library/collections.html)
+
 [Course directory](../README.md) · [Extended lab](labs/100-cloud-native-platform-engineering-production-capstone-lab.md)
+
+For the optional lab, distinguish meeting a target from having budget left. Nine successes in ten meet a 90% target exactly. The remaining error budget is zero.
+
+## Optional engineering extension
 
 **Part 10 final chapter | Chapter 100/120 | Python 3.11+**
 
@@ -121,8 +153,8 @@ Production integration must add authenticated approvals, scoped write adapters, 
 
 ## 10. Capstone deliverables and acceptance
 
-The [hands-on lab](labs/100-cloud-native-platform-engineering-production-capstone-lab.md) and [executable project](labs/100/README.md) include a deterministic offline multi-cloud inventory, drift, SLO, incident, IAM/secrets and FinOps pipeline, **51 automated tests**, production simulations, runbooks and a 100-point assessment.
+The [hands-on lab](labs/100-cloud-native-platform-engineering-production-capstone-lab.md) and [executable project](labs/100/README.md) include a deterministic offline multi-cloud inventory, drift, SLO, incident, IAM/secrets and FinOps pipeline, **54 automated tests**, production simulations, runbooks and a 100-point assessment.
 
-**Local validation:** The equivalent Python simulator passed 51 unit tests after fixing a resource ID validation issue. GitHub CI, execution of the exact committed revision, real SDK integrations and live production validation remain pending.
+See the [validation record](../STATUS.md) for local test results and pending integrations.
 
 **Part 10 milestone:** Chapters 091–100 are published. **Next proposed: Chapter 101 — Python Production Security Architecture and Secure Coding.**

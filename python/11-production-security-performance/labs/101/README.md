@@ -68,4 +68,4 @@ jobs:
       - run: python -m unittest -v test_secure_ops.py
 ```
 
-Pin reviewed GitHub Actions SHAs before enabling. **Validation:** Source and tests committed; CI and execution of the exact committed files are pending.
+Pin reviewed GitHub Actions SHAs before enabling. **Local checks** · 48 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

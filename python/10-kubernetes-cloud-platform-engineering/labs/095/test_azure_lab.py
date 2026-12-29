@@ -4,6 +4,14 @@ from io import StringIO
 from azure_lab import Scope,LabError,pages,inventory,observation,pressure,cost_proxy,Plan,gate,FakePager,demo,main
 
 class Tests(unittest.TestCase):
+    def test_empty_page_and_invalid_cursor(self):
+        data = {None: {"items": [], "next": "more"}, "more": {"items": [42]}}
+        self.assertEqual(pages(data.get), [42])
+        with self.assertRaises(LabError):
+            pages(lambda _: {"items": [], "next": False})
+        with self.assertRaises(LabError):
+            pages(data.get, max_pages=True)
+
     def setUp(self):
         self.s=Scope("11111111-2222-3333-4444-555555555555","sre-staging")
         self.r=f"/subscriptions/{self.s.subscription}/resourceGroups/{self.s.resource_group}/providers/Microsoft.Compute/virtualMachines/vm01"

@@ -1,6 +1,6 @@
 # Chapter 099 — Cloud Platform Security, Secrets and Compliance Executable Lab
 
-[Source](security_lab.py) · [36 unit tests](test_security_lab.py) · [Full lab](../099-cloud-security-secrets-compliance-sre-dbre-lab.md)
+[Source](security_lab.py) · [37 unit tests](test_security_lab.py) · [Full lab](../099-cloud-security-secrets-compliance-sre-dbre-lab.md)
 
 ## Execute offline
 
@@ -63,4 +63,4 @@ jobs:
       - run: python -m unittest -v test_security_lab.py
 ```
 
-Pin reviewed GitHub Actions SHAs before enabling. **Validation:** Equivalent local source passed 36 unit tests and syntax compilation. Execution of the exact GitHub revision, CI and live provider integrations remains pending.
+Pin reviewed GitHub Actions SHAs before enabling. **Local checks** · 37 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

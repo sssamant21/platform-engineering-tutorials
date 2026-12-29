@@ -1,6 +1,6 @@
 # Chapter 100 — Cloud-Native Platform Engineering Production Capstone
 
-[Executable simulator](capstone.py) · [51 unit tests](test_capstone.py) · [Full lab](../100-cloud-native-platform-engineering-production-capstone-lab.md)
+[Executable simulator](capstone.py) · [54 unit tests](test_capstone.py) · [Full lab](../100-cloud-native-platform-engineering-production-capstone-lab.md)
 
 ## Run
 
@@ -71,4 +71,4 @@ jobs:
       - run: python -m unittest -v test_capstone.py
 ```
 
-Pin reviewed GitHub Actions SHAs before enabling. **Validation:** Equivalent local source passed 51 unit tests and compilation; the exact committed GitHub revision and live cloud integrations have not been executed.
+Pin reviewed GitHub Actions SHAs before enabling. **Local checks** · 54 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

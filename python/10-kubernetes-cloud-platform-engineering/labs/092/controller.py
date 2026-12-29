@@ -102,9 +102,10 @@ def retry_read(fn,*,attempts=3,delay=lambda seconds:None):
     raise AssertionError("unreachable")
 
 def watch_to_queue(events,queue:Queue,*,max_events=100):
-    if not 1<=max_events<=10000:raise ValueError("invalid event budget")
+    if type(max_events) is not int or not 1<=max_events<=10000:raise ValueError("invalid event budget")
     for index,event in enumerate(events):
         if index>=max_events:raise ControllerError("watch budget exceeded")
+        if not isinstance(event, dict):raise ControllerError("malformed event")
         typ=event.get("type")
         if typ=="ERROR":
             if event.get("code")==410:raise ControllerError("resourceVersion expired; relist")
@@ -119,7 +120,7 @@ def relist(api,namespace,queue):
     return len(queue)
 
 def run_queue(api,queue,*,budget=100):
-    if not 1<=budget<=10000:raise ValueError("invalid reconcile budget")
+    if type(budget) is not int or not 1<=budget<=10000:raise ValueError("invalid reconcile budget")
     results=[]
     while len(queue):
         if len(results)>=budget:raise ControllerError("reconcile budget exceeded")

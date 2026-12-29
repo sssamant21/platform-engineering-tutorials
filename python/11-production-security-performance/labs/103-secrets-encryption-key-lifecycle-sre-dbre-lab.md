@@ -114,4 +114,4 @@ Bind provider, scope, resource, expected secret version, expected key version an
 
 **Pass:** ≥90 points, independent execution of offline tests, no-secret-read/no-write evidence, reviewed rotation rollback and clear distinction between simulated policy checks and live cryptographic acceptance.
 
-**Validation:** Test source published; runtime execution, CI and real cryptographic/provider integration tests remain pending.
+**Local checks** · 44 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

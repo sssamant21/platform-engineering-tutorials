@@ -4,7 +4,37 @@
 
 Use a placeholder token in a fake settings object. Verify that neither normal output nor an error message reveals the placeholder.
 
+## Keep a placeholder out of messages
+
+```python
+from dataclasses import dataclass, field
+
+@dataclass
+class Settings:
+    token: str = field(repr=False)
+
+settings = Settings("DEMO_ONLY")
+try:
+    raise ValueError("Settings unavailable")
+except ValueError as error:
+    message = str(error)
+assert settings.token not in repr(settings) + message
+print(settings, message)
+```
+
+Expected output
+
+```text
+Settings() Settings unavailable
+```
+
+The generated representation omits the field. The attribute is still accessible and a dictionary conversion could expose it. Use only the fake value here and log a small set of approved fields.
+
+[Python reference · dataclasses](https://docs.python.org/3.12/library/dataclasses.html)
+
 [Course directory](../README.md) · [Extended lab](labs/103-secrets-encryption-key-lifecycle-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 11 — Production Security and Performance | Chapter 103/120 | Python 3.11+**
 

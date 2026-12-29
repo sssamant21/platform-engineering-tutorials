@@ -4,6 +4,17 @@ from io import StringIO
 from contextlib import redirect_stdout
 from incident_lab import Signal,LabError,normalize,paginate,slo,correlate,plan,gate,FakePager,demo,main
 class Tests(unittest.TestCase):
+    def test_empty_page_and_invalid_cursor(self):
+        data = {None: {"items": [], "next": "more"}, "more": {"items": [42]}}
+        self.assertEqual(paginate(data.get), [42])
+        with self.assertRaises(LabError):
+            paginate(lambda _: {"items": [], "next": False})
+        with self.assertRaises(LabError):
+            paginate(data.get, max_pages=True)
+
+    def test_exact_target(self):
+        self.assertFalse(slo(9, 10, .9)["breached"])
+
     def setUp(self):self.s=Signal("aws","123","api","errors",5,1000,"critical","a"*32)
     def reject(self,fn):
         with self.assertRaises(LabError):fn()

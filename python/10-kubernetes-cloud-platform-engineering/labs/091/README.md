@@ -6,15 +6,15 @@
 
 Python 3.11+; no cluster or third-party package required:
 
-\`\`\`bash
+```bash
 cd python/10-kubernetes-cloud-platform-engineering/labs/091
 python -m compileall -q kube_lab.py test_kube_lab.py
 python -m unittest -v test_kube_lab.py
 python kube_lab.py --dry-run
 python kube_lab.py
-\`\`\`
+```
 
-Windows PowerShell: \`py -3 -m unittest -v test_kube_lab.py\`.
+Windows PowerShell: `py -3 -m unittest -v test_kube_lab.py`.
 
 The fake API simulates paginated Pod inventory. Tests cover pagination, token loops, inventory limits, transient API retries, forbidden errors, Pod readiness, Deployment rollout health, watch events and 410 relist signals. All offline commands make **zero network calls and zero cluster mutations**.
 
@@ -22,18 +22,18 @@ The fake API simulates paginated Pod inventory. Tests cover pagination, token lo
 
 Only on an approved nonproduction cluster, after selecting an explicit kubeconfig context and namespace:
 
-\`\`\`bash
+```bash
 python -m pip install "kubernetes>=29,<35"
 kubectl config get-contexts
 kubectl auth can-i list pods -n sre-lab --context YOUR_STAGING_CONTEXT
 python kube_lab.py --live --context YOUR_STAGING_CONTEXT --namespace sre-lab
-\`\`\`
+```
 
-The optional adapter loads the chosen kubeconfig context and calls \`CoreV1Api.list_namespaced_pod\` only. It does **not** create, patch, delete, restart, or watch resources in the live cluster. Review dependencies and pin tested versions for actual deployment. Avoid production contexts, broad RBAC and disabled TLS verification.
+The optional adapter loads the chosen kubeconfig context and calls `CoreV1Api.list_namespaced_pod` only. It does **not** create, patch, delete, restart, or watch resources in the live cluster. Review dependencies and pin tested versions for actual deployment. Avoid production contexts, broad RBAC and disabled TLS verification.
 
 ## RBAC sample (documentation only)
 
-\`\`\`yaml
+```yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -43,7 +43,7 @@ rules:
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list"]
-\`\`\`
+```
 
 Do not apply automatically. An administrator must bind a dedicated identity after review.
 
@@ -66,7 +66,7 @@ This is a **read-only educational lab**, not a Kubernetes controller. Watch repl
 
 ## CI template (not enabled)
 
-\`\`\`yaml
+```yaml
 name: chapter-091-kubernetes-offline
 on: workflow_dispatch
 jobs:
@@ -84,6 +84,6 @@ jobs:
           python-version: '3.11'
       - run: python -m compileall -q kube_lab.py test_kube_lab.py
       - run: python -m unittest -v test_kube_lab.py
-\`\`\`
+```
 
-Pin GitHub Actions by reviewed commit SHAs before enabling. The committed code and CI have not yet been independently executed.
+Pin GitHub Actions by reviewed commit SHAs before enabling. **Local checks** · 32 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

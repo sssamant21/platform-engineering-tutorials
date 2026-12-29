@@ -3,9 +3,22 @@ from io import StringIO
 from contextlib import redirect_stdout
 from capstone import LabError,identity,secrets,compliance,supply_chain,percentile,performance,concurrency,slo,retry,redact,release,demo,main
 class Tests(unittest.TestCase):
+    def test_exact_target(self):
+        self.assertEqual(slo(9, 10, .9)["status"], "pass")
+
     def reject(self,fn):
         with self.assertRaises(LabError):fn()
     def pkg(self,trusted=True):return [{"name":"psycopg","version":"3.2.1","sha256":"a"*64,"trusted":trusted}]
+    def test_extra_permission(self):
+        self.assertFalse(identity(["read", "admin"], "read")["least_privilege"])
+
+    def test_failure_precedes_unknown(self):
+        self.assertEqual(compliance(["unknown", "fail"])["status"], "fail")
+
+    def test_private_data_omitted(self):
+        data = {"extra": {"token": "PRIVATE"}, "service": "PRIVATE", "PRIVATE": 1}
+        self.assertEqual(redact(data), {})
+
     def test_identity_allow(self):self.assertTrue(identity(["read"],"read")["allowed"])
     def test_identity_deny(self):self.assertFalse(identity(["read"],"write")["allowed"])
     def test_identity_excess(self):self.assertFalse(identity(["read","write","admin"],"read")["least_privilege"])

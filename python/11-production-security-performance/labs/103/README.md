@@ -72,4 +72,4 @@ jobs:
       - run: python -m unittest -v test_secrets_lab.py
 ```
 
-Pin reviewed action commit SHAs before enabling. **Validation:** Automated test source is published; execution of exact committed code, CI, live cloud SDKs and cryptographic acceptance tests remain pending.
+Pin reviewed action commit SHAs before enabling. **Local checks** · 44 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

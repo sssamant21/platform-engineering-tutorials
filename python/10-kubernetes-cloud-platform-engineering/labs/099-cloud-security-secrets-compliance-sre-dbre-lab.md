@@ -1,6 +1,6 @@
 # Chapter 099 — Cloud Platform Security, Secrets and Compliance SRE/DBRE Lab
 
-[Executable project](099/README.md) · [Offline simulator](099/security_lab.py) · [36 automated tests](099/test_security_lab.py)
+[Executable project](099/README.md) · [Offline simulator](099/security_lab.py) · [37 automated tests](099/test_security_lab.py)
 
 ## Mission
 
@@ -117,4 +117,4 @@ Bind provider, scope, resource, action, ticket and expected version to a determi
 
 **Pass:** ≥90/100, independently executed tests, no-secret-read/no-write evidence, security review and production rotation rollback plan.
 
-**Validation:** Equivalent offline code passed 36 tests locally before publication; execution of exact committed files, CI and live integrations remain pending.
+**Local checks** · 37 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

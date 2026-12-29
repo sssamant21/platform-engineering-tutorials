@@ -7,6 +7,10 @@ from kube_lab import (LabError,Meta,Container,PodStatus,Pod,Page,FakeCore,retry_
 class ApiError(Exception):
     def __init__(self,status):self.status=status
 class Tests(unittest.TestCase):
+    def test_malformed_continuation(self):
+        with self.assertRaises(LabError):
+            pages(lambda **kw: N(items=[], metadata=N(_continue=False)), "demo")
+
     def setUp(self):
         self.pods=[Pod(Meta("p1"),PodStatus("Running",[Container(True)])),
                    Pod(Meta("p2"),PodStatus("Pending",[Container(False)]))]

@@ -107,7 +107,7 @@ def approval_gate(plan,approval=None,now=0,dry_run=True):
     if not isinstance(a,dict):raise AuditError("approval")
     valid=(a.get("approved") is True and isinstance(a.get("digest"),str) and hmac.compare_digest(a["digest"],d)
            and isinstance(a.get("owner"),str) and bool(a["owner"].strip())
-           and isinstance(a.get("approver"),str) and bool(a["approver"].strip()) and a["owner"]!=a["approver"]
+           and isinstance(a.get("approver"),str) and bool(a["approver"].strip()) and a["owner"].strip().casefold()!=a["approver"].strip().casefold()
            and type(a.get("expires_at")) is int and a["expires_at"]>now and a.get("rollback_tested") is True)
     return {"plan_digest":d,"approval_valid":valid,"decision":"advisory-only" if valid else "hold",
             "dry_run":dry_run,"mutations":0,"network_calls":0}

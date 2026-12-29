@@ -4,7 +4,31 @@
 
 Process eight synthetic messages with two workers. Preserve input order in the result and compare it to a sequential run.
 
+## Preserve message order
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+messages = [f"note {i}" for i in range(8)]
+expected = [message.upper() for message in messages]
+with ThreadPoolExecutor(max_workers=2) as pool:
+    results = list(pool.map(str.upper, messages))
+print(len(results), results == expected)
+```
+
+Expected output
+
+```text
+8 True
+```
+
+The pool returns results in input order even if tasks finish in a different order. Tiny string operations usually need only a simple loop. Here the goal is to test ordering.
+
+[Python reference · concurrent.futures](https://docs.python.org/3.12/library/concurrent.futures.html)
+
 [Course directory](../README.md) · [Extended lab](labs/107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 11 — Production Security and Performance | Chapter 107/120 | Python 3.11+**
 
@@ -110,6 +134,6 @@ Benchmark serial, threaded, process and async implementations on representative 
 
 The [complete SRE/DBRE lab](labs/107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.md) and [project](labs/107/README.md) implement bounded thread/process pools, async semaphore, cancellation, timeouts, lock-protected counters, backpressure, deterministic percentiles, microbenchmarks and synthetic incident diagnosis. They include automated tests, guided production simulations and a 100-point final assessment.
 
-**Validation boundary:** No live database/cloud calls, no production load tests and no claims of measured speedups. Test source is published; exact committed runtime execution, CI and production performance acceptance remain pending.
+**Validation boundary:** No live database/cloud calls, no production load tests and no claims of measured speedups. Test source is published; CI and production performance acceptance remain pending.
 
 **Next proposed:** Chapter 108 — Python Production Observability, Tracing and Reliability Engineering.

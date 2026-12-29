@@ -106,4 +106,4 @@ Hash sorted normalized resources into a canonical advisory plan. Require simulat
 
 **Pass:** ≥90/100, independently executed offline tests, correct partial-inventory behavior, no-write evidence and reviewed production runbooks.
 
-**Validation:** Files are published. Exact committed runtime tests, CI and live AWS/Azure/GCP integrations remain pending.
+**Local checks** · 43 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

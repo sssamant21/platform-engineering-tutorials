@@ -67,4 +67,4 @@ jobs:
       - run: python -m unittest -v test_azure_lab.py
 ```
 
-Pin reviewed GitHub Actions SHAs before enabling. **Validation:** GitHub publication confirmed; committed test execution, CI and live Azure validation pending.
+Pin reviewed GitHub Actions SHAs before enabling. **Local checks** · 37 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

@@ -4,6 +4,10 @@ from io import StringIO
 from contextlib import redirect_stdout
 from audit_lab import AuditError,Evidence,ExceptionRecord,Plan,assess,drift,paginate,Pager,approval_gate,samples,demo,main,digest
 class Tests(unittest.TestCase):
+    def test_normalized_self_approval(self):
+        a=self.approval();a["approver"]=" " + a["owner"].upper() + " "
+        self.assertFalse(approval_gate(self.plan,a,100)["approval_valid"])
+
     def setUp(self):
         self.rows=samples()
         self.report=assess(self.rows,now=1100)

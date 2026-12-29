@@ -74,4 +74,4 @@ The published unit tests cover: backoff base/growth/cap, reproducible jitter, in
 
 Pass at 90 or above with locally executed tests, no-mutation evidence, and a reviewed rollback plan.
 
-**Validation:** Code and tests are published; execution of the exact committed revision, CI and live integrations remain pending.
+**Local checks** · 48 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

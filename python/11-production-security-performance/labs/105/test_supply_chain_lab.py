@@ -4,6 +4,9 @@ from io import StringIO
 from contextlib import redirect_stdout
 from supply_chain_lab import SupplyError,Dependency,Finding,ReleasePlan,inventory,sbom,assess,drift,verify_artifact,paginate,Pager,gate,samples,demo,main
 class Tests(unittest.TestCase):
+    def test_normalized_self_approval(self):
+        a=self.approval();a["approver"]=" " + a["owner"].upper() + " ";self.assertEqual(gate(self.plan,a,100)["decision"],"hold")
+
     def setUp(self):
         self.deps=samples();self.report=sbom(self.deps)
         self.plan=ReleasePlan("python-sre","1"*64,"2"*64,self.report["digest"],"INC-105")

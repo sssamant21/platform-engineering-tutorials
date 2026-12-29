@@ -4,7 +4,33 @@
 
 Group photo metadata by album. Use a fake paginated client and verify that an empty page with a next token does not end the scan.
 
+## Keep scanning after an empty page
+
+```python
+from collections import Counter
+
+pages = {1: (["Park"], 2), 2: ([], 3), 3: (["Park", "Lake"], None)}
+counts = Counter()
+page = 1
+while page is not None:
+    albums, page = pages[page]
+    counts.update(albums)
+print(dict(counts))
+```
+
+Expected output
+
+```text
+{'Park': 2, 'Lake': 1}
+```
+
+The second page has no photos but still points to page three. Stopping at an empty list would miss Lake. Add the repeated-token check from Chapter 094 before using changing data.
+
+[Python reference · collections](https://docs.python.org/3.12/library/collections.html)
+
 [Course directory](../README.md) · [Extended lab](labs/096-gcp-infrastructure-operations-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 096/120 | Python 3.11+**
 
@@ -41,18 +67,19 @@ Validate `project_id`, quota project, principal and allowed resource scope. Avoi
 Representative packages: `google-cloud-compute`, `google-cloud-container`, `google-cloud-sql-connector` (for database connections, not Cloud SQL Admin inventory), `google-api-python-client` (Cloud SQL Admin API), `google-cloud-monitoring` and `google-auth`.
 
 ```python
-import google.auth
+from google.auth.credentials import AnonymousCredentials
 from google.cloud import compute_v1, container_v1, monitoring_v3
 
-credentials, adc_project = google.auth.default(
-    scopes=["https://www.googleapis.com/auth/cloud-platform"]
-)
+# Offline construction only. These credentials cannot authorize cloud calls.
+credentials = AnonymousCredentials()
 instances = compute_v1.InstancesClient(credentials=credentials)
 clusters = container_v1.ClusterManagerClient(credentials=credentials)
 metrics = monitoring_v3.MetricServiceClient(credentials=credentials)
+for client in (instances, clusters, metrics):
+    client.transport.close()
 ```
 
-The broad OAuth scope does not grant IAM permissions; IAM roles still determine allowed operations. Prefer the least-privilege roles needed for Compute Viewer, Kubernetes Engine Viewer, Cloud SQL Viewer and Monitoring Viewer, scoped to approved projects.
+The optional live adapter uses Application Default Credentials. Its broad OAuth scope does not grant IAM permissions; IAM roles still determine allowed operations. Prefer the least-privilege roles needed for Compute Viewer, Kubernetes Engine Viewer, Cloud SQL Viewer and Monitoring Viewer, scoped to approved projects.
 
 ## 3. Compute Engine inventory
 

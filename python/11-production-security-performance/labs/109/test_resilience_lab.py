@@ -3,6 +3,9 @@ from io import StringIO
 from contextlib import redirect_stdout
 from resilience_lab import ResilienceError,backoff,retry_plan,Breaker,bulkhead,timeout_budget,chaos_gate,sli,scenario,demo,main
 class Tests(unittest.TestCase):
+    def test_exact_target(self):
+        self.assertEqual(sli(9, 10, .9)["remaining_bad_events"], 0)
+
     def reject(self,fn):
         with self.assertRaises(ResilienceError):fn()
     def test_backoff_first(self):self.assertEqual(backoff(0),100)

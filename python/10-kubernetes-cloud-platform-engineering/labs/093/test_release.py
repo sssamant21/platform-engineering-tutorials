@@ -4,6 +4,11 @@ from contextlib import redirect_stdout
 from io import StringIO
 from release import Release,Observed,ReleaseError,rollout,progressive,release_plan,reconcile_git,demo,main
 class Tests(unittest.TestCase):
+    def test_invalid_canary_limits(self):
+        for limit in (True, float("nan"), float("inf")):
+            with self.assertRaises(ReleaseError):
+                progressive(self.samples, max_p95_ms=limit)
+
     def setUp(self):
         self.r=Release("sre-lab","patient-api","sha256:"+"a"*64,2,"git-123")
         self.o=Observed(3,3,2,2,self.r.image,self.r.revision)

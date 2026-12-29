@@ -4,7 +4,36 @@
 
 Model a paged library catalog as two lists and a next-page token. Stop on the final page and detect a repeated token.
 
+## Follow a page token
+
+```python
+pages = {None: (["Atlas"], "more"), "more": (["Poems"], None)}
+token = None
+seen = set()
+while True:
+    titles, token = pages[token]
+    print(titles)
+    if token is None:
+        break
+    if token in seen:
+        raise ValueError("Repeated token")
+    seen.add(token)
+```
+
+Expected output
+
+```text
+['Atlas']
+['Poems']
+```
+
+The initial request has no token. Each response tells you how to continue. Replace the final None with `"more"` to see the loop check. Real clients also need a page limit to stop an endless sequence of new tokens.
+
+[Python reference · itertools](https://docs.python.org/3.12/library/itertools.html)
+
 [Course directory](../README.md) · [Extended lab](labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 094/120 | Python 3.11+**
 

@@ -18,7 +18,7 @@ PowerShell: `py -3 -m unittest -v test_capstone.py`.
 
 ## Modules
 
-- `identity`: simplified least-privilege role assessment.
+- `identity`: the demo action needs exactly one permission. An extra permission blocks readiness.
 - `secrets`: metadata-only rotation due flag.
 - `compliance`: pass/fail/unknown evidence gate.
 - `supply_chain`: package metadata/hash-format and trust-flag checks (no real signature verification).
@@ -26,7 +26,7 @@ PowerShell: `py -3 -m unittest -v test_capstone.py`.
 - `concurrency`: bounded active, queue and rejected workload model.
 - `slo`: availability and remaining error budget.
 - `retry`: idempotency-aware retry attempt classification.
-- `redact`: simple key-name redaction (not comprehensive sensitive-data protection).
+- `redact`: only the fixed service label `api` and redaction markers for known keys are emitted. All other fields are omitted.
 - `release`: **advisory-only** decision; never deploys.
 - `demo`: synthetic evidence and canonical SHA-256 report digest.
 
@@ -71,4 +71,4 @@ jobs:
 
 Pin reviewed GitHub Action commit SHAs before enabling. This is a CI example, not a committed workflow.
 
-**Validation:** Code and tests published; execution of exact committed files, CI, cryptographic signature verification, real OTel/profiling, cloud integration, security review and production acceptance remain pending.
+**Local checks** · 49 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

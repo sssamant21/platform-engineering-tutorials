@@ -4,7 +4,36 @@
 
 Read a local JSON list of courses with names and available seats. Return only courses with space and handle a missing seats field explicitly.
 
+## Find open courses
+
+```python
+import json
+
+data = '[{"name":"Art","seats":2},{"name":"Math","seats":0},{"name":"Music"}]'
+for course in json.loads(data):
+    seats = course.get("seats")
+    if seats is None:
+        print(course["name"], "unknown")
+    elif type(seats) is not int or seats < 0:
+        raise ValueError("Invalid seat count")
+    elif seats > 0:
+        print(course["name"], "open")
+```
+
+Expected output
+
+```text
+Art open
+Music unknown
+```
+
+The string stands in for a small local file. Math has zero seats. Music has no count. Replacing missing data with zero would incorrectly label Music full. Try adding a count for Music.
+
+[Python reference · json](https://docs.python.org/3.12/library/json.html)
+
 [Course directory](../README.md) · [Extended lab](labs/091-kubernetes-api-cloud-native-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 091/120 | Python 3.11+**
 
@@ -14,7 +43,7 @@ Read a local JSON list of courses with names and available seats. Return only co
 
 Use the official Kubernetes Python client to discover APIs, authenticate safely, inspect RBAC, list/paginate workloads, reason about declarative resource lifecycle and reconciliation, consume watch streams, and implement bounded retries and read-only dry-runs. Design automation that is observable, idempotent, least-privilege and resilient to API failures.
 
-\`\`\`text
+```text
 Operator / automation job
   -> configuration (in-cluster SA or trusted kubeconfig)
   -> identity + RBAC check (SelfSubjectAccessReview)
@@ -23,27 +52,27 @@ Operator / automation job
   -> inventory + rollout-health evaluation
   -> bounded watch/relist with resourceVersion
   -> JSON report / incident diagnosis / human-approved action
-\`\`\`
+```
 
 **Lab safety:** offline mock client by default; optional live commands are read-only and require an explicitly selected context and namespace. No production cluster mutation is implemented.
 
 ## 1. Kubernetes Python client
 
-Install \`kubernetes\` from a reviewed/pinned version compatible with your cluster. The \`client.CoreV1Api\`, \`AppsV1Api\`, \`AuthorizationV1Api\`, \`ApisApi\`, \`CustomObjectsApi\`, \`Watch\` and \`config\` modules cover core workloads, RBAC, discovery, CRDs and watches. SDK object models change with Kubernetes API versions: test against supported server versions and handle deprecated APIs.
+Install `kubernetes` from a reviewed/pinned version compatible with your cluster. The `client.CoreV1Api`, `AppsV1Api`, `AuthorizationV1Api`, `ApisApi`, `CustomObjectsApi`, `Watch` and `config` modules cover core workloads, RBAC, discovery, CRDs and watches. SDK object models change with Kubernetes API versions: test against supported server versions and handle deprecated APIs.
 
-Never enable \`verify_ssl=False\`, log bearer tokens, or embed kubeconfigs in artifacts. Prefer workload identity / projected service-account tokens in-cluster; on developer workstations use a carefully selected kubeconfig context. In EKS, AKS and GKE, cloud identity must map to Kubernetes RBAC or managed authorization. Authentication success does not imply authorization.
+Never enable `verify_ssl=False`, log bearer tokens, or embed kubeconfigs in artifacts. Prefer workload identity / projected service-account tokens in-cluster; on developer workstations use a carefully selected kubeconfig context. In EKS, AKS and GKE, cloud identity must map to Kubernetes RBAC or managed authorization. Authentication success does not imply authorization.
 
 ## 2. Discovery and resource lifecycle
 
-API discovery starts at \`/api\`, \`/apis\` and group/version resource endpoints. Distinguish namespaced and cluster-scoped resources; avoid assuming CRDs behave like Pods. A declarative object moves through create, reconcile, status update, deletion timestamp and finalizers. Kubernetes controllers are level-triggered reconcilers: an event means "recheck desired and observed state", not "execute this action once".
+API discovery starts at `/api`, `/apis` and group/version resource endpoints. Distinguish namespaced and cluster-scoped resources; avoid assuming CRDs behave like Pods. A declarative object moves through create, reconcile, status update, deletion timestamp and finalizers. Kubernetes controllers are level-triggered reconcilers: an event means "recheck desired and observed state", not "execute this action once".
 
-Use optimistic concurrency (\`metadata.resourceVersion\`) and server-side apply field managers for writes, with conflict handling and explicit owner-approved change gates. Never blindly remove finalizers or force-delete stateful Pods.
+Use optimistic concurrency (`metadata.resourceVersion`) and server-side apply field managers for writes, with conflict handling and explicit owner-approved change gates. Never blindly remove finalizers or force-delete stateful Pods.
 
 ## 3. Authentication and RBAC
 
-In-cluster code calls \`config.load_incluster_config()\`; a workstation uses \`config.load_kube_config(context=...)\` with an explicitly selected context. The lab's optional live adapter uses an explicit kubeconfig context and refuses mutation. Use \`SelfSubjectAccessReview\` to check a specific verb/resource/namespace, but remember authorization may change between review and actual request. Least-privilege example for a read-only inventory collector:
+In-cluster code calls `config.load_incluster_config()`; a workstation uses `config.load_kube_config(context=...)` with an explicitly selected context. The lab's optional live adapter uses an explicit kubeconfig context and refuses mutation. Use `SelfSubjectAccessReview` to check a specific verb/resource/namespace, but remember authorization may change between review and actual request. Least-privilege example for a read-only inventory collector:
 
-\`\`\`yaml
+```yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -56,17 +85,17 @@ rules:
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["get", "list", "watch"]
-\`\`\`
+```
 
 Bind to a dedicated service account through a namespace-scoped RoleBinding after owner approval. Discovery and SelfSubjectAccessReview may require additional permissions depending on cluster configuration. No ClusterRoleBinding is needed for a namespace-only inventory lab.
 
 ## 4. Pagination and consistent snapshots
 
-\`list_namespaced_pod(namespace, limit=N, _continue=token)\` retrieves pages. Follow the returned \`metadata._continue\` until empty; impose a maximum page and object budget. Pagination may fail with HTTP 410 when a continue token expires. Restart from a fresh list rather than mixing old and new snapshots. Record \`metadata.resource_version\` and preserve namespace/selector across pages. Some API objects expose attributes via \`_continue\`, others may be dictionaries; the lab's fake model is deliberately minimal.
+`list_namespaced_pod(namespace, limit=N, _continue=token)` retrieves pages. Follow the returned `metadata._continue` until empty; impose a maximum page and object budget. Pagination may fail with HTTP 410 when a continue token expires. Restart from a fresh list rather than mixing old and new snapshots. Record `metadata.resource_version` and preserve namespace/selector across pages. Some API objects expose attributes via `_continue`, others may be dictionaries; the lab's fake model is deliberately minimal.
 
 ## 5. Watch streams and controller semantics
 
-A watch is not a reliable message queue. Start from a known list resourceVersion; process ADDED/MODIFIED/DELETED/BOOKMARK, honor timeout and reconnect. HTTP 410 means the resourceVersion is too old: relist and rebuild state. Handle network disconnects, duplicate events, out-of-order observations, and \`ERROR\` events. Do not trigger destructive actions from a single watch event. Production controllers need leader election, bounded work queues, exponential backoff, rate limiting and periodic full reconciliation.
+A watch is not a reliable message queue. Start from a known list resourceVersion; process ADDED/MODIFIED/DELETED/BOOKMARK, honor timeout and reconnect. HTTP 410 means the resourceVersion is too old: relist and rebuild state. Handle network disconnects, duplicate events, out-of-order observations, and `ERROR` events. Do not trigger destructive actions from a single watch event. Production controllers need leader election, bounded work queues, exponential backoff, rate limiting and periodic full reconciliation.
 
 ## 6. Retry policy and rate limiting
 
@@ -74,7 +103,7 @@ Retry transient 429, 500, 502, 503 and 504 responses with capped exponential bac
 
 ## 7. Rollout and workload health
 
-For a Deployment, compare \`metadata.generation\` with \`status.observed_generation\`, desired replicas with updated/available replicas, and rollout conditions. Pending rollout is not necessarily failure. For Pods, inspect phases, container readiness, restarts, events and scheduling pressure. A Pod being Ready does not guarantee downstream database health or application SLO compliance.
+For a Deployment, compare `metadata.generation` with `status.observed_generation`, desired replicas with updated/available replicas, and rollout conditions. Pending rollout is not necessarily failure. For Pods, inspect phases, container readiness, restarts, events and scheduling pressure. A Pod being Ready does not guarantee downstream database health or application SLO compliance.
 
 ## 8. Production SRE/DBRE cases
 

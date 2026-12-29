@@ -115,4 +115,4 @@ Measure serial/thread/process approaches using `perf_counter_ns` and compare lat
 
 **Pass:** ≥90 points, offline tests executed, bounded resource and cancellation proof, no-write evidence and reviewed production rollout/rollback.
 
-**Validation:** Offline test code published; exact committed runtime execution, CI, real integrations and production load acceptance pending.
+**Local checks** · 41 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

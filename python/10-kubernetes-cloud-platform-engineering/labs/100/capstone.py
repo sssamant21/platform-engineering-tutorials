@@ -1,4 +1,5 @@
 """Chapter 100 offline cloud-native capstone. No network, secret reads or writes."""
+from decimal import Decimal
 from dataclasses import dataclass,asdict
 import argparse,hashlib,json,math,re
 class PolicyError(ValueError):pass
@@ -76,7 +77,7 @@ def inventory(records,complete=True):
     return {"complete":complete,"resources":seen}
 def drift(old,new):
     a=old["resources"];b=new["resources"];valid=old["complete"] and new["complete"]
-    return {"added":len(b.keys()-a.keys()),"removed":len(a.keys()-b.keys()) if valid else None,
+    return {"added":len(b.keys()-a.keys()) if old["complete"] else None,"removed":len(a.keys()-b.keys()) if valid else None,
             "changed":sum(a[k]!=b[k] for k in a.keys()&b.keys()),"removal_status":"verified" if valid else "unknown"}
 def policies(records):
     findings=[]
@@ -95,9 +96,9 @@ def slo(signals,now,target=.999):
     for s in signals:s.validate(now)
     total=sum(s.total_requests for s in signals);bad=sum(s.bad_requests for s in signals)
     if total==0:raise PolicyError("missing telemetry")
-    budget=total*(1-target)
+    budget=float(total * (1 - Decimal(str(target))))
     return {"availability":round((total-bad)/total,6),"bad":bad,"total":total,
-            "error_budget_events":round(budget,3),"consumption_ratio":round(bad/budget,3),"breached":bad/total>1-target}
+            "error_budget_events":round(budget,3),"consumption_ratio":round(bad/budget,3),"breached":bad>budget}
 def incidents(signals,now,bucket=300):
     if type(bucket) is not int or bucket<=0:raise PolicyError("bucket")
     groups={}
@@ -128,7 +129,7 @@ def gate(plan,approval=None,now=0,dry_run=True):
     if not isinstance(a,dict):raise PolicyError("approval")
     valid=(a.get("approved") is True and a.get("digest")==digest and a.get("rollback_tested") is True
            and isinstance(a.get("owner"),str) and bool(a["owner"].strip())
-           and isinstance(a.get("approver"),str) and bool(a["approver"].strip()) and a["approver"]!=a["owner"]
+           and isinstance(a.get("approver"),str) and bool(a["approver"].strip()) and a["approver"].strip().casefold()!=a["owner"].strip().casefold()
            and type(a.get("expires_at")) is int and a["expires_at"]>now)
     return {"digest":digest,"approved":valid,"decision":"advisory-only" if valid else "hold",
             "dry_run":dry_run,"mutations":0,"network_calls":0}

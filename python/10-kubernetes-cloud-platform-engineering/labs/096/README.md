@@ -70,4 +70,4 @@ jobs:
       - run: python -m unittest -v test_gcp_lab.py
 ```
 
-Pin reviewed action SHAs before enabling. **Validation:** Source and tests published; committed runtime, CI and live GCP execution remain pending.
+Pin reviewed action SHAs before enabling. **Local checks** · 37 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

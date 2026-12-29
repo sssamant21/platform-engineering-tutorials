@@ -1,5 +1,6 @@
 """Offline Python SRE observability lab: synthetic telemetry, no exports or network."""
 from __future__ import annotations
+from decimal import Decimal
 from dataclasses import dataclass,asdict
 import argparse,hashlib,json,math,re
 class TelemetryError(ValueError):pass
@@ -64,7 +65,7 @@ def sli(good,total):
 def error_budget(total,target,good):
     if type(total) is not int or type(good) is not int or total<0 or not 0<=good<=total:raise TelemetryError("counts")
     if type(target) not in (int,float) or not math.isfinite(target) or not 0<target<1:raise TelemetryError("target")
-    allowed=total*(1-target);bad=total-good
+    allowed=float(total * (1 - Decimal(str(target))));bad=total-good
     return {"allowed_bad":allowed,"observed_bad":bad,"remaining":allowed-bad,
             "burn_ratio":None if allowed==0 else bad/allowed,"status":"no-traffic" if total==0 else "breached" if bad>allowed else "within-budget"}
 def burn_rate(short_bad,short_total,long_bad,long_total,target):
@@ -72,7 +73,9 @@ def burn_rate(short_bad,short_total,long_bad,long_total,target):
         if type(bad) is not int or type(total) is not int or not 0<=bad<=total:raise TelemetryError("burn counts")
     if type(target) not in (int,float) or not math.isfinite(target) or not 0<target<1:raise TelemetryError("target")
     if not short_total or not long_total:return {"short":None,"long":None,"status":"insufficient-data"}
-    b=1-target;short=(short_bad/short_total)/b;long=(long_bad/long_total)/b
+    b = 1 - Decimal(str(target))
+    short = float(Decimal(short_bad) / (short_total * b))
+    long = float(Decimal(long_bad) / (long_total * b))
     return {"short":short,"long":long,"status":"investigate" if short>=14.4 and long>=14.4 else "observe"}
 def sanitize(fields):
     if not isinstance(fields,dict):raise TelemetryError("fields")

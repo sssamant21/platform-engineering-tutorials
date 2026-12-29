@@ -74,4 +74,4 @@ jobs:
       - run: python -m unittest -v test_performance_lab.py
 ```
 
-Pin reviewed action commit SHAs before enabling. **Validation:** Test source is published; execution of exact committed revision, CI, py-spy, live DB/cloud profiling and production load testing remain pending.
+Pin reviewed action commit SHAs before enabling. **Local checks** · 40 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

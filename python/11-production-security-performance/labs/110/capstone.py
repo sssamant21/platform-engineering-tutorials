@@ -1,17 +1,18 @@
 """Offline Chapter 110 SRE/DBRE integrated readiness evaluator (stdlib only)."""
+from decimal import Decimal
 import argparse,hashlib,json,math,re
 class LabError(ValueError):pass
 def valid_number(x):
     return type(x) in (int,float) and math.isfinite(x) and x>=0
 def identity(roles,required):
-    if not isinstance(roles,list) or any(not isinstance(x,str) for x in roles) or not isinstance(required,str):raise LabError("identity")
-    return {"allowed":required in roles,"least_privilege":len(set(roles))<=2}
+    if not isinstance(roles,list) or any(not isinstance(x,str) for x in roles) or not isinstance(required,str) or not required.strip():raise LabError("identity")
+    return {"allowed":required in roles,"least_privilege":set(roles) == {required}}
 def secrets(age_days,rotation_days=90):
     if type(age_days) is not int or age_days<0 or type(rotation_days) is not int or rotation_days<1:raise LabError("secrets")
     return {"rotation_due":age_days>=rotation_days,"secret_material_exported":False}
 def compliance(states):
     if not isinstance(states,list) or any(x not in ("pass","fail","unknown") for x in states):raise LabError("controls")
-    return {"status":"unknown" if not states or "unknown" in states else "fail" if "fail" in states else "pass","controls":len(states)}
+    return {"status":"fail" if "fail" in states else "unknown" if not states or "unknown" in states else "pass","controls":len(states)}
 def supply_chain(packages):
     if not isinstance(packages,list):raise LabError("packages")
     seen=set()
@@ -33,14 +34,22 @@ def concurrency(arrivals,active,queue):
     return {"inflight":min(arrivals,active),"queued":min(max(0,arrivals-active),queue),"rejected":max(0,arrivals-active-queue)}
 def slo(good,total,target=.99):
     if any(type(x) is not int for x in (good,total)) or not 0<=good<=total or not valid_number(target) or not 0<target<1:raise LabError("slo")
-    bad=total-good;budget=total*(1-target)
+    bad=total-good;budget=float(total * (1 - Decimal(str(target))))
     return {"availability":None if total==0 else good/total,"remaining":budget-bad,"status":"unknown" if total==0 else "breached" if bad>budget else "pass"}
 def retry(failures,attempts,idempotent):
     if type(failures) is not int or failures<0 or type(attempts) is not int or not 1<=attempts<=10 or type(idempotent) is not bool:raise LabError("retry")
     return {"status":"blocked" if not idempotent else "success" if failures<attempts else "exhausted","attempts":0 if not idempotent else min(attempts,failures+1)}
 def redact(fields):
     if not isinstance(fields,dict):raise LabError("log")
-    return {k:"[REDACTED]" if any(t in k.lower() for t in ("password","token","secret","credential","authorization")) else v for k,v in fields.items()}
+    # Keep only the known demo label. Never copy arbitrary values to logs.
+    result = {}
+    if fields.get("service") == "api":
+        result["service"] = "api"
+    for key in ("password", "token", "secret", "credential", "authorization"):
+        if key in fields:
+            result[key] = "[REDACTED]"
+    return result
+
 def release(ident,secret,controls,packages,perf,slo_result,approved):
     if type(approved) is not bool:raise LabError("approval")
     blockers=[]

@@ -19,14 +19,15 @@ def retry_read(fn:Callable[[],Any],*,attempts:int=3,delay:Callable[[float],None]
     raise AssertionError("unreachable")
 
 def pages(fetch:Callable[...,Any],namespace:str,*,limit:int=50,max_pages:int=20,max_items:int=1000)->list:
-    if not namespace or "/" in namespace or not 1<=limit<=500 or not 1<=max_pages<=100 or not 1<=max_items<=10000:
+    if any(type(x) is not int for x in (limit,max_pages,max_items)) or not namespace or "/" in namespace or not 1<=limit<=500 or not 1<=max_pages<=100 or not 1<=max_items<=10000:
         raise ValueError("invalid inventory scope/budget")
     token=None;seen=set();result=[]
     for _ in range(max_pages):
         response=retry_read(lambda:fetch(namespace=namespace,limit=limit,_continue=token))
         result.extend(response.items)
         if len(result)>max_items:raise LabError("object budget exceeded")
-        next_token=getattr(response.metadata,"_continue",None) or None
+        next_token=getattr(response.metadata,"_continue",None)
+        if next_token is not None and not isinstance(next_token,str):raise LabError("invalid continuation")
         if not next_token:return result
         if next_token in seen:raise LabError("pagination token loop")
         seen.add(next_token);token=next_token

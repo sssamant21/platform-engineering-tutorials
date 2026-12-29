@@ -44,7 +44,9 @@ def rollout(desired,observed):
     return "healthy"
 
 def progressive(samples,*,min_requests=100,max_error_rate=.01,max_p95_ms=500):
-    if not 1<=min_requests<=100000 or not 0<=max_error_rate<1 or max_p95_ms<=0:
+    if (type(min_requests) is not int or not 1 <= min_requests <= 100000
+            or type(max_error_rate) not in (float, int) or not 0 <= max_error_rate < 1
+            or type(max_p95_ms) not in (float, int) or not 0 < max_p95_ms < float("inf")):
         raise ReleaseError("invalid canary policy")
     if not samples:return {"decision":"hold","reason":"no-telemetry"}
     total=0;errors=0;latencies=[]

@@ -115,4 +115,4 @@ Bind resource ID, subscription, resource group, incident and approved advisory a
 
 **Pass:** ≥90/100, independently executed offline tests, scope validation, no-write evidence and reviewed runbooks.
 
-**Validation:** Files are published; exact committed runtime tests, CI and live Azure SDK integration remain pending.
+**Local checks** · 37 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

@@ -101,4 +101,4 @@ Create a canonical SHA-256 advisory plan digest. Reject destructive action names
 
 **Pass:** ≥90/100 plus independent test execution, scope review and zero-write evidence.
 
-**Validation:** Files are published; committed runtime tests, CI and live GCP integration remain pending.
+**Local checks** · 37 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

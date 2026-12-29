@@ -123,4 +123,4 @@ Create structured audit events, canonical plan fingerprint and simulated indepen
 
 **Pass:** ≥90 points, locally executed tests, explicit no-write evidence, reviewed threat model and production extension checklist.
 
-**Validation boundary:** The simulator is not a production identity, SSRF, filesystem, package scanning or remediation system. GitHub CI and runtime execution of the committed revision remain pending.
+**Local checks** · 48 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

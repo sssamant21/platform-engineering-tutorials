@@ -16,7 +16,7 @@ class Scope:
             raise LabError("invalid project/location")
 
 def paginate(fetch,*,max_pages=20,max_items=1000):
-    if not 1<=max_pages<=100 or not 1<=max_items<=100000:raise LabError("invalid budget")
+    if type(max_pages) is not int or type(max_items) is not int or not 1<=max_pages<=100 or not 1<=max_items<=100000:raise LabError("invalid budget")
     token=None;seen=set();out=[]
     for _ in range(max_pages):
         page=fetch(token)
@@ -25,7 +25,7 @@ def paginate(fetch,*,max_pages=20,max_items=1000):
         out.extend(page["items"])
         if len(out)>max_items:raise LabError("item budget exceeded")
         nxt=page.get("next_page_token")
-        if not nxt:return out
+        if nxt is None or nxt == "":return out
         if not isinstance(nxt,str) or nxt in seen:raise LabError("pagination loop")
         seen.add(nxt);token=nxt
     raise LabError("page budget exceeded")

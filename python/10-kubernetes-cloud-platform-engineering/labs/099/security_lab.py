@@ -77,7 +77,7 @@ def approval_gate(plan,approval=None,now_epoch=0,dry_run=True):
     valid=(a.get("approved") is True and isinstance(a.get("digest"),str) and hmac.compare_digest(a["digest"],digest)
            and isinstance(a.get("owner"),str) and bool(a["owner"].strip())
            and isinstance(a.get("approver"),str) and bool(a["approver"].strip())
-           and a["approver"]!=a["owner"] and a.get("rollback_tested") is True
+           and a["approver"].strip().casefold()!=a["owner"].strip().casefold() and a.get("rollback_tested") is True
            and type(a.get("expires_at")) is int and a["expires_at"]>now_epoch)
     return {"plan_digest":digest,"approval_valid":valid,"decision":"advisory-only" if valid else "hold",
             "dry_run":dry_run,"mutations":0,"network_calls":0}

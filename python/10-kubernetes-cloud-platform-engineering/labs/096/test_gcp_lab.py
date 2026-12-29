@@ -4,6 +4,14 @@ from io import StringIO
 from gcp_lab import Scope,LabError,paginate,inventory,metric,capacity,cost_proxy,Plan,gate,FakePager,demo,main
 
 class Tests(unittest.TestCase):
+    def test_empty_page_and_invalid_cursor(self):
+        data = {None: {"items": [], "next_page_token": "more"}, "more": {"items": [42]}}
+        self.assertEqual(paginate(data.get), [42])
+        with self.assertRaises(LabError):
+            paginate(lambda _: {"items": [], "next_page_token": False})
+        with self.assertRaises(LabError):
+            paginate(data.get, max_pages=True)
+
     def setUp(self):
         self.s=Scope("sre-lab-12345","us-central1-a")
         self.p=Plan(self.s,"vm1","review-capacity","INC-096")

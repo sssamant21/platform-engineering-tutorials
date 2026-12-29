@@ -4,7 +4,31 @@
 
 Convert delivery times in seconds and milliseconds to a common unit. Show that 1.5 seconds and 1500 milliseconds give equal results.
 
+## Compare delivery times
+
+```python
+from decimal import Decimal
+
+def milliseconds(text, unit):
+    factors = {"s": 1000, "ms": 1}
+    return Decimal(text) * factors[unit]
+
+print(milliseconds("1.5", "s") == milliseconds("1500", "ms"))
+```
+
+Expected output
+
+```text
+True
+```
+
+Convert units before comparing values. An unknown unit raises a KeyError. Try comparing 0.25 seconds with 250 milliseconds. Equal durations alone cannot tell you why two deliveries were delayed.
+
+[Python reference · decimal](https://docs.python.org/3.12/library/decimal.html)
+
 [Course directory](../README.md) · [Extended lab](labs/098-multi-cloud-observability-incident-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 10 | Chapter 098/120 | Python 3.11+**
 

@@ -116,4 +116,4 @@ Build a canonical SHA-256 fingerprint for an advisory capacity review. Simulate 
 
 **Pass:** ≥90/100 with independently executed tests, correct dry-run evidence, least-privilege review and incident runbooks.
 
-**Validation:** Source, tests and lab published. Runtime execution of the exact committed files, CI and live AWS integration remain pending.
+**Local checks** · 36 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

@@ -4,7 +4,33 @@
 
 Check a list of submissions for missing consent flags. Return record numbers only and distinguish missing from an explicit refusal.
 
+## Distinguish refusal from missing consent
+
+```python
+rows = [{"consent": True}, {}, {"consent": False}]
+for number, row in enumerate(rows, start=1):
+    if "consent" not in row:
+        print(number, "missing")
+    elif row["consent"] is False:
+        print(number, "refused")
+    elif row["consent"] is not True:
+        print(number, "invalid")
+```
+
+Expected output
+
+```text
+2 missing
+3 refused
+```
+
+A single truthiness check would merge missing and refused. Add a fourth row with the text `"yes"` and verify that the output reports only the number and category.
+
+[Python reference · functions](https://docs.python.org/3.12/library/functions.html)
+
 [Course directory](../README.md) · [Extended lab](labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 11 — Production Security and Performance | Chapter 104/120 | Python 3.11+**
 

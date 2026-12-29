@@ -72,4 +72,4 @@ jobs:
       - run: python -m unittest -v test_audit_lab.py
 ```
 
-Pin reviewed action SHAs before enabling. **Validation:** Tests are published; execution of exact committed files, CI, live cloud evidence collection and external compliance acceptance remain pending.
+Pin reviewed action SHAs before enabling. **Local checks** · 45 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

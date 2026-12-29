@@ -4,7 +4,32 @@
 
 Give authors and readers different permissions in a notebook app. Verify that a reader cannot edit and an unknown role receives no permissions.
 
+## Decide who may edit
+
+```python
+permissions = {"author": {"read", "edit"}, "reader": {"read"}}
+
+def allowed(role, action):
+    return action in permissions.get(role, set())
+
+print(allowed("author", "edit"), allowed("reader", "edit"))
+print(allowed("unknown", "read"))
+```
+
+Expected output
+
+```text
+True False
+False
+```
+
+An unknown role gets an empty set. A real application must establish the user’s role from a trusted source. Try checking an unknown action for the author.
+
+[Python reference · stdtypes](https://docs.python.org/3.12/library/stdtypes.html)
+
 [Course directory](../README.md) · [Extended lab](labs/102-identity-authentication-authorization-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 11 — Production Security and Performance | Chapter 102/120 | Python 3.11+**
 

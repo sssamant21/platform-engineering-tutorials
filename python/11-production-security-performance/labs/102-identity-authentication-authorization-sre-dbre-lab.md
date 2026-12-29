@@ -112,4 +112,4 @@ Hash the subject for sample audit output; never log bearer tokens. Exercise toke
 
 **Pass:** ≥90/100, offline test execution, zero-write evidence and independent security review of production integration design.
 
-**Validation:** Offline tests are published. Real JWT verification, identity-provider integrations, CI and execution of the exact committed code are pending.
+**Local checks** · 30 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

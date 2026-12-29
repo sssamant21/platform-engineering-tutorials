@@ -15,7 +15,7 @@ class Scope:
             raise LabError("invalid account/region")
 
 def paginate(fetch,*,max_pages=20,max_items=1000):
-    if not 1<=max_pages<=100 or not 1<=max_items<=100000:raise LabError("invalid budget")
+    if type(max_pages) is not int or type(max_items) is not int or not 1<=max_pages<=100 or not 1<=max_items<=100000:raise LabError("invalid budget")
     items=[];token=None;seen=set()
     for _ in range(max_pages):
         page=fetch(token)
@@ -24,7 +24,7 @@ def paginate(fetch,*,max_pages=20,max_items=1000):
         items.extend(page["items"])
         if len(items)>max_items:raise LabError("item budget exceeded")
         nxt=page.get("next_token")
-        if not nxt:return items
+        if nxt is None or nxt == "":return items
         if not isinstance(nxt,str) or nxt in seen:raise LabError("pagination token loop")
         seen.add(nxt);token=nxt
     raise LabError("page budget exceeded")

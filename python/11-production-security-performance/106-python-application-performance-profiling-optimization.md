@@ -4,7 +4,40 @@
 
 Time two ways of counting repeated words on the same input. Assert equal counts before comparing repeated timings.
 
+## Measure equivalent work
+
+```python
+from collections import Counter
+from timeit import repeat
+
+words = "red blue red".split() * 100
+
+def direct():
+    return {word: words.count(word) for word in set(words)}
+
+def counted():
+    return dict(Counter(words))
+
+assert direct() == counted()
+for method in (direct, counted):
+    times = repeat(method, number=100, repeat=3)
+    print(method.__name__, len(times))
+```
+
+Expected output
+
+```text
+direct 3
+counted 3
+```
+
+Each timing covers 100 calls. The printed number counts the trials. Print `min(times) / 100` inside the loop to inspect seconds per call. Repeat with more distinct words before drawing conclusions.
+
+[Python reference · timeit](https://docs.python.org/3.12/library/timeit.html)
+
 [Course directory](../README.md) · [Extended lab](labs/106-application-performance-profiling-optimization-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 11 — Production Security and Performance | Chapter 106/120 | Python 3.11+**
 

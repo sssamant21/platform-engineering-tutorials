@@ -123,4 +123,4 @@ The release plan includes a SHA-256 digest and simulated approval checks. A miss
 
 **Pass:** ≥90/100, independent test execution, correct failure simulations and operator-reviewed release/rollback runbooks.
 
-**Validation:** 33 offline tests passed on a local development copy. Execution of the exact GitHub-committed source, CI and real-cluster integrations remains pending.
+**Local checks** · 33 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.
