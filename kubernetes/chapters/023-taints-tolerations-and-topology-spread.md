@@ -62,6 +62,8 @@ tolerations:
 - `tolerationSeconds` applies to `NoExecute` and controls how long a Pod may remain bound after the matching taint appears. It does not delay initial scheduling.
 - Multiple taints are evaluated together. A Pod must tolerate every relevant hard taint to remain eligible.
 
+Kubernetes also documents alpha numeric `Gt` and `Lt` comparisons since v1.35 under `TaintTolerationComparisonOperators`, disabled by default. The examples use standard operators.
+
 ### Security caution
 
 A broad toleration such as `operator: Exists` without a key can let a Pod be considered for nodes intended for special workloads. Restrict tolerations to known keys/effects and combine with explicit node placement when necessary.
@@ -96,6 +98,8 @@ topologySpreadConstraints:
 ```
 
 A topology domain groups nodes with the same value for the specified `topologyKey`. With `DoNotSchedule`, the scheduler tests the candidate domain’s projected matching count against the global minimum plus `maxSkew`. This test does not rebalance existing Pods. With `ScheduleAnyway`, skew influences scoring.
+
+Count matching Pods in the incoming Pod’s namespace. For the hard constraints here, nodes missing a required topology key cannot host the incoming Pod and their Pods do not count toward skew. A counted domain can still lack capacity.
 
 ### Key fields
 
@@ -214,6 +218,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -232,6 +247,8 @@ nodes:
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
 kind create cluster --name k8s-admin-ch023 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch023-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch023Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch023 @args
@@ -309,18 +326,29 @@ function Get-Ch023Pod {
     param([string]$Name)
     Invoke-Ch023Kubectl -n ch023 get pod $Name -o json | ConvertFrom-Json
 }
+function Assert-Ch023BlockedPod {
+    param([string]$Name, [string]$ExpectedUid)
+    $live = Get-Ch023Pod $Name
+    if (!$ExpectedUid -or $live.metadata.uid -cne $ExpectedUid -or $live.metadata.deletionTimestamp -or
+        $live.spec.nodeName -or $live.status.phase -ne 'Pending') { throw 'Target changed. Repeat diagnosis.' }
+}
 function Wait-Ch023Blocked {
     param([string]$Name,[string]$Pattern)
+    $observedUid = $null
     $deadline = (Get-Date).AddSeconds(120)
     do {
         $p = Get-Ch023Pod $Name
         if ($p.spec.nodeName) { throw "Unexpected placement of $Name" }
         $uid = $p.metadata.uid
+        if (!$uid -or $p.metadata.deletionTimestamp -or ($observedUid -and $uid -cne $observedUid)) {
+            throw "Missing, deleting or replaced Pod $Name"
+        }
+        $observedUid = $uid
         $condition = $p.status.conditions | Where-Object type -eq PodScheduled
         $events = Invoke-Ch023Kubectl -n ch023 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
-        $reason = $events.items | Where-Object { $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
+        $reason = $events.items | Where-Object { $_.involvedObject.uid -ceq $uid -and $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
         if ($p.status.phase -eq 'Pending' -and $condition.status -eq 'False' -and
-            $condition.reason -eq 'Unschedulable' -and $reason) {
+            $condition.reason -eq 'Unschedulable' -and $condition.message -match $Pattern -and $reason) {
             $reason | Format-Table reason,message -Wrap | Out-Host
             return $uid
         }
@@ -329,6 +357,8 @@ function Wait-Ch023Blocked {
     throw "Inspect conditions and events for $Name"
 }
 ```
+
+Require the current PodScheduled message and a FailedScheduling event for the same UID to agree on the cause. If they disagree, inspect both records and leave the result open. A preflight read cannot make a later name-based delete atomic. Stop on concurrent changes.
 
 ## 11. Lab A — NoSchedule taint blocks a Pod
 
@@ -398,6 +428,7 @@ spec:
 '@.Replace('PLACEHOLDER', $hostnames[0]) | Set-Content -Encoding ascii .\taint-tolerated.yaml
 
 Invoke-Ch023Kubectl create --dry-run=client -f .\taint-tolerated.yaml -o yaml
+Assert-Ch023BlockedPod taint-blocked $blockedUid
 Invoke-Ch023Kubectl -n ch023 delete pod taint-blocked --timeout=120s
 Invoke-Ch023Kubectl apply --dry-run=server -f .\taint-tolerated.yaml
 Invoke-Ch023Kubectl apply -f .\taint-tolerated.yaml
@@ -487,6 +518,9 @@ Run the next block only after reviewing the worker inventory. Keep the taint in 
 $start = [DateTime]::UtcNow
 $added = $false
 try {
+    $live = Get-Ch023Pod finite-toleration
+    if (!$uid -or $live.metadata.uid -cne $uid -or $live.metadata.deletionTimestamp -or
+        $live.spec.nodeName -ne $workers[2]) { throw 'Recheck the original finite-toleration Pod' }
     Invoke-Ch023Kubectl taint node $workers[2] workload.example.com/maintenance=planned:NoExecute
     $added = $true
     Write-Host "Taint applied after $($start.ToString('o'))"
@@ -820,6 +854,9 @@ Invoke-Ch023Kubectl get pods -A
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch023-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 Invoke-Ch023Kubectl delete namespace ch023 --timeout=180s
 foreach ($worker in $workers) {
     $currentNode = Invoke-Ch023Kubectl get node $worker -o json | ConvertFrom-Json
@@ -838,6 +875,9 @@ foreach ($worker in $workers) {
         Invoke-Ch023Kubectl label node $worker workload.example.com/pool-
     }
 }
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch023-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch023 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

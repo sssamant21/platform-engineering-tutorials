@@ -60,7 +60,7 @@ The kubelet reports Node status and periodically renews a Lease in `kube-node-le
 
 ### Control-plane nodes can run Pods
 
-A Kubernetes node with the control-plane role still has kubelet and a runtime. It may be tainted to discourage regular workloads, but this is a scheduling policy, not a hard architectural separation. This chapter uses a two-node kind cluster: one control-plane node and one worker.
+In this kubeadm-style layout the control-plane node also runs kubelet and a runtime. An externally hosted control plane need not register its hosts as cluster Nodes. It may be tainted to discourage regular workloads, but this is a scheduling policy, not a hard architectural separation. This chapter uses a two-node kind cluster: one control-plane node and one worker.
 
 ## 5. etcd fundamentals
 
@@ -122,6 +122,17 @@ This is a disposable local exercise. Do not reuse an EKS, AKS, GKE, staging, or 
 Start in a writable parent directory. The commands create a fresh lab folder. If the cluster or folder already exists, inspect it before starting a new run.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -143,12 +154,17 @@ nodes:
 ```powershell
 kind create cluster --name k8s-admin-ch004 --config .\kind-ch004.yaml --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect cluster creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch004-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch004Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch004 @args
     if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
 }
 function Assert-Ch004Engine {
+    if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Docker environment changed' }
+    $plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch004-control-plane
+    if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Check the original cluster' }
     $current = docker context show
     if ($LASTEXITCODE -ne 0 -or !$labEngine -or $current -ne $labEngine) { throw 'Docker context changed' }
 }
@@ -325,10 +341,17 @@ Invoke-Ch004Kubectl wait --for=condition=Ready node/k8s-admin-ch004-worker --tim
 Invoke-Ch004Kubectl -n ch004 rollout status deployment/worker-web --timeout=240s
 Invoke-Ch004Kubectl -n ch004 wait --for=condition=Ready pod -l app=worker-web --timeout=180s
 Get-Ch004WorkerState
+$leaseBefore = Invoke-Ch004Kubectl -n kube-node-lease get lease $worker -o jsonpath='{.spec.renewTime}'
+Start-Sleep -Seconds 15
+$leaseAfter = Invoke-Ch004Kubectl -n kube-node-lease get lease $worker -o jsonpath='{.spec.renewTime}'
+if (!$leaseBefore -or !$leaseAfter -or [datetimeoffset]::Parse($leaseAfter) -le [datetimeoffset]::Parse($leaseBefore)) {
+    throw 'No advancing heartbeat observed. Check the renewal interval and repeat C3.'
+}
+Get-Ch004WorkerState
 Invoke-Ch004Kubectl -n ch004 get deployment worker-web
 ```
 
-Look for a renewed Lease, a Ready worker, two ready Pods and a 2/2 Deployment. Run `Get-Ch004WorkerState` again after 15 seconds. Compare both post-restart renewal timestamps and require the second to be later. If the renewal interval differs, sample over at least two configured intervals. Record recovery separately from the disruption observation. A stale Ready value alone can be misleading after a brief outage. If recovery stalls, inspect node conditions and Pod events before changing anything.
+Look for a renewed Lease, a Ready worker, two ready Pods and a 2/2 Deployment. The block compares two post-restart Lease timestamps 15 seconds apart. A missed renewal in that window leaves the result inconclusive. If the renewal interval differs, sample over at least two configured intervals. Record recovery separately from the disruption observation. A stale Ready value alone can be misleading after a brief outage. If recovery stalls, inspect node conditions and Pod events before changing anything.
 
 ### Step C4 — Compare with a scheduler-friendly placement policy
 
@@ -420,6 +443,9 @@ Deletion permanently removes both node containers and all local workloads in thi
 
 ```powershell
 Assert-Ch004Engine
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch004-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch004 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect remaining kind containers' }
 $remaining = @(kind get clusters)

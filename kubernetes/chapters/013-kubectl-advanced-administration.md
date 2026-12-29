@@ -108,6 +108,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -117,6 +128,8 @@ Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
 $labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
 kind create cluster --name k8s-admin-ch013 --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch013-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch013Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch013 @args
@@ -149,6 +162,9 @@ metadata:
 Invoke-Ch013Kubectl apply --dry-run=server -f .\ch013-namespace.yaml
 Invoke-Ch013Kubectl apply -f .\ch013-namespace.yaml
 Invoke-Ch013Kubectl wait '--for=jsonpath={.status.phase}=Active' namespace/ch013 --timeout=60s
+$namespaceIds = @{}
+$namespaceIds['ch013'] = Invoke-Ch013Kubectl get namespace ch013 -o jsonpath='{.metadata.uid}'
+if (!$namespaceIds['ch013']) { throw 'Missing namespace identity' }
 
 @'
 apiVersion: apps/v1
@@ -297,6 +313,11 @@ Look for operation `Apply` and the field path for `data.mode` in `fieldsV1`. A m
 
 ```powershell
 Invoke-Ch013Kubectl -n ch013 rollout history deployment/web
+$priorUid = $deployment.metadata.uid
+$priorRevision = $deployment.metadata.annotations.'deployment.kubernetes.io/revision'
+if (!$priorUid -or $priorRevision -notmatch '^[1-9][0-9]*$' -or $deployment.spec.template.metadata.annotations.'example.com/revision') {
+    throw 'Verify the initial Deployment and clean template before patching'
+}
 '{"spec":{"template":{"metadata":{"annotations":{"example.com/revision":"2"}}}}}' |
     Set-Content -ErrorAction Stop -Encoding ascii .\template.json
 Invoke-Ch013Kubectl -n ch013 patch deployment web --type=merge --patch-file .\template.json
@@ -314,7 +335,11 @@ $changed.spec.template.metadata.annotations.'example.com/revision'
 ### Step C2 — Roll back
 
 ```powershell
-Invoke-Ch013Kubectl -n ch013 rollout undo deployment/web
+$live = Invoke-Ch013Kubectl -n ch013 get deployment web -o json | ConvertFrom-Json -ErrorAction Stop
+if (!$priorUid -or $live.metadata.uid -cne $priorUid -or $priorRevision -notmatch '^[1-9][0-9]*$' -or
+    $live.metadata.generation -ne $changed.metadata.generation -or $live.spec.paused -or
+    $live.spec.template.metadata.annotations.'example.com/revision' -cne '2') { throw 'Check the changed template and revision' }
+Invoke-Ch013Kubectl -n ch013 rollout undo deployment/web --to-revision=$priorRevision
 Invoke-Ch013Kubectl -n ch013 rollout status deployment/web --timeout=180s
 Invoke-Ch013Kubectl -n ch013 get deployment web
 ```
@@ -323,7 +348,8 @@ Check that the template annotation disappeared and verify the replica count sepa
 
 ```powershell
 $restored = Invoke-Ch013Kubectl -n ch013 get deployment web -o json | ConvertFrom-Json -ErrorAction Stop
-if ($restored.spec.template.metadata.annotations.'example.com/revision' -or
+if ($restored.metadata.uid -cne $priorUid -or $restored.status.observedGeneration -ne $restored.metadata.generation -or
+    $restored.status.availableReplicas -ne 2 -or $restored.spec.template.metadata.annotations.'example.com/revision' -or
     $restored.spec.replicas -ne 2 -or
     $restored.status.readyReplicas -ne 2) { throw 'Inspect the restored template and status' }
 if ($restored.metadata.annotations.'example.com/change-ticket' -cne 'CH013') {
@@ -537,7 +563,17 @@ Invoke-Ch013Kubectl -n ch013 get 'deployments,services,pods,configmaps'
 Only proceed if the entire cluster belongs to this exercise. Deletion removes every workload and all cluster-local data.
 
 ```powershell
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Check the lab provider' }
+$plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch013-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Original control plane not confirmed' }
+foreach ($name in @('ch013')) {
+    $currentId = Invoke-Ch013Kubectl get namespace $name -o jsonpath='{.metadata.uid}'
+    if (!$namespaceIds[$name] -or $currentId -cne $namespaceIds[$name]) { throw 'Namespace changed. Stop cleanup.' }
+}
 Invoke-Ch013Kubectl delete namespace ch013 --timeout=120s
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch013-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch013 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

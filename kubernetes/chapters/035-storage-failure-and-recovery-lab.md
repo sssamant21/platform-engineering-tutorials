@@ -224,14 +224,16 @@ $token = [guid]::NewGuid().ToString()
 Invoke-Ch035Kubectl -n ch035 exec database-sim '--' sh -ec 'set -C; echo "$1" > /data/marker.txt; sync' probe $token
 function Get-Ch035Digest {
     $line = Invoke-Ch035Kubectl -n ch035 exec database-sim '--' sha256sum /data/marker.txt
-    if (!$line -or $line -notmatch '^([0-9a-f]{64})\s+') { throw 'Unexpected checksum output' }
+    if (@($line).Count -ne 1 -or [string]$line -cnotmatch '^([0-9a-f]{64})\s+/data/marker\.txt$') { throw 'Unexpected checksum output' }
     return $Matches[1]
 }
 $baseline = Get-Ch035Digest
+Assert-Ch035Pod $podUid /data
 $baseline | Set-Content -Encoding ascii .\baseline.sha256 -ErrorAction Stop
 function Test-Ch035Marker {
     Assert-Ch035Pod $podUid /data
     $currentDigest = Get-Ch035Digest
+    Assert-Ch035Pod $podUid /data
     if (!$baseline -or $currentDigest -cne $baseline) { throw 'Stop and preserve evidence. Checksum mismatch.' }
     Write-Host "Verified Pod $podUid PVC $claimUid PV $pvUid checksum $currentDigest"
 }
@@ -501,6 +503,12 @@ Assert-Ch035Pod $podUid /data
 $liveClass = Invoke-Ch035Kubectl get storageclass $sc -o json | ConvertFrom-Json
 $current = Invoke-Ch035Kubectl -n ch035 get pvc data -o json | ConvertFrom-Json
 $currentPv = Invoke-Ch035Kubectl get pv $pvName -o json | ConvertFrom-Json
+if (!$current.metadata.resourceVersion -or $current.metadata.uid -cne $claimUid -or
+    $current.spec.volumeName -cne $pvName -or $currentPv.metadata.uid -cne $pvUid -or
+    $currentPv.spec.claimRef.uid -cne $claimUid -or $current.metadata.deletionTimestamp -or
+    $currentPv.metadata.deletionTimestamp -or $liveClass.metadata.uid -cne $class.metadata.uid) {
+    throw 'Recheck the original claim, volume and class before expansion'
+}
 if (!$handle -or $liveClass.allowVolumeExpansion -ne $true -or $current.spec.resources.requests.storage -cne '1Gi' -or
     $current.status.capacity.storage -cne '1Gi' -or $currentPv.spec.capacity.storage -cne '1Gi') {
     throw 'Skip this fixed-size exercise for a different capacity or unsupported class'
@@ -508,6 +516,7 @@ if (!$handle -or $liveClass.allowVolumeExpansion -ne $true -or $current.spec.res
 Test-Ch035Marker
 $ops = @(
     @{op='test'; path='/metadata/uid'; value=$claimUid}
+    @{op='test'; path='/metadata/resourceVersion'; value=$current.metadata.resourceVersion}
     @{op='test'; path='/spec/resources/requests/storage'; value='1Gi'}
     @{op='replace'; path='/spec/resources/requests/storage'; value='2Gi'}
 )
@@ -518,10 +527,17 @@ Assert-Ch035Pod $podUid /data
 Invoke-Ch035Kubectl -n ch035 describe pvc data
 Invoke-Ch035Kubectl get pv $pvName -o wide
 Test-Ch035Marker
+$expanded = Invoke-Ch035Kubectl get pv $pvName -o json | ConvertFrom-Json
+if ($expanded.metadata.uid -cne $pvUid -or $expanded.spec.claimRef.uid -cne $claimUid -or
+    $expanded.metadata.deletionTimestamp -or $expanded.spec.capacity.storage -cne '2Gi') {
+    throw 'Verify actual PV capacity and identity before accepting the fixed-size test'
+}
 $afterBlocks = Get-Ch035Blocks
 if ($afterBlocks -le $beforeBlocks) { throw 'Filesystem growth not observed' }
 Write-Host "Total blocks grew from $beforeBlocks to $afterBlocks"
 ```
+
+A resourceVersion test can fail even on a status update. Re-read the claim and repeat the preflight before retrying. If the request already changed, inspect progress instead of resubmitting. A provider can round capacity. Record the actual quantities separately if they differ from this exact 2Gi exercise.
 
 Compare the requested size, PV capacity, PVC status, conditions and the total block count from both filesystem readings. Require growth and an unchanged marker. Filesystem overhead means usable space can be below nominal capacity. If the provider rounds capacity, inspect the actual quantities before classifying a timeout. The fixed wait checks exactly 2Gi.
 

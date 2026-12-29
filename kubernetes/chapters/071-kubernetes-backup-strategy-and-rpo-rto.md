@@ -182,11 +182,11 @@ A namespaced `VolumeSnapshot` references a claim for dynamic creation. Its clust
 
 ```powershell
 kubectl --context $lab get volumesnapshotclasses.snapshot.storage.k8s.io
-kubectl --context $lab -n $ns get volumesnapshots.snapshot.storage.k8s.io -o 'custom-columns=NAME:.metadata.name,CLAIM:.spec.source.persistentVolumeClaimName,READY:.status.readyToUse,CONTENT:.status.boundVolumeSnapshotContentName,SIZE:.status.restoreSize'
-kubectl --context $lab get volumesnapshotcontents.snapshot.storage.k8s.io -o 'custom-columns=NAME:.metadata.name,DRIVER:.spec.driver,POLICY:.spec.deletionPolicy'
+kubectl --context $lab -n $ns get volumesnapshots.snapshot.storage.k8s.io -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,CLAIM:.spec.source.persistentVolumeClaimName,READY:.status.readyToUse,CONTENT:.status.boundVolumeSnapshotContentName,SIZE:.status.restoreSize'
+kubectl --context $lab get volumesnapshotcontents.snapshot.storage.k8s.io -o 'custom-columns=NAME:.metadata.name,DRIVER:.spec.driver,POLICY:.spec.deletionPolicy,NS:.spec.volumeSnapshotRef.namespace,SNAPSHOT:.spec.volumeSnapshotRef.name,UID:.spec.volumeSnapshotRef.uid'
 ```
 
-Match the bound content name to its driver and deletion policy. With `Delete`, deleting the snapshot can remove both content and backing storage snapshot. With `Retain`, the content and backing snapshot remain for separate management. Neither policy guarantees immutability.
+For a bound candidate, match the content name in snapshot status to the content object. Check that its snapshot reference points back to the same namespace, name and UID. Reject missing or conflicting bindings even if the name looks familiar. Verify readiness, driver, restore size and deletion policy before selecting a recovery point. With `Delete`, deleting the snapshot can remove both content and backing storage snapshot. With `Retain`, the content and backing snapshot remain for separate management. Neither policy guarantees immutability.
 
 ### Important limitations
 

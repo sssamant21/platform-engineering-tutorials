@@ -85,6 +85,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -102,6 +113,8 @@ nodes:
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
 kind create cluster --name k8s-admin-ch025 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch025-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch025Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch025 @args
@@ -183,18 +196,29 @@ function Get-Ch025Pod {
     param([string]$Name)
     Invoke-Ch025Kubectl -n ch025 get pod $Name -o json | ConvertFrom-Json
 }
+function Assert-Ch025BlockedPod {
+    param([string]$Name, [string]$ExpectedUid)
+    $live = Get-Ch025Pod $Name
+    if (!$ExpectedUid -or $live.metadata.uid -cne $ExpectedUid -or $live.metadata.deletionTimestamp -or
+        $live.spec.nodeName -or $live.status.phase -ne 'Pending') { throw 'Target changed. Repeat diagnosis.' }
+}
 function Wait-Ch025Blocked {
     param([string]$Name,[string]$Pattern)
+    $observedUid = $null
     $deadline = (Get-Date).AddSeconds(120)
     do {
         $p = Get-Ch025Pod $Name
         if ($p.spec.nodeName) { throw "Unexpected placement of $Name" }
         $uid = $p.metadata.uid
+        if (!$uid -or $p.metadata.deletionTimestamp -or ($observedUid -and $uid -cne $observedUid)) {
+            throw "Missing, deleting or replaced Pod $Name"
+        }
+        $observedUid = $uid
         $condition = $p.status.conditions | Where-Object type -eq PodScheduled
         $events = Invoke-Ch025Kubectl -n ch025 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
-        $reason = $events.items | Where-Object { $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
+        $reason = $events.items | Where-Object { $_.involvedObject.uid -ceq $uid -and $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
         if ($p.status.phase -eq 'Pending' -and $condition.status -eq 'False' -and
-            $condition.reason -eq 'Unschedulable' -and $reason) {
+            $condition.reason -eq 'Unschedulable' -and $condition.message -match $Pattern -and $reason) {
             $reason | ConvertTo-Json -Depth 12 | Set-Content ".\evidence\$Name-$uid.json"
             $reason | Format-Table reason,message -Wrap | Out-Host
             return $uid
@@ -204,6 +228,8 @@ function Wait-Ch025Blocked {
     throw "Inspect conditions and events for $Name"
 }
 ```
+
+Require the current PodScheduled message and a FailedScheduling event for the same UID to agree on the cause. If they disagree, inspect both records and leave the result open. A preflight read cannot make a later name-based delete atomic. Stop on concurrent changes.
 
 ## 6. Phase 1 — Healthy application baseline
 
@@ -305,6 +331,8 @@ spec:
 Invoke-Ch025Kubectl apply -f .\client.yaml
 Invoke-Ch025Kubectl -n ch025 wait --for=condition=Ready pod/client --timeout=180s
 Invoke-Ch025Kubectl -n ch025 exec client '--' nslookup api.ch025.svc.cluster.local
+$apiUid = Invoke-Ch025Kubectl -n ch025 get deployment api -o jsonpath='{.metadata.uid}'
+if (!$apiUid) { throw 'Missing baseline Deployment UID' }
 function Test-Ch025Api {
     $deadline = (Get-Date).AddSeconds(120)
     do {
@@ -316,16 +344,21 @@ function Test-Ch025Api {
                 $_.type -eq 'Ready' -and $_.status -eq 'True'
             })
         })
+        $pairs = @($ready | ForEach-Object { "$($_.metadata.uid)/$($_.status.podIP)" })
+        if ($deployment.metadata.uid -cne $apiUid -or $deployment.metadata.deletionTimestamp) {
+            throw 'API Deployment changed'
+        }
         $targets = @($slices.items | ForEach-Object { $_.endpoints } | Where-Object {
             $_.conditions.ready -eq $true -and !$_.conditions.terminating
         } | ForEach-Object {
             if ($_.targetRef.kind -ne 'Pod' -or !$_.targetRef.uid) { throw 'Unexpected ready API target' }
-            $_.targetRef.uid
+            "$($_.targetRef.uid)/$($_.addresses[0])"
         } | Sort-Object -Unique)
         if ($deployment.status.observedGeneration -eq $deployment.metadata.generation -and
             $deployment.spec.replicas -eq 2 -and $deployment.status.availableReplicas -eq 2 -and
+            $deployment.status.updatedReplicas -eq 2 -and $deployment.status.readyReplicas -eq 2 -and
             $ready.Count -eq 2 -and $targets.Count -eq 2 -and
-            !(Compare-Object $workers $ready.spec.nodeName) -and !(Compare-Object $ready.metadata.uid $targets)) {
+            !(Compare-Object $workers $ready.spec.nodeName) -and !(Compare-Object $pairs $targets)) {
             $ready.metadata | Format-Table name,uid
             Invoke-Ch025Kubectl -n ch025 exec client '--' wget -T 5 -t 1 -qO- http://api.ch025.svc.cluster.local
             return
@@ -378,6 +411,7 @@ Invoke-Ch025Kubectl get nodes --show-labels
 (Get-Content .\placement-blocked.yaml -Raw).Replace('pool: nonexistent','pool: training') | Set-Content -Encoding ascii .\placement-fixed.yaml
 $fix = Invoke-Ch025Kubectl create --dry-run=client -f .\placement-fixed.yaml -o json | ConvertFrom-Json
 if ($fix.metadata.name -ne 'placement-blocked' -or $fix.spec.nodeSelector.'workload.example.com/pool' -ne 'training') { throw 'Review replacement manifest' }
+Assert-Ch025BlockedPod placement-blocked $oldUid
 Invoke-Ch025Kubectl -n ch025 delete pod placement-blocked --timeout=120s
 Invoke-Ch025Kubectl apply --dry-run=server -f .\placement-fixed.yaml
 Invoke-Ch025Kubectl apply -f .\placement-fixed.yaml
@@ -456,6 +490,7 @@ spec:
 
 $fix = Invoke-Ch025Kubectl create --dry-run=client -f .\taint-fixed.yaml -o json | ConvertFrom-Json
 if ($fix.metadata.name -ne 'taint-blocked' -or $fix.spec.nodeSelector.'kubernetes.io/hostname' -ne $hostnames[0]) { throw 'Review replacement manifest' }
+Assert-Ch025BlockedPod taint-blocked $oldUid
 Invoke-Ch025Kubectl -n ch025 delete pod taint-blocked --timeout=120s
 Invoke-Ch025Kubectl apply --dry-run=server -f .\taint-fixed.yaml
 Invoke-Ch025Kubectl apply -f .\taint-fixed.yaml
@@ -508,6 +543,7 @@ Invoke-Ch025Kubectl describe node $workers[0]
 (Get-Content .\request-blocked.yaml -Raw).Replace('cpu: "1000"','cpu: 25m') | Set-Content -Encoding ascii .\request-fixed.yaml
 $fix = Invoke-Ch025Kubectl create --dry-run=client -f .\request-fixed.yaml -o json | ConvertFrom-Json
 if ($fix.metadata.name -ne 'request-blocked' -or $fix.spec.containers[0].resources.requests.cpu -ne '25m') { throw 'Review replacement manifest' }
+Assert-Ch025BlockedPod request-blocked $oldUid
 Invoke-Ch025Kubectl -n ch025 delete pod request-blocked --timeout=120s
 Invoke-Ch025Kubectl apply --dry-run=server -f .\request-fixed.yaml
 Invoke-Ch025Kubectl apply -f .\request-fixed.yaml
@@ -659,9 +695,15 @@ spec:
           memory: 32Mi
 '@ | Set-Content -Encoding ascii .\oom-demo.yaml
 
-Invoke-Ch025Kubectl apply -f .\oom-demo.yaml
+$oomUid = Invoke-Ch025Kubectl create -f .\oom-demo.yaml -o jsonpath='{.metadata.uid}'
+if (!$oomUid) { throw 'Missing new experiment UID' }
 Invoke-Ch025Kubectl -n ch025 wait --for=jsonpath='{.status.containerStatuses[0].state.terminated.reason}' pod/oom-demo --timeout=180s
 $oom = Get-Ch025Pod oom-demo
+if ($oom.metadata.uid -cne $oomUid -or $oom.metadata.deletionTimestamp -or
+    $oom.spec.restartPolicy -ne 'Never' -or $oom.spec.containers.Count -ne 1 -or
+    $oom.spec.containers[0].resources.limits.memory -cne '32Mi') {
+    throw 'Verify the new Pod identity and admitted memory limit'
+}
 $end = $oom.status.containerStatuses[0].state.terminated
 $oom.status | ConvertTo-Json -Depth 12 | Set-Content .\evidence\oom-status.json
 $end | Format-List reason,exitCode,startedAt,finishedAt
@@ -759,7 +801,8 @@ function Wait-Ch025Budget {
 Wait-Ch025Budget 0
 $preview = Invoke-Ch025Kubectl create --dry-run=server -f .\policy-first.yaml -o json | ConvertFrom-Json
 if (!(Test-Ch025Defaults $preview)) { throw 'Check LimitRange propagation and admitted defaults' }
-Invoke-Ch025Kubectl create -f .\policy-first.yaml
+$budgetUid = Invoke-Ch025Kubectl create -f .\policy-first.yaml -o jsonpath='{.metadata.uid}'
+if (!$budgetUid) { throw 'Missing new experiment UID' }
 Wait-Ch025Budget 1
 Invoke-Ch025Kubectl -n ch025-policy wait --for=condition=Ready pod/policy-first --timeout=180s
 Invoke-Ch025Kubectl -n ch025-policy get pod policy-first -o jsonpath='{.spec.containers[0].resources}'
@@ -794,6 +837,10 @@ Invoke-Ch025Kubectl -n ch025-policy describe resourcequota budget
 Recover by removing the disposable first Pod, then retry:
 
 ```powershell
+$control = Invoke-Ch025Kubectl -n ch025-policy get pod policy-first -o json | ConvertFrom-Json
+if (!$budgetUid -or $control.metadata.uid -cne $budgetUid -or $control.metadata.deletionTimestamp) {
+    throw 'Quota control Pod changed. Inspect the namespace before deletion.'
+}
 Invoke-Ch025Kubectl -n ch025-policy delete pod policy-first --timeout=120s
 Wait-Ch025Budget 0
 Invoke-Ch025Kubectl create -f .\policy-second.yaml
@@ -970,6 +1017,9 @@ Invoke-Ch025Kubectl get pods -A
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch025-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 Invoke-Ch025Kubectl delete namespace ch025 ch025-policy --timeout=180s
 foreach ($worker in $workers) {
     $currentNode = Invoke-Ch025Kubectl get node $worker -o json | ConvertFrom-Json
@@ -982,6 +1032,9 @@ foreach ($worker in $workers) {
         Invoke-Ch025Kubectl label node $worker workload.example.com/pool-
     }
 }
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch025-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch025 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

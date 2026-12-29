@@ -200,6 +200,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -217,6 +228,8 @@ nodes:
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
 kind create cluster --name k8s-admin-ch022 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch022-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch022Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch022 @args
@@ -265,18 +278,29 @@ function Get-Ch022Pod {
     param([string]$Name)
     Invoke-Ch022Kubectl -n ch022 get pod $Name -o json | ConvertFrom-Json
 }
+function Assert-Ch022BlockedPod {
+    param([string]$Name, [string]$ExpectedUid)
+    $live = Get-Ch022Pod $Name
+    if (!$ExpectedUid -or $live.metadata.uid -cne $ExpectedUid -or $live.metadata.deletionTimestamp -or
+        $live.spec.nodeName -or $live.status.phase -ne 'Pending') { throw 'Target changed. Repeat diagnosis.' }
+}
 function Wait-Ch022Blocked {
     param([string]$Name,[string]$Pattern)
+    $observedUid = $null
     $deadline = (Get-Date).AddSeconds(120)
     do {
         $p = Get-Ch022Pod $Name
         if ($p.spec.nodeName) { throw "Unexpected placement of $Name" }
         $uid = $p.metadata.uid
+        if (!$uid -or $p.metadata.deletionTimestamp -or ($observedUid -and $uid -cne $observedUid)) {
+            throw "Missing, deleting or replaced Pod $Name"
+        }
+        $observedUid = $uid
         $condition = $p.status.conditions | Where-Object type -eq PodScheduled
         $events = Invoke-Ch022Kubectl -n ch022 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
-        $reason = $events.items | Where-Object { $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
+        $reason = $events.items | Where-Object { $_.involvedObject.uid -ceq $uid -and $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
         if ($p.status.phase -eq 'Pending' -and $condition.status -eq 'False' -and
-            $condition.reason -eq 'Unschedulable' -and $reason) {
+            $condition.reason -eq 'Unschedulable' -and $condition.message -match $Pattern -and $reason) {
             $reason | Format-Table reason,message -Wrap | Out-Host
             return $uid
         }
@@ -285,6 +309,8 @@ function Wait-Ch022Blocked {
     throw "Inspect conditions and events for $Name"
 }
 ```
+
+Require the current PodScheduled message and a FailedScheduling event for the same UID to agree on the cause. If they disagree, inspect both records and leave the result open. A preflight read cannot make a later name-based delete atomic. Stop on concurrent changes.
 
 ## 10. Lab A — nodeSelector successful placement
 
@@ -338,6 +364,7 @@ For recovery, fix the **Pod template** rather than weakening production node lab
 (Get-Content .\selector-blocked.yaml -Raw).Replace('pool: nonexistent','pool: compute') | Set-Content -Encoding ascii .\selector-fixed.yaml
 $fix = Invoke-Ch022Kubectl create --dry-run=client -f .\selector-fixed.yaml -o json | ConvertFrom-Json
 if ($fix.metadata.name -ne 'selector-blocked' -or $fix.spec.nodeSelector.'workload.example.com/pool' -ne 'compute') { throw 'Review corrected manifest' }
+Assert-Ch022BlockedPod selector-blocked $blockedUid
 Invoke-Ch022Kubectl -n ch022 delete pod selector-blocked --timeout=120s
 Invoke-Ch022Kubectl apply --dry-run=server -f .\selector-fixed.yaml
 Invoke-Ch022Kubectl apply -f .\selector-fixed.yaml
@@ -696,6 +723,9 @@ Invoke-Ch022Kubectl get pods -A
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch022-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 Invoke-Ch022Kubectl delete namespace ch022 --timeout=180s
 # On a version conflict, refresh the worker and recheck its labels before retrying that worker only.
 foreach ($worker in $workers) {
@@ -717,6 +747,9 @@ foreach ($worker in $workers) {
         Invoke-Ch022Kubectl label node $worker @remove "--resource-version=$($currentNode.metadata.resourceVersion)"
     }
 }
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch022-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch022 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

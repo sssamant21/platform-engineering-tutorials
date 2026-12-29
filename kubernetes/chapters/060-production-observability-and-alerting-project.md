@@ -143,7 +143,7 @@ Run `python ch060_metrics.py` once the stack is ready. Keep it running for at le
 
 | Elapsed time | Synthetic traffic | Expected five-minute panel behavior |
 |---|---|---|
-| 0–6 minutes | All successful | Allow enough scrapes to compute a rate |
+| 0–6 minutes | All successful | Allow enough scrapes to compute a rate and a full five-minute window before judging 100 requests/s |
 | 6–18 minutes | 10% errors | Ratio rises toward 0.10 as the window fills |
 | After 18 minutes | All successful | Ratio decays toward zero over the next five minutes |
 
@@ -248,7 +248,7 @@ scrape_configs:
       - targets: ["127.0.0.1:18060"]
 ```
 
-Inspect the local target, rule state and active alerts after startup. A successful HTTP request alone cannot establish that an expected rule is loaded.
+Run this block after Lab 5 starts the stack, the fixture has been scraped and the first rule evaluation has completed. An evaluation with no matching series can be healthy, so confirm input coverage separately. A successful HTTP request alone cannot establish that an expected rule is loaded.
 
 ```powershell
 $prom = 'http://127.0.0.1:19090'
@@ -256,6 +256,20 @@ foreach ($path in 'targets?state=active','rules','alerts') {
     $reply = Invoke-RestMethod -Uri "$prom/api/v1/$path" -MaximumRedirection 0 -TimeoutSec 10 -ErrorAction Stop
     if ($reply.status -ne 'success') { throw "Query failed" }
     $reply.data | ConvertTo-Json -Depth 12
+    if ($path -eq 'targets?state=active') {
+        $targets = @($reply.data.activeTargets | Where-Object {
+            $_.labels.job -ceq 'ch060-training' -and $_.labels.instance -ceq '127.0.0.1:18060'
+        })
+        if ($targets.Count -ne 1 -or $targets[0].health -cne 'up') { throw 'Wait for one healthy fixture target' }
+    }
+    if ($path -eq 'rules') {
+        $group = @($reply.data.groups | Where-Object name -ceq ch060-service)
+        if ($group.Count -ne 1) { throw 'Missing or duplicate training rule group' }
+        foreach ($name in 'Ch060ServiceHighErrorRatio','Ch060DeploymentUnavailable') {
+            $rule = @($group[0].rules | Where-Object name -ceq $name)
+            if ($rule.Count -ne 1 -or $rule[0].health -cne 'ok') { throw "Check evaluation of $name" }
+        }
+    }
 }
 ```
 
@@ -359,6 +373,9 @@ $p = $raw | ConvertFrom-Json
 $podUid = $p.metadata.uid
 $c = $p.status.containerStatuses | Where-Object { $_.name -eq $container }
 if (!$podUid -or !$c) { throw "Check Pod and container identity" }
+if (!$c.containerID -or ($c.lastState.terminated -and !$c.lastState.terminated.containerID)) {
+    throw 'Cannot attribute all requested logs to container IDs. Record the gap and inspect status and Events.'
+}
 $c | Select-Object name,restartCount,lastState | ConvertTo-Json -Depth 5
 kubectl --context $ctx -n $ns logs $pod -c $container --timestamps --since=30m --tail=200 --limit-bytes=65536
 if ($LASTEXITCODE -ne 0) { throw "Current log request failed. Record the evidence gap." }

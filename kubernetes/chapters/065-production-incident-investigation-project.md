@@ -197,6 +197,7 @@ $rs.metadata.annotations.'deployment.kubernetes.io/revision'
 $p.spec.containers | Select-Object -Property @('name','image','imagePullPolicy')
 $p.status.containerStatuses | Select-Object -Property @('name','imageID','restartCount','state')
 kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$($p.metadata.uid)"
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 Compare the admitted Pod specification with the release record. Inspect init container status separately if startup stopped there. Use Chapter 062 to trace the actual pull identity without retrieving Secret values.
@@ -259,17 +260,23 @@ $w = Get-Ch065Object pod $worker $ns
 $c = $w.status.containerStatuses | Where-Object { $_.name -eq $container }
 if (!$c) { throw "Check worker identity and startup stage" }
 $c.lastState.terminated | Select-Object -Property @('reason','exitCode','finishedAt')
-if ($c.lastState.terminated) {
+if ($c.lastState.terminated -and !$c.lastState.terminated.containerID) {
+    Write-Warning "Previous runtime ID missing. Preserve termination status and record the log gap."
+} elseif ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $worker -c $container --previous --timestamps '--tail=100' '--limit-bytes=32768'
     if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
 }
-kubectl --context $ctx -n $ns logs $worker -c $container '--since=30m' --timestamps '--tail=100' '--limit-bytes=32768'
-if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
+if ($c.containerID -and !$c.state.waiting) {
+    kubectl --context $ctx -n $ns logs $worker -c $container '--since=30m' --timestamps '--tail=100' '--limit-bytes=32768'
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
+} else {
+    Write-Warning "No identifiable current runtime. Keep previous logs separate from current evidence."
+}
 $again = Get-Ch065Object pod $worker $ns
 $latest = $again.status.containerStatuses | Where-Object { $_.name -eq $container }
 if ($again.metadata.uid -ne $w.metadata.uid -or !$latest -or $latest.restartCount -ne $c.restartCount -or
-    $latest.containerID -ne $c.containerID -or
-    $latest.lastState.terminated.containerID -ne $c.lastState.terminated.containerID) {
+    $latest.containerID -cne $c.containerID -or
+    $latest.lastState.terminated.containerID -cne $c.lastState.terminated.containerID) {
     throw "Worker identity or restart count changed. Recheck log attribution."
 }
 ```
@@ -555,7 +562,8 @@ do {
     $pending = $observed['pending-demo']
     $crash = $observed['crash-demo']
     $image = $observed['bad-image-demo']
-    if (!$pending.Node -and $pending.Scheduled -eq 'False' -and $pending.Scheduling -eq 'Unschedulable' -and
+    if ($observed.Count -ne 3) { throw 'One or more original exercise Pods missing. Reconcile before scoring.' }
+    if ($pending.Phase -eq 'Pending' -and !$pending.Node -and $pending.Scheduled -eq 'False' -and $pending.Scheduling -eq 'Unschedulable' -and
         $image.Node -and $crash.LastExit -eq 42 -and
         $crash.Restarts -ge 1 -and $crash.Waiting -eq 'CrashLoopBackOff' -and
         $image.Waiting -in @('ErrImagePull','ImagePullBackOff')) { break }
@@ -563,11 +571,14 @@ do {
 } while ($clock.Elapsed.TotalSeconds -lt 90)
 foreach ($id in $ids.Values) {
     kubectl --context $lab -n ch065 get events --field-selector "involvedObject.uid=$id"
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 }
 if ($crash.Restarts -ge 1) {
     $previousId = $crash.PreviousId
-    kubectl --context $lab -n ch065 logs crash-demo -c demo --previous --timestamps '--tail=30'
+    $crashLog = @(kubectl --context $lab -n ch065 logs crash-demo -c demo --previous --timestamps '--tail=30')
     if ($LASTEXITCODE -ne 0) { throw "Record missing previous logs and proceed to cleanup" }
+    $crashLog
+    if (!($crashLog -cmatch '^\S+\s+ch065-failure$')) { throw 'Expected previous crash marker missing' }
     $raw = kubectl --context $lab -n ch065 get pod crash-demo -o json
     if ($LASTEXITCODE -ne 0) { throw "Cannot verify crash evidence" }
     $check = $raw | ConvertFrom-Json
@@ -582,7 +593,7 @@ Score each case separately. A timeout or missing signal is inconclusive. Preserv
 
 | Pod | Required evidence |
 |---|---|
-| pending-demo | No assigned node and a scheduler message identifying the unmatched selector |
+| pending-demo | Pending, PodScheduled=False with reason Unschedulable, no assigned node and a scheduler message identifying the unmatched selector |
 | crash-demo | Restart count increases, previous exit 42, ch065-failure log and observed restart backoff |
 | bad-image-demo | Assigned node, failed pull and registry message identifying the missing tag. A DNS or authorization error is a different outcome. |
 
@@ -617,7 +628,7 @@ For this tabletop, require two consecutive five-minute windows with at least 4,5
 | 14:35 | 5,000 | 12 | 370 ms | 10 | First qualifying window |
 | 14:40 | 5,000 | 9 | 310 ms | 10 | Second qualifying window |
 
-The earliest provisional recovery decision is 14:40 UTC if dependency, telemetry and data-safety checks also pass. Review the worst affected route separately so healthy traffic cannot hide a remaining outage.
+Use non-overlapping windows. At 5,000 requests the largest passing error count is 24, because 25 reaches the boundary. A missing middle window breaks the sequence. The earliest provisional recovery decision is 14:40 UTC if dependency, telemetry and data-safety checks also pass. Review the worst affected route separately so healthy traffic cannot hide a remaining outage.
 
 ### Dependency and observability recovery
 

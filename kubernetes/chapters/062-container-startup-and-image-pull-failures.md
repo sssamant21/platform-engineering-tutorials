@@ -115,6 +115,7 @@ foreach ($item in $statuses) {
     }
 }
 kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$podUid"
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 A missing container status can mean setup is still in progress. Check retained Events and controller state. Use the UTC timestamp guidance in Chapter 056. Do not join records by Pod name alone.
@@ -231,7 +232,7 @@ function Wait-Ch062Evidence {
         $obj = $raw | ConvertFrom-Json
         if (!$obj.metadata.uid) { throw "Missing Pod UID" }
         if (!$ExpectedUid) { throw "Missing creation UID" }
-        if ($obj.metadata.uid -ne $ExpectedUid) { throw "Pod replaced" }
+        if ($obj.metadata.uid -ne $ExpectedUid -or $obj.metadata.deletionTimestamp) { throw "Pod replaced or terminating" }
         $state = $obj.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
         $reason = $state.state.waiting.reason
         $phase = $obj.status.phase
@@ -240,6 +241,10 @@ function Wait-Ch062Evidence {
         Start-Sleep -Seconds 3
     } while ($timer.Elapsed.TotalSeconds -lt 90)
     kubectl --context $lab -n ch062 get events --field-selector "involvedObject.uid=$ExpectedUid" | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
+    if ($reason -notin $Reasons -and $phase -notin $Reasons) {
+        Write-Warning "Requested evidence missing for $Name. Inspect the runtime message and Events before scoring."
+    }
     return $obj
 }
 ```
@@ -278,6 +283,12 @@ Confirm-Ch062Namespace
 $newUid = kubectl --context $lab -n ch062 create -f .\ch062-image-failure.yaml -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0) { throw "Check admission and context" }
 $imagePod = Wait-Ch062Evidence -ExpectedUid $newUid -Name bad-image -Reasons @('ErrImagePull','ImagePullBackOff')
+$demo = @($imagePod.status.containerStatuses | Where-Object name -eq demo)
+if (!$imagePod.spec.nodeName -or $demo.Count -ne 1 -or
+    $demo[0].state.waiting.reason -notin 'ErrImagePull','ImagePullBackOff') {
+    throw 'No assigned Pod with a demonstrated pull failure. Inspect the evidence and clean up.'
+}
+$demo[0].state.waiting.message
 ```
 
 **Pass criterion.** A pull failure plus a registry message identifying the missing manifest or tag supports the intended diagnosis. DNS, TLS, rate limiting or access denial indicate a different failure. Preserve the exact distinction. The delay between pull attempts increases up to five minutes. A 90-second observation cannot establish the maximum delay. The Never restart policy applies to an exited container and does not prevent retrying a failed pull before startup.
@@ -447,17 +458,23 @@ $current = Get-Ch062Pod
 if ($current.metadata.uid -ne $podUid) { throw "Pod replaced" }
 $c = $current.status.containerStatuses | Where-Object { $_.name -eq $container }
 if (!$c) { throw "Check startup and init container status" }
-if ($c.lastState.terminated) {
+if ($c.lastState.terminated -and !$c.lastState.terminated.containerID) {
+    Write-Warning "Previous runtime ID missing. Preserve termination status and record the log gap."
+} elseif ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps '--tail=100' '--limit-bytes=32768'
     if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
 }
-kubectl --context $ctx -n $ns logs $pod -c $container --timestamps '--since=15m' '--tail=100' '--limit-bytes=32768'
-if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
+if ($c.containerID -and !$c.state.waiting) {
+    kubectl --context $ctx -n $ns logs $pod -c $container --timestamps '--since=15m' '--tail=100' '--limit-bytes=32768'
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
+} else {
+    Write-Warning "No identifiable current runtime. Keep previous logs separate from current evidence."
+}
 $after = Get-Ch062Pod
 $last = $after.status.containerStatuses | Where-Object { $_.name -eq $container }
 if ($after.metadata.uid -ne $podUid -or !$last -or $last.restartCount -ne $c.restartCount -or
-    $last.containerID -ne $c.containerID -or
-    $last.lastState.terminated.containerID -ne $c.lastState.terminated.containerID) {
+    $last.containerID -cne $c.containerID -or
+    $last.lastState.terminated.containerID -cne $c.lastState.terminated.containerID) {
     throw "Recheck log attribution"
 }
 ```

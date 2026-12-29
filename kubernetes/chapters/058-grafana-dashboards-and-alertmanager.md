@@ -267,7 +267,8 @@ class Capture(BaseHTTPRequestHandler):
             if len(raw) != size:
                 raise ValueError
             data = json.loads(raw)
-            if (data["version"] != "4" or data["receiver"] != "training-webhook" or data["truncatedAlerts"] != 0
+            if (data["version"] != "4" or data["receiver"] != "training-webhook" or
+                    type(data["truncatedAlerts"]) is not int or data["truncatedAlerts"] != 0
                     or not isinstance(data["alerts"], list) or not data["alerts"]):
                 raise ValueError
             rows = []
@@ -279,6 +280,9 @@ class Capture(BaseHTTPRequestHandler):
                     raise ValueError
                 rows.append([alert["status"], labels["alertname"],
                              labels.get("exercise"), labels.get("instance")])
+            expected = "firing" if any(row[0] == "firing" for row in rows) else "resolved"
+            if data["status"] != expected:
+                raise ValueError
         except (KeyError, ValueError, TypeError, AttributeError, TimeoutError):
             self.send_error(400)
             return
@@ -368,7 +372,7 @@ $batch = @(
 Send-Ch058Batch -Batch $batch
 ```
 
-Expect the parent and critical control to reach the receiver. Verify the warning child's inhibition in Alertmanager before classifying an absent notification as intentional. Check the status of each alert in each webhook. A later group update can include a resolved child even when its firing notification was inhibited. Record the suppression state while the parent is active. A child in a different exercise must remain eligible. For a separate silence exercise, match the exact exercise ID, alert name and instance, set a short expiry and confirm the control instance remains visible. Remove the test silence afterward.
+Expect the parent and critical control to reach the receiver. Verify the warning child's inhibition in Alertmanager before classifying an absent notification as intentional. Check the status of each alert in each webhook. Group status stays firing while any included alert fires. The receiver rejects an inconsistent group status and requires an untruncated batch. A later group update can include a resolved child even when its firing notification was inhibited. Record the suppression state while the parent is active. A child in a different exercise must remain eligible. For a separate silence exercise, match the exact exercise ID, alert name and instance, set a short expiry and confirm the control instance remains visible. Remove the test silence afterward.
 
 ### Verify the evaluator separately
 

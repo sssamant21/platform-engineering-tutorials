@@ -262,7 +262,12 @@ function Confirm-Ch080Lab {
 }
 function New-Ch080Resources($file, $names) {
     Confirm-Ch080Lab
+    $reviewed = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
     Invoke-Ch079Kube -n ch080 create '--dry-run=server' -f $file
+    Confirm-Ch080Lab
+    if (!$reviewed -or (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -cne $reviewed) {
+        throw 'Manifest changed during admission preview'
+    }
     $records = Invoke-Ch079Kube -n ch080 create -f $file -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
     $seen = @{}
     foreach ($entry in (($records -join '') -split ';')) {
@@ -472,7 +477,7 @@ if (!$pv.metadata.uid -or $pv.metadata.deletionTimestamp -or $pv.status.phase -n
 $rawDisk = Invoke-Ch079Aws ec2 describe-volumes --volume-ids $volume
 $volumes = @(($rawDisk | ConvertFrom-Json -ErrorAction Stop).Volumes)
 if ($volumes.Count -ne 1 -or $volumes[0].VolumeId -cne $volume -or
-    $volumes[0].Encrypted -ne $true -or $volumes[0].VolumeType -cne 'gp3') { throw 'Unexpected EBS inventory' }
+    $volumes[0].Encrypted -isnot [bool] -or !$volumes[0].Encrypted -or $volumes[0].VolumeType -cne 'gp3') { throw 'Unexpected EBS inventory' }
 $volumes[0] | Select-Object VolumeId,AvailabilityZone,VolumeType,Encrypted,State
 Invoke-Ch079Kube -n ch080 get pod/writer -o wide
 ```

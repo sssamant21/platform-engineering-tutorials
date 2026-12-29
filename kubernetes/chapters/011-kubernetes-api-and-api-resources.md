@@ -146,6 +146,17 @@ kubectl version --client
 Confirm the engine is local. The following steps create a fresh directory and isolate kind credentials from the first write.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -155,6 +166,8 @@ Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
 $labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
 kind create cluster --name k8s-admin-ch011 --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Check kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch011-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch011Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 @args
@@ -221,6 +234,9 @@ metadata:
 Invoke-Ch011Kubectl apply --dry-run=server -f .\ch011-namespace.yaml
 Invoke-Ch011Kubectl apply -f .\ch011-namespace.yaml
 Invoke-Ch011Kubectl wait '--for=jsonpath={.status.phase}=Active' namespace/ch011 --timeout=60s
+$namespaceIds = @{}
+$namespaceIds['ch011'] = Invoke-Ch011Kubectl get namespace ch011 -o jsonpath='{.metadata.uid}'
+if (!$namespaceIds['ch011']) { throw 'Missing namespace identity' }
 
 @'
 apiVersion: apps/v1
@@ -440,10 +456,16 @@ A return code of 1 means differences were found. Confirm that the proposed chang
 Invoke-Ch011Kubectl apply -f .\ch011-objects.yaml
 Invoke-Ch011Kubectl -n ch011 rollout status deployment/web --timeout=180s
 $restored = Invoke-Ch011Kubectl -n ch011 get deployment web -o json | ConvertFrom-Json
-if ($restored.metadata.uid -ne $baseline.metadata.uid -or $restored.spec.replicas -ne 2 -or $restored.status.readyReplicas -ne 2) {
+if (!$baseline.metadata.uid -or $restored.metadata.uid -ne $baseline.metadata.uid -or
+    $restored.metadata.generation -le $scaled.metadata.generation -or
+    $restored.status.observedGeneration -ne $restored.metadata.generation -or
+    $restored.spec.replicas -ne 2 -or $restored.status.updatedReplicas -ne 2 -or
+    $restored.status.readyReplicas -ne 2 -or $restored.status.availableReplicas -ne 2) {
     throw 'Check identity and readiness before accepting recovery'
 }
 ```
+
+Compare the current and observed generations on this same Deployment. A count alone can describe an earlier reconciliation. Updated and available counts still need a separate HTTP check for application behavior.
 
 ### Step E3 — Capture an API inventory
 
@@ -532,7 +554,17 @@ Invoke-Ch011Kubectl get namespace ch011 --show-labels
 Only proceed if the namespace has `tutorial=api-resources` and the entire cluster belongs to this exercise. Deletion removes all workloads on it.
 
 ```powershell
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Check the lab provider' }
+$plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch011-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Original control plane not confirmed' }
+foreach ($name in @('ch011')) {
+    $currentId = Invoke-Ch011Kubectl get namespace $name -o jsonpath='{.metadata.uid}'
+    if (!$namespaceIds[$name] -or $currentId -cne $namespaceIds[$name]) { throw 'Namespace changed. Stop cleanup.' }
+}
 Invoke-Ch011Kubectl delete namespace ch011 --timeout=120s
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch011-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch011 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

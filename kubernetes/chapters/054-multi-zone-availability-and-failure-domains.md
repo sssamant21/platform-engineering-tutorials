@@ -267,12 +267,15 @@ spec:
 kubectl --context $ctx create -f .\ch054-app.yaml
 if ($LASTEXITCODE -ne 0) { throw "Inspect partial setup" }
 kubectl --context $ctx -n ch054 rollout status deployment/zone-aware-api --timeout=180s
+if ($LASTEXITCODE -ne 0) { throw "Inspect scheduling before scoring placement" }
+$demoUid = kubectl --context $ctx --request-timeout=10s -n ch054 get deployment zone-aware-api -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$demoUid) { throw 'Cannot pin the lab Deployment' }
 kubectl --context $ctx -n ch054 get pods -o wide
 kubectl --context $ctx -n ch054 get pdb zone-aware-api -o wide
 kubectl --context $ctx -n ch054 get endpointslices -l kubernetes.io/service-name=zone-aware-api
 ```
 
-The lab deliberately permits a 2–1 split on two zones. The image tag is mutable. Record the resolved image ID and pin an approved digest for repeatable runs. A successful rollout shows readiness at that moment. Verify the failure target separately.
+The lab deliberately permits a 2–1 split on two zones. The image tag is mutable. Record the resolved image ID and pin an approved digest for repeatable runs. A successful rollout shows readiness at that moment. Verify the failure target separately. Continue in the original session. The owner check rejects lookalike Pods even if their labels match.
 
 ## 9. Lab 5 — Verify distribution and diagnose Pending replicas
 
@@ -286,6 +289,25 @@ kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
 Refresh the node map and count only nonterminating Ready Pods on Ready nodes. Investigate missing labels or unknown nodes before using the result.
 
 ```powershell
+function Test-Ch054Owners($items) {
+    $raw = kubectl --context $ctx --request-timeout=10s -n ch054 get deployment zone-aware-api -o json
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read Deployment' }
+    $dep = $raw | ConvertFrom-Json
+    if (!$demoUid -or $dep.metadata.uid -cne $demoUid -or $dep.metadata.deletionTimestamp -or
+        $dep.spec.replicas -ne 3) { throw 'Deployment replaced, terminating or scaled' }
+    $raw = kubectl --context $ctx --request-timeout=10s -n ch054 get replicasets -l app=zone-aware-api -o json
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read ReplicaSets' }
+    $owners = @(($raw | ConvertFrom-Json).items | Where-Object {
+        $ref = @($_.metadata.ownerReferences | Where-Object controller -eq $true)
+        !$_.metadata.deletionTimestamp -and $_.metadata.uid -and $ref.Count -eq 1 -and
+            $ref[0].kind -ceq 'Deployment' -and $ref[0].uid -ceq $demoUid
+    } | ForEach-Object { $_.metadata.uid })
+    foreach ($item in $items) {
+        $ref = @($item.metadata.ownerReferences | Where-Object controller -eq $true)
+        if ($item.metadata.namespace -cne 'ch054' -or !$item.metadata.uid -or $ref.Count -ne 1 -or
+            $ref[0].kind -cne 'ReplicaSet' -or $ref[0].uid -cnotin $owners) { throw 'Unverified Pod owner' }
+    }
+}
 $zones = @{}
 foreach ($n in (Get-Ch054Items -Query @('get','nodes'))) {
     $condition = @($n.status.conditions | Where-Object { $_.type -eq 'Ready' })
@@ -294,6 +316,7 @@ foreach ($n in (Get-Ch054Items -Query @('get','nodes'))) {
     }
 }
 $pods = @(Get-Ch054Items -Query @('-n','ch054','get','pods','-l','app=zone-aware-api'))
+Test-Ch054Owners $pods
 $rows = @(foreach ($p in $pods) {
     $node = $p.spec.nodeName
     $web = @($p.status.containerStatuses | Where-Object name -eq web)
@@ -375,12 +398,12 @@ def zone_check(zones, demand, minimum=2, surge=0):
 if __name__ == "__main__":
     zones = [("A", 1, 15000), ("B", 1, 15000), ("C", 1, 15000)]
     for surge in (0, 2000):
-        print("surge", surge, "lost zone, survivors, margin mCPU, placement OK, CPU fits")
+        print("surge", surge, "lost zone, survivors, margin mCPU, survivor count met, CPU fits")
         for row in zone_check(zones, 30000, surge=surge):
             print(*row)
 ```
 
-Expect two survivors in every row. The first run has zero margin and the surge run is short by 2,000 millicores. Change the replica counts to 2, 1 and 0. Losing A now fails placement even without surge. Zero margin means the arithmetic just fits. Require measured operating headroom and repeat the analysis for memory, per-node fit, Pod slots, volume limits, network capacity and IPs before approving maintenance.
+Expect two survivors in every row. The first run has zero margin and the surge run is short by 2,000 millicores. Change the replica counts to 2, 1 and 0. Losing A now fails the immediate survivor target even without surge. Zero margin means the arithmetic just fits. Require measured operating headroom and repeat the analysis for memory, per-node fit, Pod slots, volume limits, network capacity and IPs before approving maintenance.
 
 ### Capacity questions
 

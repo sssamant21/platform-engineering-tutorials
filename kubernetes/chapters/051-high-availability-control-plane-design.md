@@ -164,6 +164,14 @@ $first = foreach ($lockName in $locks) { Get-Ch051Election $lockName }
 Start-Sleep -Seconds 30
 $second = foreach ($lockName in $locks) { Get-Ch051Election $lockName }
 @($first) + @($second) | Format-List
+foreach ($a in $first) {
+    $b = @($second | Where-Object Name -CEQ $a.Name)
+    if ($b.Count -ne 1 -or $b[0].UID -cne $a.UID) { throw 'Election lock replaced or missing. Rebaseline.' }
+    $delta = ([DateTimeOffset]$b[0].Renewed - [DateTimeOffset]$a.Renewed).TotalSeconds
+    if ($delta -le 0 -or $b[0].Holder -cne $a.Holder -or $b[0].Transitions -ne $a.Transitions) {
+        Write-Warning "Investigate $($a.Name) timing or leadership changes before accepting continuity"
+    }
+}
 Read-Ch051Cluster get pods -A --field-selector=status.phase=Pending -o wide
 Read-Ch051Cluster get deployments -A
 ```

@@ -48,7 +48,7 @@ registry.example.com/team/web@sha256:<digest>
 - **Digest** is a content-addressed reference to an image manifest or index; use a verified digest when reproducibility is required.
 - **Multi-platform images** may use an image index that selects an architecture-specific manifest. The image index digest and selected platform manifest digest may differ.
 
-Avoid assuming `latest` means newest, secure, or stable. Pin to a tested version or digest, and update intentionally.
+Avoid assuming `latest` means newest, secure, or stable. A version tag can move too. Pin a verified digest when the exact artifact matters and update it intentionally.
 
 ### 3.3 OCI standards
 
@@ -87,7 +87,7 @@ Do **not** assume `docker ps` on a Kubernetes node lists all Kubernetes-managed 
 
 This lab targets **PowerShell on Windows** with Docker Desktop, `kind`, and `kubectl`. Use an isolated local machine with available CPU, memory, and disk. Internet access is required for the base image unless it is cached. Commands are not intended for production clusters.
 
-Use Docker Desktop in Linux container mode with the Docker provider for kind. Keep one PowerShell session open, except for the second HTTP request. Run each step separately and stop on any error. Windows PowerShell can continue after a native executable fails, so check `$LASTEXITCODE` immediately if a result is unclear. Reserve ports 18080 and 18081. The kind node image also needs network access unless cached.
+Use Docker Desktop with Buildx in Linux container mode with the Docker provider for kind. Keep one PowerShell session open, except for the second HTTP request. Run each step separately and stop on any error. Windows PowerShell can continue after a native executable fails, so check `$LASTEXITCODE` immediately if a result is unclear. Reserve ports 18080 and 18081. Use Docker Engine 28.0.0 or later for this lab. Docker documents that earlier versions could expose ports published to localhost to peers on the same network segment. The kind node image also needs network access unless cached.
 
 Check the active Docker context and confirm it points to your disposable local engine before building anything.
 
@@ -106,6 +106,17 @@ Start in a writable parent directory. Use a fresh folder so the Docker build con
 ```powershell
 $priorPreference = $ErrorActionPreference
 $ErrorActionPreference = 'Stop'
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
 $names = @(docker ps -a --format '{{.Names}}')
@@ -146,11 +157,15 @@ EXPOSE 80
 
 ### Step A2 — Build and inspect
 
+Use the local builder for one platform matching the kind node. The `--load` option puts the result in the local Docker image store. Run by image ID with `--pull=never` so a missing local image stops the exercise. The base image may still require a download during the build.
+
 ```powershell
 'kind.kubeconfig' | Set-Content -Encoding ascii .\.dockerignore
-docker build --tag k8s-ch002-web:v1 .
+docker buildx build --load --tag k8s-ch002-web:v1 .
 if ($LASTEXITCODE -ne 0) { throw 'Build failed. Inspect the build log before continuing.' }
-docker image inspect k8s-ch002-web:v1 --format '{{.Id}}'
+$builtImage = docker image inspect k8s-ch002-web:v1 --format '{{.Id}}'
+if ($LASTEXITCODE -ne 0 -or $builtImage -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Check the local build result' }
+$builtImage
 docker image history k8s-ch002-web:v1
 docker image ls k8s-ch002-web
 ```
@@ -162,11 +177,11 @@ docker image ls k8s-ch002-web
 Use a local Docker engine. Bind the host port to IPv4 loopback so the demo does not listen on every host interface. See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/) for the local-network caveat on engines older than 28.0.0.
 
 ```powershell
-docker run --detach --name k8s-ch002-local --publish 127.0.0.1:18080:80 k8s-ch002-web:v1
+$localId = docker run --pull=never --detach --name k8s-ch002-local --publish 127.0.0.1:18080:80 $builtImage
 if ($LASTEXITCODE -ne 0) { throw 'Check the container name and host port before testing HTTP' }
 (Invoke-WebRequest http://127.0.0.1:18080 -UseBasicParsing).StatusCode
-docker logs --tail 20 k8s-ch002-local
-docker inspect k8s-ch002-local --format '{{.State.Status}}'
+docker logs --tail 20 $localId
+docker inspect $localId --format '{{.State.Status}}'
 ```
 
 If NGINX is still starting, retry just the HTTP request. If it continues to fail, inspect the logs and port mapping.
@@ -176,15 +191,19 @@ If NGINX is still starting, retry just the HTTP request. If it continues to fail
 ### Step A4 — Demonstrate container ephemerality
 
 ```powershell
-docker exec k8s-ch002-local sh -c 'echo temporary > /tmp/lab-note'
-docker restart k8s-ch002-local
-docker exec k8s-ch002-local cat /tmp/lab-note
-if ($LASTEXITCODE -ne 0) { throw 'Check the lab file before replacement' }
-docker rm --force k8s-ch002-local
+docker exec $localId sh -c 'echo temporary > /tmp/lab-note'
+if ($LASTEXITCODE -ne 0) { throw 'Cannot write the marker' }
+docker restart $localId
+if ($LASTEXITCODE -ne 0) { throw 'Restart failed' }
+$marker = docker exec $localId cat /tmp/lab-note
+$marker
+if ($LASTEXITCODE -ne 0 -or $marker -cne 'temporary') { throw 'Check the lab file before replacement' }
+$firstId = $localId
+docker rm --force $firstId
 if ($LASTEXITCODE -ne 0) { throw 'Check container removal' }
-docker run --detach --name k8s-ch002-local --publish 127.0.0.1:18080:80 k8s-ch002-web:v1
-if ($LASTEXITCODE -ne 0) { throw 'Replacement container failed to start' }
-docker exec k8s-ch002-local sh -c 'test ! -e /tmp/lab-note && echo ephemeral-file-absent'
+$localId = docker run --pull=never --detach --name k8s-ch002-local --publish 127.0.0.1:18080:80 $builtImage
+if ($LASTEXITCODE -ne 0 -or !$localId -or $localId -ceq $firstId) { throw 'Replacement container identity not established' }
+docker exec $localId sh -c 'test ! -e /tmp/lab-note && echo ephemeral-file-absent'
 if ($LASTEXITCODE -ne 0) { throw 'Check the replacement container and its writable layer' }
 ```
 
@@ -202,6 +221,8 @@ if ($LASTEXITCODE -ne 0 -or $clusters -contains 'k8s-admin-ch002' -or (Test-Path
 }
 kind create cluster --name k8s-admin-ch002 --kubeconfig $labConfig --wait 120s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch002-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch002Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab config' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch002 @args
@@ -216,6 +237,8 @@ Confirm `kind-k8s-admin-ch002` and one Ready node named `k8s-admin-ch002-control
 ### Step B2 — Load the locally built image
 
 ```powershell
+$tagId = docker image inspect --format '{{.Id}}' k8s-ch002-web:v1
+if ($LASTEXITCODE -ne 0 -or !$builtImage -or $tagId -cne $builtImage) { throw 'The lab tag is missing or changed' }
 kind load docker-image k8s-ch002-web:v1 --name k8s-admin-ch002
 if ($LASTEXITCODE -ne 0) { throw 'Image import failed' }
 Invoke-Ch002Kubectl create namespace ch002
@@ -417,16 +440,23 @@ Stop the tunnel. In terminal 1, verify the same Docker engine, node and local co
 $currentEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine -or $currentEngine -ne $labEngine) { throw 'Check Docker context' }
 Invoke-Ch002Kubectl get nodes
-docker inspect --format '{{.Config.Image}}' k8s-ch002-local
+$currentLocal = docker inspect --type container --format '{{.Id}}' k8s-ch002-local
+if ($LASTEXITCODE -ne 0 -or !$localId -or $currentLocal -cne $localId) { throw 'Local container changed' }
+docker inspect --type container --format '{{.Image}}' $localId
 ```
 
-Expect `k8s-admin-ch002-control-plane` and `k8s-ch002-web:v1`. If setup failed partway through, inventory resources first and clean up only those you created.
+Expect `k8s-admin-ch002-control-plane` and the image ID saved in `$builtImage`. If setup failed partway through, inventory resources first and clean up only those you created.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch002-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch002 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Check kind cleanup' }
-docker rm --force k8s-ch002-local
+docker rm --force $localId
 if ($LASTEXITCODE -ne 0) { throw 'Check local container' }
+$tagId = docker image inspect --format '{{.Id}}' k8s-ch002-web:v1
+if ($LASTEXITCODE -ne 0 -or !$builtImage -or $tagId -cne $builtImage) { throw 'The lab tag is missing or changed' }
 docker image rm k8s-ch002-web:v1
 if ($LASTEXITCODE -ne 0) { throw 'Check image dependencies' }
 kind get clusters

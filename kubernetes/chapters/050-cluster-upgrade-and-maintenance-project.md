@@ -77,6 +77,14 @@ $afterSample = Read-Ch050Cluster get node $canary -o json | ConvertFrom-Json
 if (!$before.metadata.uid -or $before.metadata.uid -ne $afterSample.metadata.uid -or
     !$first.metadata.uid -or $first.metadata.uid -ne $second.metadata.uid -or
     !$first.spec.renewTime -or !$second.spec.renewTime) { throw 'Recheck object identity and Lease data' }
+if ($before.metadata.deletionTimestamp -or $afterSample.metadata.deletionTimestamp) { throw 'Canary terminating' }
+foreach ($sample in @($first,$second)) {
+    $owners = @($sample.metadata.ownerReferences | Where-Object kind -eq Node)
+    if ($sample.metadata.deletionTimestamp -or $sample.spec.holderIdentity -cne $canary -or
+        $owners.Count -ne 1 -or $owners[0].name -cne $canary -or $owners[0].uid -ne $before.metadata.uid) {
+        throw 'Cannot attribute both Lease samples to the selected Node. Check platform evidence.'
+    }
+}
 $advance = ([DateTimeOffset]$second.spec.renewTime - [DateTimeOffset]$first.spec.renewTime).TotalSeconds
 $advance
 ```
@@ -165,6 +173,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -186,6 +205,8 @@ nodes:
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
 kind create cluster --name k8s-admin-ch050 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch050-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch050Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch050 @args
@@ -380,12 +401,20 @@ The kind worker hostname label normally equals its name. If the observer stays P
 ### Check budget convergence and drain scope
 
 ```powershell
+$budgetUid = Invoke-Ch050Kubectl -n ch050 get pdb maintenance-api -o jsonpath='{.metadata.uid}'
+if (!$budgetUid) { throw 'Missing original PDB UID' }
 function Wait-Ch050Budget([int]$healthy, [int]$allowed) {
     $limit = (Get-Date).AddSeconds(180)
     do {
         $pdb = Invoke-Ch050Kubectl -n ch050 get pdb maintenance-api -o json | ConvertFrom-Json
+        $labels = $pdb.spec.selector.matchLabels
+        if (!$budgetUid -or $pdb.metadata.uid -ne $budgetUid -or $pdb.metadata.deletionTimestamp -or
+            $labels.app -cne 'maintenance-api' -or @($labels.psobject.Properties).Count -ne 1 -or
+            $pdb.spec.selector.matchExpressions -or $pdb.spec.unhealthyPodEvictionPolicy -eq 'AlwaysAllow') {
+            throw 'Budget identity, selector or eviction policy changed. Reassess before draining.'
+        }
         $s = $pdb.status
-        if ($pdb.spec.minAvailable -eq 2 -and $s.observedGeneration -eq $pdb.metadata.generation -and
+        if ((!$s.disruptedPods -or @($s.disruptedPods.psobject.Properties).Count -eq 0) -and $pdb.spec.minAvailable -eq 2 -and $s.observedGeneration -eq $pdb.metadata.generation -and
             $s.currentHealthy -eq $healthy -and $s.desiredHealthy -eq 2 -and
             $s.expectedPods -eq $healthy -and $s.disruptionsAllowed -eq $allowed) {
             $s | Select-Object expectedPods,currentHealthy,desiredHealthy,disruptionsAllowed
@@ -501,6 +530,11 @@ if (!$cordonedHere -or !(Get-Ch050Worker $node).spec.unschedulable -or
 $beforeDrain = @(Get-Ch050Targets)
 if (!$beforeDrain.Count -or (Compare-Object $original $beforeDrain)) { throw 'Review selected Pods' }
 Wait-Ch050Budget 3 1
+if (!(Get-Ch050Worker $node).spec.unschedulable -or (Get-Ch050Worker $other).spec.unschedulable) {
+    throw 'Worker state changed while waiting for the budget'
+}
+$finalTargets = @(Get-Ch050Targets)
+if (!$finalTargets.Count -or (Compare-Object $original $finalTargets)) { throw 'Drain targets changed' }
 $drainStart = [DateTimeOffset]::UtcNow
 Invoke-Ch050Kubectl drain $node --pod-selector=$selector --ignore-daemonsets --timeout=5m
 $drainEnd = [DateTimeOffset]::UtcNow
@@ -529,7 +563,9 @@ function Restore-Ch050Worker {
     if (!$cordonedHere) { throw 'This session did not cordon the worker' }
     $n = Get-Ch050Worker $node
     if (!$n.spec.unschedulable) { throw 'Unexpected scheduling state' }
-    $unexpected = @($n.spec.taints | Where-Object { $_.key -ne 'node.kubernetes.io/unschedulable' })
+    $unexpected = @($n.spec.taints | Where-Object {
+        $null -ne $_ -and ($_.key -cne 'node.kubernetes.io/unschedulable' -or $_.effect -cne 'NoSchedule')
+    })
     if ($unexpected.Count) { throw 'Inspect additional taints' }
     $one = Invoke-Ch050Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
     Start-Sleep -Seconds 30
@@ -547,7 +583,9 @@ function Restore-Ch050Worker {
     }
     Test-Ch050Http
     $latest = Get-Ch050Worker $node
-    $extra = @($latest.spec.taints | Where-Object { $_.key -ne 'node.kubernetes.io/unschedulable' })
+    $extra = @($latest.spec.taints | Where-Object {
+        $null -ne $_ -and ($_.key -cne 'node.kubernetes.io/unschedulable' -or $_.effect -cne 'NoSchedule')
+    })
     if (!$latest.spec.unschedulable -or $extra.Count) { throw 'Cordon or taints changed' }
     Invoke-Ch050Kubectl uncordon $node
     if ((Get-Ch050Worker $node).spec.unschedulable) { throw 'Uncordon not confirmed' }
@@ -753,6 +791,9 @@ Invoke-Ch050Kubectl -n ch050 get 'deployment,pdb,service'
 Proceed only when the inventory matches this disposable exercise.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch050-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch050 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remainingClusters = @(kind get clusters)

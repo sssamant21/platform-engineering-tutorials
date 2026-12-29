@@ -87,6 +87,17 @@ Use a private working directory outside source control and cloud sync. Keep term
 **Choose a route.** For a smaller workstation, run Labs A and B, record the kind observations, complete section 11.1, then run Lab C. For a side-by-side comparison, keep kind running until Lab D. Both routes use the same session variables.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -99,6 +110,7 @@ $miniProfile = 'ch007-' + [guid]::NewGuid().ToString('N').Substring(0,8)
 $miniProfile
 
 function Assert-Ch007Engine {
+    if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Docker environment changed' }
     $engine = docker context show
     if ($LASTEXITCODE -ne 0 -or !$labEngine -or $engine -ne $labEngine) { throw 'Check Docker context' }
 }
@@ -150,6 +162,8 @@ nodes:
 Assert-Ch007Engine
 kind create cluster --name k8s-admin-ch007 --config .\kind-ch007.yaml --kubeconfig $kindFile --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch007-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 kubectl --kubeconfig $kindFile config get-contexts
 Invoke-Ch007Kind wait --for=condition=Ready node/k8s-admin-ch007-control-plane node/k8s-admin-ch007-worker --timeout=180s
 Invoke-Ch007Kind get nodes -o wide
@@ -275,6 +289,10 @@ Invoke-Ch007Profile start --driver=docker --nodes=1 --cpus=2 --memory=3072
 kubectl --kubeconfig $miniFile config get-contexts
 Invoke-Ch007Mini wait --for=condition=Ready node --all --timeout=180s
 Invoke-Ch007Mini get nodes -o wide
+$miniUid = Invoke-Ch007Mini get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$miniUid) { throw 'Missing cluster identity' }
+$startedProfile = $miniProfile
+$startedHome = $env:MINIKUBE_HOME
 Invoke-Ch007Mini -n kube-system get pods
 Invoke-Ch007Mini -n kube-system get daemonsets
 ```
@@ -424,6 +442,9 @@ Only after confirming ownership, run the following block.
 
 ```powershell
 Assert-Ch007Engine
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch007-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch007 --kubeconfig $kindFile
 if ($LASTEXITCODE -ne 0) { throw 'Check kind cleanup' }
 $remaining = @(kind get clusters)
@@ -434,7 +455,7 @@ On the sequential route, return to **Lab C** now. Leave the PowerShell session o
 
 ### 11.2 Remove Minikube
 
-Check the generated name against your original record. Confirm this profile contains only your lab.
+Check the generated name against your original record. Compare the profile status and dedicated kubeconfig endpoint. The kube-system UID is a lab continuity check, not an immutable Minikube profile identifier. If the API is unavailable, stop and inventory the profile manually. Confirm this profile contains only your lab.
 
 ```powershell
 $miniProfile
@@ -444,6 +465,9 @@ Invoke-Ch007Mini -n ch007-mini get pods
 ```
 
 ```powershell
+if (!$startedProfile -or $miniProfile -cne $startedProfile -or $env:MINIKUBE_HOME -cne $startedHome) { throw 'Minikube target changed' }
+$currentUid = Invoke-Ch007Mini get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$miniUid -or $currentUid -cne $miniUid) { throw 'Check the original Minikube cluster' }
 Invoke-Ch007Profile delete
 minikube profile list
 ```

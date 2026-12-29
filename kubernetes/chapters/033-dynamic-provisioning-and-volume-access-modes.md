@@ -51,6 +51,8 @@ RWOP became stable in Kubernetes 1.29. It is CSI-only and must be the sole reque
 
 `volumeMounts.readOnly: true` controls a container mount and is distinct from the PV/PVC access mode. Read-only mounts do not make the underlying storage immutable. RWO, ROX and RWX describe matching and mounting capabilities. ROX alone does not enforce write protection. For a reader, explicitly request a read-only mount and verify the effective mount flags. For the backend itself, also enforce the appropriate storage permissions.
 
+On Linux a read-only mount can still contain writable submounts. The lab checks only the mount at `/data`. Recursive read-only behavior needs compatible kernel and runtime support, `readOnly: true` and the appropriate `recursiveReadOnly` setting. Inspect nested mounts separately.
+
 ## 4. Lab setup and safety
 
 Use an isolated cluster and approved classes for 1Gi filesystem claims. Four successful exercises can allocate four separate volumes. Confirm minimum billable sizes, quotas, retention, cost and disposal ownership first. Select classes by documented backend capability. The same class need not support every mode. Standard kind local-path provisioning is insufficient evidence of CSI behavior. Mark unsupported optional exercises Skipped and record the driver documentation. A failed test on a supported platform needs investigation.
@@ -252,7 +254,7 @@ function Test-Ch033Marker {
     param([string]$Name, [string]$File)
     $null = Wait-Ch033Pod $Name
     $value = Invoke-Ch033Kubectl -n ch033 exec $Name '--' cat "/data/$File"
-    if (!$token -or $value -cne $token) { throw 'Marker mismatch' }
+    if (!$token -or @($value).Count -ne 1 -or [string]$value -cne $token) { throw 'Marker mismatch' }
 }
 $token = [guid]::NewGuid().ToString()
 Write-Ch033Marker writer marker.txt
@@ -331,9 +333,21 @@ Run the handoff only after capturing evidence of exclusion.
 
 ```powershell
 $other = Invoke-Ch033Kubectl -n ch033 get pod rwop-contender -o json | ConvertFrom-Json
-if ($other.metadata.uid -ne $consumers['rwop-contender'].uid -or $other.status.phase -ne 'Pending') {
+$claimId = $claims['rwop-data'].uid
+$owner = Get-Ch033Hostname $ownerNode
+if (!$claimId -or !$consumers['rwop-contender'].uid -or $other.metadata.deletionTimestamp -or
+    $other.metadata.uid -ne $consumers['rwop-contender'].uid -or $other.status.phase -ne 'Pending' -or
+    $other.spec.nodeSelector.'kubernetes.io/hostname' -cne $owner -or
+    $other.spec.volumes.persistentVolumeClaim.claimName -notcontains 'rwop-data') {
     throw 'Inspect the contender before handoff'
 }
+$events = Invoke-Ch033Kubectl -n ch033 get events --field-selector "involvedObject.uid=$($other.metadata.uid)" -o json | ConvertFrom-Json
+$conflict = @($events.items | Where-Object {
+    $_.involvedObject.uid -ceq $other.metadata.uid -and $_.reason -in 'FailedScheduling','FailedMount','FailedAttachVolume' -and
+    $_.message -match 'ReadWriteOncePod|RWOP' -and $_.message -match 'in[- ]use|already used|conflict'
+})
+if (!$conflict.Count) { throw 'Capture a UID-specific RWOP conflict. Other wording requires manual diagnosis.' }
+$conflict | Format-Table reason,message -Wrap
 Test-Ch033Marker rwop-owner owner.txt
 Remove-Ch033Pod rwop-owner
 $nextNode = Wait-Ch033Pod rwop-contender

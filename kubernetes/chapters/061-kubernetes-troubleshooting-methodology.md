@@ -137,6 +137,7 @@ $p.status.conditions | Select-Object -Property @('type', 'status', 'reason', 'la
 $p.status.initContainerStatuses | Select-Object -Property @('name', 'ready', 'restartCount', 'state')
 $p.status.containerStatuses | Select-Object -Property @('name', 'ready', 'restartCount', 'state')
 kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$podUid"
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 For an incident timeline, use the timestamp precedence and UID checks in [Chapter 056](056-kubernetes-metrics-logs-and-events.md). Event retention is limited and repeated reports may be aggregated.
@@ -167,17 +168,23 @@ $c = $p.status.containerStatuses | Where-Object { $_.name -eq $container }
 if (!$c) { throw "Check container type and startup state" }
 $c | Select-Object -Property @('name', 'imageID', 'restartCount')
 $c.lastState.terminated | Select-Object -Property @('reason', 'exitCode', 'signal', 'startedAt', 'finishedAt')
-if ($c.lastState.terminated) {
+if ($c.lastState.terminated -and !$c.lastState.terminated.containerID) {
+    Write-Warning "Previous runtime ID missing. Preserve termination status and record the log gap."
+} elseif ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps '--tail=100' '--limit-bytes=32768'
     if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
 }
-kubectl --context $ctx -n $ns logs $pod -c $container '--since=30m' --timestamps '--tail=200' '--limit-bytes=65536'
-if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
+if ($c.containerID -and !$c.state.waiting) {
+    kubectl --context $ctx -n $ns logs $pod -c $container '--since=30m' --timestamps '--tail=200' '--limit-bytes=65536'
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
+} else {
+    Write-Warning "No identifiable current runtime. Keep previous logs separate from current evidence."
+}
 $again = Get-Ch061Object pod $pod $ns
 $current = $again.status.containerStatuses | Where-Object { $_.name -eq $container }
 if ($again.metadata.uid -ne $podUid -or !$current -or $current.restartCount -ne $c.restartCount -or
-    $current.containerID -ne $c.containerID -or
-    $current.lastState.terminated.containerID -ne $c.lastState.terminated.containerID) {
+    $current.containerID -cne $c.containerID -or
+    $current.lastState.terminated.containerID -cne $c.lastState.terminated.containerID) {
     throw "Identity or restart count changed. Recheck attribution."
 }
 ```
@@ -204,6 +211,7 @@ $deploy.status | Select-Object -Property @('observedGeneration', 'updatedReplica
 $deploy.status.conditions | Select-Object -Property @('type', 'status', 'reason', 'lastUpdateTime')
 kubectl --context $ctx -n $ns rollout history "deployment/$($parent.name)"
 kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$($rs.metadata.uid)"
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 If observed generation trails the desired generation, the controller has not yet reported on the latest change. Compare Ready and Available with `minReadySeconds`. Check image digests and deployment records to establish timing. When no Pod exists, start from the known Deployment, identify its ReplicaSets by owner UID and inspect FailedCreate Events on the affected ReplicaSet. A quota rejection can prevent creation entirely.
@@ -316,6 +324,7 @@ $pvc = Get-Ch061Object pvc $claim $ns
 $pvc.status.phase
 $pvc.spec | Select-Object -Property @('storageClassName', 'volumeName', 'accessModes')
 kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$($pvc.metadata.uid)"
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 if ($pvc.spec.storageClassName) {
     $class = Get-Ch061Object storageclass $pvc.spec.storageClassName
     $class | Select-Object -Property @('provisioner', 'volumeBindingMode', 'allowedTopologies')
@@ -351,6 +360,7 @@ A Pending claim with `WaitForFirstConsumer` can be expected until a consumer can
 [DateTime]::UtcNow.ToString('o')
 kubectl --context $ctx -n $ns top pod $pod --containers
 kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$podUid"
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 Use the original observation window and verify that the Pod name still maps to the recorded UID. If it has changed, query retained telemetry for the original instance. Check target coverage and timestamp alignment before interpreting an apparent reduction in resource use.

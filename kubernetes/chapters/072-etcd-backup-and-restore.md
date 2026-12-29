@@ -237,13 +237,16 @@ For a multi-member restoration use the same verified snapshot, membership map, r
 
 ## 11. Lab 8 — Restore member files on a disposable VM
 
-**Offline exercise only.** Use a dedicated Linux VM with Python 3 and no running etcd, kubelet or API server. Bring in only a synthetic lab snapshot using the approved transfer process. Place it at `$HOME/etcd-lab-input/snapshot.db` inside a private encrypted workspace. Retrieve the expected lowercase SHA-256 from the independent record in section 8. Read section 12 before accepting the example bump.
+**Offline exercise only.** Use a dedicated Linux VM with Python 3 and no running etcd, kubelet or API server. Bring in only a synthetic lab snapshot using the approved transfer process. Place it at `$HOME/etcd-lab-input/snapshot.db` inside a private encrypted workspace. Use an operator-owned input directory with mode 0700, a regular snapshot file with mode 0600 and no concurrent writers. The digest check cannot lock a path against replacement. Retrieve the expected lowercase SHA-256 from the independent record in section 8. Read section 12 before accepting the example bump.
 
 ```bash
 set -euo pipefail
 umask 077
-input="$HOME/etcd-lab-input/snapshot.db"
-[[ -f "$input" && -s "$input" && ! -L "$input" ]] || { echo 'Check lab input' >&2; exit 1; }
+input_dir="$HOME/etcd-lab-input"
+[[ -d "$input_dir" && ! -L "$input_dir" && -O "$input_dir" && "$(stat -c %a "$input_dir")" == 700 ]] ||
+  { echo 'Use a private, operator-owned input directory' >&2; exit 1; }
+input="$input_dir/snapshot.db"
+[[ -f "$input" && -s "$input" && ! -L "$input" && -O "$input" && "$(stat -c %a "$input")" == 600 ]] || { echo 'Check lab input' >&2; exit 1; }
 read -r -p 'Expected SHA-256 from trusted inventory: ' expected
 [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid digest format' >&2; exit 1; }
 actual=$(sha256sum "$input")
@@ -259,7 +262,7 @@ Stop if version, snapshot ID, revision or expected markers differ from the drill
 work=$(mktemp -d "$HOME/ch072-restore.XXXXXXXX")
 peer=https://127.0.0.1:32380
 bump=3600000
-[[ -f "$input" && -s "$input" && ! -L "$input" ]] || { echo 'Recheck lab input' >&2; exit 1; }
+[[ -f "$input" && -s "$input" && ! -L "$input" && -O "$input" && "$(stat -c %a "$input")" == 600 ]] || { echo 'Recheck lab input' >&2; exit 1; }
 verified=$(sha256sum "$input")
 [[ -n ${expected:-} && "${verified%% *}" == "$expected" ]] || { echo 'Input changed' >&2; exit 1; }
 etcdutl snapshot status "$input" -w json > "$work/source.json"

@@ -69,6 +69,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -78,6 +89,8 @@ Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
 $labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
 kind create cluster --name k8s-admin-ch015 --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch015-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch015Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch015 @args
@@ -139,6 +152,9 @@ metadata:
 Invoke-Ch015Kubectl apply --dry-run=server -f .\namespace.yaml
 Invoke-Ch015Kubectl apply -f .\namespace.yaml
 Invoke-Ch015Kubectl wait '--for=jsonpath={.status.phase}=Active' namespace/ch015 --timeout=60s
+$namespaceIds = @{}
+$namespaceIds['ch015'] = Invoke-Ch015Kubectl get namespace ch015 -o jsonpath='{.metadata.uid}'
+if (!$namespaceIds['ch015']) { throw 'Missing namespace identity' }
 
 @'
 apiVersion: v1
@@ -285,25 +301,30 @@ Invoke-Ch015Kubectl -n ch015 exec client '--' wget -T 8 -S -O - http://web/
 Use the single-stack IPv4 kind network. Count unique ready addresses across all slices and compare them with the web Pod IPs.
 
 ```powershell
+# Match each ready target UID to its own Pod IP. An address can be reused after replacement.
 function Wait-Ch015Endpoints([int]$expected, [string[]]$OriginalUids) {
     for ($i = 0; $i -lt 30; $i++) {
         $slices = Invoke-Ch015Kubectl --request-timeout=10s -n ch015 get endpointslices -l kubernetes.io/service-name=web -o json | ConvertFrom-Json
-        $addresses = @(foreach ($slice in $slices.items) {
+        $pairs = @(foreach ($slice in $slices.items) {
             foreach ($endpoint in $slice.endpoints) {
                 if ($endpoint.conditions.ready -eq $true -and !$endpoint.conditions.terminating) {
-                    $endpoint.addresses
+                    if ($endpoint.targetRef.kind -cne 'Pod' -or !$endpoint.targetRef.uid -or !$endpoint.addresses) {
+                        throw 'Check the ready endpoint target and address'
+                    }
+                    foreach ($address in $endpoint.addresses) { "$($endpoint.targetRef.uid)@$address" }
                 }
             }
         })
-        $unique = @($addresses | Sort-Object -Unique)
+        $unique = @($pairs | Sort-Object -Unique)
         $webPods = Invoke-Ch015Kubectl --request-timeout=10s -n ch015 get pods -l app.kubernetes.io/name=web -o json | ConvertFrom-Json -ErrorAction Stop
         $uids = @($webPods.items | ForEach-Object { $_.metadata.uid } | Sort-Object -Unique)
         $ips = @($webPods.items | Where-Object {
             !$_.metadata.deletionTimestamp -and $_.status.podIP -and
             ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
         } | ForEach-Object { $_.status.podIP } | Sort-Object -Unique)
+        $podPairs = @($webPods.items | ForEach-Object { "$($_.metadata.uid)@$($_.status.podIP)" })
         if ($webPods.items.Count -eq 2 -and $uids.Count -eq 2 -and $ips.Count -eq 2 -and $unique.Count -eq $expected -and
-            ($expected -eq 0 -or !(Compare-Object $ips $unique))) {
+            ($expected -eq 0 -or !(Compare-Object $podPairs $unique))) {
             if ($OriginalUids -and (Compare-Object $OriginalUids $uids)) {
                 throw 'Pod identity changed. Restore the selector and record the isolation test as inconclusive.'
             }
@@ -441,6 +462,11 @@ Record the starting revision. Change only the Pod template annotation. The patch
 
 ```powershell
 Invoke-Ch015Kubectl -n ch015 rollout history deployment/web
+$priorUid = $web.metadata.uid
+$priorRevision = $web.metadata.annotations.'deployment.kubernetes.io/revision'
+if (!$priorUid -or $priorRevision -notmatch '^[1-9][0-9]*$' -or $web.spec.template.metadata.annotations.'training.example.com/revision') {
+    throw 'Verify the initial Deployment and clean template before patching'
+}
 '{"spec":{"template":{"metadata":{"annotations":{"training.example.com/revision":"2"}}}}}' |
     Set-Content -ErrorAction Stop -Encoding ascii .\revision.json
 Invoke-Ch015Kubectl -n ch015 patch deployment web --type=merge --patch-file .\revision.json
@@ -453,11 +479,16 @@ $updated.spec.template.metadata.annotations.'training.example.com/revision'
 Verify the annotation value is 2 and history shows a new revision. If there were no concurrent changes, undo the last update and confirm the template returned to its prior state.
 
 ```powershell
-Invoke-Ch015Kubectl -n ch015 rollout undo deployment/web
+$live = Invoke-Ch015Kubectl -n ch015 get deployment web -o json | ConvertFrom-Json -ErrorAction Stop
+if (!$priorUid -or $live.metadata.uid -cne $priorUid -or $priorRevision -notmatch '^[1-9][0-9]*$' -or
+    $live.metadata.generation -ne $updated.metadata.generation -or $live.spec.paused -or
+    $live.spec.template.metadata.annotations.'training.example.com/revision' -cne '2') { throw 'Check the changed template and revision' }
+Invoke-Ch015Kubectl -n ch015 rollout undo deployment/web --to-revision=$priorRevision
 Invoke-Ch015Kubectl -n ch015 rollout status deployment/web --timeout=180s
 $restored = Invoke-Ch015Kubectl -n ch015 get deployment web -o json | ConvertFrom-Json -ErrorAction Stop
-if ($restored.spec.template.metadata.annotations.'training.example.com/revision' -or
-    $restored.status.readyReplicas -ne 2) { throw 'Inspect rollback' }
+if ($restored.metadata.uid -cne $priorUid -or $restored.status.observedGeneration -ne $restored.metadata.generation -or
+    $restored.status.availableReplicas -ne 2 -or $restored.spec.template.metadata.annotations.'training.example.com/revision' -or
+    $restored.spec.replicas -ne 2 -or $restored.status.readyReplicas -ne 2) { throw 'Inspect rollback' }
 Wait-Ch015Endpoints 2
 ```
 
@@ -719,7 +750,17 @@ if ($remainingDemo) { throw 'Check the training finalizer before cleanup' }
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Check the lab provider' }
+$plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch015-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Original control plane not confirmed' }
+foreach ($name in @('ch015')) {
+    $currentId = Invoke-Ch015Kubectl get namespace $name -o jsonpath='{.metadata.uid}'
+    if (!$namespaceIds[$name] -or $currentId -cne $namespaceIds[$name]) { throw 'Namespace changed. Stop cleanup.' }
+}
 Invoke-Ch015Kubectl delete namespace ch015 --timeout=180s
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch015-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch015 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

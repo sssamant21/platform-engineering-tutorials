@@ -55,6 +55,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -70,6 +81,8 @@ nodes:
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
 kind create cluster --name k8s-admin-ch044 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch044-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch044Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch044 @args
@@ -219,10 +232,14 @@ if ([regex]::Matches($template, 'APPROVED_REFERENCE').Count -ne 1 -or
     $approved -cnotmatch '^registry[.]k8s[.]io/pause@sha256:[0-9a-f]{64}$') { throw 'Check template and reference' }
 $template.Replace('APPROVED_REFERENCE', $approved) | Set-Content .\ch044-policy.yaml -Encoding utf8 -ErrorAction Stop
 Invoke-Ch044Kubectl create --dry-run=server --validate=strict -f .\ch044-policy.yaml
-Invoke-Ch044Kubectl create -f .\ch044-policy.yaml
+$createdPolicy = Invoke-Ch044Kubectl create -f .\ch044-policy.yaml -o json | ConvertFrom-Json
 $limit = (Get-Date).AddSeconds(90)
 do {
     $policy = Invoke-Ch044Kubectl get $policyType $policyName -o json | ConvertFrom-Json
+    if (!$createdPolicy.metadata.uid -or $policy.metadata.uid -ne $createdPolicy.metadata.uid -or
+        $policy.metadata.deletionTimestamp -or $policy.metadata.generation -ne $createdPolicy.metadata.generation) {
+        throw 'Policy replaced, terminating or changed during type checking'
+    }
     $checked = $policy.status.observedGeneration -eq $policy.metadata.generation -and $null -ne $policy.status.typeChecking
     if ($checked) { break }
     Start-Sleep -Seconds 3
@@ -526,6 +543,9 @@ Invoke-Ch044Kubectl get $policyType $policyName --ignore-not-found -o name
 Expect no names from the final two queries. If a lab stopped early, reconcile the inventory against the objects actually created. Never delete a same-named policy of uncertain ownership. Delete only the verified disposable cluster.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch044-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch044 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

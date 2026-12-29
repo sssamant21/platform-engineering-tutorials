@@ -69,6 +69,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -84,6 +95,8 @@ nodes:
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
 kind create cluster --name k8s-admin-ch038 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch038-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch038Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch038 @args
@@ -261,12 +274,14 @@ Invoke-Ch038Kubectl -n ch038 wait --for=condition=Ready pod/client --timeout=180
 The first values command shows user inputs, which may be empty. The second includes computed defaults. Use this disposable client for up to two hours. It has different labels from the web Pods.
 
 ```powershell
+$deploymentUid = Invoke-Ch038Kubectl -n ch038 get deployment demo-ch038-web -o jsonpath='{.metadata.uid}'
+if (!$deploymentUid) { throw 'Missing original Deployment UID' }
 function Test-Ch038Release([int]$count) {
     Invoke-Ch038Kubectl -n ch038 rollout status deployment/demo-ch038-web --timeout=180s
     $d = Invoke-Ch038Kubectl -n ch038 get deployment demo-ch038-web -o json | ConvertFrom-Json
     $apps = @($d.spec.template.spec.containers | Where-Object name -eq nginx)
     if ($apps.Count -ne 1) { throw 'Expected one nginx container' }
-    if ($d.metadata.deletionTimestamp -or !$d.metadata.generation -or
+    if ($d.metadata.uid -cne $deploymentUid -or $d.metadata.deletionTimestamp -or !$d.metadata.generation -or
         $d.status.observedGeneration -ne $d.metadata.generation -or
         $d.status.replicas -ne $count -or $d.status.availableReplicas -ne $count -or
         $d.spec.replicas -ne $count -or $d.status.readyReplicas -ne $count -or
@@ -325,6 +340,30 @@ Invoke-Ch038Kubectl -n ch038 get pods -l app.kubernetes.io/instance=demo -o json
 Only on this fresh kind node, request a locally absent tag with pulling disabled. This isolates an image availability error from registry and network failures. Leave automatic rollback off to preserve evidence. The wrapper throws on a nonzero exit. Investigate the cause before treating it as the intended fault.
 
 ```powershell
+function Assert-Ch038ImageFailure {
+    $d = Invoke-Ch038Kubectl -n ch038 get deployment demo-ch038-web -o json | ConvertFrom-Json
+    $target = @($d.spec.template.spec.containers | Where-Object name -eq nginx)
+    if (!$deploymentUid -or $d.metadata.uid -cne $deploymentUid -or $d.metadata.deletionTimestamp -or
+        $target.Count -ne 1 -or $target[0].image -cne 'nginx:ch038-absent' -or
+        $target[0].imagePullPolicy -cne 'Never') { throw 'Unexpected rollout target' }
+    $sets = Invoke-Ch038Kubectl -n ch038 get replicasets -l app.kubernetes.io/instance=demo -o json | ConvertFrom-Json
+    $owners = @($sets.items | Where-Object {
+        !$_.metadata.deletionTimestamp -and ($_.metadata.ownerReferences | Where-Object {
+            $_.controller -and $_.kind -eq 'Deployment' -and $_.uid -ceq $deploymentUid
+        })
+    } | ForEach-Object { $_.metadata.uid })
+    $list = Invoke-Ch038Kubectl -n ch038 get pods -l app.kubernetes.io/instance=demo -o json | ConvertFrom-Json
+    foreach ($p in $list.items) {
+        $parent = @($p.metadata.ownerReferences | Where-Object { $_.controller -and $_.kind -eq 'ReplicaSet' })
+        $app = @($p.spec.containers | Where-Object name -eq nginx)
+        $state = @($p.status.containerStatuses | Where-Object name -eq nginx)
+        if (!$p.metadata.deletionTimestamp -and $p.spec.nodeName -and $parent.Count -eq 1 -and
+            $parent[0].uid -in $owners -and $app.Count -eq 1 -and $app[0].image -ceq 'nginx:ch038-absent' -and
+            $app[0].imagePullPolicy -ceq 'Never' -and $state.Count -eq 1 -and
+            $state[0].state.waiting.reason -ceq 'ErrImageNeverPull') { return }
+    }
+    throw 'No owned scheduled Pod proves the missing image failure. Inspect the actual cause.'
+}
 $failed = $false
 try {
     Invoke-Ch038Helm upgrade demo $chart --reset-values -f $values --set-string image.tag=ch038-absent --set-string image.pullPolicy=Never --wait --timeout 90s
@@ -355,6 +394,9 @@ $history = Invoke-Ch038Helm history demo -o json | ConvertFrom-Json
 $bad = [int]$history[-1].revision
 if (!$good -or $bad -ne ($good + 1) -or $history[-1].status -ne 'failed') { throw 'Review history first' }
 Invoke-Ch038Helm get manifest demo --revision $good
+$saved = @($history | Where-Object { [int]$_.revision -eq $good })
+if ($saved.Count -ne 1 -or $saved[0].status -ne 'deployed') { throw 'Review the saved release revision' }
+Assert-Ch038ImageFailure
 Invoke-Ch038Helm rollback demo $good --wait --timeout 3m
 $history = Invoke-Ch038Helm history demo -o json | ConvertFrom-Json
 if ([int]$history[-1].revision -ne ($bad + 1) -or $history[-1].status -ne 'deployed') {
@@ -459,6 +501,8 @@ Proceed only when the entire cluster belongs to this exercise. Deletion removes 
 
 ```powershell
 Invoke-Ch038Helm list
+$checkUid = Invoke-Ch038Kubectl -n ch038 get deployment demo-ch038-web -o jsonpath='{.metadata.uid}'
+if (!$deploymentUid -or $checkUid -cne $deploymentUid) { throw 'Check original Deployment before uninstall' }
 Invoke-Ch038Helm uninstall demo --cascade foreground --wait --timeout 3m
 Invoke-Ch038Helm list
 Invoke-Ch038Kubectl -n ch038 get 'deployments,services,pods'
@@ -467,6 +511,9 @@ Invoke-Ch038Kubectl -n ch038 get 'deployments,services,pods'
 Expect the release, web Deployment and Service to be gone. The independent client Pod remains. Check for unexpected resources before deleting the entire disposable cluster.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch038-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch038 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

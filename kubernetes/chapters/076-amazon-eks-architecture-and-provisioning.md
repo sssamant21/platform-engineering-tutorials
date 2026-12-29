@@ -43,6 +43,7 @@ For an existing staging cluster run sections 3–9, skip provisioning and contin
 Use one dedicated PowerShell session and approved short-lived credentials. Avoid conflicting environment credentials. PowerShell uses `$PROFILE` for its own profile path. Keep the AWS selection in a separate variable.
 
 ```powershell
+$env:AWS_PAGER = ''  # Disable paging in this dedicated lab shell
 aws --version
 kubectl version --client
 aws configure list-profiles
@@ -377,13 +378,17 @@ $kube = Join-Path $HOME ('ch076-' + [guid]::NewGuid().ToString('N') + '.yaml')
 $ctx = 'ch076-staging'
 aws eks update-kubeconfig --name $cluster --region $region --profile $awsProfile --kubeconfig $kube --alias $ctx
 if ($LASTEXITCODE -ne 0) { throw 'Check EKS permissions' }
+$kubeHash076 = (Get-FileHash -LiteralPath $kube -Algorithm SHA256 -ErrorAction Stop).Hash
 function Confirm-Ch076Cluster {
+    if (!$kubeHash076 -or (Get-FileHash -LiteralPath $kube -Algorithm SHA256 -ErrorAction Stop).Hash -cne $kubeHash076) {
+        throw 'Staging kubeconfig changed'
+    }
     Confirm-Ch076Account
     $fresh = aws eks describe-cluster --name $cluster --region $region --profile $awsProfile --query cluster --output json --no-cli-pager
     if ($LASTEXITCODE -ne 0 -or !$fresh) { throw 'Cannot verify cluster' }
     $active = $fresh | ConvertFrom-Json
     if (!$approvedArn -or $active.arn -cne $approvedArn -or $active.status -ne 'ACTIVE' -or
-        $active.endpoint -cne $eks.endpoint -or $active.resourcesVpcConfig.vpcId -cne $vpcId) { throw 'Cluster changed' }
+        !$eks.createdAt -or $active.createdAt -ne $eks.createdAt -or $active.endpoint -cne $eks.endpoint -or $active.resourcesVpcConfig.vpcId -cne $vpcId) { throw 'Cluster changed' }
     $url = kubectl --kubeconfig $kube --context $ctx config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
     if ($LASTEXITCODE -ne 0 -or !$url -or $url -cne $eks.endpoint) { throw 'Unexpected API endpoint' }
 }
@@ -409,6 +414,8 @@ Expect access only within the approved role scope. A denied operation under a re
 - Access entries/RBAC match approved role design.
 - Control-plane logs, audit and alerts configured.
 - Cluster tagging, budgets and inventory recorded.
+
+Keep the dedicated kubeconfig private and unchanged throughout this session. The checks compare the EKS creation timestamp and local file digest with the session baseline. They cannot authenticate the first download or detect a credential change outside the file. Reconfirm the approved Kubernetes identity with `kubectl auth whoami` using this file and context before writes.
 
 ## 13. Lab 11 — Test scheduling, DNS and internal HTTP
 

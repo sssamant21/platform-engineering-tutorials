@@ -101,6 +101,8 @@ def verify(address, port, name, ca_file=None):
             IPv6Address(field)
     if not 1 <= port <= 65535:
         raise ValueError("Expected an address, a TLS identity and a port from 1 to 65535")
+    if ca_file is not None and not ca_file.strip():
+        raise ValueError("An explicit CA path cannot be blank")
     context = ssl.create_default_context(cafile=ca_file)
     context.hostname_checks_common_name = False
     with socket.create_connection((address, port), timeout=8) as sock:
@@ -303,7 +305,7 @@ Invoke-Ch049Kubectl -n $appNs get events --field-selector "involvedObject.uid=$u
 | Azure AKS | Review [AKS certificate rotation](https://learn.microsoft.com/en-us/azure/aks/certificate-rotation) for the cluster configuration. Distinguish automatic renewal from manual CA and client credential changes. Plan node and client impact. |
 | Google GKE | Follow the [GKE credential rotation workflow](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation). Inventory clients and endpoints that must move before completing rotation. |
 
-Do not use kubeadm renewal commands on a provider-managed control plane. On self-managed HA systems, protect etcd and PKI backups and coordinate one failure domain at a time. A blanket renewal is inappropriate for a single webhook trust error. kubeadm does not provide general CA rotation through its leaf renewal workflow.
+Do not use kubeadm renewal commands on a provider-managed control plane. On self-managed HA systems, protect etcd and PKI backups and coordinate one failure domain at a time. A blanket renewal is inappropriate for a single webhook trust error. kubeadm does not provide general CA rotation through its leaf renewal workflow. Manual kubeadm renewal takes attributes including SANs from the existing certificate. Editing kubeadm-config alone cannot repair a missing SAN through renewal. Inspect the regenerated certificate and refresh authorized copies of admin.conf after renewal. Treat every copy as a privileged credential.
 
 ## 12. Troubleshooting matrix
 

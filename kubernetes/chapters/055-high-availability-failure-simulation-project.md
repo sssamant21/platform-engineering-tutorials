@@ -247,6 +247,8 @@ kubectl --context $ctx -n ch055 wait --for=condition=Ready pod/observer --timeou
 if ($LASTEXITCODE -ne 0) { throw "Observer unavailable" }
 kubectl --context $ctx -n ch055 rollout status deployment/ha-web --timeout=180s
 if ($LASTEXITCODE -ne 0) { throw "Inspect scheduling events" }
+$demoUid = kubectl --context $ctx --request-timeout=10s -n ch055 get deployment ha-web -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$demoUid) { throw 'Cannot pin the lab Deployment' }
 kubectl --context $ctx -n ch055 get pods -o wide
 kubectl --context $ctx -n ch055 get pdb ha-web -o wide
 kubectl --context $ctx -n ch055 get endpointslices -l kubernetes.io/service-name=ha-web
@@ -289,6 +291,9 @@ def sample(host):
 def summarize(rows):
     if not rows:
         raise ValueError("No samples")
+    if any(result not in ("ok", "bad_response", "transport_error") or
+           not math.isfinite(ms) or ms < 0 for result, ms in rows):
+        raise ValueError("Invalid result or elapsed time")
     good = sorted(ms for result, ms in rows if result == "ok")
     p95 = good[math.ceil(0.95 * len(good)) - 1] if good else None
     return len(good), len(rows), p95
@@ -325,10 +330,30 @@ Wait for at least 30 consecutive baseline successes with latency inside the agre
 In the original session use the following helper before and after the request. Check the ReplicaSet ownership against the Deployment and inspect the zone mapping before proceeding.
 
 ```powershell
+function Test-Ch055Owners($items) {
+    $raw = kubectl --context $ctx --request-timeout=10s -n ch055 get deployment ha-web -o json
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read Deployment' }
+    $dep = $raw | ConvertFrom-Json
+    if (!$demoUid -or $dep.metadata.uid -cne $demoUid -or $dep.metadata.deletionTimestamp -or
+        $dep.spec.replicas -ne 3) { throw 'Deployment replaced, terminating or scaled' }
+    $raw = kubectl --context $ctx --request-timeout=10s -n ch055 get replicasets -l app=ha-web -o json
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read ReplicaSets' }
+    $owners = @(($raw | ConvertFrom-Json).items | Where-Object {
+        $ref = @($_.metadata.ownerReferences | Where-Object controller -eq $true)
+        !$_.metadata.deletionTimestamp -and $_.metadata.uid -and $ref.Count -eq 1 -and
+            $ref[0].kind -ceq 'Deployment' -and $ref[0].uid -ceq $demoUid
+    } | ForEach-Object { $_.metadata.uid })
+    foreach ($item in $items) {
+        $ref = @($item.metadata.ownerReferences | Where-Object controller -eq $true)
+        if ($item.metadata.namespace -cne 'ch055' -or !$item.metadata.uid -or $ref.Count -ne 1 -or
+            $ref[0].kind -cne 'ReplicaSet' -or $ref[0].uid -cnotin $owners) { throw 'Unverified Pod owner' }
+    }
+}
 function Get-Ch055State {
     $raw = kubectl --context $ctx --request-timeout=10s -n ch055 get pods -l app=ha-web -o json
     if ($LASTEXITCODE -ne 0) { throw "Cannot read Pods" }
     $pods = @(($raw | ConvertFrom-Json).items)
+    Test-Ch055Owners $pods
     $ready = @($pods | Where-Object {
         !$_.metadata.deletionTimestamp -and
         ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
@@ -342,7 +367,8 @@ function Get-Ch055State {
         $pdb.spec.selector.matchExpressions) {
         throw "Inspect the lab budget and selector before proceeding"
     }
-    $ok = ($pods.Count -eq 3 -and $ready.Count -eq 3 -and
+    $ok = ((!$pdb.status.disruptedPods -or @($pdb.status.disruptedPods.PSObject.Properties).Count -eq 0) -and
+        $pods.Count -eq 3 -and $ready.Count -eq 3 -and
         $pdb.status.observedGeneration -eq $pdb.metadata.generation -and
         $pdb.status.expectedPods -eq 3 -and $pdb.status.currentHealthy -eq 3 -and $pdb.status.desiredHealthy -eq 2 -and
         $pdb.status.disruptionsAllowed -eq 1)
@@ -404,7 +430,7 @@ $ids
 if (!$recovered -or $clock.Elapsed.TotalSeconds -gt 300) { throw "Recovery target missed" }
 ```
 
-The last read cannot freeze the other Pods or the budget. The UID precondition protects the target, and admission evaluates the actual eviction. A 429 can mean a budget denial or throttling. A timeout leaves the outcome uncertain. Inspect the target UID, events and budget before deciding what happened. Stop further changes on probe errors, additional Pod loss or unexpected placement. Keep monitoring and let the Deployment reconcile. Never bypass the budget. Resolve image, probe, capacity or scheduling failures before another exercise.
+The last read cannot freeze the other Pods or the budget. The checks reject foreign ReplicaSets and outstanding disruptions. Separate reads can race a rollout, so pause any concurrent changes for this exercise. The UID precondition protects the target, and admission evaluates the actual eviction. A 429 can mean a budget denial or throttling. A timeout leaves the outcome uncertain. Inspect the target UID, events and budget before deciding what happened. Stop further changes on probe errors, additional Pod loss or unexpected placement. Keep monitoring and let the Deployment reconcile. Never bypass the budget. Resolve image, probe, capacity or scheduling failures before another exercise.
 
 ```powershell
 kubectl --context $ctx -n ch055 get pods -o wide

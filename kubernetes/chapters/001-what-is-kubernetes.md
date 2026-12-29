@@ -39,10 +39,10 @@ Kubernetes fits teams running multiple services, requiring automated scheduling,
 | Pod | Smallest schedulable workload unit | Can contain multiple containers |
 | Node | Machine registered with the cluster | A single kind node can host both control-plane components and application Pods |
 | ReplicaSet | Maintains the requested number of matching Pods | Usually managed by a Deployment |
-| Deployment | Manages replicated stateless Pods | Supports rolling updates |
-| Service | Stable network endpoint for a group of Pods | Usually selects Pods by labels |
+| Deployment | Manages ReplicaSets, typically for stateless applications | Supports rolling updates |
+| Service | Named network abstraction, usually backed by Pods | Usually selects Pods by labels |
 
-**Flow:** Operator applies YAML → API server stores desired state → controllers create/update objects → scheduler assigns Pods → kubelet starts containers → status is reported back to API server.
+**Typical Deployment flow** (controllers run independently and retry) — An operator applies YAML → API server stores desired state → controllers create/update objects → scheduler assigns Pods → kubelet starts containers → status is reported back to API server.
 
 ### Predict what happens when a Pod disappears
 
@@ -67,13 +67,24 @@ kind version
 kubectl version --client
 ```
 
-Expect the first command to identify the local Docker context. The version commands should show both Docker client and server details and the installed kind and kubectl versions. If Docker cannot reach its daemon, start Docker Desktop before proceeding.
+The first command prints a context name. Inspect its endpoint before creating anything. A name alone cannot establish locality. The version commands should show both Docker client and server details and the installed kind and kubectl versions. If Docker cannot reach its daemon, start Docker Desktop before proceeding.
 
 ## 5. Hands-on lab — Your first Kubernetes cluster
 
 ### Lab 5.1 — Create a disposable kind cluster
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check the local Docker context' }
 $labName = 'k8s-admin-ch001'
@@ -84,6 +95,8 @@ if ($LASTEXITCODE -ne 0 -or $clusters -contains $labName -or (Test-Path $labConf
 }
 kind create cluster --name $labName --kubeconfig $labConfig --wait 120s
 if ($LASTEXITCODE -ne 0) { throw 'Cluster creation failed. Inspect the kind output.' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch001-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 
 function Invoke-Ch001Kubectl {
     if (-not (Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
@@ -148,7 +161,7 @@ Invoke-Ch001Kubectl -n ch001 get deployment web
 Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o wide
 ```
 
-Expected: **3/3** ready replicas. Observe the desired replica count and actual Pods.
+Expect **3/3** ready replicas. Scaling alone does not create a Deployment revision. The status command follows the latest rollout by default. Check the actual Pod count and readiness below before deleting anything.
 
 Delete one disposable replica. This interrupts any connections to that Pod and discards its writable layer. Never use this exercise on a shared workload.
 
@@ -165,14 +178,23 @@ Invoke-Ch001Kubectl -n ch001 delete pod $pod --timeout=90s
 Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,CONTAINER_READY:.status.containerStatuses[0].ready'
 ```
 
-Repeat the final command until three containers report ready. Then check the Pod condition separately. A readiness gate can keep a Pod unready even when all containers are ready.
+Repeat the final command for up to three minutes. Stop and inspect events if three containers do not become ready. Then check the Pod condition separately. A readiness gate can keep a Pod unready even when all containers are ready.
 
 ```powershell
 Invoke-Ch001Kubectl -n ch001 wait --for=condition=Ready pod -l app=web --timeout=180s
+$after = (Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o json | ConvertFrom-Json).items
+$healthy = @($after | Where-Object {
+    $_.metadata.uid -and !$_.metadata.deletionTimestamp -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+$new = @($healthy | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
+if ($after.Count -ne 3 -or $healthy.Count -ne 3 -or $new.Count -ne 1 -or $before[0].metadata.uid -in $after.metadata.uid) {
+    throw 'Replacement is inconclusive. Inspect readiness and UIDs before proceeding.'
+}
 Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,DELETING:.metadata.deletionTimestamp'
 ```
 
-Confirm three current Pods with no deletion timestamps. Two original UIDs should remain and one should be new. If all three UIDs changed, check for a concurrent rollout. If a replacement stays Pending, inspect its events before changing anything.
+The wait command checks the selected objects. It cannot enforce a replica count. Confirm three current Pods with no deletion timestamps. Verify that the deleted UID is absent, the two other original UIDs remain and exactly one UID is new. If all three UIDs changed, check for a concurrent rollout. If a replacement stays Pending, inspect its events before changing anything.
 
 ### Lab 5.5 — View events and logs
 
@@ -190,8 +212,8 @@ Events can expire. Deployment logs here come from one Pod, which may differ from
 |---|---|---|
 | `kind create cluster` fails | `docker info`, Docker Desktop status | Start the container engine, check available memory |
 | `kubectl` cannot connect | `kubectl --kubeconfig $labConfig config current-context` | Check the lab file and that kind is running |
-| Pod is `Pending` | `Invoke-Ch001Kubectl -n ch001 describe pods -l app=web` | Check scheduling events and node resources |
-| Pod is `ImagePullBackOff` | Pod events, image name, registry reachability | Fix image reference or registry access |
+| Pod is `Pending` | `Invoke-Ch001Kubectl -n ch001 describe pods -l app=web` | Check PodScheduled and events. If already assigned, inspect image pulls, volume mounts and initialization |
+| Container is waiting with `ImagePullBackOff` | Pod events, image name, registry reachability | Fix image reference or registry access |
 | Port 8080 is in use | Port-forward error | Use `8081:80` and test port 8081 |
 | Ready replicas below desired | `Invoke-Ch001Kubectl -n ch001 get pods`, `describe`, `logs` | Diagnose readiness, startup or scheduling |
 
@@ -203,7 +225,7 @@ Events can expire. Deployment logs here come from one Pod, which may differ from
 - Set resource requests/limits and health probes deliberately; defaults alone are not a production standard.
 - Use least-privilege RBAC, approved images, secret management and network segmentation.
 - Monitor control-plane health, node conditions, workload readiness, restarts and service-level indicators.
-- Use PodDisruptionBudgets and topology spread for suitable highly available workloads; replica count alone is not enough.
+- Spread replicas across available failure domains. A PodDisruptionBudget limits voluntary disruptions through the Eviction API. Direct Pod deletion in Lab 5.4 bypasses that protection, and a budget cannot prevent node failure.
 - Establish backup, recovery, upgrade and rollback procedures before critical workloads go live.
 
 ## 8. Validation and acceptance checklist
@@ -232,12 +254,17 @@ $currentEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine -or $currentEngine -ne $labEngine) { throw 'Docker context changed' }
 $members = @(kind get nodes --name k8s-admin-ch001)
 if ($LASTEXITCODE -ne 0 -or $members.Count -ne 1 -or $members[0] -ne 'k8s-admin-ch001-control-plane') { throw 'Verify the lab node' }
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch001-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch001 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect the cluster before retrying cleanup.' }
-kind get clusters
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains $labName) { throw 'Cluster removal could not be verified' }
+$remaining
 ```
 
-Confirm the name is absent. If the dedicated kubeconfig remains, remove only that lab file after checking its path.
+Confirm the listing succeeded and the name is absent. If the dedicated kubeconfig remains, remove only that lab file after checking its path.
 
 ## 10. Knowledge check
 
@@ -251,7 +278,7 @@ Confirm the name is absent. If the dedicated kubeconfig remains, remove only tha
 
 1. A Pod runs one or more containers together. A Deployment manages the desired replica count and updates through ReplicaSets.
 2. The scheduler chooses a node. The kubelet on that node directs the container runtime.
-3. The ReplicaSet still requires three replicas. The new UID proves replacement even when you missed the creation event.
+3. The ReplicaSet still requires three replicas. A new UID identifies a different Pod. Check its owner reference to attribute it to the same ReplicaSet.
 4. A typical ClusterIP Service gives clients a stable internal IP while backend Pods change.
 5. All three replicas share one node. Node failure can take down all three, and the default lab has no application-specific readiness probe.
 

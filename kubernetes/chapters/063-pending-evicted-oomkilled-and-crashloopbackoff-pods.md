@@ -92,6 +92,7 @@ foreach ($item in $statuses) {
     }
 }
 kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$podUid"
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 **Read the record in order.** First check assignment and Pod conditions. Then inspect the init and regular containers separately. A container that has stopped without restarting can have a populated `state.terminated` and an empty `lastState`. After a restart the prior termination is usually in `lastState.terminated`. A later restart can replace that evidence. Save timestamps and compare with retained telemetry. Use Chapter 056 for aggregated Event times. A missing Event cannot exclude a failure.
@@ -164,6 +165,7 @@ function Start-Ch063Exercise {
         Start-Sleep -Seconds 3
     } while ($timer.Elapsed.TotalSeconds -lt 90)
     kubectl --context $lab -n ch063 get events --field-selector "involvedObject.uid=$id" | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
     return $obj
 }
 ```
@@ -201,6 +203,11 @@ if ($LASTEXITCODE -ne 0 -or $matching) { throw "Cannot confirm an unmatched sele
 $pending = Start-Ch063Exercise -Case pending
 $pending.status.conditions | Select-Object -Property @('type','status','reason','message')
 $pending.spec.nodeName
+$condition = @($pending.status.conditions | Where-Object type -eq PodScheduled)
+if ($pending.status.phase -ne 'Pending' -or $pending.spec.nodeName -or $condition.Count -ne 1 -or
+    $condition[0].status -ne 'False' -or $condition[0].reason -ne 'Unschedulable') {
+    throw 'Scheduling failure unconfirmed. Preserve the message and clean up.'
+}
 ```
 
 **Pass criterion.** Confirm Pending, no assigned node and PodScheduled=False with an Unschedulable reason. Check the scheduler message specifically for selector mismatch. A different blocker or unexpected assignment leaves the intended test unverified. A node pool scaled to zero could later provision a matching node. Do not change node labels for this lab.
@@ -324,6 +331,8 @@ $oom.status.reason
 $oomState = $oom.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
 $oomState.state.terminated | Select-Object -Property @('reason','exitCode','finishedAt')
 $oomState.restartCount
+if ($oom.status.phase -ne 'Failed' -or $oomState.state.terminated.reason -cne 'OOMKilled' -or
+    $oomState.restartCount -ne 0) { throw 'Container OOM unconfirmed. Preserve status and clean up.' }
 ```
 
 **Pass criterion.** Expect Failed, current termination reason OOMKilled and zero restarts because this regular container has restartPolicy Never. Inspect the admitted memory limit if the result differs. A Python MemoryError, eviction, timeout or normal completion is a different outcome. Do not increase the allocation to force the result.
@@ -335,17 +344,23 @@ Use a fresh Lab 1 record for the affected Pod. Read the previous instance first 
 ```powershell
 $c = $p.status.containerStatuses | Where-Object { $_.name -eq $container }
 if (!$c) { throw "Check regular container name" }
-if ($c.lastState.terminated) {
+if ($c.lastState.terminated -and !$c.lastState.terminated.containerID) {
+    Write-Warning "Previous runtime ID missing. Preserve termination status and record the log gap."
+} elseif ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps '--tail=100' '--limit-bytes=32768'
     if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
 }
-kubectl --context $ctx -n $ns logs $pod -c $container --timestamps '--since=15m' '--tail=100' '--limit-bytes=32768'
-if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
+if ($c.containerID -and !$c.state.waiting) {
+    kubectl --context $ctx -n $ns logs $pod -c $container --timestamps '--since=15m' '--tail=100' '--limit-bytes=32768'
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
+} else {
+    Write-Warning "No identifiable current runtime. Keep previous logs separate from current evidence."
+}
 $again = Get-Ch063Pod
 $latest = $again.status.containerStatuses | Where-Object { $_.name -eq $container }
 if ($again.metadata.uid -ne $podUid -or !$latest -or $latest.restartCount -ne $c.restartCount -or
-    $latest.containerID -ne $c.containerID -or
-    $latest.lastState.terminated.containerID -ne $c.lastState.terminated.containerID) {
+    $latest.containerID -cne $c.containerID -or
+    $latest.lastState.terminated.containerID -cne $c.lastState.terminated.containerID) {
     throw "Identity changed. Recheck log attribution."
 }
 ```
@@ -403,8 +418,10 @@ $crashState.lastState.terminated.exitCode
 $crashState.restartCount
 if ($crashState.restartCount -ge 1) {
     $previousId = $crashState.lastState.terminated.containerID
-    kubectl --context $lab -n ch063 logs crash-demo -c demo --previous --timestamps '--tail=30'
+    $crashLog = @(kubectl --context $lab -n ch063 logs crash-demo -c demo --previous --timestamps '--tail=30')
     if ($LASTEXITCODE -ne 0) { throw "Record missing previous logs and proceed to cleanup" }
+    $crashLog
+    if (!($crashLog -cmatch '^\S+\s+ch063 simulated failure$')) { throw 'Expected previous crash marker missing' }
     $raw = kubectl --context $lab -n ch063 get pod crash-demo -o json
     if ($LASTEXITCODE -ne 0) { throw "Cannot verify crash evidence" }
     $check = $raw | ConvertFrom-Json

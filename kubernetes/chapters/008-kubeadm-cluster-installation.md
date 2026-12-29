@@ -195,27 +195,28 @@ On **both VMs**, use the minor selected in section 3. Stop if an existing Kubern
 repo="https://pkgs.k8s.io/core:/stable:/${K8S_MINOR:?Set K8S_MINOR in section 3}/deb/"
 sudo apt-get update
 sudo apt-get install -y ca-certificates curl gpg openssl
-keydir=$(mktemp -d)
-curl -fsSL "${repo}Release.key" -o "$keydir/Release.key"
-gpg --show-keys --fingerprint "$keydir/Release.key"
+keydir=$(mktemp -d) &&
+  curl -fsSL "${repo}Release.key" -o "${keydir:?Missing private directory}/Release.key" &&
+  gpg --show-keys --fingerprint "$keydir/Release.key"
 ```
 
 After verification, scope the key to this repository. Review available package versions and choose a full Debian version present for all three Kubernetes tools on both hosts.
 
 ```bash
-sudo install -d -m 0755 /etc/apt/keyrings
-gpg --dearmor -o "$keydir/kubernetes.gpg" "$keydir/Release.key" &&
-  sudo install -m 0644 "$keydir/kubernetes.gpg" /etc/apt/keyrings/kubernetes-apt-keyring.gpg
-printf 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] %s /\n' "$repo" |
-  sudo tee /etc/apt/sources.list.d/kubernetes.list
-sudo apt-get update
-apt-cache madison kubelet kubeadm kubectl
-apt-cache policy cri-tools kubernetes-cni
+sudo install -d -m 0755 /etc/apt/keyrings &&
+  test -s "${keydir:?Check the verified key directory}/Release.key" &&
+  gpg --dearmor -o "$keydir/kubernetes.gpg" "$keydir/Release.key" &&
+  sudo install -m 0644 "$keydir/kubernetes.gpg" /etc/apt/keyrings/kubernetes-apt-keyring.gpg &&
+  printf 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] %s /\n' "$repo" |
+  sudo tee /etc/apt/sources.list.d/kubernetes.list &&
+  sudo apt-get update &&
+  apt-cache madison kubelet kubeadm kubectl &&
+  apt-cache policy cri-tools kubernetes-cni
 ```
 
 ```bash
 read -r -p 'Exact shared Debian package version including suffix: ' pkg
-if [[ "$pkg" == "${K8S_MINOR#v}."* ]]; then
+if [[ "$pkg" == "${K8S_MINOR#v}."* && "$pkg" =~ ^1\.[0-9]+\.[0-9]+-[0-9][0-9.]*$ ]]; then
   sudo apt-get install -y "kubelet=$pkg" "kubeadm=$pkg" "kubectl=$pkg" cri-tools kubernetes-cni &&
     sudo apt-mark hold kubelet kubeadm kubectl
 else
@@ -223,7 +224,7 @@ else
 fi
 ```
 
-Check the installed versions and CRI response before bootstrap. Holding packages prevents incidental upgrades. Plan explicit patch maintenance.
+The example accepts stable Debian versions such as 1.35.1-1.1. Choose an actual listed build. Stop on any failed step or a different package naming scheme. Check the installed versions and CRI response before bootstrap. Holding packages prevents incidental upgrades. Plan explicit patch maintenance.
 
 ```bash
 sudo systemctl enable --now kubelet
@@ -387,7 +388,14 @@ Expect both nodes Ready, one ready Flannel agent per node and a completed CoreDN
 On the control-plane VM:
 
 ```bash
-k8lab create namespace ch008
+k8lab create namespace ch008 &&
+  ns_uid=$(k8lab get namespace ch008 -o jsonpath='{.metadata.uid}') &&
+  test -n "$ns_uid"
+```
+
+Stop on failure. Keep the namespace UID in the control-plane session for cleanup.
+
+```bash
 k8lab -n ch008 create deployment web --image=nginx:stable --replicas=2
 k8lab -n ch008 rollout status deployment/web --timeout=180s
 k8lab -n ch008 expose deployment web --port=80 --target-port=80 --type=ClusterIP
@@ -491,11 +499,13 @@ k8lab -n ch008 get deployment,replicaset,pods,service
 Only if the target is your two-VM lab and the namespace contains only your exercise, remove it before retiring either VM.
 
 ```bash
-k8lab delete namespace ch008 --timeout=180s
-k8lab get namespace ch008 --ignore-not-found -o name
+current_uid=$(k8lab get namespace ch008 -o jsonpath='{.metadata.uid}') &&
+  test -n "$ns_uid" && test "$current_uid" = "$ns_uid" &&
+  k8lab delete namespace ch008 --timeout=180s &&
+  k8lab get namespace ch008 --ignore-not-found -o name
 ```
 
-Expect no name from the second command. If deletion stalls, inspect namespace conditions and finalizers while the controllers are still running. Do not force removal.
+Require a successful exit from the entire chain and no name from the final read. A changed or missing UID stops cleanup. This is a preflight check and does not guard against concurrent replacement after the read. If deletion stalls, inspect namespace conditions and finalizers while the controllers are still running. Do not force removal.
 
 For a clean rerun, power down both disposable VMs and revert both to their pre-lab snapshots or remove them in the hypervisor. Check the VM identities first. Restore only disks covered by those snapshots. Account separately for external storage and any exported credentials. If the API is unavailable, record the incomplete namespace check before retiring the lab.
 

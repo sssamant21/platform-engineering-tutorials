@@ -47,7 +47,7 @@ A securityContext expresses the requested settings. The Pod sets defaults for fi
 | `warn` | Returns warnings to the requesting client |
 | `audit` | Annotates audit events for policy violations |
 
-Use namespace labels under `pod-security.kubernetes.io/`. Each mode has an independent level and version. A version such as `v1.34` selects a policy revision. The special value `latest` can change after a control-plane upgrade. Test newer revisions before promoting them.
+Use namespace labels under `pod-security.kubernetes.io/`. Each mode has an independent level and version. A version such as `v1.34` selects a policy revision. The special value `latest` can change after a control-plane upgrade. Test newer revisions before promoting them. The Linux checks here assume a Linux Pod. Since v1.25 the Restricted checks for privilege escalation, seccomp and Linux capabilities depend on the Pod OS. A read-only root filesystem is an additional lab control beyond Restricted.
 
 Built-in PSA applies warn and audit to supported workload templates. It enforces the standard on the resulting Pods. Other admission policies can reject the Deployment itself. Tightening enforcement does not evict existing Pods. A replacement after a node failure can therefore expose a previously hidden incompatibility.
 
@@ -67,6 +67,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -82,6 +93,8 @@ nodes:
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
 kind create cluster --name k8s-admin-ch043 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch043-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch043Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch043 @args
@@ -420,6 +433,9 @@ Invoke-Ch043Kubectl -n ch043 get 'deployments,replicasets,pods'
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch043-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch043 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

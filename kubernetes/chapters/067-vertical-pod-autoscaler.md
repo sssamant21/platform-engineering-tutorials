@@ -233,6 +233,15 @@ if (!$workloadUid -or $target.metadata.uid -ne $workloadUid -or $target.metadata
     !$vpaUid -or $vpa.metadata.uid -ne $vpaUid -or $vpa.metadata.deletionTimestamp -or
     $vpa.spec.updatePolicy.updateMode -cne 'Off' -or $ref.apiVersion -cne 'apps/v1' -or
     $ref.kind -cne 'Deployment' -or $ref.name -cne 'vpa-demo') { throw "Target or policy changed" }
+$conditions = @($vpa.status.conditions)
+$provided = @($conditions | Where-Object { $_.type -ceq 'RecommendationProvided' -and $_.status -ceq 'True' })
+$blocked = @($conditions | Where-Object {
+    $_.type -in 'NoPodsMatched','ConfigUnsupported' -and $_.status -eq 'True'
+})
+if ($provided.Count -ne 1 -or $blocked.Count) { throw 'Inspect VPA conditions before using a recommendation' }
+if ($conditions | Where-Object { $_.type -eq 'LowConfidence' -and $_.status -eq 'True' }) {
+    Write-Warning 'Low confidence. Gather representative history before considering a resource change.'
+}
 $worker = @($vpa.status.recommendation.containerRecommendations | Where-Object containerName -eq worker)
 if ($worker.Count -ne 1 -or !$worker[0].target.cpu -or !$worker[0].target.memory) {
     throw "Worker recommendation incomplete. Check history and section 13 before scoring."
@@ -241,7 +250,7 @@ $worker[0] | ConvertTo-Json -Depth 6
 kubectl --context $lab -n ch067 describe vpa vpa-demo
 ```
 
-Repeat the Pod inspection from section 6. A new status alone should leave requests and UIDs unchanged in `Off`. Investigate other controllers or rollouts if they differ.
+The lab requires explicit RecommendationProvided evidence. If a different implementation omits this condition, check its documented status contract and mark this check unverified. A status value alone does not prove recent input samples. Repeat the Pod inspection from section 6. A new status alone should leave requests and UIDs unchanged in `Off`. Investigate other controllers or rollouts if they differ.
 
 **Expected:** compare recommendation with real traffic, memory peaks and application performance. A recommendation is an input to engineering judgment, not an automatic production change authorization.
 
@@ -314,7 +323,7 @@ HPA typically changes **replica count**; VPA changes **resource requests**. Runn
 
 If HPA scales on CPU utilization relative to CPU requests while VPA changes CPU requests, the denominator changes. This can cause feedback and unstable scaling decisions.
 
-At 150m usage per Pod, changing every CPU request from 200m to 400m moves utilization from 75% to 37.5%. With four Ready replicas and a 60% target, the simplified HPA calculation changes from ceil(4 × 75 / 60) = 5 to ceil(4 × 37.5 / 60) = 3. This assumes complete metrics and ignores stabilization and scaling policies. Traffic has not changed.
+At 150m usage per Pod, changing every CPU request from 200m to 400m moves utilization from 75% to 37.5%. With four Ready replicas and a 60% target, the simplified HPA calculation changes from ceil(4 × 75 / 60) = 5 to ceil(4 × 37.5 / 60) = 3. The calculation above uses the exact fraction for teaching. The upstream utilization helper discussed in Chapter 066 uses 37% after integer truncation, which still gives three in this example. This assumes complete metrics and ignores stabilization and scaling policies. Traffic has not changed.
 
 ### Safer design patterns
 
@@ -364,6 +373,7 @@ kubectl --context $lab -n ch067 describe vpa vpa-demo
 kubectl --context $lab -n ch067 get pods -o wide
 kubectl --context $lab -n ch067 top pods --containers
 kubectl --context $lab -n ch067 get events '--sort-by=.metadata.creationTimestamp'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Event query failed. Record missing evidence instead of an empty history." }
 ```
 
 ### Troubleshooting matrix

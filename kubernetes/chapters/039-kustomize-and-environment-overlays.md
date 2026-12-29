@@ -47,6 +47,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -62,6 +73,8 @@ nodes:
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
 kind create cluster --name k8s-admin-ch039 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch039-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch039Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch039 @args
@@ -216,7 +229,17 @@ function Show-Ch039Plan($dir, $ns) {
     Invoke-Ch039Kubectl kustomize $dir
     Invoke-Ch039Kubectl -n $ns apply --dry-run=server --validate=strict -k $dir
 }
+$deploymentIds = @{}
+function Assert-Ch039Target($ns, $name) {
+    $id = Invoke-Ch039Kubectl get namespace $ns -o jsonpath='{.metadata.uid}'
+    if (!$uids[$ns] -or $id -cne $uids[$ns]) { throw 'Namespace changed' }
+    $live = Invoke-Ch039Kubectl -n $ns get deployment $name --ignore-not-found -o jsonpath='{.metadata.uid}'
+    if ($deploymentIds.ContainsKey($ns)) {
+        if (!$live -or $live -cne $deploymentIds[$ns]) { throw 'Deployment changed' }
+    } elseif ($live) { throw 'Unexpected existing Deployment' }
+}
 function Set-Ch039Overlay($dir, $ns, $name, $count) {
+    Assert-Ch039Target $ns $name
     Invoke-Ch039Kubectl -n $ns apply -k $dir
     Invoke-Ch039Kubectl -n $ns rollout status deployment/$name --timeout=180s
     $d = Invoke-Ch039Kubectl -n $ns get deployment $name -o json | ConvertFrom-Json
@@ -225,6 +248,10 @@ function Set-Ch039Overlay($dir, $ns, $name, $count) {
         $d.status.replicas -ne $count -or $d.status.availableReplicas -ne $count -or
         $d.spec.replicas -ne $count -or $d.status.readyReplicas -ne $count -or
         $d.status.updatedReplicas -ne $count) { throw 'Inspect rollout and replica counts' }
+    if (!$d.metadata.uid -or ($deploymentIds.ContainsKey($ns) -and $d.metadata.uid -cne $deploymentIds[$ns])) {
+        throw 'Verify original Deployment after apply'
+    }
+    $deploymentIds[$ns] = $d.metadata.uid
     Invoke-Ch039Kubectl -n $ns get 'deployment,service,pods' -o wide
     Invoke-Ch039Kubectl -n $ns get endpointslices -l "kubernetes.io/service-name=$name"
 }
@@ -377,6 +404,7 @@ function Get-Ch039Runtime($pod) {
     return "$($pod.metadata.uid)/$($app[0].containerID)"
 }
 function Get-Ch039Settings($ns, $name, $mode, $level, $count) {
+    Assert-Ch039Target $ns $name
     $d = Invoke-Ch039Kubectl -n $ns get deployment $name -o json | ConvertFrom-Json
     $apps = @($d.spec.template.spec.containers | Where-Object name -eq nginx)
     if ($apps.Count -ne 1) { throw 'Expected one nginx container' }
@@ -439,6 +467,8 @@ Use a separate sibling directory so the relative base path still works. Keep the
 
 ```powershell
 function Compare-Ch039Stage($dir, $expected) {
+    if ($env:KUBECTL_EXTERNAL_DIFF) { throw 'Review external diff override before continuing' }
+    Assert-Ch039Target ch039-staging staging-web
     $PSNativeCommandUseErrorActionPreference = $false
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch039 -n ch039-staging diff -k $dir
     $code = $LASTEXITCODE
@@ -451,8 +481,8 @@ if (Test-Path $candidate) { throw 'Candidate already exists' }
 Copy-Item $stage $candidate -Recurse -ErrorAction Stop
 $patch = "$candidate\patch-staging.yaml"
 $body = Get-Content $patch -Raw -ErrorAction Stop
-if ($body -notmatch 'replicas: 1') { throw 'Check patch before editing' }
-($body -replace 'replicas: 1','replicas: 0') | Set-Content $patch -Encoding utf8 -ErrorAction Stop
+if ([regex]::Matches($body, '(?m)^ *replicas: 1 *\r?$').Count -ne 1) { throw 'Check patch before editing' }
+($body -replace '(?m)^( *)replicas: 1 *\r?$','${1}replicas: 0') | Set-Content $patch -Encoding utf8 -ErrorAction Stop
 Invoke-Ch039Kubectl kustomize $candidate
 Compare-Ch039Stage $candidate 1
 Compare-Ch039Stage $stage 0
@@ -588,6 +618,9 @@ Invoke-Ch039Kubectl get pods -A
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch039-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch039 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

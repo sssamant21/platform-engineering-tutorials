@@ -127,6 +127,9 @@ $p = Get-Ch056Pod
 if ($p.metadata.uid -ne $podUid) { throw "Pod replaced" }
 $c = $p.status.containerStatuses | Where-Object { $_.name -eq $container }
 if (!$c) { throw "No regular container status yet. Check init containers and scheduling." }
+if (!$c.containerID -or ($c.lastState.terminated -and !$c.lastState.terminated.containerID)) {
+    throw 'Cannot attribute all requested logs to container IDs. Record the gap and inspect status and Events.'
+}
 $c | Select-Object name,ready,restartCount,imageID
 $c.state | ConvertTo-Json -Depth 4
 $c.lastState.terminated | Select-Object reason,exitCode,signal,startedAt,finishedAt
@@ -164,7 +167,7 @@ An Event series summarizes occurrences up to its latest report. Use `series.last
 
 ### Optional UTC timeline helper
 
-Save as `event_timeline.py` and use Python 3.11 or newer. This helper processes the core v1 list above, filters by UID again, labels the timestamp source and omits free-text messages. The separate events.k8s.io/v1 schema uses `regarding` and different legacy field names.
+Save as `event_timeline.py` and use Python 3.11 or newer. This helper processes the core v1 list above, filters by UID again, labels the timestamp source and omits free-text messages. For this lab, a missing count on a single occurrence defaults to one. A series needs a positive integer count. Treat malformed counts as an evidence gap. The separate events.k8s.io/v1 schema uses `regarding` and different legacy field names.
 
 ```python
 import json
@@ -195,7 +198,11 @@ def timeline(document, uid):
             if dt.utcoffset() is None:
                 raise ValueError("Timestamp requires a UTC offset")
             stamp = dt.astimezone(timezone.utc).isoformat(timespec="microseconds")
-        count = series.get("count") or event.get("count") or 1
+        count = series.get("count") if series else event.get("count")
+        if count is None and not series:
+            count = 1
+        if type(count) is not int or count < 1:
+            raise ValueError("Missing or invalid Event occurrence count")
         rows.append((stamp, label, event.get("reason", ""), count))
     return sorted(rows, key=lambda r: (r[0] is None, r[0]))
 

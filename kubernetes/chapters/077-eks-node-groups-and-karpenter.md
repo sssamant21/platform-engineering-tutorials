@@ -302,7 +302,7 @@ Both server dry runs check admission only. They persist no objects. Inspect pool
 
 ## 10. Lab 8 — Generate controlled scheduling demand
 
-Verify the installed objects match the approved manifests, including the resolved AMI, role, subnets, security groups, pool constraints, disruption settings and limits. Check the baseline NodeClaims before submitting demand. Stop on failed checks.
+Verify the installed objects match the approved manifests, including the resolved AMI, role, subnets, security groups, pool constraints, disruption settings and limits. A Ready condition can still describe an earlier generation. Require current condition evidence for both objects. If the installed controller omits observedGeneration, stop and obtain equivalent evidence from the operator. Check the baseline NodeClaims before submitting demand. Stop on failed checks.
 
 ```powershell
 Confirm-Ch076Account
@@ -312,6 +312,19 @@ kubectl --kubeconfig $kube --context $ctx wait '--for=condition=Ready' "ec2nodec
 if ($LASTEXITCODE -ne 0) { throw 'Inspect EC2NodeClass conditions' }
 kubectl --kubeconfig $kube --context $ctx wait '--for=condition=Ready' "nodepool.karpenter.sh/$pool" '--timeout=180s'
 if ($LASTEXITCODE -ne 0) { throw 'Inspect NodePool conditions' }
+function Confirm-Ch077Capacity {
+    foreach ($kind in 'ec2nodeclasses.karpenter.k8s.aws','nodepools.karpenter.sh') {
+        $raw = kubectl --kubeconfig $kube --context $ctx get $kind $pool -o json
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect capacity configuration' }
+        $obj = $raw | ConvertFrom-Json -ErrorAction Stop
+        $ready = @($obj.status.conditions | Where-Object { $_.type -ceq 'Ready' })
+        if (!$obj.metadata.generation -or $obj.metadata.deletionTimestamp -or $ready.Count -ne 1 -or
+            $ready[0].status -cne 'True' -or $ready[0].observedGeneration -ne $obj.metadata.generation) {
+            throw "Check current Ready condition for $kind"
+        }
+    }
+}
+Confirm-Ch077Capacity
 kubectl --kubeconfig $kube --context $ctx get ec2nodeclasses.karpenter.k8s.aws $pool -o yaml
 kubectl --kubeconfig $kube --context $ctx get nodepools.karpenter.sh $pool -o yaml
 kubectl --kubeconfig $kube --context $ctx get nodeclaims.karpenter.sh -l "karpenter.sh/nodepool=$pool" -o wide
@@ -393,6 +406,8 @@ if ($planned.kind -ne 'Deployment' -or $planned.metadata.name -cne 'elastic-demo
     throw 'Reconcile the admitted image, replica count and dedicated pool'
 }
 if ((Get-Content -LiteralPath $file -Raw -ErrorAction Stop) -cne $manifest) { throw 'Workload file changed' }
+Confirm-Ch077Namespace
+Confirm-Ch077Capacity
 $demoUid = kubectl --kubeconfig $kube --context $ctx -n ch077 create -f $file -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$demoUid) { throw 'Check Deployment creation' }
 kubectl --kubeconfig $kube --context $ctx -n ch077 rollout status deployment/elastic-demo '--timeout=300s'

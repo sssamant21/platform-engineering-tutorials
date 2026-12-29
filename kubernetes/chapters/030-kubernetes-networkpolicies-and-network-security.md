@@ -66,6 +66,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -85,6 +96,8 @@ nodes:
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
 kind create cluster --name k8s-admin-ch030 --config .\kind-config.yaml --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch030-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch030Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch030 @args
@@ -239,8 +252,11 @@ foreach ($ns in 'ch030-app','ch030-client') {
 }
 Invoke-Ch030Kubectl -n ch030-app rollout status deployment/api --timeout=180s
 $clients = [ordered]@{'client-allowed'='ch030-client'; 'client-blocked'='ch030-client'; 'client-internal'='ch030-app'}
+$clientIds = @{}
 foreach ($client in $clients.Keys) {
     Invoke-Ch030Kubectl -n ($clients[$client]) wait --for=condition=Ready "pod/$client" --timeout=180s
+    $clientIds[$client] = Invoke-Ch030Kubectl -n ($clients[$client]) get pod $client -o jsonpath='{.metadata.uid}'
+    if (!$clientIds[$client]) { throw 'Missing client identity' }
     Invoke-Ch030Kubectl -n ($clients[$client]) exec $client '--' cat /etc/resolv.conf
 }
 Invoke-Ch030Kubectl -n ch030-app get 'pods,svc,endpointslices' -o wide
@@ -278,6 +294,8 @@ function Test-Ch030Path {
 function Test-Ch030Matrix {
     param([string]$Phase, [bool]$DnsOpen, [string[]]$Allowed)
     $Phase | Tee-Object -FilePath .\evidence\probes.txt -Append | Out-Host
+    $currentVip = Invoke-Ch030Kubectl -n ch030-app get service api -o jsonpath='{.spec.clusterIP}'
+    if ($currentVip -cne $vip) { throw 'Service address changed. Repeat baseline.' }
     $slices = (Invoke-Ch030Kubectl -n ch030-app get endpointslices -l kubernetes.io/service-name=api -o json | ConvertFrom-Json).items
     $ready = @($slices | ForEach-Object { $_.endpoints } | Where-Object {
         $_.conditions.ready -eq $true -and !$_.conditions.terminating
@@ -288,6 +306,11 @@ function Test-Ch030Matrix {
     } | Sort-Object -Unique)
     if ($targets.Count -ne 1 -or $targets[0] -ne "$($api.metadata.uid)/$direct") { throw 'Backend changed or unready. Recheck baseline.' }
     foreach ($client in $clients.Keys) {
+        $source = Invoke-Ch030Kubectl -n ($clients[$client]) get pod $client -o json | ConvertFrom-Json
+        if (!$clientIds[$client] -or $source.metadata.uid -cne $clientIds[$client] -or $source.metadata.deletionTimestamp -or
+            !($source.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })) {
+            throw 'Source Pod changed or unready. Repeat baseline.'
+        }
         Test-Ch030Path $client DNS $DnsOpen
         foreach ($address in $direct,$vip) {
             Test-Ch030Path $client $address ($Allowed -contains $client)
@@ -655,7 +678,13 @@ Invoke-Ch030Kubectl get pods -A
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch030-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 Invoke-Ch030Kubectl delete namespace ch030-app ch030-client --timeout=180s
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch030-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch030 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

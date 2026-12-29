@@ -46,8 +46,8 @@ StatefulSet Pods have stable ordinal identities such as `database-0` and `databa
 - `selector` and `template`: workload identity and Pod specification.
 - `serviceName`: governing Service name.
 - `volumeClaimTemplates`: per-Pod persistent volume claims.
-- `podManagementPolicy: OrderedReady|Parallel`: controls ordering for scaling operations; Parallel does not change update ordering semantics.
-- `updateStrategy: RollingUpdate|OnDelete`: controls replacement of Pods after template changes.
+- `podManagementPolicy: OrderedReady|Parallel`: controls ordering for scaling operations; Parallel relaxes creation and scale-down order. For updates, check the strategy and feature gates separately.
+- `updateStrategy: RollingUpdate|OnDelete`: the two strategies used for comparison here. The v1.38 documentation also describes the beta `Recreate` strategy. Check server support and the `StatefulSetRecreateStrategy` gate before considering it. It terminates all old Pods before rebuilding according to the Pod management policy, so expect downtime.
 - `persistentVolumeClaimRetentionPolicy`: configures PVC retention/deletion behavior for scale-down and StatefulSet deletion on supported clusters.
 
 ### Which policy controls data loss?
@@ -153,7 +153,7 @@ spec:
               command: ["sh", "-c", "date; echo report"]
 ```
 
-The example targets 02:00 UTC daily. A controller recovering at 02:07 could still start the missed run under its 600-second deadline. At 02:12 that run is too late. The deadline controls when work can start. Use a Job-level `activeDeadlineSeconds` to bound running time.
+The example targets 02:00 UTC daily. A controller recovering at 02:07 could still start the missed run under its 600-second deadline. At 02:12 that run is too late. The deadline limits how late the controller can create the Job for that occurrence. It cannot guarantee when the Pod starts. Use a Job-level `activeDeadlineSeconds` to bound running time.
 
 ### Concurrency policies
 
@@ -171,7 +171,7 @@ These policies apply to Jobs created by the **same CronJob**; they do not coordi
 - `startingDeadlineSeconds` bounds how late a missed schedule may be started.
 - `suspend: true` prevents future schedules while suspended; it does not stop already running Jobs.
 - History limits control retained completed/failed Jobs, not necessarily all data they created.
-- The controller checks roughly every ten seconds. Deadlines below ten seconds can miss runs. Resuming can trigger eligible missed runs immediately. If more than 100 starts were missed in the lookback window, the controller skips catch-up on that check.
+- The controller checks roughly every ten seconds. Deadlines below ten seconds can miss runs. Resuming can trigger eligible missed runs immediately. With more than 100 missed schedules in the lookback window, the controller records a `TooManyMissedTimes` warning and still considers the most recent missed schedule. Earlier runs are not replayed. The start deadline, suspension and concurrency policy can still prevent a launch.
 - Daylight-saving time and missed schedule behavior require explicit production testing.
 - Backups and migrations must not rely solely on CronJob scheduling as a correctness guarantee.
 
@@ -189,6 +189,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -198,6 +209,8 @@ Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
 $labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
 kind create cluster --name k8s-admin-ch019 --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch019-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch019Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch019 @args
@@ -324,7 +337,7 @@ foreach ($name in 'identity-0','identity-1') {
     $owner = $pod.metadata.ownerReferences | Where-Object controller
     if (!$setUid -or $owner.kind -ne 'StatefulSet' -or $owner.uid -ne $setUid) { throw 'Check controlling UID' }
     $pod.status.podIPs | Format-Table ip
-    Invoke-Ch019Kubectl -n ch019 exec client '--' nslookup "$name.identity.ch019.svc.cluster.local"
+    Invoke-Ch019Kubectl -n ch019 exec client '--' nslookup "$name.identity.ch019.svc.cluster.local."
     Invoke-Ch019Kubectl -n ch019 exec client '--' wget -T 5 -t 1 -qO- "http://$name.identity.ch019.svc.cluster.local/"
 }
 Invoke-Ch019Kubectl -n ch019 get endpointslices -l kubernetes.io/service-name=identity -o yaml
@@ -454,8 +467,9 @@ Invoke-Ch019Kubectl -n ch019 exec persistent-0 '--' sh -c "echo $marker > /data/
 Replace-Ch019Pod -Name persistent-0
 $after = Invoke-Ch019Kubectl -n ch019 get pvc data-persistent-0 -o json | ConvertFrom-Json
 $readBack = Invoke-Ch019Kubectl -n ch019 exec persistent-0 '--' cat /data/check.txt
-if ($after.metadata.uid -ne $claimUid -or $after.spec.volumeName -ne $pvName -or
-    $readBack -ne $marker) { throw 'Check claim identity, binding and file contents' }
+if (!$claimUid -or !$pvName -or $after.metadata.deletionTimestamp -or $after.status.phase -ne 'Bound' -or
+    $after.metadata.uid -ne $claimUid -or $after.spec.volumeName -ne $pvName -or
+    @($readBack).Count -ne 1 -or [string]$readBack -cne $marker) { throw 'Check claim identity, binding and file contents' }
 Write-Output "Verified claim $claimUid on $pvName"
 ```
 
@@ -562,7 +576,7 @@ function Get-Ch019Attempts {
     $pods = Invoke-Ch019Kubectl -n ch019 get pods -l "batch.kubernetes.io/job-name=$JobName" -o json | ConvertFrom-Json
     foreach ($pod in $pods.items) {
         $owner = $pod.metadata.ownerReferences | Where-Object controller
-        if (!$job.metadata.uid -or $owner.uid -ne $job.metadata.uid) { throw 'Check Job UID' }
+        if (!$job.metadata.uid -or $owner.kind -ne 'Job' -or $owner.uid -ne $job.metadata.uid) { throw 'Check Job UID' }
         $end = ($pod.status.containerStatuses | Where-Object name -eq task).state.terminated
         $lines = Invoke-Ch019Kubectl -n ch019 logs $pod.metadata.name -c task
         [pscustomobject]@{Pod=$pod.metadata.name; Phase=$pod.status.phase; ExitCode=$end.exitCode;
@@ -678,7 +692,8 @@ $deadline = (Get-Date).AddSeconds(450)
 do {
     $jobs = Invoke-Ch019Kubectl -n ch019 get jobs -o json | ConvertFrom-Json
     $scheduled = @($jobs.items | Where-Object {
-        $_.metadata.annotations.$stampKey -and ($_.metadata.ownerReferences | Where-Object {
+        $_.metadata.uid -and !$_.metadata.deletionTimestamp -and $_.metadata.annotations.$stampKey -and
+        $_.metadata.annotations.'cronjob.kubernetes.io/instantiate' -ne 'manual' -and ($_.metadata.ownerReferences | Where-Object {
             $_.controller -and $_.uid -eq $cron.metadata.uid
         })
     })
@@ -691,8 +706,9 @@ do {
     Start-Sleep 5
 } while ($true)
 # Compare the original schedule with the manifest, independently of actual Job start time.
-$run = $scheduled[0].metadata.name
-$rawStamp = $scheduled[0].metadata.annotations.$stampKey
+$occurrence = $scheduled | Sort-Object { $_.metadata.annotations.$stampKey } -Descending | Select-Object -First 1
+$run = $occurrence.metadata.name
+$rawStamp = $occurrence.metadata.annotations.$stampKey
 if ($rawStamp -is [datetime]) {
     $stamp = $rawStamp.ToUniversalTime()
 } else {
@@ -701,10 +717,14 @@ if ($rawStamp -is [datetime]) {
 if (($stamp.Minute % 5) -ne 0 -or $stamp.Second -ne 0) { throw 'Check the original scheduled time against the five-minute UTC schedule' }
 $stamp.ToString('o')
 Invoke-Ch019Kubectl -n ch019 wait --for=condition=Complete "job/$run" --timeout=180s
+$finished = Invoke-Ch019Kubectl -n ch019 get job $run -o json | ConvertFrom-Json -ErrorAction Stop
+if (!$occurrence.metadata.uid -or $finished.metadata.uid -cne $occurrence.metadata.uid) { throw 'Scheduled Job changed' }
 $reportLines = Invoke-Ch019Kubectl -n ch019 logs "job/$run"
 $reportLines
 if ($reportLines -notcontains 'periodic-report') { throw 'Check report output' }
 ```
+
+For these unannotated Job templates, kubectl 1.37 adds `cronjob.kubernetes.io/instantiate: manual` and a CronJob controller reference to a manual Job. The owner alone cannot establish a scheduled run. Compare the controller timestamp, manual annotation and Job UIDs. Reassess this test for other clients or templates that supply either annotation.
 
 The timestamp records the intended trigger. Job creation and Pod startup can occur later. This check can detect duplicates only among Jobs still present in the same sample. Use an idempotent task and durable execution records for production.
 
@@ -715,6 +735,10 @@ Compare the scheduled UTC time with the five-minute cadence and inspect the repo
 ```powershell
 Invoke-Ch019Kubectl -n ch019 create job manual-report --from=cronjob/periodic-report
 Invoke-Ch019Kubectl -n ch019 wait --for=condition=complete job/manual-report --timeout=180s
+$manual = Invoke-Ch019Kubectl -n ch019 get job manual-report -o json | ConvertFrom-Json -ErrorAction Stop
+if (!$manual.metadata.uid -or $manual.metadata.uid -ceq $occurrence.metadata.uid -or
+    $manual.metadata.annotations.'cronjob.kubernetes.io/instantiate' -cne 'manual' -or
+    $manual.metadata.annotations.$stampKey) { throw 'Inspect manual Job provenance and client version' }
 $reportLines = Invoke-Ch019Kubectl -n ch019 logs job/manual-report
 $reportLines
 if ($reportLines -notcontains 'periodic-report') { throw 'Check report output' }
@@ -815,7 +839,13 @@ Invoke-Ch019Kubectl get pv
 Proceed only when the entire cluster belongs to this exercise. Deleting a PVC can destroy the underlying data. Check the current PV reclaim policy. Retained storage may require separate recovery or disposal. If Lab B was skipped, no claim should exist. If it failed before recording the claim UID, stop and inspect the claim, provisioner and binding before proceeding.
 
 ```powershell
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Check the lab provider' }
+$plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch019-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Original control plane not confirmed' }
+$currentId = Invoke-Ch019Kubectl get namespace ch019 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentId -cne $nsUid) { throw 'Namespace changed. Stop cleanup.' }
 $claims = Invoke-Ch019Kubectl -n ch019 get pvc -o json | ConvertFrom-Json
+if ($claimUid -and $claims.items.Count -eq 0) { throw 'Expected claim missing. Account for the PV before cleanup.' }
 if ($claims.items.Count -gt 0) {
     if ($claims.items.Count -ne 1 -or !$claimUid -or $claims.items[0].metadata.uid -ne $claimUid -or
         $claims.items[0].metadata.name -ne 'data-persistent-0' -or $claims.items[0].spec.volumeName -ne $pvName) {
@@ -826,7 +856,10 @@ Invoke-Ch019Kubectl -n ch019 delete cronjob periodic-report --ignore-not-found -
 Invoke-Ch019Kubectl -n ch019 delete statefulset persistent --ignore-not-found --cascade=foreground --timeout=180s
 if ($claims.items.Count -eq 1) {
     $currentClaim = Invoke-Ch019Kubectl -n ch019 get pvc data-persistent-0 -o json | ConvertFrom-Json
-    if ($currentClaim.metadata.uid -ne $claimUid -or $currentClaim.spec.volumeName -ne $pvName) { throw 'Claim changed' }
+    $volume = Invoke-Ch019Kubectl get pv $pvName -o json | ConvertFrom-Json -ErrorAction Stop
+    if ($currentClaim.metadata.uid -ne $claimUid -or $currentClaim.spec.volumeName -ne $pvName -or
+        $currentClaim.metadata.deletionTimestamp -or $currentClaim.status.phase -ne 'Bound' -or
+        $volume.spec.claimRef.uid -cne $claimUid -or $volume.metadata.deletionTimestamp) { throw 'Claim or PV binding changed' }
     Invoke-Ch019Kubectl -n ch019 delete pvc data-persistent-0 --timeout=180s
     Invoke-Ch019Kubectl get pv $pvName --ignore-not-found
 }
@@ -835,7 +868,15 @@ if ($claims.items.Count -eq 1) {
 Account for any remaining volume before deleting the cluster. Never strip protection finalizers to bypass a timeout.
 
 ```powershell
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Check the lab provider' }
+$plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch019-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Original control plane not confirmed' }
+$currentId = Invoke-Ch019Kubectl get namespace ch019 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentId -cne $nsUid) { throw 'Namespace changed. Stop cleanup.' }
 Invoke-Ch019Kubectl delete namespace ch019 --timeout=180s
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch019-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch019 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

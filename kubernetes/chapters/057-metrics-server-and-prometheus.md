@@ -357,7 +357,7 @@ A target removed from discovery can stop matching the down alert once the series
 
 ### Local rule tests
 
-Save as `ch057.test.yml` beside the rule file. At minute zero node B starts failing. It remains down through minute five, recovers at minute six and node C is absent throughout. In a separate case node D reports once at minute zero. The underscores represent missing samples. At minute four the last success is still inside the five-minute window. At minute six the window is empty.
+Save as `ch057.test.yml` beside the rule file. At minute zero node B starts failing. It remains down through minute five, recovers at minute six and node C is absent throughout. In a separate case node D reports once at minute zero. The underscores represent missing samples. At minute four the last success is still inside the five-minute window. On Prometheus 3.x the range excludes its left boundary. At minute five the sample at minute zero has left the window. Minute six confirms continued absence. Test with the deployed engine before assuming identical behavior on older releases.
 
 ```yaml
 rule_files:
@@ -433,6 +433,11 @@ tests:
       - expr: absent_over_time(up{job="node-exporter",instance="node-d:9100"}[5m])
         eval_time: 4m
         exp_samples: []
+      - expr: absent_over_time(up{job="node-exporter",instance="node-d:9100"}[5m])
+        eval_time: 5m
+        exp_samples:
+          - labels: '{job="node-exporter",instance="node-d:9100"}'
+            value: 1
       - expr: absent_over_time(up{job="node-exporter",instance="node-d:9100"}[5m])
         eval_time: 6m
         exp_samples:

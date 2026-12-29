@@ -75,6 +75,17 @@ kubectl version --client
 Run one block at a time and stop on unexpected errors.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -90,6 +101,8 @@ nodes:
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
 kind create cluster --name k8s-admin-ch036 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch036-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch036Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch036 @args
@@ -161,6 +174,7 @@ function Set-Ch036Dummy {
     if ($Action -eq 'replace') {
         $meta.resourceVersion = Invoke-Ch036Kubectl -n ch036 get secret demo-credentials -o jsonpath='{.metadata.resourceVersion}'
         $id = Invoke-Ch036Kubectl -n ch036 get secret demo-credentials -o jsonpath='{.metadata.uid}'
+        $meta.uid = $secretUid
         if (!$secretUid -or $id -ne $secretUid -or !$meta.resourceVersion) { throw 'Secret identity changed' }
     }
     $payload = @{
@@ -318,7 +332,7 @@ function Get-Ch036Comparison {
     Assert-Ch036Same $Pod
     $result = Invoke-Ch036Kubectl -n ch036 exec $Pod.Name -c app '--' sh -c $script
     Assert-Ch036Same $Pod
-    if ($result -notin 'equal','different') { throw 'Comparison failed' }
+    if (@($result).Count -ne 1 -or [string]$result -cnotin 'equal','different') { throw 'Comparison failed' }
     return $result
 }
 Invoke-Ch036Kubectl -n ch036 exec $first.Name -c app '--' cat /etc/lab-files/feature-flags.yaml
@@ -448,7 +462,11 @@ foreach ($attempt in 1..30) {
     $state = Invoke-Ch036Kubectl -n ch036 get pod broken-consumer -o json | ConvertFrom-Json
     $waiting = $state.status.containerStatuses | Where-Object name -eq app |
         ForEach-Object { $_.state.waiting }
-    if ($waiting.reason -eq 'CreateContainerConfigError' -and $waiting.message -match 'MISSING_KEY') {
+    if (!$broken.metadata.uid -or $state.metadata.uid -cne $broken.metadata.uid -or $state.metadata.deletionTimestamp) {
+        throw 'Broken consumer changed'
+    }
+    if ($waiting.reason -eq 'CreateContainerConfigError' -and $waiting.message -cmatch 'MISSING_KEY' -and
+        $waiting.message -cmatch 'app-settings') {
         $confirmed = $true
         break
     }
@@ -561,6 +579,9 @@ Invoke-Ch036Kubectl -n ch036 get 'deployments,configmaps'
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch036-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch036 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)
