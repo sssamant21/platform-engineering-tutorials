@@ -11,7 +11,9 @@ print(text, stream.closed)
 
 Expected output is `note True`.
 
-Leaving the block closes the stream. Try reading again outside it. ([1][doc-1], [2][doc-2])
+Leaving the block closes the stream. Try reading again outside it.
+
+StringIO provides an in-memory text stream. ([1][doc-1]) A with statement uses a context manager to enter and leave a block. ([2][doc-2])
 
 ## Always return a temporary loan
 
@@ -50,9 +52,9 @@ The code before yield acquires the copy. The with body runs while the generator 
 
 This example assumes one owner of the set. Chapter 040 handles a loan being returned early and replaced by another loan during the session.
 
-[Python reference](https://docs.python.org/3.12/reference/compound_stmts.html#the-with-statement) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.md)
+A matching except clause handles an exception raised in the try suite. ([2][doc-2])
 
-Sources [3][doc-3], [2][doc-2]
+[Python reference](https://docs.python.org/3.12/reference/compound_stmts.html#the-with-statement) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.md)
 
 ## Optional engineering extension
 
@@ -64,7 +66,7 @@ Understand `with` statement semantics, `__enter__`/`__exit__`, exception propaga
 
 ## 1. Why deterministic cleanup matters
 
-DBRE and SRE tools acquire files, locks, sessions, temporary workspaces and API connections. Failure during validation or processing must not leak resources or silently suppress the original incident. Context managers scope ownership explicitly and run cleanup on normal completion and exceptions. ([4][doc-4], [3][doc-3])
+DBRE and SRE tools acquire files, locks, sessions, temporary workspaces and API connections. Failure during validation or processing must not leak resources or silently suppress the original incident. Context managers scope ownership explicitly and run cleanup on normal completion and exceptions.
 
 ```python
 from io import StringIO
@@ -75,6 +77,8 @@ assert handle.closed
 ```
 
 The file closes whether parsing succeeds or raises. The lab never connects to a live database or performs maintenance.
+
+The suppress context manager suppresses only the specified exception types. ([3][doc-3])
 
 ## 2. Class-based context managers
 
@@ -89,7 +93,7 @@ class ManagedResource:
         return False
 ```
 
-The `__exit__` method receives exception information when the body raises. Returning a truthy value suppresses that exception; return `False` or `None` to propagate it. An exception raised in `__enter__` does **not** trigger that manager's `__exit__`: use internal `try/finally` or `ExitStack` during multi-step acquisition. ([2][doc-2], [4][doc-4])
+The `__exit__` method receives exception information when the body raises. Returning a truthy value suppresses that exception; return `False` or `None` to propagate it. An exception raised in `__enter__` does **not** trigger that manager's `__exit__`: use internal `try/finally` or `ExitStack` during multi-step acquisition.
 
 ## 3. Generator-based managers with contextlib
 
@@ -105,11 +109,13 @@ def audit_scope(events):
         events.append("exit")
 ```
 
-A `@contextmanager` generator must yield exactly once. Exceptions from the `with` body are thrown into the generator at the yield point. To avoid swallowing exceptions, re-raise them or use a `finally` block without suppression. ([3][doc-3], [5][doc-5])
+A `@contextmanager` generator must yield exactly once. Exceptions from the `with` body are thrown into the generator at the yield point. To avoid swallowing exceptions, re-raise them or use a `finally` block without suppression.
+
+A generator used with contextmanager must yield exactly once. ([3][doc-3])
 
 ## 4. ExitStack and partial acquisition
 
-`contextlib.ExitStack` registers cleanup callbacks or nested context managers dynamically. Cleanup runs in last-in, first-out order. Use it when the number of resources depends on configuration. ([3][doc-3])
+`contextlib.ExitStack` registers cleanup callbacks or nested context managers dynamically. Cleanup runs in last-in, first-out order. Use it when the number of resources depends on configuration.
 
 ```python
 from contextlib import ExitStack
@@ -126,15 +132,21 @@ For `AsyncExitStack`, see asynchronous programming chapters; do not mix synchron
 
 If the second `enter_context` fails during entry, leaving the enclosing `with ExitStack()` unwinds the first manager. The second must handle its own partial acquisition. Callbacks added with `stack.callback` cannot suppress exceptions. A registered `__exit__` method can suppress an exception by returning a truthy value. Calling `stack.close()` explicitly unwinds as if no exception were active.
 
+ExitStack invokes registered exit callbacks in reverse order. ([3][doc-3])
+
 ## 5. Temporary files and atomic publication
 
-For operational reports, write to a temporary file in the destination directory, flush and `fsync` as appropriate, then `os.replace` to atomically replace the destination on a supported local filesystem. Atomic rename does not guarantee durability across power failure or remote filesystems; production deployments must account for filesystem semantics. Do not claim a report is committed before the rename succeeds. ([6][doc-6], [7][doc-7])
+For operational reports, write to a temporary file in the destination directory, flush and `fsync` as appropriate, then `os.replace` to atomically replace the destination on a supported local filesystem. Atomic rename does not guarantee durability across power failure or remote filesystems; production deployments must account for filesystem semantics. Do not claim a report is committed before the rename succeeds.
 
 The lab uses **in-memory audit sinks** and synthetic fixtures only, so there are no filesystem mutations beyond reading the supplied fixture.
 
+A successful replace operation is atomic, but crossing filesystems can fail. ([4][doc-4])
+
 ## 6. Exception taxonomy
 
-Catch only errors that you can handle. Preserve exception chains with `raise ... from exc` where helpful; do not catch `BaseException` casually. Cleanup should be idempotent and should avoid masking the primary exception. When cleanup itself can fail, log or aggregate failures with a clear policy, using `ExceptionGroup` on Python 3.11+ when appropriate. ([8][doc-8], [9][doc-9])
+Catch only errors that you can handle. Preserve exception chains with `raise ... from exc` where helpful; do not catch `BaseException` casually. Cleanup should be idempotent and should avoid masking the primary exception. When cleanup itself can fail, log or aggregate failures with a clear policy, using `ExceptionGroup` on Python 3.11+ when appropriate.
+
+A bare raise inside an exception handler re-raises the active exception. ([5][doc-5]) Exception is the base class for most application errors. ([6][doc-6])
 
 ## 7. SRE/DBRE architecture
 
@@ -154,8 +166,6 @@ synthetic JSON fixture
 
 The lab models a **dry-run maintenance preflight**, not execution: each task is evaluated as approved/rejected using an allowlist, and the caller of `run_item` can inspect its event list even after an exception. The batch helper keeps its event list local. It does not return that list on failure or write a durable audit log.
 
-Sources [3][doc-3]
-
 ## 8. Production scenarios
 
 | Resource | Correct ownership | Common failure |
@@ -169,7 +179,7 @@ Sources [3][doc-3]
 
 Real production operations require approved change tickets, least-privilege credentials, timeouts, rollback and service-owner signoff.
 
-Sources [3][doc-3] · Product documentation [10][doc-10], [11][doc-11], [12][doc-12]
+PostgreSQL reports backend state and waits through pg_stat_activity. ([7][doc-7])
 
 ## 9. Troubleshooting
 
@@ -184,8 +194,6 @@ Sources [3][doc-3] · Product documentation [10][doc-10], [11][doc-11], [12][doc
 | Cleanup masks root cause | Cleanup raises | Preserve primary error |
 | Partial report | Published before validation | Validate then publish |
 
-Sources [3][doc-3], [9][doc-9]
-
 ## 10. Production runbooks
 
 **Leaked resource:** stop repeated executions, inspect open sessions/handles, verify enter/exit paths, add exception-injection regression test, deploy fix.
@@ -196,34 +204,30 @@ Sources [3][doc-3], [9][doc-9]
 
 **Change execution safety:** dry-run first, verify owner approval, scope read-only validation, capture change ID, and do not convert preflight checks into live mutations without separate authorization.
 
-Sources [8][doc-8], [3][doc-3]
-
 ## 11. Lab and assessment
 
 [Chapter 039 — Exception-Safe SRE/DBRE Resource Management Lab](labs/039-exception-safe-sre-dbre-resource-management-lab.md) provides complete source, synthetic fixture, **32 unit tests**, failure injection and operational runbooks.
 
-Sources [13][doc-13]
-
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [io — Core tools for working with streams][doc-1]
 2. Python 3.12 — [Compound statements][doc-2]
 3. Python 3.12 — [contextlib — Utilities for with-statement contexts][doc-3]
-4. Python 3.12 — [Data model][doc-4]
-5. Python 3.12 — [Expressions][doc-5]
-6. Python 3.12 — [os — Miscellaneous operating system interfaces][doc-6]
-7. Python 3.12 — [tempfile — Generate temporary files and directories][doc-7]
-8. Python 3.12 — [Errors and Exceptions][doc-8]
-9. Python 3.12 — [Built-in Exceptions][doc-9]
-10. Elastic — [Elasticsearch Python client][doc-10]
-11. PostgreSQL current — [The Cumulative Statistics System][doc-11]
-12. Kubernetes — [The Kubernetes API][doc-12]
-13. Python 3.12 — [unittest — Unit testing framework][doc-13]
+4. Python 3.12 — [os — Miscellaneous operating system interfaces][doc-4]
+5. Python 3.12 — [Errors and Exceptions][doc-5]
+6. Python 3.12 — [Built-in Exceptions][doc-6]
+7. PostgreSQL current — [The Cumulative Statistics System][doc-7]
 
 ### Additional reading for the chapter and lab
 
+8. Python 3.12 — [Data model][doc-8]
+9. Python 3.12 — [Expressions][doc-9]
+10. Python 3.12 — [tempfile — Generate temporary files and directories][doc-10]
+11. Elastic — [Elasticsearch Python client][doc-11]
+12. Kubernetes — [The Kubernetes API][doc-12]
+13. Python 3.12 — [unittest — Unit testing framework][doc-13]
 14. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-14]
 15. Python 3.12 — [json — JSON encoder and decoder][doc-15]
 16. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-16]
@@ -234,14 +238,14 @@ Numbers in the text open the cited sources. Product links explain the tools used
 [doc-1]: https://docs.python.org/3.12/library/io.html
 [doc-2]: https://docs.python.org/3.12/reference/compound_stmts.html
 [doc-3]: https://docs.python.org/3.12/library/contextlib.html
-[doc-4]: https://docs.python.org/3.12/reference/datamodel.html
-[doc-5]: https://docs.python.org/3.12/reference/expressions.html
-[doc-6]: https://docs.python.org/3.12/library/os.html
-[doc-7]: https://docs.python.org/3.12/library/tempfile.html
-[doc-8]: https://docs.python.org/3.12/tutorial/errors.html
-[doc-9]: https://docs.python.org/3.12/library/exceptions.html
-[doc-10]: https://www.elastic.co/docs/reference/elasticsearch/clients/python
-[doc-11]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-4]: https://docs.python.org/3.12/library/os.html
+[doc-5]: https://docs.python.org/3.12/tutorial/errors.html
+[doc-6]: https://docs.python.org/3.12/library/exceptions.html
+[doc-7]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-8]: https://docs.python.org/3.12/reference/datamodel.html
+[doc-9]: https://docs.python.org/3.12/reference/expressions.html
+[doc-10]: https://docs.python.org/3.12/library/tempfile.html
+[doc-11]: https://www.elastic.co/docs/reference/elasticsearch/clients/python
 [doc-12]: https://kubernetes.io/docs/concepts/overview/kubernetes-api/
 [doc-13]: https://docs.python.org/3.12/library/unittest.html
 [doc-14]: https://docs.python.org/3.12/library/argparse.html

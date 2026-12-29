@@ -2,7 +2,7 @@
 
 ## Start with a due date
 
-A loan connects a book to a date. This example records the first day and the length of the loan. Assume a positive number of calendar days. ([1][doc-1])
+A loan connects a book to a date. This example records the first day and the length of the loan. Assume a positive number of calendar days.
 
 ```python
 from dataclasses import dataclass
@@ -26,7 +26,7 @@ Expected output is `2027-01-02`.
 
 The final project moves the duration rule into a policy and stores the resulting due date on the loan. Changing the policy for future loans leaves existing due dates intact.
 
-Sources [2][doc-2]
+A timedelta represents a duration that can be added to a date. ([1][doc-1]) The dataclass decorator identifies fields through variable annotations. ([2][doc-2])
 
 ## Project — Build a lending library
 
@@ -48,7 +48,6 @@ Available after ['P1 - Poems']
 Available at closing ['A1 - Atlas', 'P1 - Poems']
 ```
 
-Sources [3][doc-3], [1][doc-1], [4][doc-4]
 
 ### Follow one loan
 
@@ -58,7 +57,6 @@ Sources [3][doc-3], [1][doc-1], [4][doc-4]
 4. The reading-room context borrows Poems. Both books are now unavailable. On exit it returns only the loan it created.
 5. The available generator visits each catalog item and skips active loans. CatalogLabel controls how the remaining books appear. Returning Atlas restores the whole list.
 
-Sources [1][doc-1], [4][doc-4]
 
 ### Match the code to the concepts
 
@@ -71,33 +69,30 @@ Sources [1][doc-1], [4][doc-4]
 | How does a loop visit every book? | Standard object protocols | Library.`__iter__` and `__len__` |
 | What releases a temporary loan? | A context manager with finally | Library.reading_room |
 
-Sources [5][doc-5], [3][doc-3], [2][doc-2], [4][doc-4]
 
 ### Check your work
 
-All 16 supplied tests should pass. Read test_room_exception first. Next, inspect test_new_loan_survives_cleanup. Two loans with the same book and due date can be equal yet belong to different sessions. The cleanup uses identity (is) so that it never returns a replacement loan. ([1][doc-1])
+All 16 supplied tests should pass. Read test_room_exception first. Next, inspect test_new_loan_survives_cleanup. Two loans with the same book and due date can be equal yet belong to different sessions. The cleanup uses identity (is) so that it never returns a replacement loan.
 
 As a challenge, add a WeekendLoan policy that always grants two days. Test a start date of February 28, 2024. Expect March 1, 2024. Then add a formatter that shows only titles without modifying Library.
 
 This is a single-user, in-memory exercise. Restarting the program resets its state. It assumes trusted date and policy objects and excludes simultaneous borrowers, persistent storage and user authentication.
 
-[Python reference](https://docs.python.org/3.12/library/contextlib.html#contextlib.ExitStack) · [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.md)
+The closing context manager calls close on exit. ([3][doc-3]) A class with unresolved abstract methods cannot be instantiated under ABCMeta. ([4][doc-4])
 
-Sources [6][doc-6]
+The date.fromisoformat method parses supported ISO calendar dates. ([1][doc-1])
+
+[Python reference](https://docs.python.org/3.12/library/contextlib.html#contextlib.ExitStack) · [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.md)
 
 ## Optional engineering extension — Offline telemetry analyzer
 
 **Part 04 final capstone | Python 3.10+ | Estimated 5–7 hours | Offline and read-only**
-
-Sources [7][doc-7]
 
 ## Mission
 
 Build a production-style, deterministic **multi-datastore reliability preflight**. A single CLI reads synthetic JSON Lines telemetry, validates each observation, classifies PostgreSQL replication lag, Elasticsearch search latency, and Kafka consumer lag, and emits a structured report. It must be extensible without rewriting orchestration, fail closed on malformed input, preserve exception context, and release resources reliably.
 
 **Safety boundary:** This is an educational, synthetic **read-only** simulation. No database connections, network requests, Kubernetes changes, index deletion, remediation, credentials, or cloud spending.
-
-Sources [7][doc-7], [8][doc-8]
 
 ## Learning outcomes
 
@@ -137,23 +132,22 @@ synthetic JSONL file
 
 The source reader is lazy; the aggregation stores only counters and a bounded preview. The CLI emits output **only after the entire stream has been validated**. The memory sink keeps a separate copy of each report. Reusing one sink grows its report history. A per-run preview limit does not bound that history. The preview preserves the first nonhealthy observations in input order. Its item limit applies to the number of records. The parser also bounds the length of each input line.
 
-Sources [4][doc-4], [8][doc-8], [7][doc-7] · Product documentation [9][doc-9]
+PostgreSQL reports backend state and waits through pg_stat_activity. ([5][doc-5]) The sort_keys option sorts dictionary keys in JSON output. ([6][doc-6])
 
 ## 1. Design contracts
 
 ### Immutable domain models
 
-`Observation` is a frozen, slotted dataclass with a normalized finite nonnegative value, an explicit unit, and a validated service identifier. Type hints alone do not validate untrusted input. Threshold policies are immutable and enforce `0 < warning < critical`. ([2][doc-2])
+`Observation` is a frozen, slotted dataclass with a normalized finite nonnegative value, an explicit unit, and a validated service identifier. Type hints alone do not validate untrusted input. Threshold policies are immutable and enforce `0 < warning < critical`.
 
 ### Controlled inheritance and `super()`
 
-`BaseAdapter` is an ABC that owns shared validation and classification mechanics. Concrete adapters override `kind`, `unit`, and `thresholds`; each calls `super().__init__()` to preserve the common initialization invariant. The engine uses the base interface, not concrete class branches. ([3][doc-3], [10][doc-10])
+`BaseAdapter` is an ABC that owns shared validation and classification mechanics. Concrete adapters override `kind`, `unit`, and `thresholds`; each calls `super().__init__()` to preserve the common initialization invariant. The engine uses the base interface, not concrete class branches.
 
 ### Protocol-based sink
 
 A `ReportSink` protocol defines `publish(report)`. The engine accepts a sink via constructor injection. Protocols support structural typing; a runtime `isinstance` check is not a substitute for behavioral contract tests. The lab uses a trusted in-memory sink and tests that invalid batches never publish.
 
-Sources [5][doc-5], [11][doc-11]
 
 ### Object protocols
 
@@ -161,19 +155,19 @@ A bounded `IncidentPreview` with defensive copies supports `len()`, iteration, i
 
 The two streaming labs use different preview formats. Chapter 038 calls the field `severity` and accepts 0–20 items. This capstone calls it `status` and accepts 0–10. Both default to five. A limit of zero still counts the whole stream. These limits and alert thresholds are exercise choices.
 
-Sources [12][doc-12], [13][doc-13], [14][doc-14]
 
 ### Generator semantics
 
-The JSONL parser yields one validated observation at a time. Pass the same adapter registry to the parser and engine if you add a kind. The CLI caps each read before parsing. It rejects oversized lines, unknown fields, non-finite numbers, wrong units, and malformed JSON. Exceptions surface while consuming the generator. The CLI owns the file with `with`, so errors still close it. ([7][doc-7])
+The JSONL parser yields one validated observation at a time. Pass the same adapter registry to the parser and engine if you add a kind. The CLI caps each read before parsing. It rejects oversized lines, unknown fields, non-finite numbers, wrong units, and malformed JSON. Exceptions surface while consuming the generator. The CLI owns the file with `with`, so errors still close it.
 
-Sources [8][doc-8], [15][doc-15]
 
 ### Context manager lifecycle
 
-`RunScope` is a class-based context manager. It records open/close and never suppresses exceptions. `ExitStack` owns it and any future resources. The audit scope records success on normal completion and failure for subclasses of `Exception`. Its `finally` block records the end even for `KeyboardInterrupt`, which bypasses the failure handler. On invalid input the engine never calls the sink. The inner resource closes first, then the audit manager records failure and ends. A sink that raises after writing could leave external effects. ExitStack cannot undo a partial external write. ([17][doc-17])
+`RunScope` is a class-based context manager. It records open/close and never suppresses exceptions. `ExitStack` owns it and any future resources. The audit scope records success on normal completion and failure for subclasses of `Exception`. Its `finally` block records the end even for `KeyboardInterrupt`, which bypasses the failure handler. On invalid input the engine never calls the sink. The inner resource closes first, then the audit manager records failure and ends. A sink that raises after writing could leave external effects. ExitStack cannot undo a partial external write.
 
-Sources [4][doc-4], [16][doc-16]
+Type annotations alone do not enforce argument types at runtime. ([7][doc-7]) A with statement uses a context manager to enter and leave a block. ([8][doc-8])
+
+A compatible object can satisfy a protocol without explicit inheritance. ([9][doc-9]) isinstance tests whether an object belongs to a specified type or one of its subclasses. ([10][doc-10])
 
 ## 2. SRE/DBRE scenarios
 
@@ -185,7 +179,7 @@ Sources [4][doc-4], [16][doc-16]
 
 These are **illustrative lab thresholds**, not recommended production alert values. Production policies require approved SLOs, sampling cadence, freshness, baselines, owner review and alert-routing configuration.
 
-Sources [7][doc-7] · Product documentation [18][doc-18], [19][doc-19]
+Kafka exposes consumer lag metrics for monitoring. ([11][doc-11]) Additional replicas may increase search throughput depending on available resources. ([12][doc-12])
 
 ## 3. Failure modes and defenses
 
@@ -202,7 +196,7 @@ Sources [7][doc-7] · Product documentation [18][doc-18], [19][doc-19]
 | Sink failure | Propagate; do not report successful publication |
 | Resource scope reused | Reject invalid lifecycle |
 
-Sources [20][doc-20], [17][doc-17]
+A bare raise inside an exception handler re-raises the active exception. ([13][doc-13])
 
 ## 4. Operational runbooks
 
@@ -218,7 +212,7 @@ Sources [20][doc-20], [17][doc-17]
 
 **Runbook F — Production adapter onboarding:** Review least-privilege identity, timeouts, retry budgets, secrets hygiene, metric units, provenance, observability, feature flags and rollback before enabling any real integration.
 
-Sources [4][doc-4], [7][doc-7]
+ExitStack invokes registered exit callbacks in reverse order. ([3][doc-3])
 
 ## 5. Incident simulations
 
@@ -231,7 +225,7 @@ Sources [4][doc-4], [7][doc-7]
 7. The context manager closes after an exception.
 8. A high-volume stream exceeds the bounded preview count.
 
-Capture expected versus observed results, sanitized evidence, root cause, containment, and corrective actions for each. ([6][doc-6], [4][doc-4])
+Capture expected versus observed results, sanitized evidence, root cause, containment, and corrective actions for each.
 
 ## 6. Validation and release gates
 
@@ -241,7 +235,7 @@ python -m py_compile capstone.py cli.py
 python cli.py --input sample.jsonl
 ```
 
-No external dependencies are required. CI should additionally run a supported Python version matrix, static typing and security scanning when available. Unit tests prove local behavior, not real infrastructure readiness. ([6][doc-6], [5][doc-5])
+No external dependencies are required. CI should additionally run a supported Python version matrix, static typing and security scanning when available. Unit tests prove local behavior, not real infrastructure readiness.
 
 ## 7. Acceptance assessment (100 points)
 
@@ -259,42 +253,38 @@ No external dependencies are required. CI should additionally run a supported Py
 
 **Passing criteria:** At least 85/100, all mandatory safety checks, all published unit tests passing in the learner's environment, and no uncontrolled live infrastructure access.
 
-Sources [6][doc-6]
-
 ## 8. Lab
 
 [Chapter 040 — Offline telemetry analyzer lab](labs/040-object-oriented-sre-dbre-production-capstone-lab.md) provides complete Python source, synthetic fixtures, **46 unit tests**, failure injection, acceptance exercises and runbooks.
 
-Sources [6][doc-6], [21][doc-21]
-
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [datetime — Basic date and time types][doc-1]
 2. Python 3.12 — [dataclasses — Data Classes][doc-2]
-3. Python 3.12 — [abc — Abstract Base Classes][doc-3]
-4. Python 3.12 — [contextlib — Utilities for with-statement contexts][doc-4]
-5. Python 3.12 — [typing — Support for type hints][doc-5]
-6. Python 3.12 — [unittest — Unit testing framework][doc-6]
-7. Python 3.12 — [json — JSON encoder and decoder][doc-7]
-8. Python 3.12 — [Expressions][doc-8]
-9. PostgreSQL current — [The Cumulative Statistics System][doc-9]
+3. Python 3.12 — [contextlib — Utilities for with-statement contexts][doc-3]
+4. Python 3.12 — [abc — Abstract Base Classes][doc-4]
+5. PostgreSQL current — [The Cumulative Statistics System][doc-5]
+6. Python 3.12 — [json — JSON encoder and decoder][doc-6]
+7. Python 3.12 — [typing — Support for type hints][doc-7]
+8. Python 3.12 — [Compound statements][doc-8]
+9. Python typing — [Protocols][doc-9]
 10. Python 3.12 — [Built-in Functions][doc-10]
-11. Python typing — [Protocols][doc-11]
-12. Python 3.12 — [Data model][doc-12]
-13. Python 3.12 — [copy — Shallow and deep copy operations][doc-13]
-14. Python 3.12 — [itertools — Functions creating iterators for efficient looping][doc-14]
-15. Python 3.12 — [io — Core tools for working with streams][doc-15]
-16. Python 3.12 — [Compound statements][doc-16]
-17. Python 3.12 — [Built-in Exceptions][doc-17]
-18. Elastic — [Tune Elasticsearch for search speed][doc-18]
-19. Apache Kafka 4.1 — [Monitoring][doc-19]
-20. Python 3.12 — [Errors and Exceptions][doc-20]
-21. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-21]
+11. Apache Kafka 4.1 — [Monitoring][doc-11]
+12. Elastic — [Tune Elasticsearch for search speed][doc-12]
+13. Python 3.12 — [Errors and Exceptions][doc-13]
 
 ### Additional reading for the chapter and lab
 
+14. Python 3.12 — [unittest — Unit testing framework][doc-14]
+15. Python 3.12 — [Expressions][doc-15]
+16. Python 3.12 — [Data model][doc-16]
+17. Python 3.12 — [copy — Shallow and deep copy operations][doc-17]
+18. Python 3.12 — [itertools — Functions creating iterators for efficient looping][doc-18]
+19. Python 3.12 — [io — Core tools for working with streams][doc-19]
+20. Python 3.12 — [Built-in Exceptions][doc-20]
+21. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-21]
 22. JSON Lines — [JSON Lines][doc-22]
 23. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-23]
 24. Python 3.12 — [venv — Creation of virtual environments][doc-24]
@@ -303,24 +293,24 @@ Numbers in the text open the cited sources. Product links explain the tools used
 
 [doc-1]: https://docs.python.org/3.12/library/datetime.html
 [doc-2]: https://docs.python.org/3.12/library/dataclasses.html
-[doc-3]: https://docs.python.org/3.12/library/abc.html
-[doc-4]: https://docs.python.org/3.12/library/contextlib.html
-[doc-5]: https://docs.python.org/3.12/library/typing.html
-[doc-6]: https://docs.python.org/3.12/library/unittest.html
-[doc-7]: https://docs.python.org/3.12/library/json.html
-[doc-8]: https://docs.python.org/3.12/reference/expressions.html
-[doc-9]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-3]: https://docs.python.org/3.12/library/contextlib.html
+[doc-4]: https://docs.python.org/3.12/library/abc.html
+[doc-5]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-6]: https://docs.python.org/3.12/library/json.html
+[doc-7]: https://docs.python.org/3.12/library/typing.html
+[doc-8]: https://docs.python.org/3.12/reference/compound_stmts.html
+[doc-9]: https://typing.python.org/en/latest/spec/protocol.html
 [doc-10]: https://docs.python.org/3.12/library/functions.html
-[doc-11]: https://typing.python.org/en/latest/spec/protocol.html
-[doc-12]: https://docs.python.org/3.12/reference/datamodel.html
-[doc-13]: https://docs.python.org/3.12/library/copy.html
-[doc-14]: https://docs.python.org/3.12/library/itertools.html
-[doc-15]: https://docs.python.org/3.12/library/io.html
-[doc-16]: https://docs.python.org/3.12/reference/compound_stmts.html
-[doc-17]: https://docs.python.org/3.12/library/exceptions.html
-[doc-18]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
-[doc-19]: https://kafka.apache.org/41/operations/monitoring/
-[doc-20]: https://docs.python.org/3.12/tutorial/errors.html
+[doc-11]: https://kafka.apache.org/41/operations/monitoring/
+[doc-12]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-13]: https://docs.python.org/3.12/tutorial/errors.html
+[doc-14]: https://docs.python.org/3.12/library/unittest.html
+[doc-15]: https://docs.python.org/3.12/reference/expressions.html
+[doc-16]: https://docs.python.org/3.12/reference/datamodel.html
+[doc-17]: https://docs.python.org/3.12/library/copy.html
+[doc-18]: https://docs.python.org/3.12/library/itertools.html
+[doc-19]: https://docs.python.org/3.12/library/io.html
+[doc-20]: https://docs.python.org/3.12/library/exceptions.html
 [doc-21]: https://docs.python.org/3.12/library/argparse.html
 [doc-22]: https://jsonlines.org/
 [doc-23]: https://docs.python.org/3.12/library/pathlib.html

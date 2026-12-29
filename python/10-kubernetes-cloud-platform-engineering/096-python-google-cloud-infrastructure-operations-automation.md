@@ -28,7 +28,9 @@ Expected output
 {'Park': 2, 'Lake': 1}
 ```
 
-The second page has no photos but still points to page three. Stopping at an empty list would miss Lake. Add the repeated-token check from Chapter 094 before using changing data. ([1][doc-1], [2][doc-2])
+The second page has no photos but still points to page three. Stopping at an empty list would miss Lake. Add the repeated-token check from Chapter 094 before using changing data.
+
+Counter.update adds counts to those already stored. ([1][doc-1]) A set holds distinct hashable objects and supports membership tests. ([2][doc-2])
 
 [Python reference · collections](https://docs.python.org/3.12/library/collections.html)
 
@@ -60,15 +62,17 @@ Workstation / CI / GKE workload
 
 The executable project provides a fully offline fake API and an optional explicitly authorized **read-only** Google Cloud SDK adapter. It does not modify GCP resources.
 
-Sources [3][doc-3], [4][doc-4], [5][doc-5]
+Google Cloud distinguishes the project ID from the project number. ([3][doc-3])
 
 ## 1. Authentication, IAM and Workload Identity
 
-Use `google.auth.default()` for ADC after selecting the correct identity. Workstations may use `gcloud auth application-default login` with approved user credentials. Production workloads should use attached service accounts or **Workload Identity Federation** (including Workload Identity Federation for GKE) rather than downloaded service-account JSON keys. A GKE Kubernetes service account can be authorized through federation and IAM policies; Kubernetes RBAC and Google Cloud IAM are distinct. ([5][doc-5], [6][doc-6], [7][doc-7])
+Use `google.auth.default()` for ADC after selecting the correct identity. Workstations may use `gcloud auth application-default login` with approved user credentials. Production workloads should use attached service accounts or **Workload Identity Federation** (including Workload Identity Federation for GKE) rather than downloaded service-account JSON keys. A GKE Kubernetes service account can be authorized through federation and IAM policies; Kubernetes RBAC and Google Cloud IAM are distinct.
 
 Validate `project_id`, quota project, principal and allowed resource scope. Avoid logging tokens or service-account keys. Restrict service account impersonation, use IAM Conditions where appropriate and monitor IAM audit logs.
 
-Sources [8][doc-8] · Product documentation [9][doc-9]
+Workload Identity Federation lets GKE workloads access Google Cloud services. ([4][doc-4]) The gcloud CLI can set up local Application Default Credentials. ([5][doc-5])
+
+Application Default Credentials can use a file specified by GOOGLE_APPLICATION_CREDENTIALS. ([6][doc-6]) Google recommends reducing reliance on service account keys. ([7][doc-7])
 
 ## 2. Google Cloud Python SDK clients
 
@@ -89,51 +93,57 @@ for client in (instances, clusters, metrics):
 
 The optional live adapter uses Application Default Credentials. Its broad OAuth scope does not grant IAM permissions; IAM roles still determine allowed operations. Prefer the least-privilege roles needed for Compute Viewer, Kubernetes Engine Viewer, Cloud SQL Viewer and Monitoring Viewer, scoped to approved projects.
 
-Sources [10][doc-10], [11][doc-11], [12][doc-12]
+InstancesClient provides methods for listing VM instances. ([8][doc-8])
 
 ## 3. Compute Engine inventory
 
-List VM instances per approved zone using `InstancesClient.list(project=...,zone=...)` or an aggregated list with proper scope filtering. Inspect instance name, machine type, status, zone, disk attachments and labels. VM `RUNNING` is not evidence that the application is healthy. Enforce maximum zones, pages, records and runtime. Never print startup scripts or instance metadata containing secrets. ([13][doc-13], [11][doc-11])
+List VM instances per approved zone using `InstancesClient.list(project=...,zone=...)` or an aggregated list with proper scope filtering. Inspect instance name, machine type, status, zone, disk attachments and labels. VM `RUNNING` is not evidence that the application is healthy. Enforce maximum zones, pages, records and runtime. Never print startup scripts or instance metadata containing secrets.
+
+Compute Engine lists instances by project and zone and supports page tokens. ([9][doc-9])
 
 ## 4. GKE inventory and reliability
 
-Use `ClusterManagerClient.list_clusters(parent="projects/PROJECT/locations/LOCATION")` to enumerate GKE clusters. Inspect status, release channel, control-plane version, node-pool health, autoscaling and networking. Distinguish zonal and regional clusters; GKE node pools and Kubernetes workloads require additional API calls and permissions. ([14][doc-14], [10][doc-10])
+Use `ClusterManagerClient.list_clusters(parent="projects/PROJECT/locations/LOCATION")` to enumerate GKE clusters. Inspect status, release channel, control-plane version, node-pool health, autoscaling and networking. Distinguish zonal and regional clusters; GKE node pools and Kubernetes workloads require additional API calls and permissions.
 
 For SRE incidents, correlate GKE control plane, nodes, HPA/VPA, Pod scheduling, CNI, persistent disks, Cloud Monitoring and app-level SLIs. Do not blindly delete nodes or restart stateful workloads.
 
 Use a zone such as `us-central1-a` for this adapter. A regional cluster in `us-central1` requires its own query. The GKE list response carries a cluster collection and can report missing zones. Stop on missing coverage. Compute instance listing uses a pager. The lab rejects a different ADC default project as a local safeguard. Matching project IDs alone cannot verify the principal or permissions.
 
-Sources [15][doc-15], [4][doc-4]
+ClusterManagerClient provides list_clusters. ([10][doc-10]) A GKE list response contains cluster records. ([11][doc-11])
+
+A Google Cloud region contains zones. ([12][doc-12]) GKE lists clusters under a project and location. ([13][doc-13])
 
 ## 5. Cloud SQL for PostgreSQL
 
-Use Cloud SQL Admin API `instances.list(project=...)` to inspect PostgreSQL engine, instance state, region, tier, HA, backups, storage and flags. The Python Cloud SQL Connector manages database connectivity; it does not replace the Admin API for infrastructure inventory. Before failover or maintenance, verify backup/PITR, replicas, RPO/RTO, storage headroom and application reconnect behavior. ([16][doc-16])
+Use Cloud SQL Admin API `instances.list(project=...)` to inspect PostgreSQL engine, instance state, region, tier, HA, backups, storage and flags. The Python Cloud SQL Connector manages database connectivity; it does not replace the Admin API for infrastructure inventory. Before failover or maintenance, verify backup/PITR, replicas, RPO/RTO, storage headroom and application reconnect behavior.
+
+Cloud SQL lists instances by project. ([14][doc-14])
 
 ## 6. Cloud Monitoring and SLOs
 
-Use `MetricServiceClient.list_time_series` for resource metric types such as Compute CPU utilization, Cloud SQL CPU/storage and GKE resource metrics where enabled. Specify project, filter, interval, aggregation and view. Reject stale, empty or mismatched time series; missing data means **unknown**, not healthy. For service reliability, correlate request availability, p95/p99 latency, saturation and error-budget burn with infrastructure metrics. ([18][doc-18], [12][doc-12])
+Use `MetricServiceClient.list_time_series` for resource metric types such as Compute CPU utilization, Cloud SQL CPU/storage and GKE resource metrics where enabled. Specify project, filter, interval, aggregation and view. Reject stale, empty or mismatched time series; missing data means **unknown**, not healthy. For service reliability, correlate request availability, p95/p99 latency, saturation and error-budget burn with infrastructure metrics.
 
 Check the metric descriptor before applying thresholds. For example, a Compute Engine CPU utilization fraction of 0.85 becomes 85 in the lab’s percent inputs. Convert units once at ingestion and retain both the original unit and sample time.
 
-Sources [17][doc-17]
+MetricServiceClient provides list_time_series. ([15][doc-15]) A time series query specifies an interval and a filter. ([16][doc-16])
+
+Cloud Monitoring catalogs metric types and their labels. ([17][doc-17])
 
 ## 7. Capacity and FinOps
 
 Assess Compute machine type, disk size/IOPS, GKE node-pool capacity, Cloud SQL storage and HA headroom, quotas and regional availability. Billing Export to BigQuery provides detailed cost analysis; Cloud Billing APIs and budgets have distinct capabilities and access. A synthetic hourly-rate cost proxy is **not** actual billed cost. Include network egress, logging, persistent disks, reservations/commitments, licensing and storage backups.
 
-Sources [19][doc-19], [18][doc-18]
+Cloud Billing can export billing data to BigQuery. ([18][doc-18])
 
 ## 8. Pagination, retries and idempotency
 
 Google Cloud client iterators may automatically fetch pages. Bound page/item budgets and API deadlines. For reads or safely replayable operations, retry transient 429/500/502/503/504 with exponential backoff and jitter; respect retry hints. Do not retry 403. For mutations, use request IDs where supported, poll long-running operations and reconcile authoritative state after ambiguous results. The lab intentionally has no write API path.
 
-Sources [13][doc-13], [14][doc-14], [17][doc-17]
+Google’s pagination guidance uses an opaque token to request the next page. ([19][doc-19])
 
 ## 9. Dry-run, approval and audit
 
 Bind a plan to project, zone/location, resource ID, action, incident, expected state, owner and rollback evidence. Hash canonical JSON to identify the exact proposal. The digest does **not** authenticate approval. Require externally authenticated, expiring approvals and least-privilege service identities before production writes. All lab actions remain advisory, including when simulated approval is true.
-
-Sources [20][doc-20], [21][doc-21], [22][doc-22]
 
 ## 10. Production incident simulations
 
@@ -152,17 +162,17 @@ Sources [20][doc-20], [21][doc-21], [22][doc-22]
 | Elasticsearch on GCE disk latency | Correlate disk limits and query load |
 | PostgreSQL connection exhaustion | Check Cloud SQL limits, pooling, locks |
 
-Sources [23][doc-23], [17][doc-17], [20][doc-20]
+An incident commander coordinates the response. ([20][doc-20])
 
 ## 11. Operational runbooks
 
-**ADC/IAM:** inspect principal, ADC project, quota project, IAM role and federation. Avoid JSON key fallback. ([23][doc-23], [6][doc-6])
+**ADC/IAM:** inspect principal, ADC project, quota project, IAM role and federation. Avoid JSON key fallback.
 
 **Compute:** inspect instance state, serial console/operations, disks, quotas and monitoring. No blind restart.
 
 **GKE:** inspect cluster, node pools, Kubernetes events, networking, workloads and control-plane permissions. ()
 
-**Cloud SQL:** inspect storage, CPU, sessions, replication, backup/PITR, HA and maintenance windows. ([16][doc-16])
+**Cloud SQL:** inspect storage, CPU, sessions, replication, backup/PITR, HA and maintenance windows.
 
 **Cloud Monitoring:** validate filter, metric type, resource labels, interval, aggregation and sample freshness.
 
@@ -170,47 +180,45 @@ Sources [23][doc-23], [17][doc-17], [20][doc-20]
 
 **Change governance:** confirm exact scope, independent approval, rollback, SLO and audit before any write.
 
-Product documentation [24][doc-24]
-
 ## 12. Assessment and validation
 
 The [complete lab](labs/096-gcp-infrastructure-operations-sre-dbre-lab.md) includes executable offline Python, unit tests, optional read-only SDK inventory, incident drills, runbooks and a **100-point final assessment**.
 
-**Boundary:** Cloud SQL Admin, Cloud Monitoring and billing live adapters are explained as extension exercises, not implemented. Live GCP write operations are not provided. ([25][doc-25], [5][doc-5])
+**Boundary:** Cloud SQL Admin, Cloud Monitoring and billing live adapters are explained as extension exercises, not implemented. Live GCP write operations are not provided.
 
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [collections — Container datatypes][doc-1]
 2. Python 3.12 — [Built-in Types][doc-2]
 3. Google Cloud — [Create projects | Resource Manager | Google Cloud Documentation][doc-3]
-4. Google Cloud — [Regions and zones | Compute Engine | Google Cloud Documentation][doc-4]
-5. Google Cloud — [How Application Default Credentials works | Authentication | Google Cloud Documentation][doc-5]
-6. Google Cloud — [Best practices for using service accounts securely | Identity and Access Management (IAM) | Google Cloud Documentation][doc-6]
-7. Google Cloud — [About Workload Identity Federation for GKE | GKE security | Google Cloud Documentation][doc-7]
-8. Google Cloud — [Set up ADC for a local development environment | Authentication | Google Cloud Documentation][doc-8]
-9. Google Cloud — [IAM overview | Identity and Access Management (IAM) | Google Cloud Documentation][doc-9]
+4. Google Cloud — [About Workload Identity Federation for GKE | GKE security | Google Cloud Documentation][doc-4]
+5. Google Cloud — [Set up ADC for a local development environment | Authentication | Google Cloud Documentation][doc-5]
+6. Google Cloud — [How Application Default Credentials works | Authentication | Google Cloud Documentation][doc-6]
+7. Google Cloud — [Best practices for using service accounts securely | Identity and Access Management (IAM) | Google Cloud Documentation][doc-7]
+8. Google Cloud — [Class InstancesClient (1.59.0) | Python client libraries | Google Cloud Documentation][doc-8]
+9. Google Cloud — [Method: instances.list | Compute Engine | Google Cloud Documentation][doc-9]
 10. Google Cloud — [Class ClusterManagerClient (2.67.0) | Python client libraries | Google Cloud Documentation][doc-10]
-11. Google Cloud — [Class InstancesClient (1.59.0) | Python client libraries | Google Cloud Documentation][doc-11]
-12. Google Cloud — [Class MetricServiceClient (2.32.0) | Python client libraries | Google Cloud Documentation][doc-12]
-13. Google Cloud — [Method: instances.list | Compute Engine | Google Cloud Documentation][doc-13]
-14. Google Cloud — [Method: projects.locations.clusters.list | Google Kubernetes Engine (GKE) | Google Cloud Documentation][doc-14]
-15. Google Cloud — [Class ListClustersResponse (2.67.0) | Python client libraries | Google Cloud Documentation][doc-15]
-16. Google Cloud — [Method: instances.list | Cloud SQL for PostgreSQL | Google Cloud Documentation][doc-16]
-17. Google Cloud — [Method: projects.timeSeries.list | Cloud Monitoring | Google Cloud Documentation][doc-17]
-18. Google Cloud — [Google Cloud metrics: API prefix is C | Cloud Monitoring | Google Cloud Documentation][doc-18]
-19. Google Cloud — [Export Cloud Billing data to BigQuery | Google Cloud Documentation][doc-19]
-20. Google Cloud — [Cloud Audit Logs overview | Cloud Logging | Google Cloud Documentation][doc-20]
-21. Google SRE — [Google SRE - Google Automation For Reliability][doc-21]
-22. Python 3.12 — [hashlib — Secure hashes and message digests][doc-22]
-23. Google SRE — [Google SRE - Incident Management: Key to Restore Operations][doc-23]
-24. Kubernetes — [Pod Lifecycle][doc-24]
-25. Python 3.12 — [unittest — Unit testing framework][doc-25]
+11. Google Cloud — [Class ListClustersResponse (2.67.0) | Python client libraries | Google Cloud Documentation][doc-11]
+12. Google Cloud — [Regions and zones | Compute Engine | Google Cloud Documentation][doc-12]
+13. Google Cloud — [Method: projects.locations.clusters.list | Google Kubernetes Engine (GKE) | Google Cloud Documentation][doc-13]
+14. Google Cloud — [Method: instances.list | Cloud SQL for PostgreSQL | Google Cloud Documentation][doc-14]
+15. Google Cloud — [Class MetricServiceClient (2.32.0) | Python client libraries | Google Cloud Documentation][doc-15]
+16. Google Cloud — [Method: projects.timeSeries.list | Cloud Monitoring | Google Cloud Documentation][doc-16]
+17. Google Cloud — [Google Cloud metrics: API prefix is C | Cloud Monitoring | Google Cloud Documentation][doc-17]
+18. Google Cloud — [Export Cloud Billing data to BigQuery | Google Cloud Documentation][doc-18]
+19. Google API Improvement Proposals — [AIP-158: Pagination][doc-19]
+20. Google SRE — [Google SRE - Incident Management: Key to Restore Operations][doc-20]
 
 ### Additional reading for the chapter and lab
 
-26. Google API Improvement Proposals — [AIP-158: Pagination][doc-26]
+21. Google Cloud — [IAM overview | Identity and Access Management (IAM) | Google Cloud Documentation][doc-21]
+22. Google Cloud — [Cloud Audit Logs overview | Cloud Logging | Google Cloud Documentation][doc-22]
+23. Google SRE — [Google SRE - Google Automation For Reliability][doc-23]
+24. Python 3.12 — [hashlib — Secure hashes and message digests][doc-24]
+25. Kubernetes — [Pod Lifecycle][doc-25]
+26. Python 3.12 — [unittest — Unit testing framework][doc-26]
 27. RFC Editor — [RFC 9110: HTTP Semantics][doc-27]
 28. Python 3.12 — [venv — Creation of virtual environments][doc-28]
 29. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-29]
@@ -219,29 +227,29 @@ Numbers in the text open the cited sources. Product links explain the tools used
 [doc-1]: https://docs.python.org/3.12/library/collections.html
 [doc-2]: https://docs.python.org/3.12/library/stdtypes.html
 [doc-3]: https://cloud.google.com/resource-manager/docs/creating-managing-projects
-[doc-4]: https://cloud.google.com/compute/docs/regions-zones
-[doc-5]: https://cloud.google.com/docs/authentication/application-default-credentials
-[doc-6]: https://cloud.google.com/iam/docs/best-practices-service-accounts
-[doc-7]: https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity
-[doc-8]: https://docs.cloud.google.com/docs/authentication/set-up-adc-local-dev-environment
-[doc-9]: https://cloud.google.com/iam/docs/overview
+[doc-4]: https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity
+[doc-5]: https://docs.cloud.google.com/docs/authentication/set-up-adc-local-dev-environment
+[doc-6]: https://cloud.google.com/docs/authentication/application-default-credentials
+[doc-7]: https://cloud.google.com/iam/docs/best-practices-service-accounts
+[doc-8]: https://cloud.google.com/python/docs/reference/compute/latest/google.cloud.compute_v1.services.instances.InstancesClient
+[doc-9]: https://cloud.google.com/compute/docs/reference/rest/v1/instances/list
 [doc-10]: https://cloud.google.com/python/docs/reference/container/latest/google.cloud.container_v1.services.cluster_manager.ClusterManagerClient
-[doc-11]: https://cloud.google.com/python/docs/reference/compute/latest/google.cloud.compute_v1.services.instances.InstancesClient
-[doc-12]: https://docs.cloud.google.com/python/docs/reference/monitoring/latest/google.cloud.monitoring_v3.services.metric_service.MetricServiceClient
-[doc-13]: https://cloud.google.com/compute/docs/reference/rest/v1/instances/list
-[doc-14]: https://cloud.google.com/kubernetes-engine/docs/reference/rest/v1/projects.locations.clusters/list
-[doc-15]: https://docs.cloud.google.com/python/docs/reference/container/latest/google.cloud.container_v1.types.ListClustersResponse
-[doc-16]: https://cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances/list
-[doc-17]: https://cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.timeSeries/list
-[doc-18]: https://docs.cloud.google.com/monitoring/api/metrics_gcp_c
-[doc-19]: https://cloud.google.com/billing/docs/how-to/export-data-bigquery
-[doc-20]: https://cloud.google.com/logging/docs/audit
-[doc-21]: https://sre.google/sre-book/automation-at-google/
-[doc-22]: https://docs.python.org/3.12/library/hashlib.html
-[doc-23]: https://sre.google/sre-book/managing-incidents/
-[doc-24]: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
-[doc-25]: https://docs.python.org/3.12/library/unittest.html
-[doc-26]: https://google.aip.dev/158
+[doc-11]: https://docs.cloud.google.com/python/docs/reference/container/latest/google.cloud.container_v1.types.ListClustersResponse
+[doc-12]: https://cloud.google.com/compute/docs/regions-zones
+[doc-13]: https://cloud.google.com/kubernetes-engine/docs/reference/rest/v1/projects.locations.clusters/list
+[doc-14]: https://cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances/list
+[doc-15]: https://docs.cloud.google.com/python/docs/reference/monitoring/latest/google.cloud.monitoring_v3.services.metric_service.MetricServiceClient
+[doc-16]: https://cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.timeSeries/list
+[doc-17]: https://docs.cloud.google.com/monitoring/api/metrics_gcp_c
+[doc-18]: https://cloud.google.com/billing/docs/how-to/export-data-bigquery
+[doc-19]: https://google.aip.dev/158
+[doc-20]: https://sre.google/sre-book/managing-incidents/
+[doc-21]: https://cloud.google.com/iam/docs/overview
+[doc-22]: https://cloud.google.com/logging/docs/audit
+[doc-23]: https://sre.google/sre-book/automation-at-google/
+[doc-24]: https://docs.python.org/3.12/library/hashlib.html
+[doc-25]: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
+[doc-26]: https://docs.python.org/3.12/library/unittest.html
 [doc-27]: https://www.rfc-editor.org/rfc/rfc9110.html
 [doc-28]: https://docs.python.org/3.12/library/venv.html
 [doc-29]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax

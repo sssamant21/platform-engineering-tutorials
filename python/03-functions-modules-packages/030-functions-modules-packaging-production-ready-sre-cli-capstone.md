@@ -15,11 +15,13 @@ print(count(parser.parse_args(["a short story"]).text))
 
 Expected output is `3`.
 
-Move count to a module, add a test for blank text and use parse_args() for real input. ([1][doc-1], [2][doc-2])
+Move count to a module, add a test for blank text and use parse_args() for real input.
+
+Without a separator, str.split treats runs of whitespace as one separator. ([1][doc-1]) ArgumentParser parses command-line arguments with parse_args. ([2][doc-2])
 
 ## Project — Run your daily reading planner
 
-Use the reading-project folder from Chapters 025–029 or [open the completed project](reading-project/README.md) to run the final version immediately. Check that readclub contains `__init__.py`, `goals.py`, `settings.py` and `arguments.py`. Replace `readclub/__main__.py` with the following code. ([1][doc-1], [5][doc-5])
+Use the reading-project folder from Chapters 025–029 or [open the completed project](reading-project/README.md) to run the final version immediately. Check that readclub contains `__init__.py`, `goals.py`, `settings.py` and `arguments.py`. Replace `readclub/__main__.py` with the following code.
 
 ```python
 import os
@@ -54,7 +56,7 @@ Run from the project root. For the first case, leave READCLUB_DAYS unset. With 3
 | `python -m readclub -1` | Reject the page count | 2 |
 | `python -m readclub five` | Reject nonnumeric input | 2 |
 
-Save `test_readclub.py` in the project root. Run `python -m unittest -v test_readclub`. ([4][doc-4])
+Save `test_readclub.py` in the project root. Run `python -m unittest -v test_readclub`.
 
 ```python
 from contextlib import redirect_stdout
@@ -81,7 +83,6 @@ class ReadingTests(unittest.TestCase):
             daily_goal(31, days=0)
 ```
 
-Sources [3][doc-3]
 
 ### Install the finished command
 
@@ -97,15 +98,17 @@ python -m pip wheel --no-deps --wheel-dir dist .
 python -m pip install --no-index --no-deps dist/reading_club_demo-0.2.0-py3-none-any.whl
 ```
 
-Move outside the project and run `readclub 31 --days 5` in the activated environment. Without activation, use the full path to `.venv/bin/readclub` or `.venv\Scripts\readclub.exe`. Compare its output with `python -m readclub 31 --days 5`. Both should print the same goal. If you still see just 7, check the installed version and interpreter. ([5][doc-5])
+Move outside the project and run `readclub 31 --days 5` in the activated environment. Without activation, use the full path to `.venv/bin/readclub` or `.venv\Scripts\readclub.exe`. Compare its output with `python -m readclub 31 --days 5`. Both should print the same goal. If you still see just 7, check the installed version and interpreter.
 
 The module guard calls `main()` when Python executes the package with `-m`. The installed console script imports `main` and uses its return value as the exit status. Test both routes with `31 --days 0` as well. Each should write a usage error to standard error, print no goal to standard output and exit with status 2. The optional lab below defines additional status codes for its own commands.
 
-The general project is complete when the tests pass, invalid requests produce no goal, and both installed entry points work outside the checkout. ([6][doc-6])
+The general project is complete when the tests pass, invalid requests produce no goal, and both installed entry points work outside the checkout.
+
+The assertRaises context checks that the expected exception occurs. ([3][doc-3]) The top-level module has the name `__main__`. ([4][doc-4])
+
+os.environ maps environment variable names to values. ([5][doc-5]) pip wheel builds wheel archives. ([6][doc-6])
 
 [Python reference](https://docs.python.org/3.12/library/__main__.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/031-python-classes-objects-encapsulation.md)
-
-Sources [7][doc-7], [8][doc-8]
 
 ## Optional engineering extension
 
@@ -113,7 +116,7 @@ Sources [7][doc-7], [8][doc-8]
 
 ## Objectives and acceptance contract
 
-The following optional project is separate from readclub. Its check and batch commands classify local examples only. The plan command always previews, even when a nonproduction configuration permits dry_run=false. ([1][doc-1])
+The following optional project is separate from readclub. Its check and batch commands classify local examples only. The plan command always previews, even when a nonproduction configuration permits dry_run=false.
 
 Integrate the skills from Chapters 021–029: functions and contracts, closures and callbacks, functional composition, decorators and timing, modules/imports, isolated environments, wheel packaging, layered configuration, safe secret references, and operational CLI design.
 
@@ -121,7 +124,7 @@ Integrate the skills from Chapters 021–029: functions and contracts, closures 
 
 This is a **production-oriented reference architecture**, not a production-connected administration client. No network calls, live credentials, production changes or registry uploads occur.
 
-Sources [9][doc-9]
+json.loads decodes a JSON document into Python values. ([7][doc-7])
 
 ## Architecture
 
@@ -146,9 +149,9 @@ operator / GitLab CI / scheduled job
 instrument.py: optional monotonic measurement decorator
 ```
 
-Dependency direction is inward: CLI and file adapters depend on pure domain logic, not vice versa. Importing the modules does not read configuration or start the CLI. Use dependency injection for file paths, environment mappings, and clock functions in future integrations. ([10][doc-10])
+Dependency direction is inward: CLI and file adapters depend on pure domain logic, not vice versa. Importing the modules does not read configuration or start the CLI. Use dependency injection for file paths, environment mappings, and clock functions in future integrations.
 
-Sources [6][doc-6] · Product documentation [11][doc-11]
+A Python module can define functions and variables for import. ([8][doc-8])
 
 ## 1. Package structure
 
@@ -171,7 +174,9 @@ srekit-capstone/
     └── test_cli.py
 ```
 
-The `src/` layout reduces the chance of accidentally importing the source tree instead of the installed package. ([12][doc-12], [13][doc-13])
+The `src/` layout reduces the chance of accidentally importing the source tree instead of the installed package.
+
+A src layout separates importable code from the repository root. ([9][doc-9])
 
 ## 2. Contracts
 
@@ -190,25 +195,31 @@ The `src/` layout reduces the chance of accidentally importing the source tree i
 | 4 | Unsafe execution request explicitly blocked |
 | 5 | Input file could not be read or parsed |
 
-Errors go to stderr; successful JSON goes to stdout. No partial JSON should be emitted on validation failure. ([9][doc-9])
+Errors go to stderr; successful JSON goes to stdout. No partial JSON should be emitted on validation failure.
 
-Sources [14][doc-14], [1][doc-1]
+By default, invalid command-line arguments cause the parser to exit with status 2. ([2][doc-2]) Invalid JSON can raise JSONDecodeError. ([7][doc-7])
 
 ## 3. Configuration and secret handling
 
 Precedence: safe defaults → reviewed JSON configuration file → explicit `SREKIT_` environment overrides → CLI overrides. Only documented keys are accepted. The default environment is **staging**. The lab refuses non-dry-run production configuration and rejects `--execute` for maintenance planning.
 
-The configuration contains a **secret reference**, never a secret value. Secret managers, workload identity, rotation, and credential transport belong in separately reviewed adapters. Environment variables are not a secure vault. Do not log raw config, `os.environ`, headers or stack traces containing credentials. ([3][doc-3], [15][doc-15])
+The configuration contains a **secret reference**, never a secret value. Secret managers, workload identity, rotation, and credential transport belong in separately reviewed adapters. Environment variables are not a secure vault. Do not log raw config, `os.environ`, headers or stack traces containing credentials.
+
+Secret management includes rotation and access control. ([10][doc-10])
 
 ## 4. Instrumentation and performance
 
-Use `time.perf_counter()` for monotonic elapsed-time measurement. A `functools.wraps` decorator preserves function metadata. Instrumentation should be opt-in and avoid high-cardinality labels or exposing request payloads. For production systems, send metrics to approved telemetry backends, not stdout when JSON is promised. ([16][doc-16], [17][doc-17])
+Use `time.perf_counter()` for monotonic elapsed-time measurement. A `functools.wraps` decorator preserves function metadata. Instrumentation should be opt-in and avoid high-cardinality labels or exposing request payloads. For production systems, send metrics to approved telemetry backends, not stdout when JSON is promised.
+
+The performance counter measures elapsed intervals including sleep. ([11][doc-11])
 
 ## 5. Packaging and supply chain
 
-Use `pyproject.toml` with a controlled build backend and a `[project.scripts]` entry point. Build and test an immutable wheel, record its SHA-256 from a trusted build, and install the exact artifact into a clean venv with `--no-index --no-deps`. Hash verification checks integrity against a trusted expected digest; it does not prove publisher identity. ([18][doc-18], [19][doc-19])
+Use `pyproject.toml` with a controlled build backend and a `[project.scripts]` entry point. Build and test an immutable wheel, record its SHA-256 from a trusted build, and install the exact artifact into a clean venv with `--no-index --no-deps`. Hash verification checks integrity against a trusted expected digest; it does not prove publisher identity.
 
 A production release pipeline should add pinned build tools, dependency scans, SBOM/provenance attestations, signatures or trusted publishing, change approval, and a rollback artifact. The lab uses no third-party **runtime** dependencies, but build tooling may need provisioning.
+
+Pip normally isolates build dependencies. ([12][doc-12])
 
 ## 6. CI/CD reference workflow
 
@@ -223,7 +234,9 @@ PR review
  → approved release gate
 ```
 
-Do not use an unreviewed wheel, dynamically fetch packages on production hosts, or rebuild between staging and production. ([20][doc-20], [21][doc-21])
+Do not use an unreviewed wheel, dynamically fetch packages on production hosts, or rebuild between staging and production.
+
+GitHub recommends pinning third-party actions to full commit SHAs. ([13][doc-13])
 
 ## 7. SRE/DBRE scenarios
 
@@ -235,7 +248,7 @@ Do not use an unreviewed wheel, dynamically fetch packages on production hosts, 
 
 Do not mistake a synthetic `healthy` result for a real service health check.
 
-Sources [1][doc-1] · Product documentation [22][doc-22], [23][doc-23], [24][doc-24], [25][doc-25], [26][doc-26]
+Kafka exposes consumer lag metrics for monitoring. ([14][doc-14]) Additional replicas may increase search throughput depending on available resources. ([15][doc-15])
 
 ## 8. Failure-mode and troubleshooting matrix
 
@@ -252,8 +265,6 @@ Sources [1][doc-1] · Product documentation [22][doc-22], [23][doc-23], [24][doc
 | Wheel fails on clean host | Build/import leakage | Fresh-venv install outside checkout |
 | Dependency/hash mismatch | Artifact drift or compromised build | Stop promotion; investigate provenance |
 
-Sources [1][doc-1], [27][doc-27]
-
 ## 9. Production operational runbooks
 
 **Preflight:** confirm interpreter, artifact digest, package version, approved config source, staging profile, file schema and read-only identity. Run unit tests before promotion.
@@ -266,13 +277,11 @@ Sources [1][doc-1], [27][doc-27]
 
 **Unsafe action request:** exit 4, record blocked operation, require separate reviewed workflow with least privilege and rollback. This lab intentionally provides no executor.
 
-Sources [21][doc-21], [28][doc-28]
+Pinning versions and recording hashes can improve repeatability. ([16][doc-16])
 
 ## 10. Capstone lab
 
 [Chapter 030 — Packaged SRE CLI Capstone Lab](labs/030-production-ready-sre-cli-capstone-lab.md) contains complete code for every file, synthetic fixtures, unit tests, build/install commands, failure injection, and a 100-point acceptance assessment.
-
-Sources [4][doc-4], [8][doc-8]
 
 ## 11. 100-point assessment
 
@@ -287,70 +296,70 @@ Sources [4][doc-4], [8][doc-8]
 | Wheel install, provenance and runbooks | 10 |
 | **Total** | **100** |
 
-Passing target: **85/100**, with **all safety-critical checks mandatory**: no real mutations, no secret leakage, blocked execution, strict input validation and clean installation. Local execution evidence is required; publication alone is not a test pass. ([4][doc-4])
+Passing target: **85/100**, with **all safety-critical checks mandatory**: no real mutations, no secret leakage, blocked execution, strict input validation and clean installation. Local execution evidence is required; publication alone is not a test pass.
 
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
-1. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-1]
-2. Python 3.12 — [Built-in Types][doc-2]
-3. Python 3.12 — [os — Miscellaneous operating system interfaces][doc-3]
-4. Python 3.12 — [unittest — Unit testing framework][doc-4]
-5. Python 3.12 — [\_\_main\_\_ — Top-level code environment][doc-5]
-6. Python Packaging Authority — [Entry points specification - Python Packaging User Guide][doc-6]
-7. pip — [pip wheel - pip documentation v26.3.1][doc-7]
-8. pip — [pip install - pip documentation v26.3.1][doc-8]
-9. Python 3.12 — [json — JSON encoder and decoder][doc-9]
-10. Python 3.12 — [Modules][doc-10]
-11. GitLab — [CI/CD pipelines][doc-11]
-12. Python Packaging Authority — [Writing your pyproject.toml - Python Packaging User Guide][doc-12]
-13. Python Packaging Authority — [src layout vs flat layout - Python Packaging User Guide][doc-13]
-14. Python 3.12 — [typing — Support for type hints][doc-14]
-15. OWASP — [Secrets Management - OWASP Cheat Sheet Series][doc-15]
-16. Python 3.12 — [time — Time access and conversions][doc-16]
-17. Python 3.12 — [logging — Logging facility for Python][doc-17]
-18. pip — [Secure installs - pip documentation v26.3.1][doc-18]
-19. pip — [Build System Interface - pip documentation v26.3.1][doc-19]
-20. GitHub — [Secure use reference - GitHub Docs][doc-20]
-21. pip — [Repeatable Installs - pip documentation v26.3.1][doc-21]
-22. Elastic — [Tune Elasticsearch for search speed][doc-22]
-23. PostgreSQL current — [PostgreSQL: Documentation: 19: F.34. pg\_stat\_statements — track statistics of SQL planning and execution][doc-23]
-24. Apache Kafka 4.1 — [Monitoring][doc-24]
+1. Python 3.12 — [Built-in Types][doc-1]
+2. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-2]
+3. Python 3.12 — [unittest — Unit testing framework][doc-3]
+4. Python 3.12 — [\_\_main\_\_ — Top-level code environment][doc-4]
+5. Python 3.12 — [os — Miscellaneous operating system interfaces][doc-5]
+6. pip — [pip wheel - pip documentation v26.3.1][doc-6]
+7. Python 3.12 — [json — JSON encoder and decoder][doc-7]
+8. Python 3.12 — [Modules][doc-8]
+9. Python Packaging Authority — [src layout vs flat layout - Python Packaging User Guide][doc-9]
+10. OWASP — [Secrets Management - OWASP Cheat Sheet Series][doc-10]
+11. Python 3.12 — [time — Time access and conversions][doc-11]
+12. pip — [Build System Interface - pip documentation v26.3.1][doc-12]
+13. GitHub — [Secure use reference - GitHub Docs][doc-13]
+14. Apache Kafka 4.1 — [Monitoring][doc-14]
+15. Elastic — [Tune Elasticsearch for search speed][doc-15]
+16. pip — [Repeatable Installs - pip documentation v26.3.1][doc-16]
+
+### Additional reading for the chapter and lab
+
+17. Python Packaging Authority — [Entry points specification - Python Packaging User Guide][doc-17]
+18. pip — [pip install - pip documentation v26.3.1][doc-18]
+19. GitLab — [CI/CD pipelines][doc-19]
+20. Python Packaging Authority — [Writing your pyproject.toml - Python Packaging User Guide][doc-20]
+21. Python 3.12 — [typing — Support for type hints][doc-21]
+22. Python 3.12 — [logging — Logging facility for Python][doc-22]
+23. pip — [Secure installs - pip documentation v26.3.1][doc-23]
+24. PostgreSQL current — [PostgreSQL: Documentation: 19: F.34. pg\_stat\_statements — track statistics of SQL planning and execution][doc-24]
 25. Snowflake — [QUERY\_HISTORY view][doc-25]
 26. Kubernetes — [The Kubernetes API][doc-26]
 27. Python 3.12 — [Built-in Exceptions][doc-27]
 28. OWASP — [Logging - OWASP Cheat Sheet Series][doc-28]
-
-### Additional reading for the chapter and lab
-
 29. Setuptools — [Package Discovery and Namespace Packages][doc-29]
 30. Python 3.12 — [venv — Creation of virtual environments][doc-30]
 
-[doc-1]: https://docs.python.org/3.12/library/argparse.html
-[doc-2]: https://docs.python.org/3.12/library/stdtypes.html
-[doc-3]: https://docs.python.org/3.12/library/os.html
-[doc-4]: https://docs.python.org/3.12/library/unittest.html
-[doc-5]: https://docs.python.org/3.12/library/__main__.html
-[doc-6]: https://packaging.python.org/en/latest/specifications/entry-points/
-[doc-7]: https://pip.pypa.io/en/stable/cli/pip_wheel/
-[doc-8]: https://pip.pypa.io/en/stable/cli/pip_install/
-[doc-9]: https://docs.python.org/3.12/library/json.html
-[doc-10]: https://docs.python.org/3.12/tutorial/modules.html
-[doc-11]: https://docs.gitlab.com/ci/pipelines/
-[doc-12]: https://packaging.python.org/en/latest/guides/writing-pyproject-toml/
-[doc-13]: https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/
-[doc-14]: https://docs.python.org/3.12/library/typing.html
-[doc-15]: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
-[doc-16]: https://docs.python.org/3.12/library/time.html
-[doc-17]: https://docs.python.org/3.12/library/logging.html
-[doc-18]: https://pip.pypa.io/en/stable/topics/secure-installs/
-[doc-19]: https://pip.pypa.io/en/stable/reference/build-system/
-[doc-20]: https://docs.github.com/en/actions/reference/security/secure-use
-[doc-21]: https://pip.pypa.io/en/stable/topics/repeatable-installs/
-[doc-22]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
-[doc-23]: https://www.postgresql.org/docs/current/pgstatstatements.html
-[doc-24]: https://kafka.apache.org/41/operations/monitoring/
+[doc-1]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-2]: https://docs.python.org/3.12/library/argparse.html
+[doc-3]: https://docs.python.org/3.12/library/unittest.html
+[doc-4]: https://docs.python.org/3.12/library/__main__.html
+[doc-5]: https://docs.python.org/3.12/library/os.html
+[doc-6]: https://pip.pypa.io/en/stable/cli/pip_wheel/
+[doc-7]: https://docs.python.org/3.12/library/json.html
+[doc-8]: https://docs.python.org/3.12/tutorial/modules.html
+[doc-9]: https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/
+[doc-10]: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+[doc-11]: https://docs.python.org/3.12/library/time.html
+[doc-12]: https://pip.pypa.io/en/stable/reference/build-system/
+[doc-13]: https://docs.github.com/en/actions/reference/security/secure-use
+[doc-14]: https://kafka.apache.org/41/operations/monitoring/
+[doc-15]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-16]: https://pip.pypa.io/en/stable/topics/repeatable-installs/
+[doc-17]: https://packaging.python.org/en/latest/specifications/entry-points/
+[doc-18]: https://pip.pypa.io/en/stable/cli/pip_install/
+[doc-19]: https://docs.gitlab.com/ci/pipelines/
+[doc-20]: https://packaging.python.org/en/latest/guides/writing-pyproject-toml/
+[doc-21]: https://docs.python.org/3.12/library/typing.html
+[doc-22]: https://docs.python.org/3.12/library/logging.html
+[doc-23]: https://pip.pypa.io/en/stable/topics/secure-installs/
+[doc-24]: https://www.postgresql.org/docs/current/pgstatstatements.html
 [doc-25]: https://docs.snowflake.com/en/sql-reference/account-usage/query_history
 [doc-26]: https://kubernetes.io/docs/concepts/overview/kubernetes-api/
 [doc-27]: https://docs.python.org/3.12/library/exceptions.html

@@ -187,3 +187,30 @@ for row in inventory:
         require(int(row[field]) == counts[url], (url, field))
 print(f"Verified {len(visited)} reachable pages, {len(locations)} register entries "
       f"and usage counts for {len(urls)} URLs")
+
+# Compare scoped statements and their resolved URLs with the editorial record.
+with (quality / "citation-checks.csv").open(encoding="utf-8", newline="") as stream:
+    checks = list(csv.DictReader(stream))
+record = Counter()
+for row in checks:
+    require(row["Find in source"].strip(), row)
+    record[(row["Chapter"], row["Section"], row["Number"], row["URL"],
+            row["Statement"])] += 1
+require(set(r["Chapter"] for r in checks) == set(ids), "Missing citation coverage")
+for lesson in lessons:
+    body, reading = lesson.read_text(encoding="utf-8").split(
+        "\n## Official references and further reading\n")
+    targets = dict(re.findall(r"^\[doc-(\d+)\]: (https://\S+)$", reading, re.M))
+    for section in re.split(r"(?m)(?=^## )", body)[1:]:
+        name = section.splitlines()[0][3:].strip()
+        for line in section.splitlines():
+            start = 0
+            for marker in re.finditer(r" \(\[(\d+)\]\[doc-\d+\]\)", line):
+                number = marker[1]
+                key = (lesson.name[:3], name, number, targets[number],
+                       line[start:marker.start()].strip())
+                require(record[key] > 0, key)
+                record[key] -= 1
+                start = marker.end()
+require(not any(record.values()), "Unmatched entries in citation-checks.csv")
+print(f"Matched {len(checks)} inline statements with the citation register")

@@ -10,7 +10,9 @@ print(queue.popleft())
 
 Expected output is `Ana`.
 
-Compare pop() on a fresh queue to see last-in, first-out behavior. ([1][doc-1])
+Compare pop() on a fresh queue to see last-in, first-out behavior.
+
+A deque removes its leftmost element with popleft. ([1][doc-1])
 
 ## Serve requests and undo a change
 
@@ -38,8 +40,6 @@ Undo returns Bo to the front because Bo was served last. Removing from an empty 
 
 [Python reference](https://docs.python.org/3.12/library/collections.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/015-sorting-searching-algorithmic-complexity.md)
 
-Sources [1][doc-1]
-
 ## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 90 minutes**
@@ -58,7 +58,7 @@ assert last == "step-3"
 ```
 List `append()` and `pop()` at the end are amortized O(1). Popping from an empty list raises `IndexError`.
 
-Sources [2][doc-2], [3][doc-3]
+The order of comprehension clauses corresponds to the order in equivalent nested loops. ([2][doc-2])
 
 ## 2. Queues: first in, first out (FIFO)
 FIFO queues preserve arrival order and can help prevent starvation when all work has equal priority.
@@ -72,8 +72,6 @@ assert first == "incident-a"
 ```
 `deque.append()` and `deque.popleft()` are O(1) at their respective ends. Avoid repeated `list.pop(0)`, which shifts remaining elements and costs O(n).
 
-Sources [1][doc-1], [3][doc-3]
-
 ## 3. Double-ended queues
 ```python
 from collections import deque
@@ -84,7 +82,7 @@ assert list(recent) == ["b", "c", "d"]
 ```
 When a bounded deque is full, appending to one end discards from the opposite end. In the example, adding d removes a. An insert that would exceed maxlen raises IndexError. That behavior is useful for rolling histories but **unsafe for lossless work queues** unless eviction is explicitly intended.
 
-Sources [1][doc-1]
+A deque supports efficient operations at either end. ([1][doc-1])
 
 ## 4. Thread-safe queues
 ```python
@@ -100,7 +98,9 @@ else:
     q.task_done()
 q.join()
 ```
-`queue.Queue` coordinates threads and supports blocking operations, `maxsize`, `task_done()` and `join()`. A plain `deque` does not replace a full producer/consumer coordination protocol. `queue.Queue` is not a distributed durable broker. ([4][doc-4])
+`queue.Queue` coordinates threads and supports blocking operations, `maxsize`, `task_done()` and `join()`. A plain `deque` does not replace a full producer/consumer coordination protocol. `queue.Queue` is not a distributed durable broker.
+
+Consumers can signal completed work with task_done. ([3][doc-3])
 
 ## 5. LIFO and priority queues
 ```python
@@ -122,10 +122,10 @@ assert second[1] == "informational"
 alerts.task_done()
 alerts.join()
 ```
-Lower numeric priority comes out first. Use a sequence number as a tie breaker for stable ordering; otherwise equal-priority payloads may be compared or processed in an unintended order. Prioritization may starve low-priority work. ([4][doc-4], [5][doc-5])
+Lower numeric priority comes out first. Use a sequence number as a tie breaker for stable ordering; otherwise equal-priority payloads may be compared or processed in an unintended order. Prioritization may starve low-priority work.
 
 ## 6. Queueing and capacity
-Bounded queues provide a backpressure point. Decide what happens when capacity is reached: reject with a visible error, block with a timeout, or persist to a durable store. Do **not** silently discard incidents. Track queue depth, oldest age, enqueue rate, processing rate, rejects and dead-letter counts. ([4][doc-4])
+Bounded queues provide a backpressure point. Decide what happens when capacity is reached: reject with a visible error, block with a timeout, or persist to a durable store. Do **not** silently discard incidents. Track queue depth, oldest age, enqueue rate, processing rate, rejects and dead-letter counts.
 
 A queue slot becomes free at `get()`. The unfinished-task counter decreases at `task_done()`. Match one completion to each successful retrieval. A failed worker needs a defined retry or failure policy before acknowledging the item. A full bounded deque can discard an item from the opposite end when appending, whereas `Queue.put_nowait` raises `Full`.
 
@@ -138,12 +138,14 @@ A queue slot becomes free at `get()`. The unfinished-task counter decreases at `
 | Random index | O(1) | O(n) in the middle |
 | Membership | O(n) | O(n) |
 
-For a small ordered set of incidents, a list may suffice. For FIFO dispatch, prefer a deque or thread-safe Queue depending on concurrency. ([1][doc-1], [5][doc-5])
+For a small ordered set of incidents, a list may suffice. For FIFO dispatch, prefer a deque or thread-safe Queue depending on concurrency.
 
 The lab drains n FIFO items in O(n) time. Its priority mode builds a heap in O(n) time, then removes n entries in O(n log n) worst-case time. Both reports store O(n) items. The sequence number preserves arrival order for equal priorities.
 
+The smallest item in a nonempty Python 3.12 min-heap is at index zero. ([4][doc-4])
+
 ## 8. SRE incident workflow
-A safe incident dispatcher validates records, enforces unique IDs, accepts only known severities, queues in arrival order, and emits a deterministic report. The accompanying lab supports FIFO and severity-priority modes. Priority mode is intentionally a **batch simulation**, not a claim of fair or durable real-time dispatch. ([4][doc-4], [5][doc-5])
+A safe incident dispatcher validates records, enforces unique IDs, accepts only known severities, queues in arrival order, and emits a deterministic report. The accompanying lab supports FIFO and severity-priority modes. Priority mode is intentionally a **batch simulation**, not a claim of fair or durable real-time dispatch.
 
 ## 9. Safety and failure modes
 - Never use a volatile in-memory queue as the only record of critical incidents.
@@ -153,8 +155,6 @@ A safe incident dispatcher validates records, enforces unique IDs, accepts only 
 - Avoid auto-remediation without authorization.
 - Redact secrets and personal data from incident summaries.
 - Make shutdown and cancellation behavior explicit.
-
-Sources [4][doc-4]
 
 ## 10. Troubleshooting
 | Symptom | Cause | Mitigation |
@@ -167,12 +167,10 @@ Sources [4][doc-4]
 | Lost incidents | Silent eviction or process crash | Durable queue and acknowledgments |
 | Unstable ordering | Missing tie breaker | Monotonic sequence number |
 
-Sources [4][doc-4], [6][doc-6]
+An out-of-range sequence index can raise IndexError. ([5][doc-5])
 
 ## 11. Hands-on lab
 Complete [Chapter 014 — Incident Queue and Priority Dispatcher Lab](labs/014-incident-queue-priority-dispatcher-lab.md). It uses a synthetic local JSON fixture, FIFO and severity-priority dispatch, capacity validation, deterministic reports and unit tests.
-
-Sources [7][doc-7]
 
 ## Exercises
 1. Explain why `deque(maxlen=N)` is dangerous for lossless incident queues.
@@ -183,18 +181,18 @@ Sources [7][doc-7]
 
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [collections — Container datatypes][doc-1]
 2. Python 3.12 — [Data Structures][doc-2]
-3. python/cpython — [3.12 · Objects/listobject.c][doc-3]
-4. Python 3.12 — [queue — A synchronized queue class][doc-4]
-5. Python 3.12 — [heapq — Heap queue algorithm][doc-5]
-6. Python 3.12 — [Built-in Exceptions][doc-6]
-7. Python 3.12 — [unittest — Unit testing framework][doc-7]
+3. Python 3.12 — [queue — A synchronized queue class][doc-3]
+4. Python 3.12 — [heapq — Heap queue algorithm][doc-4]
+5. Python 3.12 — [Built-in Exceptions][doc-5]
 
 ### Additional reading for the chapter and lab
 
+6. python/cpython — [3.12 · Objects/listobject.c][doc-6]
+7. Python 3.12 — [unittest — Unit testing framework][doc-7]
 8. Python 3.12 — [json — JSON encoder and decoder][doc-8]
 9. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-9]
 10. Python 3.12 — [py\_compile — Compile Python source files][doc-10]
@@ -202,10 +200,10 @@ Numbers in the text open the cited sources. Product links explain the tools used
 
 [doc-1]: https://docs.python.org/3.12/library/collections.html
 [doc-2]: https://docs.python.org/3.12/tutorial/datastructures.html
-[doc-3]: https://github.com/python/cpython/blob/3.12/Objects/listobject.c
-[doc-4]: https://docs.python.org/3.12/library/queue.html
-[doc-5]: https://docs.python.org/3.12/library/heapq.html
-[doc-6]: https://docs.python.org/3.12/library/exceptions.html
+[doc-3]: https://docs.python.org/3.12/library/queue.html
+[doc-4]: https://docs.python.org/3.12/library/heapq.html
+[doc-5]: https://docs.python.org/3.12/library/exceptions.html
+[doc-6]: https://github.com/python/cpython/blob/3.12/Objects/listobject.c
 [doc-7]: https://docs.python.org/3.12/library/unittest.html
 [doc-8]: https://docs.python.org/3.12/library/json.html
 [doc-9]: https://docs.python.org/3.12/library/argparse.html

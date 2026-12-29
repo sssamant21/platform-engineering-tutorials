@@ -12,7 +12,9 @@ if __name__ == "__main__":
 
 Expected output is `[2, 3]`.
 
-Save this as a script. Process startup can dominate small tasks. Compare ordinary map. ([1][doc-1])
+Save this as a script. Process startup can dominate small tasks. Compare ordinary map.
+
+Process pool calls and return values must be picklable. ([1][doc-1])
 
 ## Compare two ways to count words
 
@@ -41,11 +43,11 @@ Expected output
 
 The guard keeps an imported copy from starting another pool. The comparison checks correctness. A tiny word count rarely justifies starting processes. Try longer titles and check that the two versions still agree.
 
+Executor.map can overlap calls while yielding results in input order. ([1][doc-1])
+
 [Python reference · concurrent.futures](https://docs.python.org/3.12/library/concurrent.futures.html) · [Reading club project](reading-lists/README.md)
 
 [Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/057-python-asyncio-asynchronous-io.md)
-
-Sources [1][doc-1], [2][doc-2]
 
 ## Optional engineering extension
 
@@ -55,7 +57,7 @@ Sources [1][doc-1], [2][doc-2]
 Understand processes versus threads, CPU-bound workloads, `multiprocessing.Process`, `ProcessPoolExecutor`, pickling and serialization boundaries, worker isolation, process startup methods, task budgets, futures, timeouts, worker failure recovery and safe SRE/DBRE reporting.
 
 ## 1. Threads versus processes
-Threads share process memory and often suit I/O-bound work. Separate processes have independent Python interpreters and address spaces; CPU-bound Python code can use multiple cores, subject to platform scheduling, container CPU quotas and serialization overhead. More processes are not automatically faster. Measure workload size, startup overhead, memory pressure, interprocess transfer and queueing. ([3][doc-3], [2][doc-2])
+Threads share process memory and often suit I/O-bound work. Separate processes have independent Python interpreters and address spaces; CPU-bound Python code can use multiple cores, subject to platform scheduling, container CPU quotas and serialization overhead. More processes are not automatically faster. Measure workload size, startup overhead, memory pressure, interprocess transfer and queueing.
 
 ## 2. multiprocessing.Process
 ```python
@@ -73,7 +75,7 @@ if __name__ == "__main__":
     if process.exitcode != 0:
         raise RuntimeError(f"worker exited with code {process.exitcode}")
 ```
-A process is not a thread. It does not automatically share mutable Python objects. `terminate()` is abrupt and may leave locks, queues and external state inconsistent; it is a last-resort safety measure, not a normal shutdown mechanism. ([2][doc-2])
+A process is not a thread. It does not automatically share mutable Python objects. `terminate()` is abrupt and may leave locks, queues and external state inconsistent; it is a last-resort safety measure, not a normal shutdown mechanism.
 
 ## 3. ProcessPoolExecutor
 ```python
@@ -91,29 +93,31 @@ if __name__ == "__main__":
 
 Keep submitted worker functions defined at module top level so they can be imported and pickled. Protect process-pool entrypoints with `if __name__ == "__main__":`, especially on Windows and when using spawn. Interactive shells and notebooks may not provide an importable `__main__`; run the lab as normal files.
 
-Sources [1][doc-1], [2][doc-2]
+An executor returns a Future when you submit work. ([1][doc-1])
 
 ## 4. Serialization and isolation
-Pool tasks cross a serialization boundary. Arguments and return values must be picklable; lambdas, nested functions, open sockets, locks and live database connections are usually unsuitable. Never unpickle untrusted input. Prefer small immutable dataclasses or primitive data-transfer objects, validated before dispatch. Avoid copying large datasets into every task. ([4][doc-4], [1][doc-1])
+Pool tasks cross a serialization boundary. Arguments and return values must be picklable; lambdas, nested functions, open sockets, locks and live database connections are usually unsuitable. Never unpickle untrusted input. Prefer small immutable dataclasses or primitive data-transfer objects, validated before dispatch. Avoid copying large datasets into every task.
+
+Unpickling untrusted data can execute arbitrary code. ([2][doc-2])
 
 ## 5. Start methods
 `spawn` starts a fresh interpreter and is supported on Windows and POSIX. `forkserver` is available on supported POSIX systems. `fork` can be unsafe when inheriting a multithreaded parent with locked resources; do not use it casually in SRE tools. Platform defaults vary by Python version. The lab explicitly allows spawn or forkserver when supported.
 
 Python 3.14 changed the default on supported POSIX platforms such as Linux to `forkserver`. Windows and macOS use `spawn` by default. The lab selects `spawn` explicitly. A listed start method can still fail if the environment denies a required operation, such as opening the local socket used by the fork server. Run the script as a file with the main guard in place.
 
-Sources [5][doc-5], [2][doc-2]
+Python 3.14 changed the default start method on supported POSIX systems to forkserver. ([3][doc-3]) The spawn start method starts a fresh Python interpreter. ([4][doc-4])
 
 ## 6. CPU-bound workloads
 The lab uses repeated SHA-256 hashing to simulate CPU-heavy, deterministic telemetry fingerprinting. This is a teaching workload, **not** cryptographic signing or a benchmark proving process pools outperform threads. Workers classify synthetic PostgreSQL, Elasticsearch and Kafka metrics and return sanitized results.
 
-Sources [6][doc-6]
+hashlib provides SHA-256 digests. ([5][doc-5])
 
 ## 7. Deadlines and process lifecycle
 `future.result(timeout=seconds)` limits the caller's wait, **not** the worker's execution. `future.cancel()` only cancels tasks that have not started. The `with ProcessPoolExecutor(...)` context waits for running tasks to finish, even after a timeout is raised. The lab uses bounded task iteration counts; production systems requiring a hard execution deadline must use process termination or an external supervisor with verified cleanup semantics. Python 3.14 adds `terminate_workers()` and `kill_workers()`; availability depends on interpreter version.
 
 The lab checks each submitted future against one shared deadline with `wait`. Calling `result()` after completion propagates the worker’s actual exception. A cancel request may fail once the executor marks a job running, even before your function starts executing. Leaving the pool context waits for outstanding work.
 
-Sources [1][doc-1], [7][doc-7]
+A timeout on Future.result limits the caller’s wait. ([1][doc-1]) A Future cannot cancel a call that is already running. ([1][doc-1])
 
 ## 8. SRE/DBRE architecture
 ```text
@@ -134,7 +138,9 @@ synthetic telemetry job fixtures
 
 Thresholds are synthetic, not production SLO policy.
 
-Sources [2][doc-2], [1][doc-1] · Product documentation [8][doc-8], [9][doc-9], [10][doc-10]
+Kafka exposes consumer lag metrics for monitoring. ([6][doc-6]) PostgreSQL reports backend state and waits through pg_stat_activity. ([7][doc-7])
+
+Additional replicas may increase search throughput depending on available resources. ([8][doc-8])
 
 ## 9. Failure modes and troubleshooting
 | Symptom | Cause | Response |
@@ -148,16 +154,14 @@ Sources [2][doc-2], [1][doc-1] · Product documentation [8][doc-8], [9][doc-9], 
 | Non-deterministic results | Completion-order aggregation | Sort before output |
 | Corrupt data | Missing validation | Validate before serialization |
 
-Sources [1][doc-1], [4][doc-4]
-
 ## 10. Production runbooks
 **Worker crash:** stop accepting new jobs, inspect exit codes and resource limits, restart a fresh pool, and replay only safe idempotent work.
 
 **CPU saturation:** inspect per-core utilization, cgroup quotas, process count and run queue; reduce workers or workload size.
 
-**Memory pressure:** examine process RSS and input copying, reduce parallelism, and avoid shipping huge objects between workers. ([2][doc-2])
+**Memory pressure:** examine process RSS and input copying, reduce parallelism, and avoid shipping huge objects between workers.
 
-**Timeout:** identify whether tasks are running or queued, cancel pending work, and use a supervisor if hard termination is required. ([7][doc-7])
+**Timeout:** identify whether tasks are running or queued, cancel pending work, and use a supervisor if hard termination is required.
 
 **Serialization failure:** inspect DTO schemas and importability; do not use pickle for untrusted input.
 
@@ -166,39 +170,37 @@ Sources [1][doc-1], [4][doc-4]
 ## 11. Lab
 [Chapter 056 — Process Pool SRE/DBRE Lab](labs/056-multiprocessing-process-pools-sre-dbre-lab.md) provides executable source, tests, failure simulations, runbooks and a 100-point assessment.
 
-Sources [11][doc-11]
-
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [concurrent.futures — Launching parallel tasks][doc-1]
-2. Python 3.12 — [multiprocessing — Process-based parallelism][doc-2]
-3. Python 3.12 — [threading — Thread-based parallelism][doc-3]
-4. Python 3.12 — [pickle — Python object serialization][doc-4]
-5. Python 3.14 — [multiprocessing — Process-based parallelism][doc-5]
-6. Python 3.12 — [hashlib — Secure hashes and message digests][doc-6]
-7. Python 3.14 — [concurrent.futures — Launching parallel tasks][doc-7]
+2. Python 3.12 — [pickle — Python object serialization][doc-2]
+3. Python 3.14 — [multiprocessing — Process-based parallelism][doc-3]
+4. Python 3.12 — [multiprocessing — Process-based parallelism][doc-4]
+5. Python 3.12 — [hashlib — Secure hashes and message digests][doc-5]
+6. Apache Kafka 4.1 — [Monitoring][doc-6]
+7. PostgreSQL current — [The Cumulative Statistics System][doc-7]
 8. Elastic — [Tune Elasticsearch for search speed][doc-8]
-9. PostgreSQL current — [The Cumulative Statistics System][doc-9]
-10. Apache Kafka 4.1 — [Monitoring][doc-10]
-11. Python 3.12 — [unittest — Unit testing framework][doc-11]
 
 ### Additional reading for the chapter and lab
 
+9. Python 3.12 — [threading — Thread-based parallelism][doc-9]
+10. Python 3.14 — [concurrent.futures — Launching parallel tasks][doc-10]
+11. Python 3.12 — [unittest — Unit testing framework][doc-11]
 12. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-12]
 13. Python 3.12 — [py\_compile — Compile Python source files][doc-13]
 
 [doc-1]: https://docs.python.org/3.12/library/concurrent.futures.html
-[doc-2]: https://docs.python.org/3.12/library/multiprocessing.html
-[doc-3]: https://docs.python.org/3.12/library/threading.html
-[doc-4]: https://docs.python.org/3.12/library/pickle.html
-[doc-5]: https://docs.python.org/3.14/library/multiprocessing.html
-[doc-6]: https://docs.python.org/3.12/library/hashlib.html
-[doc-7]: https://docs.python.org/3.14/library/concurrent.futures.html
+[doc-2]: https://docs.python.org/3.12/library/pickle.html
+[doc-3]: https://docs.python.org/3.14/library/multiprocessing.html
+[doc-4]: https://docs.python.org/3.12/library/multiprocessing.html
+[doc-5]: https://docs.python.org/3.12/library/hashlib.html
+[doc-6]: https://kafka.apache.org/41/operations/monitoring/
+[doc-7]: https://www.postgresql.org/docs/current/monitoring-stats.html
 [doc-8]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
-[doc-9]: https://www.postgresql.org/docs/current/monitoring-stats.html
-[doc-10]: https://kafka.apache.org/41/operations/monitoring/
+[doc-9]: https://docs.python.org/3.12/library/threading.html
+[doc-10]: https://docs.python.org/3.14/library/concurrent.futures.html
 [doc-11]: https://docs.python.org/3.12/library/unittest.html
 [doc-12]: https://docs.python.org/3.12/library/argparse.html
 [doc-13]: https://docs.python.org/3.12/library/py_compile.html

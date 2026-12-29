@@ -9,7 +9,9 @@ print(sorted(likes["Ana"] & likes["Bo"]))
 
 Expected output is `['art']`.
 
-Intersection keeps common values. Try union and sort the result. ([1][doc-1])
+Intersection keeps common values. Try union and sort the result.
+
+Set intersection keeps only elements present in both sets. ([1][doc-1])
 
 ## Match readers to books
 
@@ -30,13 +32,11 @@ print(sorted(wanted - shelf))
 ['Stories']
 ```
 
-The ampersand keeps members in both sets. The vertical bar combines them. Subtraction removes available books from the requested titles. Sorting makes the printed order predictable. Try adding Stories to the shelf. The missing list should become empty. ([2][doc-2])
+The ampersand keeps members in both sets. The vertical bar combines them. Subtraction removes available books from the requested titles. Sorting makes the printed order predictable. Try adding Stories to the shelf. The missing list should become empty.
 
 A set discards repeats. To order one copy per reader, count the requests instead.
 
 [Python reference](https://docs.python.org/3.12/library/stdtypes.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/013-tuples-namedtuples-dataclasses-structured-records.md)
-
-Sources [1][doc-1]
 
 ## Optional engineering extension
 
@@ -56,7 +56,9 @@ print(inventory.get("scheduler"))  # None
 ```
 Use `key in mapping` to distinguish a missing key from a key whose value is `None`.
 
-Sources [1][doc-1], [3][doc-3]
+Dictionaries retain key insertion order. ([1][doc-1]) CPython 3.12 implements dictionaries with a hash table. ([2][doc-2])
+
+A tuple can serve as a dictionary key if all its elements are hashable. ([1][doc-1])
 
 ## 2. Nested mappings and safe access
 ```python
@@ -64,14 +66,16 @@ node = {"name": "node-a", "labels": {"environment": "prod"}}
 # This shorthand assumes labels is a dictionary whenever present.
 environment = node.get("labels", {}).get("environment", "unknown")
 ```
-This shortcut assumes `labels` is a mapping. If it is `None` or a list, an exception occurs. For untrusted JSON, validate the schema first rather than chaining `.get()` calls. ([1][doc-1])
+This shortcut assumes `labels` is a mapping. If it is `None` or a list, an exception occurs. For untrusted JSON, validate the schema first rather than chaining `.get()` calls.
+
+A dictionary’s get method supplies a default for a missing key without inserting it. ([1][doc-1])
 
 ## 3. Dictionary comprehensions
 ```python
 nodes = [{"name": "a", "cpu": 4}, {"name": "b", "cpu": 8}]
 by_name = {node["name"]: node for node in nodes}
 ```
-Duplicate names are silently overwritten. Explicitly reject duplicates when keys represent unique resources. ([4][doc-4])
+Duplicate names are silently overwritten. Explicitly reject duplicates when keys represent unique resources.
 
 ## 4. Set algebra for drift
 ```python
@@ -84,7 +88,9 @@ combined = expected | actual
 symmetric = expected ^ actual
 print(sorted(missing), sorted(unexpected), sorted(common))
 ```
-Sets are unordered. Sort for stable CI and audit output. Membership is typically O(1) average. Use `frozenset` when an immutable set is needed as a key. ([1][doc-1], [5][doc-5])
+Sets are unordered. Sort for stable CI and audit output. Membership is typically O(1) average. Use `frozenset` when an immutable set is needed as a key.
+
+A set holds distinct hashable objects and supports membership tests. ([1][doc-1])
 
 ## 5. Aggregation with collections
 ```python
@@ -100,7 +106,7 @@ print(dict(by_environment))
 
 A missing key read through `by_environment[key]` creates and stores an empty list. Calling `by_environment.get(key)` alone leaves the mapping unchanged. For counts, adding one item takes expected constant time with short keys. Sorting k distinct labels for display adds O(k log k) time.
 
-Sources [6][doc-6]
+Counter stores elements as keys and their counts as values. ([3][doc-3])
 
 ## 6. Merging and conflict policy
 ```python
@@ -109,7 +115,7 @@ overrides = {"replicas": 4}
 merged = defaults | overrides
 print(merged)  # overrides win
 ```
-The `|` mapping union operator requires Python 3.9+. A merge is shallow. For production configuration, document override precedence and never silently merge conflicting security settings. ([1][doc-1])
+The `|` mapping union operator requires Python 3.9+. A merge is shallow. For production configuration, document override precedence and never silently merge conflicting security settings.
 
 ## 7. Copying and aliasing
 ```python
@@ -118,14 +124,16 @@ shallow = original.copy()
 shallow["api"]["labels"].append("tier1")
 assert original["api"]["labels"] == ["prod", "tier1"]
 ```
-For nested lists and dictionaries, `copy.deepcopy` normally copies the child containers too. It preserves shared references within the copied structure through a memo. Some objects define custom copy behavior. Test the particular mutation you need to isolate. ([7][doc-7])
+For nested lists and dictionaries, `copy.deepcopy` normally copies the child containers too. It preserves shared references within the copied structure through a memo. Some objects define custom copy behavior. Test the particular mutation you need to isolate.
+
+Shallow copies retain references to nested objects. ([4][doc-4])
 
 ## 8. Data modeling for SRE/DBRE
 A service record can include `name`, `environment`, `owner`, `replicas`, and `tier`. Make identity explicit: a resource name alone may not be globally unique across environments. For reconciliation, use a composite key such as `(environment, name)` and validate uniqueness.
 
 Do not automatically remove unexpected services or apply configuration changes. Differences may reflect autoscaling, maintenance, staged rollouts or an outdated source of truth. Seek owner approval and a change ticket before remediation.
 
-Sources [1][doc-1], [8][doc-8]
+The remove method of a set raises KeyError for a missing member. ([1][doc-1])
 
 ## 9. Practical example: composite keys
 ```python
@@ -136,8 +144,6 @@ records = [
 index = {(row["environment"], row["name"]): row for row in records}
 assert len(index) == 2
 ```
-
-Sources [1][doc-1]
 
 ## 10. Common failures
 | Symptom | Cause | Resolution |
@@ -150,10 +156,10 @@ Sources [1][doc-1]
 | Unexpected override | Merge precedence | Document conflict policy |
 | False drift | Stale inventory | Validate timestamps and ownership |
 
-Sources [9][doc-9], [1][doc-1]
+A missing mapping key can raise KeyError. ([5][doc-5]) A tuple is an immutable sequence that can still refer to mutable objects. ([1][doc-1])
 
 ## 11. Hands-on lab
-Complete [Chapter 012 — Configuration Drift and Inventory Reconciliation](labs/012-configuration-drift-inventory-lab.md). It builds a local, read-only CLI that compares two JSON service inventories, detects missing/unexpected services and changed configuration, and emits deterministic JSON with unit tests. ([10][doc-10], [11][doc-11])
+Complete [Chapter 012 — Configuration Drift and Inventory Reconciliation](labs/012-configuration-drift-inventory-lab.md). It builds a local, read-only CLI that compares two JSON service inventories, detects missing/unexpected services and changed configuration, and emits deterministic JSON with unit tests.
 
 ## 12. Exercises
 1. Change only the observed owner of a shared service and check that the report shows the owner difference without reporting a new service.
@@ -164,35 +170,35 @@ Complete [Chapter 012 — Configuration Drift and Inventory Reconciliation](labs
 
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [Built-in Types][doc-1]
-2. Python 3.12 — [Sorting Techniques][doc-2]
-3. python/cpython — [3.12 · Objects/dictobject.c][doc-3]
-4. Python 3.12 — [Data Structures][doc-4]
-5. python/cpython — [3.12 · Objects/setobject.c][doc-5]
-6. Python 3.12 — [collections — Container datatypes][doc-6]
-7. Python 3.12 — [copy — Shallow and deep copy operations][doc-7]
-8. Python 3.12 — [Data model][doc-8]
-9. Python 3.12 — [Built-in Exceptions][doc-9]
-10. Python 3.12 — [json — JSON encoder and decoder][doc-10]
-11. Python 3.12 — [unittest — Unit testing framework][doc-11]
+2. python/cpython — [3.12 · Objects/dictobject.c][doc-2]
+3. Python 3.12 — [collections — Container datatypes][doc-3]
+4. Python 3.12 — [copy — Shallow and deep copy operations][doc-4]
+5. Python 3.12 — [Built-in Exceptions][doc-5]
 
 ### Additional reading for the chapter and lab
 
+6. Python 3.12 — [Sorting Techniques][doc-6]
+7. Python 3.12 — [Data Structures][doc-7]
+8. python/cpython — [3.12 · Objects/setobject.c][doc-8]
+9. Python 3.12 — [Data model][doc-9]
+10. Python 3.12 — [json — JSON encoder and decoder][doc-10]
+11. Python 3.12 — [unittest — Unit testing framework][doc-11]
 12. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-12]
 13. Python 3.12 — [py\_compile — Compile Python source files][doc-13]
 14. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-14]
 
 [doc-1]: https://docs.python.org/3.12/library/stdtypes.html
-[doc-2]: https://docs.python.org/3.12/howto/sorting.html
-[doc-3]: https://github.com/python/cpython/blob/3.12/Objects/dictobject.c
-[doc-4]: https://docs.python.org/3.12/tutorial/datastructures.html
-[doc-5]: https://github.com/python/cpython/blob/3.12/Objects/setobject.c
-[doc-6]: https://docs.python.org/3.12/library/collections.html
-[doc-7]: https://docs.python.org/3.12/library/copy.html
-[doc-8]: https://docs.python.org/3.12/reference/datamodel.html
-[doc-9]: https://docs.python.org/3.12/library/exceptions.html
+[doc-2]: https://github.com/python/cpython/blob/3.12/Objects/dictobject.c
+[doc-3]: https://docs.python.org/3.12/library/collections.html
+[doc-4]: https://docs.python.org/3.12/library/copy.html
+[doc-5]: https://docs.python.org/3.12/library/exceptions.html
+[doc-6]: https://docs.python.org/3.12/howto/sorting.html
+[doc-7]: https://docs.python.org/3.12/tutorial/datastructures.html
+[doc-8]: https://github.com/python/cpython/blob/3.12/Objects/setobject.c
+[doc-9]: https://docs.python.org/3.12/reference/datamodel.html
 [doc-10]: https://docs.python.org/3.12/library/json.html
 [doc-11]: https://docs.python.org/3.12/library/unittest.html
 [doc-12]: https://docs.python.org/3.12/library/argparse.html

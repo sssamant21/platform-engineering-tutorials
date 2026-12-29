@@ -23,7 +23,9 @@ Expected output
 [2]
 ```
 
-Each finish removes the matching start. This model assumes ordered events and unique starts. Missing evidence could mean a delayed event or an unfinished checkout. Add a finish for order 2. ([1][doc-1], [2][doc-2])
+Each finish removes the matching start. This model assumes ordered events and unique starts. Missing evidence could mean a delayed event or an unfinished checkout. Add a finish for order 2.
+
+The remove method of a set raises KeyError for a missing member. ([1][doc-1]) The sorted function builds a new list. ([2][doc-2])
 
 [Python reference · sets](https://docs.python.org/3.12/library/stdtypes.html#set-types-set-frozenset)
 
@@ -59,15 +61,17 @@ OTLP -> OTel Collector -> traces backend
 
 Keep collection separate from export, control sampling, batch queues, retry budgets, cardinality, privacy and telemetry cost. Collector outages must not block critical business requests; instrument exporter backpressure and dropped telemetry.
 
-Sources [3][doc-3], [4][doc-4], [5][doc-5]
+The Python SDK can export data using OTLP. ([3][doc-3])
 
 ## 1. Observability versus monitoring
 
-Monitoring tests known conditions; observability enables investigating unknown failure modes from external signals. Logs explain discrete events, metrics aggregate trends and traces reveal request paths. Correlate them using stable service identity, deployment version, trace IDs, time windows and resource attributes. Beware clock skew, sampling gaps, missing propagation and asynchronous boundaries. ([6][doc-6], [7][doc-7])
+Monitoring tests known conditions; observability enables investigating unknown failure modes from external signals. Logs explain discrete events, metrics aggregate trends and traces reveal request paths. Correlate them using stable service identity, deployment version, trace IDs, time windows and resource attributes. Beware clock skew, sampling gaps, missing propagation and asynchronous boundaries.
+
+OpenTelemetry distinguishes metrics, traces and logs. ([4][doc-4])
 
 ## 2. OpenTelemetry instrumentation
 
-Use reviewed `opentelemetry-api`, `opentelemetry-sdk`, OTLP exporter and instrumentations compatible with your Python/framework versions. Set `service.name`, environment and deployment attributes through OTel resource configuration. Initialize `TracerProvider`, a batch span processor and OTLP exporter; use context managers for spans, set semantic attributes carefully and record exceptions without exposing payloads. Prefer W3C `traceparent` and `tracestate` propagation across HTTP; propagate explicit context through queues/jobs with trust and privacy checks. ([3][doc-3], [4][doc-4], [8][doc-8])
+Use reviewed `opentelemetry-api`, `opentelemetry-sdk`, OTLP exporter and instrumentations compatible with your Python/framework versions. Set `service.name`, environment and deployment attributes through OTel resource configuration. Initialize `TracerProvider`, a batch span processor and OTLP exporter; use context managers for spans, set semantic attributes carefully and record exceptions without exposing payloads. Prefer W3C `traceparent` and `tracestate` propagation across HTTP; propagate explicit context through queues/jobs with trust and privacy checks.
 
 ```python
 # Illustrative production integration (dependencies not included in offline lab)
@@ -82,15 +86,17 @@ Avoid high-cardinality attributes such as raw patient IDs, emails, SQL literals 
 
 A tracer obtained from the API alone may produce non-recording spans. Configure an SDK provider and a processor or exporter to collect telemetry. The executable span snippet sets a database attribute only. It issues no query. The offline lab uses separate synthetic records.
 
-Product documentation [9][doc-9]
+OpenTelemetry defines standard attributes for database spans. ([5][doc-5]) A trace consists of spans describing related operations. ([6][doc-6])
+
+A tracer creates spans for instrumented operations. ([7][doc-7])
 
 ## 3. Distributed tracing design
 
-A trace is a directed parent/child span graph with trace ID, span ID, timing, status and resource identity. Cross-service propagation must retain valid IDs and context, but trust incoming baggage only after validation. Distinguish server spans, client spans, messaging producer/consumer spans and span links for batch/fanout. Head sampling is cheaper; tail sampling may retain errors/slow requests but requires collector state, capacity and correct routing. Missing spans do not prove a request did not occur. ([11][doc-11], [12][doc-12])
+A trace is a directed parent/child span graph with trace ID, span ID, timing, status and resource identity. Cross-service propagation must retain valid IDs and context, but trust incoming baggage only after validation. Distinguish server spans, client spans, messaging producer/consumer spans and span links for batch/fanout. Head sampling is cheaper; tail sampling may retain errors/slow requests but requires collector state, capacity and correct routing. Missing spans do not prove a request did not occur.
 
 A W3C trace ID has 32 lowercase hexadecimal characters and a span ID has 16. Neither may be all zeros. The lab expects one complete tree per trace with one root. Real traces may omit a parent due to sampling, cross-service boundaries or delayed export. Investigate collection gaps before assuming the application failed. The two lab status labels simplify OpenTelemetry, which also has an unset status.
 
-Sources [10][doc-10]
+The tracing API defines how to create and end spans. ([8][doc-8]) The traceparent header carries distributed trace context. ([9][doc-9])
 
 ## 4. Structured logging
 
@@ -98,11 +104,11 @@ Emit consistent JSON fields: UTC timestamp, severity, service, environment, vers
 
 Use fixed message templates and allowlisted scalar fields. The lab masks some keys and validates a trace ID when present. It cannot detect secrets inside an arbitrary message or an unrelated field.
 
-Sources [13][doc-13], [5][doc-5], [14][doc-14], [15][doc-15]
+A log record can include trace and span identifiers. ([10][doc-10]) OWASP recommends keeping access tokens out of logs. ([11][doc-11])
 
 ## 5. Prometheus metrics and cardinality
 
-Use counters for requests/errors, histograms for latency/size, gauges for inflight/queue depth and appropriate process/runtime metrics. Histograms support aggregatable latency estimates when buckets and labels align. Avoid per-user, per-query, per-trace or request-ID labels; label cardinality grows multiplicatively and can overload Prometheus. ([16][doc-16], [18][doc-18], [19][doc-19])
+Use counters for requests/errors, histograms for latency/size, gauges for inflight/queue depth and appropriate process/runtime metrics. Histograms support aggregatable latency estimates when buckets and labels align. Avoid per-user, per-query, per-trace or request-ID labels; label cardinality grows multiplicatively and can overload Prometheus.
 
 Illustrative PromQL:
 Run these as three separate queries. The examples assume a classic histogram and a request counter with a consistently emitted error series.
@@ -129,27 +135,31 @@ The comparison filters out zero traffic. A missing numerator also yields no resu
 histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{service="api"}[5m])))
 ```
 
-Metric names and labels depend on instrumentation; validate numerator/denominator populations, histogram conventions and missing series. Do not average pod-level p99 values into fleet p99. ([17][doc-17])
+Metric names and labels depend on instrumentation; validate numerator/denominator populations, histogram conventions and missing series. Do not average pod-level p99 values into fleet p99.
 
-Sources [20][doc-20]
+PromQL rate calculates the average per-second increase of a counter. ([12][doc-12]) A Prometheus counter increases or resets. ([13][doc-13])
+
+Prometheus recommends including units in metric names. ([14][doc-14]) Histogram quantiles can be calculated from bucket counts. ([15][doc-15])
+
+PromQL sum aggregates sample values. ([16][doc-16])
 
 ## 6. RED and USE
 
-**RED** (request-driven): Rate, Errors, Duration. Measure throughput, error ratio and latency distribution for each critical request class. ([22][doc-22])
+**RED** (request-driven): Rate, Errors, Duration. Measure throughput, error ratio and latency distribution for each critical request class.
 
 **USE** (resource-driven): Utilization, Saturation, Errors. For CPU, disk, network, worker pools and database connections, track capacity usage, queue/wait and failures. CPU saturation may show up as cgroup throttling; storage saturation as queue depth and latency; PostgreSQL pool saturation as acquisition wait.
 
-Sources [21][doc-21]
+The RED method examines request rate, errors and duration. ([17][doc-17]) The USE method examines utilization, saturation and errors for each resource. ([18][doc-18])
 
 ## 7. SLI, SLO and error budget mathematics
 
-Availability SLI = good events / eligible events. Define good and eligible precisely, exclude only agreed classes, and avoid sampling bias. An SLO target of 99.9% over a 30-day window permits 0.1% bad eligible events. For 1,000,000 eligible requests, the nominal budget is 1,000 failures; this is a ratio budget, not a guarantee of continuous uptime. ([23][doc-23])
+Availability SLI = good events / eligible events. Define good and eligible precisely, exclude only agreed classes, and avoid sampling bias. An SLO target of 99.9% over a 30-day window permits 0.1% bad eligible events. For 1,000,000 eligible requests, the nominal budget is 1,000 failures; this is a ratio budget, not a guarantee of continuous uptime.
 
-Error-budget burn rate compares observed bad-event fraction with allowed bad-event fraction. Multi-window multi-burn-rate alerts use both a short and a longer window to distinguish persistent, actionable breaches from transient spikes. Choose thresholds and windows based on SLO period, traffic, paging policy and organization practice; 14.4x is an **illustrative** fast-burn threshold, not universal. When there is no traffic, mark SLI/burn rate unknown or insufficient data rather than treating it as 100% success. ([24][doc-24])
+Error-budget burn rate compares observed bad-event fraction with allowed bad-event fraction. Multi-window multi-burn-rate alerts use both a short and a longer window to distinguish persistent, actionable breaches from transient spikes. Choose thresholds and windows based on SLO period, traffic, paging policy and organization practice; 14.4x is an **illustrative** fast-burn threshold, not universal. When there is no traffic, mark SLI/burn rate unknown or insufficient data rather than treating it as 100% success.
 
 The lab assumes that both windows end together and the shorter one is contained in the longer one. For the same traffic, neither successes nor failures in the smaller window can exceed those in the larger one. The 14.4× threshold is one example. The simple page decision is separate from the two-window calculation and sends no notification.
 
-Sources [25][doc-25]
+Multiple alert windows can help detect both fast and slow budget consumption. ([19][doc-19]) An event-based indicator can divide good events by total events. ([20][doc-20])
 
 ## 8. Reliability incident correlation
 
@@ -157,15 +167,15 @@ Correlate trace spans and RED changes with USE saturation and recent deploys. Fo
 
 Use a timeline: first symptom → request class → trace correlation → resource pressure → recent change → rollback/mitigation → recovery evidence. Do not infer causation from mere metric correlation.
 
-Sources [26][doc-26], [27][doc-27], [7][doc-7] · Product documentation [28][doc-28], [29][doc-29], [30][doc-30], [31][doc-31]
+Kafka exposes consumer lag metrics for monitoring. ([21][doc-21]) An incident commander coordinates the response. ([22][doc-22])
 
 ## 9. SLO-driven incident response
 
-Define alert severity, ownership, service dependencies, dashboards, on-call escalation and rollback criteria. Page for user-impacting sustained burn, not every raw resource threshold. During telemetry outages, preserve last known complete evidence and explicitly flag unknown coverage. Audit dashboard and alert rule changes. ([24][doc-24], [32][doc-32])
+Define alert severity, ownership, service dependencies, dashboards, on-call escalation and rollback criteria. Page for user-impacting sustained burn, not every raw resource threshold. During telemetry outages, preserve last known complete evidence and explicitly flag unknown coverage. Audit dashboard and alert rule changes.
 
 ## 10. Production runbooks
 
-**OTel Collector outage:** check receiver/exporter queue, dropped spans, retry pressure, network/auth/TLS and backend capacity; protect app traffic and restore telemetry safely. ([26][doc-26])
+**OTel Collector outage:** check receiver/exporter queue, dropped spans, retry pressure, network/auth/TLS and backend capacity; protect app traffic and restore telemetry safely.
 
 **Trace gap:** inspect propagation headers, instrumentation, sampling policy, async queue context and clock skew.
 
@@ -177,7 +187,7 @@ Define alert severity, ownership, service dependencies, dashboards, on-call esca
 
 **Missing logs:** validate sink, retention, permissions and redaction; do not disable sensitive-data controls.
 
-Sources [7][doc-7], [24][doc-24] · Product documentation [33][doc-33]
+Google’s four golden signals are latency, traffic, errors and saturation. ([23][doc-23])
 
 ## 11. Hands-on project
 
@@ -185,49 +195,47 @@ The [full lab](labs/108-production-observability-tracing-reliability-sre-dbre-la
 
 **Validation boundary:** The project does not install OpenTelemetry, export OTLP, serve Prometheus metrics, collect live traces, query production databases or create real alerts. Published test code and lab instructions require independent execution, CI and live staging integration validation.
 
-Sources [34][doc-34], [3][doc-3]
-
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [Built-in Types][doc-1]
 2. Python 3.12 — [Built-in Functions][doc-2]
-3. OpenTelemetry — [Instrumentation][doc-3]
-4. OpenTelemetry — [Exporters][doc-4]
-5. OpenTelemetry — [Logs Data Model][doc-5]
-6. OpenTelemetry — [Signals][doc-6]
-7. Google SRE — [Google SRE: SRE Responsibilities and Management Frameworks][doc-7]
-8. OpenTelemetry — [Semantic conventions for database client spans][doc-8]
-9. OpenTelemetry — [Traces][doc-9]
-10. OpenTelemetry — [Tracing API][doc-10]
-11. W3C — [Trace Context][doc-11]
-12. Python 3.12 — [contextvars — Context Variables][doc-12]
-13. Python 3.12 — [logging — Logging facility for Python][doc-13]
-14. OWASP — [Logging - OWASP Cheat Sheet Series][doc-14]
-15. OpenTelemetry — [Handling sensitive data][doc-15]
-16. Prometheus — [Metric and label naming][doc-16]
-17. Prometheus — [Metric types][doc-17]
-18. Prometheus — [Query functions][doc-18]
-19. Prometheus — [Histograms and summaries][doc-19]
-20. Prometheus — [Operators][doc-20]
-21. Brendan Gregg — [The USE Method][doc-21]
-22. Grafana Labs — [The RED Method: How to Instrument Your Services][doc-22]
-23. Google SRE — [Google SRE - Continuous Improvement To Get Reliability][doc-23]
-24. Google SRE — [Google SRE - Prometheus Alerting: Turn SLOs into Alerts][doc-24]
-25. Python 3.12 — [decimal — Decimal fixed-point and floating-point arithmetic][doc-25]
-26. Google SRE — [Google SRE - Incident Management: Key to Restore Operations][doc-26]
-27. Prometheus — [Alertmanager][doc-27]
-28. Elastic — [Thread pool settings][doc-28]
-29. Apache Kafka 4.1 — [Monitoring][doc-29]
+3. OpenTelemetry — [Exporters][doc-3]
+4. OpenTelemetry — [Signals][doc-4]
+5. OpenTelemetry — [Semantic conventions for database client spans][doc-5]
+6. OpenTelemetry — [Traces][doc-6]
+7. OpenTelemetry — [Instrumentation][doc-7]
+8. OpenTelemetry — [Tracing API][doc-8]
+9. W3C — [Trace Context][doc-9]
+10. OpenTelemetry — [Logs Data Model][doc-10]
+11. OWASP — [Logging - OWASP Cheat Sheet Series][doc-11]
+12. Prometheus — [Query functions][doc-12]
+13. Prometheus — [Metric types][doc-13]
+14. Prometheus — [Metric and label naming][doc-14]
+15. Prometheus — [Histograms and summaries][doc-15]
+16. Prometheus — [Operators][doc-16]
+17. Grafana Labs — [The RED Method: How to Instrument Your Services][doc-17]
+18. Brendan Gregg — [The USE Method][doc-18]
+19. Google SRE — [Google SRE - Prometheus Alerting: Turn SLOs into Alerts][doc-19]
+20. Google SRE — [Google SRE - Continuous Improvement To Get Reliability][doc-20]
+21. Apache Kafka 4.1 — [Monitoring][doc-21]
+22. Google SRE — [Google SRE - Incident Management: Key to Restore Operations][doc-22]
+23. Google SRE — [Google SRE: SRE Responsibilities and Management Frameworks][doc-23]
+
+### Additional reading for the chapter and lab
+
+24. Python 3.12 — [contextvars — Context Variables][doc-24]
+25. Python 3.12 — [logging — Logging facility for Python][doc-25]
+26. OpenTelemetry — [Handling sensitive data][doc-26]
+27. Python 3.12 — [decimal — Decimal fixed-point and floating-point arithmetic][doc-27]
+28. Prometheus — [Alertmanager][doc-28]
+29. Elastic — [Thread pool settings][doc-29]
 30. MongoDB — [Connection Pools - PyMongo Driver - MongoDB Docs][doc-30]
 31. Kubernetes — [The Kubernetes API][doc-31]
 32. Google SRE — [Google SRE - Error Budget Policy for Service Reliability][doc-32]
 33. PostgreSQL current — [PostgreSQL: Documentation: 19: F.34. pg\_stat\_statements — track statistics of SQL planning and execution][doc-33]
 34. Python 3.12 — [unittest — Unit testing framework][doc-34]
-
-### Additional reading for the chapter and lab
-
 35. Python 3.12 — [venv — Creation of virtual environments][doc-35]
 36. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-36]
 37. GitHub — [Secure use reference - GitHub Docs][doc-37]
@@ -235,33 +243,33 @@ Numbers in the text open the cited sources. Product links explain the tools used
 
 [doc-1]: https://docs.python.org/3.12/library/stdtypes.html
 [doc-2]: https://docs.python.org/3.12/library/functions.html
-[doc-3]: https://opentelemetry.io/docs/languages/python/instrumentation/
-[doc-4]: https://opentelemetry.io/docs/languages/python/exporters/
-[doc-5]: https://opentelemetry.io/docs/specs/otel/logs/data-model/
-[doc-6]: https://opentelemetry.io/docs/concepts/signals/
-[doc-7]: https://sre.google/sre-book/monitoring-distributed-systems/
-[doc-8]: https://opentelemetry.io/docs/specs/semconv/db/database-spans/
-[doc-9]: https://opentelemetry.io/docs/concepts/signals/traces/
-[doc-10]: https://opentelemetry.io/docs/specs/otel/trace/api/
-[doc-11]: https://www.w3.org/TR/trace-context/
-[doc-12]: https://docs.python.org/3.12/library/contextvars.html
-[doc-13]: https://docs.python.org/3.12/library/logging.html
-[doc-14]: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
-[doc-15]: https://opentelemetry.io/docs/security/handling-sensitive-data/
-[doc-16]: https://prometheus.io/docs/practices/naming/
-[doc-17]: https://prometheus.io/docs/concepts/metric_types/
-[doc-18]: https://prometheus.io/docs/prometheus/latest/querying/functions/
-[doc-19]: https://prometheus.io/docs/practices/histograms/
-[doc-20]: https://prometheus.io/docs/prometheus/latest/querying/operators/
-[doc-21]: https://www.brendangregg.com/usemethod.html
-[doc-22]: https://grafana.com/blog/the-red-method-how-to-instrument-your-services/
-[doc-23]: https://sre.google/workbook/implementing-slos/
-[doc-24]: https://sre.google/workbook/alerting-on-slos/
-[doc-25]: https://docs.python.org/3.12/library/decimal.html
-[doc-26]: https://sre.google/sre-book/managing-incidents/
-[doc-27]: https://prometheus.io/docs/alerting/latest/alertmanager/
-[doc-28]: https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings
-[doc-29]: https://kafka.apache.org/41/operations/monitoring/
+[doc-3]: https://opentelemetry.io/docs/languages/python/exporters/
+[doc-4]: https://opentelemetry.io/docs/concepts/signals/
+[doc-5]: https://opentelemetry.io/docs/specs/semconv/db/database-spans/
+[doc-6]: https://opentelemetry.io/docs/concepts/signals/traces/
+[doc-7]: https://opentelemetry.io/docs/languages/python/instrumentation/
+[doc-8]: https://opentelemetry.io/docs/specs/otel/trace/api/
+[doc-9]: https://www.w3.org/TR/trace-context/
+[doc-10]: https://opentelemetry.io/docs/specs/otel/logs/data-model/
+[doc-11]: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+[doc-12]: https://prometheus.io/docs/prometheus/latest/querying/functions/
+[doc-13]: https://prometheus.io/docs/concepts/metric_types/
+[doc-14]: https://prometheus.io/docs/practices/naming/
+[doc-15]: https://prometheus.io/docs/practices/histograms/
+[doc-16]: https://prometheus.io/docs/prometheus/latest/querying/operators/
+[doc-17]: https://grafana.com/blog/the-red-method-how-to-instrument-your-services/
+[doc-18]: https://www.brendangregg.com/usemethod.html
+[doc-19]: https://sre.google/workbook/alerting-on-slos/
+[doc-20]: https://sre.google/workbook/implementing-slos/
+[doc-21]: https://kafka.apache.org/41/operations/monitoring/
+[doc-22]: https://sre.google/sre-book/managing-incidents/
+[doc-23]: https://sre.google/sre-book/monitoring-distributed-systems/
+[doc-24]: https://docs.python.org/3.12/library/contextvars.html
+[doc-25]: https://docs.python.org/3.12/library/logging.html
+[doc-26]: https://opentelemetry.io/docs/security/handling-sensitive-data/
+[doc-27]: https://docs.python.org/3.12/library/decimal.html
+[doc-28]: https://prometheus.io/docs/alerting/latest/alertmanager/
+[doc-29]: https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings
 [doc-30]: https://www.mongodb.com/docs/languages/python/pymongo-driver/current/connect/connection-options/connection-pools/
 [doc-31]: https://kubernetes.io/docs/concepts/overview/kubernetes-api/
 [doc-32]: https://sre.google/workbook/error-budget-policy/

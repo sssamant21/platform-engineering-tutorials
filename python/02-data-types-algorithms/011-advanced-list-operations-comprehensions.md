@@ -8,7 +8,9 @@ print([n * n for n in range(6) if n % 2 == 0])
 
 Expected output is `[0, 4, 16]`.
 
-The filter applies before squaring. Rewrite it as a loop. ([1][doc-1], [2][doc-2])
+The filter applies before squaring. Rewrite it as a loop.
+
+A comprehension can filter items before evaluating the result expression. ([1][doc-1]) The range type represents an integer sequence. ([2][doc-2])
 
 ## Choose days for a reading club
 
@@ -36,8 +38,6 @@ Both versions look at every item once. For n days and m matches, each takes O(n)
 
 [Python reference](https://docs.python.org/3.12/tutorial/datastructures.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/012-advanced-dictionaries-sets-data-modeling.md)
 
-Sources [1][doc-1], [3][doc-3]
-
 ## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes**
@@ -54,7 +54,9 @@ nodes.insert(1, "node-x")
 removed = nodes.pop()
 print(nodes, removed)
 ```
-`append` adds one object; `extend` iterates over its argument. `pop` raises `IndexError` on an empty list. Appending is amortized O(1); inserting at the front is O(n). ([1][doc-1], [4][doc-4])
+`append` adds one object; `extend` iterates over its argument. `pop` raises `IndexError` on an empty list. Appending is amortized O(1); inserting at the front is O(n).
+
+Appending adds an item to the end of a list. ([1][doc-1])
 
 ## 2. Slicing and unpacking
 ```python
@@ -63,7 +65,7 @@ print(latencies[:3], latencies[-2:], latencies[::-1])
 first, *middle, last = latencies
 print(first, middle, last)
 ```
-Slicing produces a shallow copy. For a very large dataset, copying slices repeatedly can waste memory. ([5][doc-5], [6][doc-6])
+Slicing produces a shallow copy. For a very large dataset, copying slices repeatedly can waste memory.
 
 ## 3. Sorting
 ```python
@@ -72,7 +74,9 @@ ordered = sorted(hosts, key=lambda row: (row["cpu"], row["name"]))
 print(ordered)
 hosts.sort(key=lambda row: row["name"])
 ```
-`sorted()` creates a new list. `list.sort()` sorts in place and returns `None`. Python's sort is stable, preserving original order for equal keys. ([7][doc-7])
+`sorted()` creates a new list. `list.sort()` sorts in place and returns `None`. Python's sort is stable, preserving original order for equal keys.
+
+Sorting preserves the order of records with equal keys. ([3][doc-3])
 
 ## 4. List comprehensions
 ```python
@@ -81,14 +85,16 @@ warnings = [cpu for cpu in cpu_values if cpu >= 75]
 labels = ["high" if cpu >= 75 else "normal" for cpu in cpu_values]
 print(warnings, labels)
 ```
-Comprehensions are concise for simple transformations. Prefer explicit loops when validation, exception handling, logging or multi-step business logic would make a comprehension difficult to read. ([1][doc-1], [3][doc-3])
+Comprehensions are concise for simple transformations. Prefer explicit loops when validation, exception handling, logging or multi-step business logic would make a comprehension difficult to read.
 
 ## 5. Nested comprehensions and flattening
 ```python
 regions = [[{"name": "a"}], [{"name": "b"}, {"name": "c"}]]
 flat = [node for region in regions for node in region]
 ```
-The iteration order follows the equivalent nested loops: outer `for region`, then inner `for node`. ([1][doc-1])
+The iteration order follows the equivalent nested loops: outer `for region`, then inner `for node`.
+
+The order of comprehension clauses corresponds to the order in equivalent nested loops. ([1][doc-1])
 
 ## 6. Generator expressions
 ```python
@@ -96,7 +102,9 @@ cpu = [20, 85, 91]
 critical_count = sum(1 for value in cpu if value >= 90)
 any_critical = any(value >= 90 for value in cpu)
 ```
-Generator expressions yield items lazily; `any` and `all` short-circuit. `all([])` is `True` and `any([])` is `False`; validate empty telemetry sets explicitly. ([3][doc-3], [2][doc-2])
+Generator expressions yield items lazily; `any` and `all` short-circuit. `all([])` is `True` and `any([])` is `False`; validate empty telemetry sets explicitly.
+
+A generator expression produces an iterator that evaluates its elements lazily. ([4][doc-4])
 
 ## 7. Aliasing and copying
 ```python
@@ -105,7 +113,9 @@ shallow = original.copy()
 shallow[0].append(9)
 assert original[0] == [1, 9]
 ```
-A shallow copy does not clone nested objects. Use `copy.deepcopy` selectively when independent nested state is needed. ([6][doc-6])
+A shallow copy does not clone nested objects. Use `copy.deepcopy` selectively when independent nested state is needed.
+
+Shallow copies retain references to nested objects. ([5][doc-5])
 
 ## 8. Common pitfalls
 ```python
@@ -115,10 +125,12 @@ bad[0].append("x")
 # GOOD: independent inner lists
 good = [[] for _ in range(3)]
 ```
-Avoid modifying a list while iterating over it; build a new list or iterate over a deliberate snapshot. ([5][doc-5])
+Avoid modifying a list while iterating over it; build a new list or iterate over a deliberate snapshot.
+
+A positive-step range excludes its stop value. ([6][doc-6])
 
 ## 9. Complexity and operational considerations
-The table models CPython lists. Assume constant-cost element comparisons and key extraction. Amortized cost spreads an occasional resize across many appends. Searching for a missing item can visit the entire list. ([8][doc-8])
+The table models CPython lists. Assume constant-cost element comparisons and key extraction. Amortized cost spreads an occasional resize across many appends. Searching for a missing item can visit the entire list.
 
 | Operation | Typical cost |
 |---|---|
@@ -132,7 +144,7 @@ The table models CPython lists. Assume constant-cost element comparisons and key
 
 For large metrics files, streaming iteration and bounded memory may be preferable to constructing intermediate lists. Use deterministic sorting for reproducible CI and incident reports.
 
-Sources [4][doc-4]
+CPython 3.12 uses an adaptive stable sorting algorithm for lists. ([7][doc-7])
 
 ## 10. SRE example
 ```python
@@ -145,12 +157,12 @@ high = [sample["node"] for sample in samples if sample["cpu_pct"] >= 80]
 top = sorted(samples, key=lambda sample: (-sample["cpu_pct"], sample["node"]))
 print(high, top)
 ```
-Validate missing, non-finite or out-of-range values **before** calculating rankings. ([7][doc-7])
+Validate missing, non-finite or out-of-range values **before** calculating rankings.
+
+The stop value of range is excluded. ([8][doc-8])
 
 ## 11. Hands-on lab
 [Chapter 011 — SRE Fleet Metrics Transformation Lab](labs/011-fleet-metrics-transformation-lab.md) builds a read-only JSON metrics ranking CLI with explicit validation, deterministic ordering, filters and unit tests.
-
-Sources [9][doc-9], [10][doc-10]
 
 ## 12. Troubleshooting
 | Problem | Cause | Fix |
@@ -162,7 +174,7 @@ Sources [9][doc-9], [10][doc-10]
 | Unexpected NaN sorting | Non-finite values | Reject non-finite metrics |
 | Excess memory | Repeated full copies | Stream or batch |
 
-Sources [11][doc-11], [5][doc-5]
+A missing mapping key can raise KeyError. ([9][doc-9]) The sort method changes a list in place. ([6][doc-6])
 
 ## Exercises
 1. Compare `append` and `extend`.
@@ -173,39 +185,39 @@ Sources [11][doc-11], [5][doc-5]
 
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [Data Structures][doc-1]
 2. Python 3.12 — [Built-in Functions][doc-2]
-3. Python 3.12 — [Expressions][doc-3]
-4. python/cpython — [3.12 · Objects/listobject.c][doc-4]
-5. Python 3.12 — [Built-in Types][doc-5]
-6. Python 3.12 — [copy — Shallow and deep copy operations][doc-6]
-7. Python 3.12 — [Sorting Techniques][doc-7]
-8. python/cpython — [3.12 · Objects/listsort.txt][doc-8]
-9. Python 3.12 — [json — JSON encoder and decoder][doc-9]
-10. Python 3.12 — [unittest — Unit testing framework][doc-10]
-11. Python 3.12 — [Built-in Exceptions][doc-11]
+3. Python 3.12 — [Sorting Techniques][doc-3]
+4. Python 3.12 — [Expressions][doc-4]
+5. Python 3.12 — [copy — Shallow and deep copy operations][doc-5]
+6. Python 3.12 — [Built-in Types][doc-6]
+7. python/cpython — [3.12 · Objects/listsort.txt][doc-7]
+8. Python 3.12 — [More Control Flow Tools][doc-8]
+9. Python 3.12 — [Built-in Exceptions][doc-9]
 
 ### Additional reading for the chapter and lab
 
-12. Python 3.12 — [More Control Flow Tools][doc-12]
+10. python/cpython — [3.12 · Objects/listobject.c][doc-10]
+11. Python 3.12 — [json — JSON encoder and decoder][doc-11]
+12. Python 3.12 — [unittest — Unit testing framework][doc-12]
 13. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-13]
 14. Python 3.12 — [py\_compile — Compile Python source files][doc-14]
 15. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-15]
 
 [doc-1]: https://docs.python.org/3.12/tutorial/datastructures.html
 [doc-2]: https://docs.python.org/3.12/library/functions.html
-[doc-3]: https://docs.python.org/3.12/reference/expressions.html
-[doc-4]: https://github.com/python/cpython/blob/3.12/Objects/listobject.c
-[doc-5]: https://docs.python.org/3.12/library/stdtypes.html
-[doc-6]: https://docs.python.org/3.12/library/copy.html
-[doc-7]: https://docs.python.org/3.12/howto/sorting.html
-[doc-8]: https://github.com/python/cpython/blob/3.12/Objects/listsort.txt
-[doc-9]: https://docs.python.org/3.12/library/json.html
-[doc-10]: https://docs.python.org/3.12/library/unittest.html
-[doc-11]: https://docs.python.org/3.12/library/exceptions.html
-[doc-12]: https://docs.python.org/3.12/tutorial/controlflow.html
+[doc-3]: https://docs.python.org/3.12/howto/sorting.html
+[doc-4]: https://docs.python.org/3.12/reference/expressions.html
+[doc-5]: https://docs.python.org/3.12/library/copy.html
+[doc-6]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-7]: https://github.com/python/cpython/blob/3.12/Objects/listsort.txt
+[doc-8]: https://docs.python.org/3.12/tutorial/controlflow.html
+[doc-9]: https://docs.python.org/3.12/library/exceptions.html
+[doc-10]: https://github.com/python/cpython/blob/3.12/Objects/listobject.c
+[doc-11]: https://docs.python.org/3.12/library/json.html
+[doc-12]: https://docs.python.org/3.12/library/unittest.html
 [doc-13]: https://docs.python.org/3.12/library/argparse.html
 [doc-14]: https://docs.python.org/3.12/library/py_compile.html
 [doc-15]: https://docs.python.org/3.12/library/pathlib.html

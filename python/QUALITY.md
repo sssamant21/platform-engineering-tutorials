@@ -9,8 +9,8 @@ Reviewed December 29, 2026 · [Course directory](README.md) · [Reference invent
 | Check | Result |
 |---|---|
 | Course structure | All 12 parts, 120 chapters and 120 lab guides appear in the directory. All 119 consecutive chapter pairs have working forward and backward links. Every footer returns to the correct part. Each chapter links to its lab and each lab links back. |
-| Markdown | Rendered 289 pages locally with one top-level heading each. All 2,019 local link occurrences resolve, including the part anchors. |
-| Markdown references | 6,921 external links including reading lists, covering 691 distinct URLs. Verified all 13 fragment targets. |
+| Markdown | Rendered 289 pages locally with one top-level heading each. All 2,021 local link occurrences resolve, including the part anchors. |
+| Markdown references | 4,635 external links including reading lists, covering 691 distinct URLs. Verified all 13 fragment targets. |
 | Syntax | Compiled 104 Python files including the checker and 646 Python code blocks. |
 | Worked examples | Ran each opening program in Chapters 003–120 in a fresh temporary directory. All 118 matched the printed result after trimming outer whitespace. Also ran all three Chapter 001 programs and checked Chapter 002 virtual environment isolation on Linux. |
 | Regression | The rerun on Linux with CPython 3.12.16 passed 3,931 lab tests across 120 chapters and 90 tests across ten general projects. Five Docker tests were skipped. The community library demonstration also matched its transcript. |
@@ -23,6 +23,14 @@ The [source audit](quality/source-audit.csv) covers 691 distinct URLs across Mar
 - Replaced a redirect with the direct SPDX 2.3.1 page and used the accessible English UK version of Microsoft Learn’s circuit breaker guidance. Retrieval establishes access at review time. It does not establish support for every sentence.
 - Matched 3,309 register entries against file paths, line numbers and section or function names. Verified coverage of every second-level lesson and lab heading. A register entry can cover multiple technical statements.
 - Rendered all 289 pages locally with Markdown tables enabled. Checked 120 chapter and lab pairings in directory rows, both directions across part boundaries, all footer destinations and reachability from the course directory. The local preview does not simulate the final website theme, browser layout or mobile behavior.
+
+## How to trace an inline citation
+
+The [current citation register](quality/citation-checks.csv) pairs each of the 1,621 numbered citations with its chapter, section, statement, URL and a term to find on that page. Search for the term and read its surrounding paragraph or API entry. Numbers are local to each chapter. Unnumbered links to tutorials and downloads remain separate.
+
+The [placement review](quality/citation-review.csv) tracks all 3,907 numbered links in source revision 91febbf. Of those, 1,604 now have a narrower statement in the same section, 1,149 point to a source used elsewhere in the chapter and 1,154 are retained only as additional reading. The original number identifies the old reference, so several old placements can lead to one current statement. A change in placement does not by itself indicate an incorrect technical statement.
+
+The review used section registers, source text, API names and automated matching to identify relevant passages. The checker verifies citation placement and URLs against the register. A matching term alone cannot prove a technical assertion. The review does not certify every surrounding sentence, reproduce every configuration or validate a complete operational procedure. The numbered references support the behavior described immediately before each number. Exercise thresholds, simulated outcomes, approval gates and recovery sequences require separate evaluation in the intended environment.
 
 ## Claim review and runtime evidence
 

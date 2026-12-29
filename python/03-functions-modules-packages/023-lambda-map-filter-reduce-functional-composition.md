@@ -8,7 +8,9 @@ print(list(map(lambda name: name.strip(), [" Ada ", " Bo"])))
 
 Expected output is `['Ada', 'Bo']`.
 
-map produces an iterator. Compare a list comprehension. ([1][doc-1])
+map produces an iterator. Compare a list comprehension.
+
+The map function returns an iterator that applies a callable to input items. ([1][doc-1])
 
 ## Clean titles before counting words
 
@@ -36,9 +38,9 @@ The list consumes the two lazy iterators so you can inspect the intermediate res
 
 For a longer sequence of transformations, give individual steps names and test them separately.
 
-[Python reference](https://docs.python.org/3.12/howto/functional.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/024-decorators-functools-reusable-operational-instrumentation.md)
+The default line ending for print is a newline. ([1][doc-1])
 
-Sources [1][doc-1], [2][doc-2]
+[Python reference](https://docs.python.org/3.12/howto/functional.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/024-decorators-functools-reusable-operational-instrumentation.md)
 
 ## Optional engineering extension
 
@@ -60,8 +62,6 @@ assert converter(250) == 0.25
 
 This enables separation of policy decisions from file reading, network I/O and incident response.
 
-Sources [3][doc-3]
-
 ## 2. Lambda expressions
 A lambda creates an anonymous function limited to **one expression**:
 
@@ -72,7 +72,7 @@ assert severity_rank("critical") == 2
 
 Prefer `def` for reusable functions needing validation, annotations, documentation, multiple branches or debugging. Lambda closures follow the same lexical scope and late-binding rules as named functions.
 
-Sources [3][doc-3], [4][doc-4]
+A lambda expression creates an anonymous function. ([2][doc-2]) Binding a name inside a function normally makes it local to that block. ([3][doc-3])
 
 ## 3. map: transform each item
 ```python
@@ -81,7 +81,7 @@ seconds = map(lambda ms: ms / 1000, samples_ms)
 assert list(seconds) == [0.1, 0.25, 0.5]
 ```
 
-`map` is lazy in Python 3. Transformations occur during iteration, so errors may arise long after pipeline construction. Do not mistake `map` for parallel execution. ([1][doc-1])
+`map` is lazy in Python 3. Transformations occur during iteration, so errors may arise long after pipeline construction. Do not mistake `map` for parallel execution.
 
 ## 4. filter: retain matching items
 ```python
@@ -90,7 +90,9 @@ slow = filter(lambda event: event["latency_ms"] >= 250, events)
 assert list(slow) == [{"latency_ms": 420}]
 ```
 
-`filter` returns an iterator and does not copy the entire source. Validate events **before** evaluating predicates on untrusted fields. ([1][doc-1])
+`filter` returns an iterator and does not copy the entire source. Validate events **before** evaluating predicates on untrusted fields.
+
+The filter function returns an iterator over selected items. ([1][doc-1])
 
 ## 5. reduce: fold into one result
 ```python
@@ -104,7 +106,7 @@ Always consider an explicit initializer: `reduce` without one fails on empty inp
 
 Try `list(map(pow, [2, 3], [4]))`. The result is `[16]` because processing stops at the shortest iterable. To detect unequal lengths on Python 3.12, iterate over `zip(bases, powers, strict=True)` and consume it fully. With `filter(None, values)`, every false value disappears, including zero. To keep zero, test `value is not None` explicitly. In Python 3.12 pass the starting value to `reduce` as the third positional argument. It becomes the result for empty input. Without it an empty input raises `TypeError`.
 
-Sources [5][doc-5], [1][doc-1]
+The default zip iterator stops at the shortest input. ([1][doc-1]) The reduce function accumulates a result by applying a two-argument function. ([4][doc-4])
 
 ## 6. Comprehensions versus functional operators
 ```python
@@ -113,7 +115,7 @@ slow_seconds = [ms / 1000 for ms in latencies if ms >= 250]
 lazy_slow_seconds = (ms / 1000 for ms in latencies if ms >= 250)
 ```
 
-A list comprehension eagerly materializes results; a generator expression remains lazy. For ordinary Python transformations, comprehensions are often more readable than nested `map(filter(...))` calls. ([2][doc-2])
+A list comprehension eagerly materializes results; a generator expression remains lazy. For ordinary Python transformations, comprehensions are often more readable than nested `map(filter(...))` calls.
 
 ## 7. Composition and ordering
 A safe pipeline is **read → parse → validate → normalize → filter → aggregate → report**. The order matters: filtering malformed records before validation can silently conceal data-quality incidents.
@@ -132,8 +134,6 @@ assert double_then_increment(3) == 7
 
 This `compose` applies right-to-left, as in mathematical function composition. In operational code, an explicit sequence of named transformations is often easier to troubleshoot.
 
-Sources [3][doc-3], [2][doc-2]
-
 ## 8. Iterator lifetime and exhaustion
 ```python
 source = map(str, range(3))
@@ -141,15 +141,15 @@ assert list(source) == ["0", "1", "2"]
 assert list(source) == []  # already consumed
 ```
 
-Create a new pipeline for another pass. If a generator holds an open file, consume it within the file context. Do not use `itertools.tee` on an unbounded stream without considering its internal buffering. ([1][doc-1], [2][doc-2])
+Create a new pipeline for another pass. If a generator holds an open file, consume it within the file context. Do not use `itertools.tee` on an unbounded stream without considering its internal buffering.
 
 ## 9. Complexity and memory
-For n events, one map/filter pipeline is O(n) time with O(1) per-item auxiliary memory, excluding source buffering and aggregation. A dictionary of k services adds O(k) memory. Building a list of all events costs O(n) memory. Nested scans and repeated sorting can dominate performance. ([2][doc-2])
+For n events, one map/filter pipeline is O(n) time with O(1) per-item auxiliary memory, excluding source buffering and aggregation. A dictionary of k services adds O(k) memory. Building a list of all events costs O(n) memory. Nested scans and repeated sorting can dominate performance.
 
 ## 10. Correctness and numerical stability
 Reject `bool` for numeric latency even though `bool` subclasses `int`. Reject `NaN` and infinities using `math.isfinite`. Floating-point sums can accumulate error; `math.fsum` improves precision but needs iterable inputs, while incremental O(1) memory accumulation trades precision for bounded state. This lab reports counts and maximum latency, avoiding floating-point sum ambiguity.
 
-Sources [1][doc-1], [6][doc-6]
+The int constructor converts a valid integer string to a number. ([1][doc-1]) Empty containers and numeric zero are false in a Boolean context. ([5][doc-5])
 
 ## 11. SRE/DBRE use cases
 - Filter sanitized Elasticsearch slow-query events.
@@ -159,7 +159,7 @@ Sources [1][doc-1], [6][doc-6]
 - Aggregate synthetic Redis memory-pressure warnings.
 - Prepare deterministic dry-run reports for incident analysis.
 
-Sources [2][doc-2] · Product documentation [7][doc-7], [8][doc-8], [9][doc-9], [10][doc-10], [11][doc-11]
+Redis INFO can report memory and replication statistics. ([6][doc-6]) Additional replicas may increase search throughput depending on available resources. ([7][doc-7])
 
 ## 12. Troubleshooting
 | Symptom | Cause | Fix |
@@ -173,10 +173,10 @@ Sources [2][doc-2] · Product documentation [7][doc-7], [8][doc-8], [9][doc-9], 
 | Different output order | Unsorted aggregate keys | Sort final summary |
 | Incorrect numeric comparisons | Boolean/NaN input | Explicit strict validation |
 
-Sources [12][doc-12]
+TypeError can indicate an operation on an inappropriate type. ([8][doc-8])
 
 ## 13. Hands-on lab
-Complete [Chapter 023 — Functional SRE Telemetry Pipeline Lab](labs/023-functional-sre-telemetry-pipeline-lab.md). It implements a read-only JSONL pipeline with `map`, `filter`, `reduce`, generator iteration, CLI configuration, unit tests and failure injection. ([13][doc-13])
+Complete [Chapter 023 — Functional SRE Telemetry Pipeline Lab](labs/023-functional-sre-telemetry-pipeline-lab.md). It implements a read-only JSONL pipeline with `map`, `filter`, `reduce`, generator iteration, CLI configuration, unit tests and failure injection.
 
 ## 14. Acceptance and review
 - Explain eager versus lazy evaluation.
@@ -186,44 +186,42 @@ Complete [Chapter 023 — Functional SRE Telemetry Pipeline Lab](labs/023-functi
 - Produce deterministic, bounded-memory aggregation.
 - Run all lab tests locally before operational use.
 
-Sources [2][doc-2]
-
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [Built-in Functions][doc-1]
-2. Python 3.12 — [Functional Programming HOWTO][doc-2]
-3. Python 3.12 — [Expressions][doc-3]
-4. Python 3.12 — [Execution model][doc-4]
-5. Python 3.12 — [functools — Higher-order functions and operations on callable objects][doc-5]
-6. Python 3.12 — [Built-in Types][doc-6]
+2. Python 3.12 — [Expressions][doc-2]
+3. Python 3.12 — [Execution model][doc-3]
+4. Python 3.12 — [functools — Higher-order functions and operations on callable objects][doc-4]
+5. Python 3.12 — [Built-in Types][doc-5]
+6. Redis — [INFO][doc-6]
 7. Elastic — [Tune Elasticsearch for search speed][doc-7]
-8. PostgreSQL current — [PostgreSQL: Documentation: 19: F.34. pg\_stat\_statements — track statistics of SQL planning and execution][doc-8]
-9. Apache Kafka 4.1 — [Design][doc-9]
-10. Redis — [INFO][doc-10]
-11. Kubernetes — [Pod Lifecycle][doc-11]
-12. Python 3.12 — [Built-in Exceptions][doc-12]
-13. Python 3.12 — [unittest — Unit testing framework][doc-13]
+8. Python 3.12 — [Built-in Exceptions][doc-8]
 
 ### Additional reading for the chapter and lab
 
+9. Python 3.12 — [Functional Programming HOWTO][doc-9]
+10. PostgreSQL current — [PostgreSQL: Documentation: 19: F.34. pg\_stat\_statements — track statistics of SQL planning and execution][doc-10]
+11. Apache Kafka 4.1 — [Design][doc-11]
+12. Kubernetes — [Pod Lifecycle][doc-12]
+13. Python 3.12 — [unittest — Unit testing framework][doc-13]
 14. Python 3.12 — [json — JSON encoder and decoder][doc-14]
 15. Python 3.12 — [venv — Creation of virtual environments][doc-15]
 16. pip — [pip install - pip documentation v26.3.1][doc-16]
 
 [doc-1]: https://docs.python.org/3.12/library/functions.html
-[doc-2]: https://docs.python.org/3.12/howto/functional.html
-[doc-3]: https://docs.python.org/3.12/reference/expressions.html
-[doc-4]: https://docs.python.org/3.12/reference/executionmodel.html
-[doc-5]: https://docs.python.org/3.12/library/functools.html
-[doc-6]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-2]: https://docs.python.org/3.12/reference/expressions.html
+[doc-3]: https://docs.python.org/3.12/reference/executionmodel.html
+[doc-4]: https://docs.python.org/3.12/library/functools.html
+[doc-5]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-6]: https://redis.io/docs/latest/commands/info/
 [doc-7]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
-[doc-8]: https://www.postgresql.org/docs/current/pgstatstatements.html
-[doc-9]: https://kafka.apache.org/41/design/design/
-[doc-10]: https://redis.io/docs/latest/commands/info/
-[doc-11]: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
-[doc-12]: https://docs.python.org/3.12/library/exceptions.html
+[doc-8]: https://docs.python.org/3.12/library/exceptions.html
+[doc-9]: https://docs.python.org/3.12/howto/functional.html
+[doc-10]: https://www.postgresql.org/docs/current/pgstatstatements.html
+[doc-11]: https://kafka.apache.org/41/design/design/
+[doc-12]: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
 [doc-13]: https://docs.python.org/3.12/library/unittest.html
 [doc-14]: https://docs.python.org/3.12/library/json.html
 [doc-15]: https://docs.python.org/3.12/library/venv.html

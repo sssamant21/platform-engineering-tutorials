@@ -2,7 +2,7 @@
 
 Learn Python by building small programs, predicting their output and testing changes. Start with a reading log and finish with a [community library](12-enterprise-capstones/community-library/README.md) that can recover its records from a backup. No experience in systems administration is required.
 
-Each chapter has numbered links that open the documentation for a concept or procedure. Look under **Official references and further reading** for the publisher and page title. The additional reading covers related topics and lab tools. Sample thresholds, scores and fictional records belong to the exercises.
+Each numbered link opens the source for the sentence just before it. The quality report includes a searchable citation register with terms to find in each source. Look under **Official references and further reading** for the publisher and page title. The additional reading covers related topics and lab tools. Sample thresholds, scores and fictional records belong to the exercises.
 
 ## Choose a route
 

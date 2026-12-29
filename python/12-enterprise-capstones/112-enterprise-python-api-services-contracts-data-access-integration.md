@@ -31,7 +31,9 @@ Missing member
 ['reservation_id'] 32
 ```
 
-The ID changes each time. Check its presence and length instead of predicting the value. This function assumes a dictionary. A retry would create another ID, so a real reservation service needs a way to recognize the same request. ([1][doc-1], [2][doc-2])
+The ID changes each time. Check its presence and length instead of predicting the value. This function assumes a dictionary. A retry would create another ID, so a real reservation service needs a way to recognize the same request.
+
+uuid4 generates a random UUID. ([1][doc-1]) A dictionary’s get method supplies a default for a missing key without inserting it. ([2][doc-2])
 
 [Python reference · uuid](https://docs.python.org/3.12/library/uuid.html) · [Community library](community-library/README.md)
 
@@ -66,7 +68,7 @@ Clients -> Ingress/WAF/TLS -> Python API replicas
 
 **Ownership:** A transactional write to PostgreSQL is not automatically atomic with Elasticsearch indexing or Redis cache updates. Production integrations should use an outbox, CDC, replay/reconciliation and idempotent consumers where required. The offline simulator performs an in-memory sequential projection to illustrate behavior, **not distributed transaction guarantees**.
 
-Sources [3][doc-3], [4][doc-4], [5][doc-5]
+The outbox pattern stores the event and business update in one transaction. ([3][doc-3])
 
 ## 1. REST contracts and API versioning
 
@@ -84,59 +86,59 @@ Define resource-oriented routes such as `POST /v1/records`, `GET /v1/records/{id
 | Dependency unavailable/pool exhausted | 503 | Bounded retry if safe |
 | Rate limited | 429 | Honor `Retry-After` when supplied and apply bounded backoff |
 
-Sources [6][doc-6], [7][doc-7]
+A 429 response can include Retry-After. ([4][doc-4]) Retry-After can specify a date or a delay in seconds. ([5][doc-5])
 
 ## 2. Validation and error handling
 
-Validate path IDs, field types, length limits, numeric bounds, Unicode/control characters, query parameters and body size **before** calling adapters. Treat `bool` separately from `int` in Python. Never concatenate untrusted SQL; use parameterized queries. Limit search query complexity, pagination depth and output size. Return stable machine-readable errors without leaking credentials, SQL statements or stack traces. ([6][doc-6], [2][doc-2])
+Validate path IDs, field types, length limits, numeric bounds, Unicode/control characters, query parameters and body size **before** calling adapters. Treat `bool` separately from `int` in Python. Never concatenate untrusted SQL; use parameterized queries. Limit search query complexity, pagination depth and output size. Return stable machine-readable errors without leaking credentials, SQL statements or stack traces.
+
+Empty containers and numeric zero are false in a Boolean context. ([2][doc-2])
 
 ## 3. Authentication, authorization and tenancy
 
-For JWT access tokens, validate issuer, audience, signature, expiration, scopes and tenant context using reviewed OIDC/OAuth2 libraries and trusted JWKS; rotate signing keys. Apply authorization at the service/domain boundary, not only in a gateway. Enforce row-level or tenant filters consistently across PostgreSQL, Elasticsearch, MongoDB and Redis. Audit privileged writes with trace/request IDs and privacy-safe fields. ([8][doc-8], [9][doc-9])
+For JWT access tokens, validate issuer, audience, signature, expiration, scopes and tenant context using reviewed OIDC/OAuth2 libraries and trusted JWKS; rotate signing keys. Apply authorization at the service/domain boundary, not only in a gateway. Enforce row-level or tenant filters consistently across PostgreSQL, Elasticsearch, MongoDB and Redis. Audit privileged writes with trace/request IDs and privacy-safe fields.
 
 **Lab limitation:** `role="reader"/"writer"` is a teaching-only authorization switch; it is not authentication, token verification, tenancy isolation or a secure identity implementation.
 
 ## 4. PostgreSQL adapter and transactions
 
-Use a reviewed driver (`psycopg` or `asyncpg` as appropriate), prepared/parameterized statements, schema migrations, transactions, isolation levels, optimistic concurrency and a connection pool. Budget total connections as `replicas × max_pool_size + workers + admin reserve`; configure pool acquisition, statement and transaction timeouts. Avoid holding transactions open across remote calls. Use a transactional outbox for durable cross-system event propagation. ([4][doc-4], [11][doc-11])
+Use a reviewed driver (`psycopg` or `asyncpg` as appropriate), prepared/parameterized statements, schema migrations, transactions, isolation levels, optimistic concurrency and a connection pool. Budget total connections as `replicas × max_pool_size + workers + admin reserve`; configure pool acquisition, statement and transaction timeouts. Avoid holding transactions open across remote calls. Use a transactional outbox for durable cross-system event propagation.
 
 The offline `MemoryPostgres` adapter models a bounded pool and revision-based optimistic updates; it does not provide ACID guarantees, SQL execution, crash recovery or concurrency safety.
 
-Sources [10][doc-10]
+The max_connections setting limits concurrent database connections. ([6][doc-6])
 
 ## 5. Elasticsearch/OpenSearch adapter
 
 Index denormalized search projections with versioned mappings and aliases. Query with explicit filters, bounded `size`, source filtering, request timeout and `search_after` for deep pagination. Handle partial results and retryable rejections with capped backoff/jitter; monitor shard fanout, query/fetch latency, disk IOPS and threadpool rejections. Do not use search results as proof of transactional consistency. The offline `MemorySearch` adapter supports bounded substring search only.
 
-Sources [12][doc-12], [13][doc-13] · Product documentation [14][doc-14], [15][doc-15], [16][doc-16]
+The search_after parameter uses sort values from the previous page. ([7][doc-7])
 
 ## 6. MongoDB adapter
 
 Define collection schemas, indexes, tenant boundaries, retryable write semantics, read/write concerns, pool limits and driver timeouts. Understand replica elections, oplog and consistency. Use document validation and reject unexpected fields. The offline `MemoryMongo` adapter stores bounded JSON-like documents only; it does not simulate real MongoDB query semantics, transactions or replication.
 
-Sources [17][doc-17] · Product documentation [18][doc-18]
+A MongoDB write is atomic at the single-document level. ([8][doc-8])
 
 ## 7. Redis adapter
 
 Use cache-aside with bounded TTL, namespaced keys, invalidation on updates, stampede prevention and clear failure policies. Monitor cache hit ratio, memory/evictions, hot keys and origin database pressure. Never assume cache persistence or atomicity matches PostgreSQL. The offline `MemoryRedis` adapter implements deterministic TTL and defensive copies but no real Redis server.
 
-Sources [5][doc-5] · Product documentation [19][doc-19], [20][doc-20]
+Redis provides a Python client for running Redis commands. ([9][doc-9]) The eviction policy controls how Redis handles its memory limit. ([10][doc-10])
 
 ## 8. Timeouts, retries and idempotency
 
 Use an end-to-end deadline encompassing pool acquisition, connect, query, serialization and any retries. Propagate cancellation and cap retry amplification. Retry only operations known to be safe or protected by server-side idempotency keys and durable deduplication. For uncertain writes, verify the commit outcome; do not blindly replay. The offline API requires an idempotency key on POST and prevents reuse with a different request fingerprint. Production deduplication must be durable and atomic across replicas.
 
-Sources [21][doc-21], [6][doc-6], [3][doc-3]
-
 ## 9. Observability and reliability
 
 Instrument HTTP request count, error rate, duration histograms, inflight requests, pool wait, backend timeout/error classification, cache hit ratio, search rejections and transaction conflicts. Use OTel spans across API/adapters, W3C context propagation and redacted structured logs. Apply RED for requests and USE for resources; define SLO eligible events and burn-rate alerts. Avoid per-user or per-request Prometheus labels. The offline `Telemetry` class counts requests and 5xx and reports a simple sample percentile; it does not export Prometheus/OTLP.
 
-Sources [22][doc-22], [23][doc-23], [24][doc-24] · Product documentation [25][doc-25], [26][doc-26]
+A trace consists of spans describing related operations. ([11][doc-11]) An SLO leaves an error budget for events that miss the target. ([12][doc-12])
 
 ## 10. Production incident troubleshooting
 
-**PostgreSQL pool exhaustion:** inspect pool wait, active sessions, locks, slow SQL and aggregate replica pools; shed load before scaling replicas. ([11][doc-11], [28][doc-28])
+**PostgreSQL pool exhaustion:** inspect pool wait, active sessions, locks, slow SQL and aggregate replica pools; shed load before scaling replicas.
 
 **Elasticsearch 429/search slowness:** inspect threadpool rejections, shard fanout, page size, disk latency and fetch phase; narrow queries and apply bounded backoff. ()
 
@@ -150,52 +152,52 @@ Sources [22][doc-22], [23][doc-23], [24][doc-24] · Product documentation [25][d
 
 **Inconsistent search projection:** replay outbox/CDC, compare source revision and repair index alias safely.
 
-Sources [27][doc-27] · Product documentation [29][doc-29], [30][doc-30]
+A replica set elects a new primary when an election succeeds. ([13][doc-13]) Elasticsearch thread pools can queue work before execution. ([14][doc-14])
 
 ## 11. Lab and validation
 
 The [full lab](labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md) and [offline project](labs/112/README.md) provide typed request validation, stable error envelopes, role gates, optimistic revisions, idempotency, bounded pools, search, MongoDB documents, Redis TTL, timeouts, request telemetry, automated tests and guided incidents.
 
-**Security/validation boundary:** No HTTP server, real credentials, JWT verification, actual DB drivers, TLS, production network, durable transaction, real exporter or live writes are included. CI, security review and staging integrations remain pending. ([31][doc-31], [6][doc-6])
+**Security/validation boundary:** No HTTP server, real credentials, JWT verification, actual DB drivers, TLS, production network, durable transaction, real exporter or live writes are included. CI, security review and staging integrations remain pending.
 
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [uuid — UUID objects according to RFC 4122][doc-1]
 2. Python 3.12 — [Built-in Types][doc-2]
 3. AWS — [Transactional outbox pattern - AWS Prescriptive Guidance][doc-3]
-4. PostgreSQL current — [Transaction Isolation][doc-4]
-5. Redis — [EXPIRE][doc-5]
-6. RFC Editor — [RFC 9110: HTTP Semantics][doc-6]
-7. RFC Editor — [RFC 6585 · Additional HTTP status codes][doc-7]
-8. OWASP — [Authorization - OWASP Cheat Sheet Series][doc-8]
-9. IETF — [RFC 8725 · JSON Web Token Best Current Practices][doc-9]
-10. PostgreSQL current — [PostgreSQL: Documentation: 19: INSERT][doc-10]
-11. PostgreSQL current — [Connections and Authentication][doc-11]
-12. Elastic — [Bulk index or delete documents][doc-12]
-13. OpenSearch — [Bulk API][doc-13]
-14. Elastic — [Run a search][doc-14]
-15. Elastic — [Paginate search results][doc-15]
-16. Elastic — [Elasticsearch Python client][doc-16]
-17. MongoDB — [Atomicity and Transactions - Database Manual - MongoDB Docs][doc-17]
-18. MongoDB — [Connection Pools - PyMongo Driver - MongoDB Docs][doc-18]
-19. Redis — [Key eviction][doc-19]
-20. Redis — [redis-py guide (Python)][doc-20]
-21. AWS Builders’ Library — [Timeouts, retries, and backoff with jitter][doc-21]
-22. OpenTelemetry — [Instrumentation][doc-22]
-23. Prometheus — [Histograms and summaries][doc-23]
-24. Google SRE — [Google SRE - Continuous Improvement To Get Reliability][doc-24]
-25. Prometheus — [Metric and label naming][doc-25]
-26. OpenTelemetry — [Traces][doc-26]
-27. Google SRE — [Google SRE - Root Cause Analysis for Probing Incident][doc-27]
-28. PostgreSQL current — [PostgreSQL: Documentation: 19: F.34. pg\_stat\_statements — track statistics of SQL planning and execution][doc-28]
-29. MongoDB — [Replica Set Elections - Database Manual - MongoDB Docs][doc-29]
-30. Elastic — [Thread pool settings][doc-30]
-31. Python 3.12 — [unittest — Unit testing framework][doc-31]
+4. RFC Editor — [RFC 6585 · Additional HTTP status codes][doc-4]
+5. RFC Editor — [RFC 9110: HTTP Semantics][doc-5]
+6. PostgreSQL current — [Connections and Authentication][doc-6]
+7. Elastic — [Paginate search results][doc-7]
+8. MongoDB — [Atomicity and Transactions - Database Manual - MongoDB Docs][doc-8]
+9. Redis — [redis-py guide (Python)][doc-9]
+10. Redis — [Key eviction][doc-10]
+11. OpenTelemetry — [Traces][doc-11]
+12. Google SRE — [Google SRE - Continuous Improvement To Get Reliability][doc-12]
+13. MongoDB — [Replica Set Elections - Database Manual - MongoDB Docs][doc-13]
+14. Elastic — [Thread pool settings][doc-14]
 
 ### Additional reading for the chapter and lab
 
+15. PostgreSQL current — [Transaction Isolation][doc-15]
+16. Redis — [EXPIRE][doc-16]
+17. OWASP — [Authorization - OWASP Cheat Sheet Series][doc-17]
+18. IETF — [RFC 8725 · JSON Web Token Best Current Practices][doc-18]
+19. PostgreSQL current — [PostgreSQL: Documentation: 19: INSERT][doc-19]
+20. Elastic — [Bulk index or delete documents][doc-20]
+21. OpenSearch — [Bulk API][doc-21]
+22. Elastic — [Run a search][doc-22]
+23. Elastic — [Elasticsearch Python client][doc-23]
+24. MongoDB — [Connection Pools - PyMongo Driver - MongoDB Docs][doc-24]
+25. AWS Builders’ Library — [Timeouts, retries, and backoff with jitter][doc-25]
+26. OpenTelemetry — [Instrumentation][doc-26]
+27. Prometheus — [Histograms and summaries][doc-27]
+28. Prometheus — [Metric and label naming][doc-28]
+29. Google SRE — [Google SRE - Root Cause Analysis for Probing Incident][doc-29]
+30. PostgreSQL current — [PostgreSQL: Documentation: 19: F.34. pg\_stat\_statements — track statistics of SQL planning and execution][doc-30]
+31. Python 3.12 — [unittest — Unit testing framework][doc-31]
 32. OWASP — [Input Validation - OWASP Cheat Sheet Series][doc-32]
 33. Google SRE — [Google SRE - Production Readiness Review: Engagement Insight][doc-33]
 34. GitHub — [Building and testing Python - GitHub Docs][doc-34]
@@ -204,33 +206,33 @@ Numbers in the text open the cited sources. Product links explain the tools used
 [doc-1]: https://docs.python.org/3.12/library/uuid.html
 [doc-2]: https://docs.python.org/3.12/library/stdtypes.html
 [doc-3]: https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html
-[doc-4]: https://www.postgresql.org/docs/current/transaction-iso.html
-[doc-5]: https://redis.io/docs/latest/commands/expire/
-[doc-6]: https://www.rfc-editor.org/rfc/rfc9110.html
-[doc-7]: https://www.rfc-editor.org/rfc/rfc6585.html
-[doc-8]: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
-[doc-9]: https://datatracker.ietf.org/doc/html/rfc8725
-[doc-10]: https://www.postgresql.org/docs/current/sql-insert.html
-[doc-11]: https://www.postgresql.org/docs/current/runtime-config-connection.html
-[doc-12]: https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-bulk
-[doc-13]: https://docs.opensearch.org/latest/api-reference/document-apis/bulk/
-[doc-14]: https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-search
-[doc-15]: https://www.elastic.co/docs/reference/elasticsearch/rest-apis/paginate-search-results
-[doc-16]: https://www.elastic.co/docs/reference/elasticsearch/clients/python
-[doc-17]: https://www.mongodb.com/docs/manual/core/write-operations-atomicity/
-[doc-18]: https://www.mongodb.com/docs/languages/python/pymongo-driver/current/connect/connection-options/connection-pools/
-[doc-19]: https://redis.io/docs/latest/develop/reference/eviction/
-[doc-20]: https://redis.io/docs/latest/develop/clients/redis-py/
-[doc-21]: https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/
-[doc-22]: https://opentelemetry.io/docs/languages/python/instrumentation/
-[doc-23]: https://prometheus.io/docs/practices/histograms/
-[doc-24]: https://sre.google/workbook/implementing-slos/
-[doc-25]: https://prometheus.io/docs/practices/naming/
-[doc-26]: https://opentelemetry.io/docs/concepts/signals/traces/
-[doc-27]: https://sre.google/workbook/incident-response/
-[doc-28]: https://www.postgresql.org/docs/current/pgstatstatements.html
-[doc-29]: https://www.mongodb.com/docs/manual/core/replica-set-elections/
-[doc-30]: https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings
+[doc-4]: https://www.rfc-editor.org/rfc/rfc6585.html
+[doc-5]: https://www.rfc-editor.org/rfc/rfc9110.html
+[doc-6]: https://www.postgresql.org/docs/current/runtime-config-connection.html
+[doc-7]: https://www.elastic.co/docs/reference/elasticsearch/rest-apis/paginate-search-results
+[doc-8]: https://www.mongodb.com/docs/manual/core/write-operations-atomicity/
+[doc-9]: https://redis.io/docs/latest/develop/clients/redis-py/
+[doc-10]: https://redis.io/docs/latest/develop/reference/eviction/
+[doc-11]: https://opentelemetry.io/docs/concepts/signals/traces/
+[doc-12]: https://sre.google/workbook/implementing-slos/
+[doc-13]: https://www.mongodb.com/docs/manual/core/replica-set-elections/
+[doc-14]: https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings
+[doc-15]: https://www.postgresql.org/docs/current/transaction-iso.html
+[doc-16]: https://redis.io/docs/latest/commands/expire/
+[doc-17]: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
+[doc-18]: https://datatracker.ietf.org/doc/html/rfc8725
+[doc-19]: https://www.postgresql.org/docs/current/sql-insert.html
+[doc-20]: https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-bulk
+[doc-21]: https://docs.opensearch.org/latest/api-reference/document-apis/bulk/
+[doc-22]: https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-search
+[doc-23]: https://www.elastic.co/docs/reference/elasticsearch/clients/python
+[doc-24]: https://www.mongodb.com/docs/languages/python/pymongo-driver/current/connect/connection-options/connection-pools/
+[doc-25]: https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/
+[doc-26]: https://opentelemetry.io/docs/languages/python/instrumentation/
+[doc-27]: https://prometheus.io/docs/practices/histograms/
+[doc-28]: https://prometheus.io/docs/practices/naming/
+[doc-29]: https://sre.google/workbook/incident-response/
+[doc-30]: https://www.postgresql.org/docs/current/pgstatstatements.html
 [doc-31]: https://docs.python.org/3.12/library/unittest.html
 [doc-32]: https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
 [doc-33]: https://sre.google/sre-book/evolving-sre-engagement-model/

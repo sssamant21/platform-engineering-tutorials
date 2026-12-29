@@ -18,7 +18,9 @@ print(Square(5).area)
 
 Expected output is `25`.
 
-The property derives area on access. Change side after construction. ([1][doc-1], [2][doc-2])
+The property derives area on access. Change side after construction.
+
+The dataclass decorator identifies fields through variable annotations. ([1][doc-1])
 
 ## Store facts and calculate a property
 
@@ -55,9 +57,9 @@ Read remaining like an attribute, without parentheses. replace constructs anothe
 
 Freezing prevents ordinary attribute assignment. A list stored inside a frozen object could still change. These fields contain integers, so that issue does not arise here.
 
-[Python reference](https://docs.python.org/3.12/library/dataclasses.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/037-magic-methods-dunder-protocols-operator-overloading.md)
+A property can route attribute access through a getter. ([2][doc-2])
 
-Sources [1][doc-1], [2][doc-2]
+[Python reference](https://docs.python.org/3.12/library/dataclasses.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/037-magic-methods-dunder-protocols-operator-overloading.md)
 
 ## Optional engineering extension
 
@@ -69,7 +71,7 @@ Use `@dataclass`, `field()`, `__post_init__`, `frozen=True`, `slots=True` (Pytho
 
 ## 1. Why object models matter
 
-Production diagnostics pass structured data across ingestion, policy, reporting and alerting boundaries. Mutable dictionaries make it easy to change units, thresholds or labels inadvertently. Dataclasses provide concise constructors, readable representations, value equality and optional immutability while keeping validation explicit. ([1][doc-1])
+Production diagnostics pass structured data across ingestion, policy, reporting and alerting boundaries. Mutable dictionaries make it easy to change units, thresholds or labels inadvertently. Dataclasses provide concise constructors, readable representations, value equality and optional immutability while keeping validation explicit.
 
 ```python
 from dataclasses import dataclass
@@ -98,7 +100,7 @@ class ProbeState:
 
 Avoid `observations=[]` or other shared mutable defaults. `default_factory` creates a new list for each instance.
 
-Sources [1][doc-1]
+A default factory can create a separate mutable value for each instance. ([1][doc-1])
 
 ## 3. `__post_init__` and frozen validation
 
@@ -118,7 +120,7 @@ class Thresholds:
             raise ValueError("thresholds must be ordered")
 ```
 
-With frozen dataclasses, use `object.__setattr__` only when essential for normalized derived fields during `__post_init__`; do not use it to bypass invariants later. ([1][doc-1])
+With frozen dataclasses, use `object.__setattr__` only when essential for normalized derived fields during `__post_init__`; do not use it to bypass invariants later.
 
 The generated initializer calls `__post_init__`. If you write your own initializer, call the validation yourself. `dataclasses.replace(before, pages_read=20)` constructs a new instance through its initializer, so the example checks the range again. Try `pages_read=81` for an 80-page book and expect `ValueError`. A `default_factory=list` gives each instance a fresh list.
 
@@ -136,7 +138,7 @@ class UnsafeSnapshot:
 
 Use tuples of immutable pairs or defensive copies. Avoid claiming that `frozen=True` protects secrets, thread safety or authorization.
 
-Sources [1][doc-1], [3][doc-3]
+Shallow copies retain references to nested objects. ([3][doc-3])
 
 ## 5. Properties and derived data
 
@@ -161,9 +163,7 @@ class ErrorStats:
         return self.errors / self.requests
 ```
 
-Validate `requests > 0` and `0 <= errors <= requests` before constructing a production-quality model. Properties with setters can enforce controlled mutation on non-frozen classes; choose immutability when a telemetry snapshot should never change. ([1][doc-1])
-
-Sources [2][doc-2]
+Validate `requests > 0` and `0 <= errors <= requests` before constructing a production-quality model. Properties with setters can enforce controlled mutation on non-frozen classes; choose immutability when a telemetry snapshot should never change.
 
 ## 6. Architecture
 
@@ -188,13 +188,11 @@ deterministic JSON report
 
 The lab uses immutable value objects for configuration and measurements and a mutable, bounded `SnapshotBuffer` with defensive tuple exposure. No live service connections are made.
 
-Sources [1][doc-1], [4][doc-4]
-
 ## 7. Object representation, equality and serialization
 
-`repr` is useful for debugging but must be sanitized. `dataclasses.asdict` recursively copies dataclass fields, which can unintentionally include credentials or large payloads. Prefer an explicit `to_public_dict()` method with an allowlist and a schema version. Generated equality compares the fields marked `compare=True` in declaration order and requires identical concrete types. Two different instances can compare equal. Use `is` to check identity. ([1][doc-1])
+`repr` is useful for debugging but must be sanitized. `dataclasses.asdict` recursively copies dataclass fields, which can unintentionally include credentials or large payloads. Prefer an explicit `to_public_dict()` method with an allowlist and a schema version. Generated equality compares the fields marked `compare=True` in declaration order and requires identical concrete types. Two different instances can compare equal. Use `is` to check identity.
 
-Sources [5][doc-5], [3][doc-3]
+Excluding a field from the generated representation does not remove the field. ([1][doc-1]) A deep copy recursively copies nested components, subject to type-specific behavior. ([3][doc-3])
 
 ## 8. SRE/DBRE use cases
 
@@ -208,7 +206,7 @@ Sources [5][doc-5], [3][doc-3]
 
 Units, timestamps, freshness, ownership and environment must be explicit in real production telemetry.
 
-Sources [1][doc-1] · Product documentation [6][doc-6], [7][doc-7], [8][doc-8], [9][doc-9], [10][doc-10]
+PostgreSQL reports backend state and waits through pg_stat_activity. ([4][doc-4]) Additional replicas may increase search throughput depending on available resources. ([5][doc-5])
 
 ## 9. Troubleshooting
 
@@ -223,7 +221,7 @@ Sources [1][doc-1] · Product documentation [6][doc-6], [7][doc-7], [8][doc-8], 
 | Invalid NaN accepted | Type hints not enforced | Runtime finite validation |
 | High memory use | Unbounded telemetry buffer | Bound retention and test it |
 
-Sources [1][doc-1], [11][doc-11]
+TypeError can indicate an operation on an inappropriate type. ([6][doc-6])
 
 ## 10. Production runbooks
 
@@ -235,34 +233,30 @@ Sources [1][doc-1], [11][doc-11]
 
 **Release and rollback:** run unit tests, pin Python/runtime dependencies, stage on synthetic fixtures, validate JSON consumers and preserve previous artifact.
 
-Sources [1][doc-1], [12][doc-12]
-
 ## 11. Hands-on and acceptance
 
 [Chapter 036 — Immutable SRE/DBRE Telemetry Object Models Lab](labs/036-immutable-sre-dbre-telemetry-object-models-lab.md) contains full source code, CLI, synthetic fixture, **32 automated tests**, failure injection and operational runbooks.
 
-Sources [13][doc-13]
-
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [dataclasses — Data Classes][doc-1]
 2. Python 3.12 — [Built-in Functions][doc-2]
 3. Python 3.12 — [copy — Shallow and deep copy operations][doc-3]
-4. Python 3.12 — [collections — Container datatypes][doc-4]
-5. Python 3.12 — [Data model][doc-5]
-6. Elastic — [Tune Elasticsearch for search speed][doc-6]
-7. PostgreSQL current — [The Cumulative Statistics System][doc-7]
-8. Apache Kafka 4.1 — [KafkaConsumer (clients 4.1.2 API)][doc-8]
-9. Redis — [INFO][doc-9]
-10. Kubernetes — [The Kubernetes API][doc-10]
-11. Python 3.12 — [Built-in Exceptions][doc-11]
-12. Python 3.12 — [logging — Logging facility for Python][doc-12]
-13. Python 3.12 — [unittest — Unit testing framework][doc-13]
+4. PostgreSQL current — [The Cumulative Statistics System][doc-4]
+5. Elastic — [Tune Elasticsearch for search speed][doc-5]
+6. Python 3.12 — [Built-in Exceptions][doc-6]
 
 ### Additional reading for the chapter and lab
 
+7. Python 3.12 — [collections — Container datatypes][doc-7]
+8. Python 3.12 — [Data model][doc-8]
+9. Apache Kafka 4.1 — [KafkaConsumer (clients 4.1.2 API)][doc-9]
+10. Redis — [INFO][doc-10]
+11. Kubernetes — [The Kubernetes API][doc-11]
+12. Python 3.12 — [logging — Logging facility for Python][doc-12]
+13. Python 3.12 — [unittest — Unit testing framework][doc-13]
 14. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-14]
 15. Python 3.12 — [json — JSON encoder and decoder][doc-15]
 16. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-16]
@@ -273,14 +267,14 @@ Numbers in the text open the cited sources. Product links explain the tools used
 [doc-1]: https://docs.python.org/3.12/library/dataclasses.html
 [doc-2]: https://docs.python.org/3.12/library/functions.html
 [doc-3]: https://docs.python.org/3.12/library/copy.html
-[doc-4]: https://docs.python.org/3.12/library/collections.html
-[doc-5]: https://docs.python.org/3.12/reference/datamodel.html
-[doc-6]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
-[doc-7]: https://www.postgresql.org/docs/current/monitoring-stats.html
-[doc-8]: https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html
-[doc-9]: https://redis.io/docs/latest/commands/info/
-[doc-10]: https://kubernetes.io/docs/concepts/overview/kubernetes-api/
-[doc-11]: https://docs.python.org/3.12/library/exceptions.html
+[doc-4]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-5]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-6]: https://docs.python.org/3.12/library/exceptions.html
+[doc-7]: https://docs.python.org/3.12/library/collections.html
+[doc-8]: https://docs.python.org/3.12/reference/datamodel.html
+[doc-9]: https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html
+[doc-10]: https://redis.io/docs/latest/commands/info/
+[doc-11]: https://kubernetes.io/docs/concepts/overview/kubernetes-api/
 [doc-12]: https://docs.python.org/3.12/library/logging.html
 [doc-13]: https://docs.python.org/3.12/library/unittest.html
 [doc-14]: https://docs.python.org/3.12/library/argparse.html

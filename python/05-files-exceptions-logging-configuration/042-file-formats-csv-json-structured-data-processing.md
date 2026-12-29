@@ -10,7 +10,9 @@ print(row[0], int(row[1]) + 1)
 
 Expected output is `Lee, Ana 5`.
 
-The comma inside quotes belongs to the name. Compare split(","). ([1][doc-1])
+The comma inside quotes belongs to the name. Compare split(",").
+
+The default CSV reader returns strings and respects quoted delimiters. ([1][doc-1])
 
 ## Read a loan by column name
 
@@ -31,13 +33,13 @@ Expected output
 {"id": "BK-012", "title": "Birds, Volume 1", "due": "2024-02-28"}
 ```
 
-The date is still text. Replace the last line with `print(loan["title"])`. Check that the comma survives. For files, open with `newline=""` so the CSV reader handles line endings. ([1][doc-1])
+The date is still text. Replace the last line with `print(loan["title"])`. Check that the comma survives. For files, open with `newline=""` so the CSV reader handles line endings.
+
+Open CSV files with newline set to the empty string. ([1][doc-1]) The dumps function serializes a Python object to JSON text. ([2][doc-2])
 
 [Python reference · csv](https://docs.python.org/3.12/library/csv.html) · [Loan report project](loan-report/README.md)
 
 [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/043-python-exceptions-custom-errors-resilient-failure-handling.md)
-
-Sources [2][doc-2]
 
 ## Optional engineering extension
 
@@ -49,13 +51,11 @@ Parse and validate CSV, JSON, and JSON Lines operational exports; enforce explic
 
 ## 1. Why formats matter in SRE/DBRE
 
-PostgreSQL query/replication exports, Elasticsearch slow-log extracts, Kafka consumer-lag snapshots, Kubernetes events and cloud cost reports frequently arrive as CSV or JSON. Correct parsing is an operational safety control: a malformed value, unknown unit, or silently dropped row can turn an incident report into misinformation. ([1][doc-1], [2][doc-2])
-
-Product documentation [3][doc-3]
+PostgreSQL query/replication exports, Elasticsearch slow-log extracts, Kafka consumer-lag snapshots, Kubernetes events and cloud cost reports frequently arrive as CSV or JSON. Correct parsing is an operational safety control: a malformed value, unknown unit, or silently dropped row can turn an incident report into misinformation.
 
 ## 2. CSV semantics
 
-Use `csv.DictReader` with `newline=""` and `encoding="utf-8-sig"` when accepting optional UTF-8 BOM. CSV has no intrinsic types: values arrive as strings and require explicit conversion. Check required headers, duplicates, extra columns, missing values and line counts. Never assume `split(",")` handles quoted commas. ([1][doc-1], [5][doc-5])
+Use `csv.DictReader` with `newline=""` and `encoding="utf-8-sig"` when accepting optional UTF-8 BOM. CSV has no intrinsic types: values arrive as strings and require explicit conversion. Check required headers, duplicates, extra columns, missing values and line counts. Never assume `split(",")` handles quoted commas.
 
 ```python
 import csv
@@ -67,11 +67,11 @@ with open("telemetry.csv", newline="", encoding="utf-8-sig") as source:
 
 A spreadsheet may interpret untrusted CSV cells as formulas. CSV quoting alone does not prevent this. For spreadsheet use, import untrusted columns explicitly as text and test the target application. This lab emits JSON.
 
-Sources [4][doc-4]
+Spreadsheet software can interpret CSV cells as formulas. ([3][doc-3])
 
 ## 3. JSON and JSONL
 
-`json.load` materializes an entire document. JSON Lines supports incremental processing of one object per line. Reject NaN/Infinity via `parse_constant`; Python's default decoder accepts them despite strict JSON forbidding them. Limit line sizes and file sizes, reject duplicate JSON keys when data integrity matters, and validate schema after parsing. ([2][doc-2], [6][doc-6])
+`json.load` materializes an entire document. JSON Lines supports incremental processing of one object per line. Reject NaN/Infinity via `parse_constant`; Python's default decoder accepts them despite strict JSON forbidding them. Limit line sizes and file sizes, reject duplicate JSON keys when data integrity matters, and validate schema after parsing.
 
 ```python
 def unique_pairs(pairs):
@@ -85,7 +85,7 @@ def unique_pairs(pairs):
 
 The telemetry format requires one object per nonblank line. Its reader requests at most 4,097 characters to detect a line longer than 4,096, including its line ending. CSV can contain newlines inside quoted fields. A CSV record number can therefore differ from the physical line number. The CSV example assumes a small, trusted file and imposes no overall file limit.
 
-Sources [7][doc-7]
+json.loads decodes a JSON document into Python values. ([2][doc-2])
 
 ## 4. Schema contracts
 
@@ -97,8 +97,6 @@ The lab normalizes each record to:
 
 Required keys must match exactly. Numeric values must be finite, nonnegative and not booleans. Valid kinds/units are PostgreSQL lag in seconds, Elasticsearch latency in milliseconds and Kafka lag in messages. Synthetic warning/critical thresholds are not universal SLO recommendations.
 
-Sources [2][doc-2], [8][doc-8]
-
 ## 5. Data quality gates
 
 - **Completeness:** reject missing columns, fields and empty required values.
@@ -107,8 +105,6 @@ Sources [2][doc-2], [8][doc-8]
 - **Consistency:** normalize CSV strings and JSON numeric types to one canonical model.
 - **Freshness:** real systems must verify observation timestamps and sampling gaps; the lab uses untimestamped synthetic records.
 - **Volume:** cap record sizes and output preview; do not load an entire export unnecessarily.
-
-Sources [1][doc-1], [2][doc-2]
 
 ## 6. Architecture
 
@@ -126,7 +122,7 @@ CSV / JSONL / bounded JSON
  deterministic JSON report
 ```
 
-A format adapter yields observations. A common classifier and report builder make behavior independent of input encoding. ([1][doc-1], [7][doc-7])
+A format adapter yields observations. A common classifier and report builder make behavior independent of input encoding.
 
 ## 7. Operational scenarios
 
@@ -138,7 +134,9 @@ A format adapter yields observations. A common classifier and report builder mak
 | Mixed source | Daily datastore inventory | Unit mismatch |
 | Spreadsheet CSV | Incident evidence | Formula injection on export |
 
-Sources [1][doc-1], [2][doc-2] · Product documentation [9][doc-9], [10][doc-10], [11][doc-11]
+Kafka exposes consumer lag metrics for monitoring. ([4][doc-4]) PostgreSQL reports backend state and waits through pg_stat_activity. ([5][doc-5])
+
+Additional replicas may increase search throughput depending on available resources. ([6][doc-6])
 
 ## 8. Troubleshooting
 
@@ -153,7 +151,7 @@ Sources [1][doc-1], [2][doc-2] · Product documentation [9][doc-9], [10][doc-10]
 | Truncated report | Output written before validation | Complete validation before publishing |
 | Sensitive fields leak | Unreviewed schema | Allowlist fields only |
 
-Sources [12][doc-12], [1][doc-1]
+DictReader uses the first row for field names when none are supplied. ([1][doc-1])
 
 ## 9. Production runbooks
 
@@ -161,40 +159,36 @@ Sources [12][doc-12], [1][doc-1]
 
 **Data quality incident:** preserve counts and rejected reasons without sensitive payloads; determine whether a bad sample is isolated or systematic; do not silently skip bad records.
 
-**Memory pressure:** inspect eager parsing and retained rows; use JSONL/CSV streaming, line-size limits, capped preview and bounded counters. ([1][doc-1])
+**Memory pressure:** inspect eager parsing and retained rows; use JSONL/CSV streaming, line-size limits, capped preview and bounded counters.
 
 **CSV formula risk:** ensure any future CSV export applies a reviewed spreadsheet-cell escaping policy, and test with leading `=`, `+`, `-`, `@` values.
 
 **Release:** run tests, review schema version, sample representative sanitized exports, pin dependency versions, and verify rollback.
 
-Sources [2][doc-2]
-
 ## 10. Hands-on lab
 
 [Chapter 042 — Structured SRE/DBRE Telemetry Ingestion Lab](labs/042-structured-sre-dbre-telemetry-ingestion-lab.md) provides executable Python, CSV/JSON/JSONL fixtures, automated tests, failure injection, CLI and production runbooks.
 
-Sources [13][doc-13]
-
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [csv — CSV File Reading and Writing][doc-1]
 2. Python 3.12 — [json — JSON encoder and decoder][doc-2]
-3. Kubernetes — [Pod Lifecycle][doc-3]
-4. Python 3.12 — [codecs — Codec registry and base classes][doc-4]
-5. OWASP — [CSV Injection][doc-5]
-6. RFC Editor — [RFC 8259: The JavaScript Object Notation (JSON) Data Interchange Format][doc-6]
-7. Python 3.12 — [io — Core tools for working with streams][doc-7]
-8. Python 3.12 — [math — Mathematical functions][doc-8]
-9. Elastic — [Tune Elasticsearch for search speed][doc-9]
-10. PostgreSQL current — [The Cumulative Statistics System][doc-10]
-11. Apache Kafka 4.1 — [Monitoring][doc-11]
-12. Python 3.12 — [Built-in Exceptions][doc-12]
-13. Python 3.12 — [unittest — Unit testing framework][doc-13]
+3. OWASP — [CSV Injection][doc-3]
+4. Apache Kafka 4.1 — [Monitoring][doc-4]
+5. PostgreSQL current — [The Cumulative Statistics System][doc-5]
+6. Elastic — [Tune Elasticsearch for search speed][doc-6]
 
 ### Additional reading for the chapter and lab
 
+7. Kubernetes — [Pod Lifecycle][doc-7]
+8. Python 3.12 — [codecs — Codec registry and base classes][doc-8]
+9. RFC Editor — [RFC 8259: The JavaScript Object Notation (JSON) Data Interchange Format][doc-9]
+10. Python 3.12 — [io — Core tools for working with streams][doc-10]
+11. Python 3.12 — [math — Mathematical functions][doc-11]
+12. Python 3.12 — [Built-in Exceptions][doc-12]
+13. Python 3.12 — [unittest — Unit testing framework][doc-13]
 14. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-14]
 15. Python 3.12 — [sys — System-specific parameters and functions][doc-15]
 16. Python 3.12 — [venv — Creation of virtual environments][doc-16]
@@ -202,15 +196,15 @@ Numbers in the text open the cited sources. Product links explain the tools used
 
 [doc-1]: https://docs.python.org/3.12/library/csv.html
 [doc-2]: https://docs.python.org/3.12/library/json.html
-[doc-3]: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
-[doc-4]: https://docs.python.org/3.12/library/codecs.html
-[doc-5]: https://owasp.org/www-community/attacks/CSV_Injection
-[doc-6]: https://www.rfc-editor.org/rfc/rfc8259
-[doc-7]: https://docs.python.org/3.12/library/io.html
-[doc-8]: https://docs.python.org/3.12/library/math.html
-[doc-9]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
-[doc-10]: https://www.postgresql.org/docs/current/monitoring-stats.html
-[doc-11]: https://kafka.apache.org/41/operations/monitoring/
+[doc-3]: https://owasp.org/www-community/attacks/CSV_Injection
+[doc-4]: https://kafka.apache.org/41/operations/monitoring/
+[doc-5]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-6]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-7]: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
+[doc-8]: https://docs.python.org/3.12/library/codecs.html
+[doc-9]: https://www.rfc-editor.org/rfc/rfc8259
+[doc-10]: https://docs.python.org/3.12/library/io.html
+[doc-11]: https://docs.python.org/3.12/library/math.html
 [doc-12]: https://docs.python.org/3.12/library/exceptions.html
 [doc-13]: https://docs.python.org/3.12/library/unittest.html
 [doc-14]: https://docs.python.org/3.12/library/argparse.html

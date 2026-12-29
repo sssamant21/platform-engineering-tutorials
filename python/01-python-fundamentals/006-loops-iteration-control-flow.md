@@ -11,7 +11,9 @@ print(total)
 
 Expected output is `50`.
 
-The total survives each iteration. Predict the result for an empty list. ([1][doc-1], [2][doc-2])
+The total survives each iteration. Predict the result for an empty list.
+
+A for loop visits the items of its iterable in iteration order. ([1][doc-1])
 
 ## Trace a running total
 
@@ -36,19 +38,15 @@ The final line is `Total 20`. Here `total += pages` adds the current count to th
 
 [Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/library/functions.html) · [Next chapter](007-strings-text-processing.md)
 
-Sources [1][doc-1], [2][doc-2]
-
 ## Optional extension
 
 **Part 01 — Python Fundamentals | Python 3.10+ | Estimated time: 75–100 minutes**
-
-Sources [3][doc-3], [4][doc-4]
 
 ## Learning objectives
 Use `for` and `while` loops, `range()`, `enumerate()`, `zip()`, `break`, `continue`, and loop `else`; distinguish iterables from iterators; avoid infinite loops; and implement bounded, testable checks across a collection.
 
 ## 1. Why use loops?
-A loop can process every book in a collection or every line in a file. Loops enable consistent checks without duplicating code. Avoid unbounded retries and accidental API overload. ([5][doc-5])
+A loop can process every book in a collection or every line in a file. Loops enable consistent checks without duplicating code. Avoid unbounded retries and accidental API overload.
 
 ## 2. The `for` loop
 ```python
@@ -56,7 +54,7 @@ nodes = ["node-a", "node-b", "node-c"]
 for node in nodes:
     print(f"Checking {node}")
 ```
-A `for` loop asks an iterable for an iterator and consumes items until exhaustion. Dictionaries iterate over keys by default; use `.items()` for key-value pairs. ([5][doc-5], [6][doc-6])
+A `for` loop asks an iterable for an iterator and consumes items until exhaustion. Dictionaries iterate over keys by default; use `.items()` for key-value pairs.
 
 ```python
 metrics = {"node-a": 45, "node-b": 92}
@@ -75,7 +73,9 @@ for position, node in enumerate(["a", "b"], start=1):
 for node, latency in zip(["a", "b"], [30, 70], strict=True):
     print(node, latency)
 ```
-`range(1, 4)` yields 1, 2, 3. `enumerate` gives index/item pairs. `zip(..., strict=True)` (Python 3.10+) raises ValueError when iteration reaches a length mismatch. Stopping early can leave the mismatch undetected. ([7][doc-7], [8][doc-8])
+`range(1, 4)` yields 1, 2, 3. `enumerate` gives index/item pairs. `zip(..., strict=True)` (Python 3.10+) raises ValueError when iteration reaches a length mismatch. Stopping early can leave the mismatch undetected.
+
+The start argument of enumerate sets its initial count. ([2][doc-2]) A positive-step range excludes its stop value. ([3][doc-3])
 
 ## 4. `while` loops and bounded retries
 ```python
@@ -85,7 +85,9 @@ while attempt < max_attempts:
     attempt += 1
     print(f"Attempt {attempt}/{max_attempts}")
 ```
-In real network retries, also enforce per-request timeouts, total deadlines, exponential backoff with jitter, and idempotency; never retry every error indefinitely. ([5][doc-5])
+In real network retries, also enforce per-request timeouts, total deadlines, exponential backoff with jitter, and idempotency; never retry every error indefinitely.
+
+A while loop repeats while its condition remains true. ([4][doc-4])
 
 ## 5. `break`, `continue`, and loop `else`
 ```python
@@ -98,7 +100,9 @@ for code in [503, 200, 200]:
 else:
     print("no success found")
 ```
-Loop `else` runs only if the loop finishes normally, without `break`. It is not the same as `if/else`. ([5][doc-5])
+Loop `else` runs only if the loop finishes normally, without `break`. It is not the same as `if/else`.
+
+An if statement runs the first suite whose condition is true. ([4][doc-4])
 
 ## 6. Nested loops and complexity
 ```python
@@ -108,7 +112,7 @@ for namespace in namespaces:
     for service in services:
         print(namespace, service)
 ```
-Two nested loops may process the product of their input sizes. For large fleets, use pagination, rate limiting, bounded concurrency, and backpressure. ([5][doc-5])
+Two nested loops may process the product of their input sizes. For large fleets, use pagination, rate limiting, bounded concurrency, and backpressure.
 
 ## 7. Iterators and generators
 ```python
@@ -121,7 +125,9 @@ def batches(items: list[str], size: int):
 for batch in batches(["a", "b", "c"], 2):
     print(batch)
 ```
-Calling this generator function creates an iterator. The size check runs when you start consuming it. Generators yield results incrementally. They help avoid materializing every intermediate item, though the input list above is already in memory. ([9][doc-9], [2][doc-2])
+Calling this generator function creates an iterator. The size check runs when you start consuming it. Generators yield results incrementally. They help avoid materializing every intermediate item, though the input list above is already in memory.
+
+A generator expression produces an iterator that evaluates its elements lazily. ([5][doc-5])
 
 ## 8. Classify a fleet with prevalidated data
 ```python
@@ -136,7 +142,7 @@ fleet = {"node-a": 40, "node-b": 80, "node-c": 95}
 for name, cpu in fleet.items():
     print(f"{name}: {status(cpu)}")
 ```
-Validate data before classification; missing or non-finite telemetry should not be reported healthy. ([6][doc-6], [5][doc-5])
+Validate data before classification; missing or non-finite telemetry should not be reported healthy.
 
 ## 9. Troubleshooting
 | Symptom | Cause | Fix |
@@ -149,12 +155,14 @@ Validate data before classification; missing or non-finite telemetry should not 
 | Slow fleet scan | Serial network calls | Add timeouts, batching and controlled concurrency |
 | Empty input ignored | No validation | Handle empty fleet explicitly |
 
-Sources [10][doc-10], [7][doc-7]
+The default zip iterator stops at the shortest input. ([2][doc-2])
 
 ## 10. Lab and acceptance
 Complete [Chapter 006 — Multi-Node Health Check Lab](labs/006-multi-node-health-check-lab.md). The lab processes a local JSON fixture, handles invalid/missing metrics, emits a summary and has unit tests. It makes no live network calls.
 
-Acceptance: 11 unit tests pass; invalid metrics are unknown; nodes are processed in deterministic order; exit codes reflect fleet health. ([11][doc-11], [12][doc-12])
+Acceptance: 11 unit tests pass; invalid metrics are unknown; nodes are processed in deterministic order; exit codes reflect fleet health.
+
+By default, invalid command-line arguments cause the parser to exit with status 2. ([6][doc-6])
 
 ## 11. Exercises
 1. Change thresholds to 70/90 and update tests.
@@ -165,38 +173,38 @@ Acceptance: 11 unit tests pass; invalid metrics are unknown; nodes are processed
 
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [More Control Flow Tools][doc-1]
-2. Python 3.12 — [Simple statements][doc-2]
-3. Python 3.12 — [Using the Python Interpreter][doc-3]
-4. Python Developer’s Guide — [Status of Python versions][doc-4]
-5. Python 3.12 — [Compound statements][doc-5]
-6. Python 3.12 — [Built-in Types · mapping-types-dict][doc-6]
-7. Python 3.12 — [Built-in Functions][doc-7]
-8. Python 3.12 — [Built-in Types][doc-8]
-9. Python 3.12 — [Expressions][doc-9]
-10. Python 3.12 — [Built-in Exceptions][doc-10]
-11. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-11]
-12. Python 3.12 — [unittest — Unit testing framework][doc-12]
+2. Python 3.12 — [Built-in Functions][doc-2]
+3. Python 3.12 — [Built-in Types][doc-3]
+4. Python 3.12 — [Compound statements][doc-4]
+5. Python 3.12 — [Expressions][doc-5]
+6. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-6]
 
 ### Additional reading for the chapter and lab
 
+7. Python 3.12 — [Simple statements][doc-7]
+8. Python 3.12 — [Using the Python Interpreter][doc-8]
+9. Python Developer’s Guide — [Status of Python versions][doc-9]
+10. Python 3.12 — [Built-in Types · mapping-types-dict][doc-10]
+11. Python 3.12 — [Built-in Exceptions][doc-11]
+12. Python 3.12 — [unittest — Unit testing framework][doc-12]
 13. Python 3.12 — [json — JSON encoder and decoder][doc-13]
 14. Python 3.12 — [py\_compile — Compile Python source files][doc-14]
 15. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-15]
 
 [doc-1]: https://docs.python.org/3.12/tutorial/controlflow.html
-[doc-2]: https://docs.python.org/3.12/reference/simple_stmts.html
-[doc-3]: https://docs.python.org/3.12/tutorial/interpreter.html
-[doc-4]: https://devguide.python.org/versions/
-[doc-5]: https://docs.python.org/3.12/reference/compound_stmts.html
-[doc-6]: https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict
-[doc-7]: https://docs.python.org/3.12/library/functions.html
-[doc-8]: https://docs.python.org/3.12/library/stdtypes.html
-[doc-9]: https://docs.python.org/3.12/reference/expressions.html
-[doc-10]: https://docs.python.org/3.12/library/exceptions.html
-[doc-11]: https://docs.python.org/3.12/library/argparse.html
+[doc-2]: https://docs.python.org/3.12/library/functions.html
+[doc-3]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-4]: https://docs.python.org/3.12/reference/compound_stmts.html
+[doc-5]: https://docs.python.org/3.12/reference/expressions.html
+[doc-6]: https://docs.python.org/3.12/library/argparse.html
+[doc-7]: https://docs.python.org/3.12/reference/simple_stmts.html
+[doc-8]: https://docs.python.org/3.12/tutorial/interpreter.html
+[doc-9]: https://devguide.python.org/versions/
+[doc-10]: https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict
+[doc-11]: https://docs.python.org/3.12/library/exceptions.html
 [doc-12]: https://docs.python.org/3.12/library/unittest.html
 [doc-13]: https://docs.python.org/3.12/library/json.html
 [doc-14]: https://docs.python.org/3.12/library/py_compile.html

@@ -11,13 +11,15 @@ print(captured.records[0].getMessage())
 
 Expected output is `empty book`.
 
-Check the severity as well as the message. ([1][doc-1], [2][doc-2])
+Check the severity as well as the message.
+
+The assertLogs context captures matching log records at or above its configured level. ([1][doc-1]) Repeated getLogger calls with the same name return the same logger. ([2][doc-2])
 
 ## Test a useful log message
 
 A warning should explain an empty list without including the reader’s name or titles. Capture the record and check its level and wording.
 
-Save this block as `test_example.py`. Run `python -m pytest -q test_example.py` after the [one-time setup](reading-goal/README.md). ([3][doc-3])
+Save this block as `test_example.py`. Run `python -m pytest -q test_example.py` after the [one-time setup](reading-goal/README.md).
 
 ```python
 import logging
@@ -34,6 +36,8 @@ def test_empty_list(caplog):
 
 Expect one pass. Replace the empty list with a title. The warning disappears. Write a separate test for that case using `assert not caplog.records` in an isolated test. Avoid matching timestamps or console colors.
 
+The caplog fixture captures log records. ([3][doc-3])
+
 [Reference for this lesson](https://docs.pytest.org/en/stable/how-to/logging.html) · [Reading goal project](reading-goal/README.md)
 
 [Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/068-python-static-analysis-linting-code-quality-automation.md)
@@ -46,35 +50,32 @@ Expect one pass. Replace the empty list with a title. The warning disappears. Wr
 Design secure structured JSON logs, logging handlers and propagation policies; carry correlation and trace context across async tasks and threads; prevent sensitive-data leaks; validate metric label cardinality and span semantics; and test SRE/DBRE observability end to end.
 
 ## 1. The three observability signals
-Logs are discrete events; metrics are aggregated measurements and alert inputs; traces represent a request's operation sequence and duration. They complement each other: a critical Kafka consumer-lag alert should link to a request correlation ID, an error log, and a trace when available. This chapter implements **local test doubles**, not an OpenTelemetry exporter or production telemetry backend. ([2][doc-2], [4][doc-4])
+Logs are discrete events; metrics are aggregated measurements and alert inputs; traces represent a request's operation sequence and duration. They complement each other: a critical Kafka consumer-lag alert should link to a request correlation ID, an error log, and a trace when available. This chapter implements **local test doubles**, not an OpenTelemetry exporter or production telemetry backend.
 
 ## 2. Structured JSON logging
 Python's `logging` provides loggers, levels, filters, formatters and handlers. Use a single JSON object per line, consistent event names, UTC timestamps, stable severity and a small set of validated fields. Emit event codes rather than arbitrary exception text or untrusted payloads. The lab deliberately does **not** call `record.getMessage()`, because interpolated arguments can leak secrets.
 
-Sources [2][doc-2], [5][doc-5]
 
 ### Logger propagation and handlers
 A named logger normally propagates to its ancestors. Adding handlers to both the child and root can duplicate events. The lab creates a fresh non-propagating logger with one `StreamHandler`. In production, configure handlers centrally, prevent double emission, and use a `QueueHandler`/`QueueListener` for high-volume or latency-sensitive logging. Never share mutable handler state across tests.
 
-Sources [2][doc-2], [6][doc-6]
+QueueHandler sends log records to a queue. ([4][doc-4]) A stream handler writes log records to a stream. ([2][doc-2])
 
 ## 3. Redaction and data minimization
-Do not log credentials, bearer tokens, cookies, SQL bind values, customer payloads or arbitrary exception messages. A key-name scrubber is defense-in-depth, **not** a complete secret detector. The safe approach is an allowlist of fields and event codes. Avoid logging raw request headers or free text; verify redaction with known canary secrets. Limit record sizes and retain logs only according to approved policies. ([2][doc-2], [5][doc-5])
+Do not log credentials, bearer tokens, cookies, SQL bind values, customer payloads or arbitrary exception messages. A key-name scrubber is defense-in-depth, **not** a complete secret detector. The safe approach is an allowlist of fields and event codes. Avoid logging raw request headers or free text; verify redaction with known canary secrets. Limit record sizes and retain logs only according to approved policies.
 
 ## 4. Correlation IDs and context propagation
 `contextvars.ContextVar` supports request-scoped state across asynchronous tasks. Use `set()` tokens and `reset()` in `finally` to prevent context leaks. Context propagates to tasks created with `asyncio.create_task`, but **does not automatically propagate to arbitrary executor threads**: use `contextvars.copy_context().run` explicitly. `asyncio.to_thread` copies the current context for you. Trace IDs are 32 lowercase hex digits and span IDs 16 lowercase hex digits in the synthetic lab. Both must be nonzero. Use synthetic IDs only. A valid format cannot guarantee that an identifier contains no confidential data.
 
-Sources [7][doc-7], [8][doc-8], [4][doc-4]
+The create_task function schedules a coroutine to run as a task. ([5][doc-5]) ContextVar stores a value for the current context. ([6][doc-6])
 
 ## 5. Metrics engineering
 The lab's in-memory `Metrics` records event counts and processing duration in nanoseconds. Production metrics should use counters, histograms and bounded label sets. Never label metrics with request IDs, user IDs or unbounded paths: this causes time-series cardinality explosions. Define stable units, exemplars where supported, recording rules and SLO-aligned alert thresholds.
 
-Sources [9][doc-9], [4][doc-4]
-
 ## 6. Trace and span testing
 A trace identifies a request; a span represents an operation. Tests should check trace/span identity, parent-child semantics when modeled, status and nonnegative duration. The lab emits a single synthetic `telemetry.process` span per request with a deterministic injected clock. This is not a full distributed tracing implementation. Production instrumentation should use an approved OpenTelemetry SDK and secure exporters, including sampling and collector backpressure controls.
 
-Sources [4][doc-4] · Product documentation [10][doc-10]
+An OpenTelemetry Collector pipeline receives, processes and exports telemetry. ([7][doc-7]) The tracing API defines how to create and end spans. ([8][doc-8])
 
 ## 7. SRE/DBRE architecture
 ```text
@@ -95,10 +96,12 @@ synthetic PostgreSQL / Elasticsearch / Kafka readings
 
 Thresholds are synthetic and must not be mistaken for production SLOs.
 
-Sources [2][doc-2], [4][doc-4] · Product documentation [11][doc-11], [12][doc-12], [13][doc-13]
+Kafka exposes consumer lag metrics for monitoring. ([9][doc-9]) PostgreSQL reports backend state and waits through pg_stat_activity. ([10][doc-10])
+
+Additional replicas may increase search throughput depending on available resources. ([11][doc-11])
 
 ## 8. Production reliability and failure modes
-Logging must not block critical operations indefinitely; design queue bounds, drop accounting and failure handling. Ensure instrumentation errors do not silently corrupt business outcomes. Use UTC timestamps and monotonic clocks for elapsed time. Sample verbose events; keep audit logs reliable and appropriately access-controlled. Track dropped telemetry, collector saturation, exporter errors and log ingestion lag. ([6][doc-6], [14][doc-14])
+Logging must not block critical operations indefinitely; design queue bounds, drop accounting and failure handling. Ensure instrumentation errors do not silently corrupt business outcomes. Use UTC timestamps and monotonic clocks for elapsed time. Sample verbose events; keep audit logs reliable and appropriately access-controlled. Track dropped telemetry, collector saturation, exporter errors and log ingestion lag.
 
 | Symptom | Root cause | Remediation |
 |---|---|---|
@@ -110,6 +113,8 @@ Logging must not block critical operations indefinitely; design queue bounds, dr
 | Trace duration negative | Wall-clock measurement | Use monotonic clock |
 | Missing spans | Instrumentation failure | Verify trace sink/exporter and sampling |
 | High logging latency | Synchronous output or backpressure | Bounded queue, monitor drops |
+
+RotatingFileHandler can rotate log files based on size. ([4][doc-4])
 
 ## 9. Production runbooks
 **Log duplication incident:** compare handler trees and propagation, apply centralized configuration, validate counts.
@@ -124,50 +129,46 @@ Logging must not block critical operations indefinitely; design queue bounds, dr
 
 **Rollback:** restore known-good instrumentation, rerun tests, verify alerts and record change approval.
 
-Sources [2][doc-2], [4][doc-4]
-
 ## 10. Lab and assessment
 [Chapter 067 — Structured Logging and Observability SRE/DBRE Lab](labs/067-structured-logging-observability-sre-dbre-lab.md) includes complete Python code, automated tests, failure injection, production runbooks and a 100-point assessment.
 
-Sources [1][doc-1], [2][doc-2]
-
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [unittest — Unit testing framework][doc-1]
 2. Python 3.12 — [logging — Logging facility for Python][doc-2]
 3. pytest — [How to manage logging][doc-3]
-4. OpenTelemetry — [Tracing API][doc-4]
-5. Python 3.12 — [json — JSON encoder and decoder][doc-5]
-6. Python 3.12 — [logging.handlers — Logging handlers][doc-6]
-7. Python 3.12 — [contextvars — Context Variables][doc-7]
-8. Python 3.12 — [Coroutines and Tasks][doc-8]
-9. Python 3.12 — [time — Time access and conversions][doc-9]
-10. OpenTelemetry — [Collector][doc-10]
+4. Python 3.12 — [logging.handlers — Logging handlers][doc-4]
+5. Python 3.12 — [Coroutines and Tasks][doc-5]
+6. Python 3.12 — [contextvars — Context Variables][doc-6]
+7. OpenTelemetry — [Collector][doc-7]
+8. OpenTelemetry — [Tracing API][doc-8]
+9. Apache Kafka 4.1 — [Monitoring][doc-9]
+10. PostgreSQL current — [The Cumulative Statistics System][doc-10]
 11. Elastic — [Tune Elasticsearch for search speed][doc-11]
-12. PostgreSQL current — [The Cumulative Statistics System][doc-12]
-13. Apache Kafka 4.1 — [Monitoring][doc-13]
-14. Python 3.12 — [logging — Logging facility for Python · logging.Handler.handleError][doc-14]
 
 ### Additional reading for the chapter and lab
 
+12. Python 3.12 — [json — JSON encoder and decoder][doc-12]
+13. Python 3.12 — [time — Time access and conversions][doc-13]
+14. Python 3.12 — [logging — Logging facility for Python · logging.Handler.handleError][doc-14]
 15. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-15]
 16. GitHub — [Secure use reference - GitHub Docs][doc-16]
 
 [doc-1]: https://docs.python.org/3.12/library/unittest.html
 [doc-2]: https://docs.python.org/3.12/library/logging.html
 [doc-3]: https://docs.pytest.org/en/stable/how-to/logging.html
-[doc-4]: https://opentelemetry.io/docs/specs/otel/trace/api/
-[doc-5]: https://docs.python.org/3.12/library/json.html
-[doc-6]: https://docs.python.org/3.12/library/logging.handlers.html
-[doc-7]: https://docs.python.org/3.12/library/contextvars.html
-[doc-8]: https://docs.python.org/3.12/library/asyncio-task.html
-[doc-9]: https://docs.python.org/3.12/library/time.html
-[doc-10]: https://opentelemetry.io/docs/collector/
+[doc-4]: https://docs.python.org/3.12/library/logging.handlers.html
+[doc-5]: https://docs.python.org/3.12/library/asyncio-task.html
+[doc-6]: https://docs.python.org/3.12/library/contextvars.html
+[doc-7]: https://opentelemetry.io/docs/collector/
+[doc-8]: https://opentelemetry.io/docs/specs/otel/trace/api/
+[doc-9]: https://kafka.apache.org/41/operations/monitoring/
+[doc-10]: https://www.postgresql.org/docs/current/monitoring-stats.html
 [doc-11]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
-[doc-12]: https://www.postgresql.org/docs/current/monitoring-stats.html
-[doc-13]: https://kafka.apache.org/41/operations/monitoring/
+[doc-12]: https://docs.python.org/3.12/library/json.html
+[doc-13]: https://docs.python.org/3.12/library/time.html
 [doc-14]: https://docs.python.org/3.12/library/logging.html#logging.Handler.handleError
 [doc-15]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
 [doc-16]: https://docs.github.com/en/actions/reference/security/secure-use

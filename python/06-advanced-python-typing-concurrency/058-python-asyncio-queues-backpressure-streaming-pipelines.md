@@ -17,7 +17,9 @@ asyncio.run(main())
 
 Expected output is `True letter`.
 
-A second put would wait for space. Try put_nowait before get and handle QueueFull. ([1][doc-1])
+A second put would wait for space. Try put_nowait before get and handle QueueFull.
+
+A positive maxsize bounds an asyncio queue. ([1][doc-1])
 
 ## Give a waiting producer room
 
@@ -50,13 +52,13 @@ Atlas
 Poems
 ```
 
-`get` frees a slot. `task_done` records completion. `join` waits for the unfinished count to reach zero. Change the capacity to two and predict the first line. The queue limits waiting items only. ([1][doc-1])
+`get` frees a slot. `task_done` records completion. `join` waits for the unfinished count to reach zero. Change the capacity to two and predict the first line. The queue limits waiting items only.
+
+The queue expects one task_done call per completed item. ([1][doc-1]) Awaiting asyncio.sleep suspends the current task so other tasks can run. ([2][doc-2])
 
 [Python reference · asyncio-queue](https://docs.python.org/3.12/library/asyncio-queue.html) · [Reading club project](reading-lists/README.md)
 
 [Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/059-python-advanced-asyncio-synchronization-resilient-concurrency.md)
-
-Sources [2][doc-2]
 
 ## Optional engineering extension
 
@@ -66,7 +68,7 @@ Sources [2][doc-2]
 Design producer–consumer systems with `asyncio.Queue`, bounded memory, cooperative backpressure, correct `task_done()` / `join()` accounting, task cancellation, structured concurrency and graceful shutdown. Build an offline SRE/DBRE telemetry pipeline with deterministic reports and explicit failure policies.
 
 ## 1. Why queues matter for operations
-An SRE poller may collect telemetry faster than a downstream analyzer or exporter can consume it. Without backpressure, the number of pending objects grows until the process exhausts memory. A bounded queue converts overload into producer waiting and makes capacity observable. Queue size is not a rate limit: set both concurrency and arrival-rate policies in production. ([1][doc-1])
+An SRE poller may collect telemetry faster than a downstream analyzer or exporter can consume it. Without backpressure, the number of pending objects grows until the process exhausts memory. A bounded queue converts overload into producer waiting and makes capacity observable. Queue size is not a rate limit: set both concurrency and arrival-rate policies in production.
 
 ## 2. Queue API and invariants
 ```python
@@ -84,35 +86,35 @@ async def main():
 
 asyncio.run(main())
 ```
-Calling `task_done()` too many times raises `ValueError`; calling it too few times makes `join()` hang. `join()` confirms acknowledgement, **not** successful processing: if a worker acknowledges failed work, your application must separately record that failure and avoid publishing a misleading success report. ([1][doc-1])
+Calling `task_done()` too many times raises `ValueError`; calling it too few times makes `join()` hang. `join()` confirms acknowledgement, **not** successful processing: if a worker acknowledges failed work, your application must separately record that failure and avoid publishing a misleading success report.
 
 ## 3. Producer and consumer
-A producer validates and enqueues immutable events. A consumer obtains events, processes them, records results and acknowledges every acquired item in a `finally` block. Keep the queue bounded and limit the number of consumer tasks. `asyncio.Queue` is designed for async tasks in one event loop; it is **not thread-safe** and must not be shared directly with OS threads. ([1][doc-1], [2][doc-2])
+A producer validates and enqueues immutable events. A consumer obtains events, processes them, records results and acknowledges every acquired item in a `finally` block. Keep the queue bounded and limit the number of consumer tasks. `asyncio.Queue` is designed for async tasks in one event loop; it is **not thread-safe** and must not be shared directly with OS threads.
 
 ## 4. Backpressure and fairness
 `await queue.put(item)` suspends the producer when the queue reaches `maxsize`. This bounds queued items, but not items currently being processed, input already loaded into memory or downstream buffers. The lab uses an in-memory list capped at 100 items; a true large-scale streaming adapter should ingest incrementally with bounded parsing, byte limits and a fixed worker pool.
 
-Sources [1][doc-1]
-
 ## 5. Structured concurrency with TaskGroup
 Python 3.11 `asyncio.TaskGroup` scopes worker tasks and requests cancellation of its other workers when a worker raises an exception other than `CancelledError`. The lab places producer activity inside the same TaskGroup scope; producer validation failures cause the group to cancel consumers and wait for cleanup. TaskGroup reports worker failures through `ExceptionGroup`. The lab does not emit a partial report when a failure occurs.
 
-Sources [2][doc-2]
+A TaskGroup waits for its tasks when the context exits. ([2][doc-2])
 
 ## 6. Graceful shutdown
 After producing all data, enqueue **one copy of a dedicated shutdown token per consumer**, await `queue.join()`, and let the TaskGroup wait for workers to exit. The lab uses a private singleton sentinel, compared with `is`. Every sentinel acquired by a worker is acknowledged. Do not enqueue shutdown tokens before producers finish. On error, rely on TaskGroup cancellation rather than attempting a normal sentinel drain of an incomplete pipeline.
 
-Sources [1][doc-1]
-
 ## 7. Cancellation and timeouts
-`asyncio.timeout` provides an overall operation deadline. On expiry, tasks are cancelled cooperatively and the outer scope raises `TimeoutError`. Avoid swallowing `CancelledError`. An async worker performing blocking synchronous I/O can still stall the loop. Use async drivers, per-request network timeouts and controlled shutdown budgets. ([2][doc-2], [3][doc-3])
+`asyncio.timeout` provides an overall operation deadline. On expiry, tasks are cancelled cooperatively and the outer scope raises `TimeoutError`. Avoid swallowing `CancelledError`. An async worker performing blocking synchronous I/O can still stall the loop. Use async drivers, per-request network timeouts and controlled shutdown budgets.
+
+An asyncio timeout context converts its cancellation into TimeoutError outside the context. ([2][doc-2]) In Python 3.12, CancelledError derives from BaseException. ([3][doc-3])
+
+A cancelled task can raise CancelledError at the next opportunity. ([2][doc-2])
 
 ## 8. Async queue lifecycle and Python versions
 Python 3.13 introduced `Queue.shutdown()`, including immediate shutdown semantics; these APIs are not available in Python 3.11. This lab deliberately uses portable sentinels for Python 3.11+. For `shutdown(immediate=True)`, understand that it can release `join()` even if work was not completed, so it must not be treated as proof of successful processing.
 
 The lab records queue depth immediately after each data item is added. It excludes shutdown tokens. This sampled peak can change with scheduling. Compare counts and sorted results across runs, and check the peak against the configured capacity separately. The input and output lists also consume memory. The lab limits the input to 100 events.
 
-Sources [4][doc-4], [1][doc-1]
+Python 3.13 added shutdown for asyncio queues. ([4][doc-4])
 
 ## 9. SRE/DBRE architecture
 ```text
@@ -135,10 +137,14 @@ synthetic PostgreSQL / Elasticsearch / Kafka readings
 
 All readings and thresholds are synthetic. The lab has no live infrastructure connections or writes.
 
-Sources [1][doc-1], [2][doc-2] · Product documentation [5][doc-5], [6][doc-6], [7][doc-7]
+Kafka exposes consumer lag metrics for monitoring. ([5][doc-5]) PostgreSQL reports backend state and waits through pg_stat_activity. ([6][doc-6])
+
+Additional replicas may increase search throughput depending on available resources. ([7][doc-7])
 
 ## 10. Production capacity planning
-Monitor queue depth, enqueue wait duration, oldest-item age, consumer utilization, processing rate, dropped/failed count and end-to-end latency. Use Little's Law as a sanity check for stable systems: average in-flight work ≈ arrival rate × average time in system. For example, 20 events/s with 0.25 s end-to-end latency implies roughly five events in the system on average. This does not determine safe burst capacity by itself. ([8][doc-8], [1][doc-1])
+Monitor queue depth, enqueue wait duration, oldest-item age, consumer utilization, processing rate, dropped/failed count and end-to-end latency. Use Little's Law as a sanity check for stable systems: average in-flight work ≈ arrival rate × average time in system. For example, 20 events/s with 0.25 s end-to-end latency implies roughly five events in the system on average. This does not determine safe burst capacity by itself.
+
+Little’s law relates long-run average occupancy, arrival rate and time in the system under its stated conditions. ([8][doc-8])
 
 ## 11. Troubleshooting
 | Symptom | Likely cause | Recovery |
@@ -152,12 +158,10 @@ Monitor queue depth, enqueue wait duration, oldest-item age, consumer utilizatio
 | Deadline exceeded | Slow consumer or blocking I/O | Inspect lag and enforce timeouts |
 | Incomplete shutdown | Missing sentinel | Send one token per consumer |
 
-Sources [1][doc-1], [3][doc-3]
-
 ## 12. Production runbooks
-**Queue saturation:** identify the slow stage, reduce intake, validate consumer health, adjust bounded concurrency and replay only safe idempotent events. ([1][doc-1])
+**Queue saturation:** identify the slow stage, reduce intake, validate consumer health, adjust bounded concurrency and replay only safe idempotent events.
 
-**Stuck join:** inspect unfinished-task accounting and blocked consumers, stop new production, recover missing acknowledgements in a controlled test, and restart a known-good version. ([2][doc-2])
+**Stuck join:** inspect unfinished-task accounting and blocked consumers, stop new production, recover missing acknowledgements in a controlled test, and restart a known-good version.
 
 **Cancellation storm:** inspect upstream deadlines, avoid suppressing cancellation, ensure async cleanup and reduce overloaded fan-out.
 
@@ -168,24 +172,22 @@ Sources [1][doc-1], [3][doc-3]
 ## 13. Hands-on lab
 [Chapter 058 — Async Queue and Backpressure SRE/DBRE Lab](labs/058-asyncio-queues-backpressure-streaming-sre-dbre-lab.md) includes complete executable source, tests, failure injection, runbooks and a 100-point assessment.
 
-Sources [9][doc-9]
-
 ## Official references and further reading
 
-Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.
 
 1. Python 3.12 — [Queues][doc-1]
 2. Python 3.12 — [Coroutines and Tasks][doc-2]
 3. Python 3.12 — [Exceptions][doc-3]
 4. Python 3.13 — [Queues][doc-4]
-5. Elastic — [Tune Elasticsearch for search speed][doc-5]
+5. Apache Kafka 4.1 — [Monitoring][doc-5]
 6. PostgreSQL current — [The Cumulative Statistics System][doc-6]
-7. Apache Kafka 4.1 — [Monitoring][doc-7]
+7. Elastic — [Tune Elasticsearch for search speed][doc-7]
 8. John D. C. Little — [A Proof for the Queuing Formula L = λW][doc-8]
-9. Python 3.12 — [unittest — Unit testing framework][doc-9]
 
 ### Additional reading for the chapter and lab
 
+9. Python 3.12 — [unittest — Unit testing framework][doc-9]
 10. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-10]
 11. Python 3.12 — [py\_compile — Compile Python source files][doc-11]
 
@@ -193,9 +195,9 @@ Numbers in the text open the cited sources. Product links explain the tools used
 [doc-2]: https://docs.python.org/3.12/library/asyncio-task.html
 [doc-3]: https://docs.python.org/3.12/library/asyncio-exceptions.html
 [doc-4]: https://docs.python.org/3.13/library/asyncio-queue.html
-[doc-5]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-5]: https://kafka.apache.org/41/operations/monitoring/
 [doc-6]: https://www.postgresql.org/docs/current/monitoring-stats.html
-[doc-7]: https://kafka.apache.org/41/operations/monitoring/
+[doc-7]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
 [doc-8]: https://fisherp.scripts.mit.edu/wordpress/wp-content/uploads/2015/11/ContentServer.pdf
 [doc-9]: https://docs.python.org/3.12/library/unittest.html
 [doc-10]: https://docs.python.org/3.12/library/argparse.html
