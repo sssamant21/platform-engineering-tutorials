@@ -355,13 +355,16 @@ metadata:
 data:
   marker: baseline</code></pre>
 <p>Confirm the object is not consumed by any workload, the marker is tracked in Git and no comparison customization ignores it. Freeze concurrent changes. Require an independent recovery operator, a time limit and working audit collection. Use the same verified Bash session throughout.</p>
+<p>The Application and ConfigMap reads must each return one document. A combined response cannot safely identify the object and resource version to patch.</p>
 <pre class="bash" tabindex="0"><code>set -eu -o pipefail
 app=tenant-dev-demo
 read -r -p "Approved canary commit: " rev
 [[ "$rev" =~ ^[0-9a-f]{40}$ &amp;&amp; ! "$rev" =~ ^0{40}$ ]] || exit 1
 check_app() {
   lab_argo app get "$app" --app-namespace argocd --refresh --timeout 60 -o json |
-    jq -e --arg rev "$rev" --arg state "$1" '
+    jq -se --arg rev "$rev" --arg state "$1" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == "tenant-dev-demo" and .metadata.namespace == "argocd" and
       .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and (.metadata.ownerReferences // []) == [] and
       .operation == null and
@@ -379,7 +382,8 @@ check_app() {
 }
 snapshot() {
   lab_kube -n demo-dev get configmap audit-canary -o json |
-    jq -er --arg val "$1" 'select(.data == {marker:$val} and .metadata.deletionTimestamp == null and
+    jq -ser --arg val "$1" '
+      select(length == 1) | .[0] | select(.data == {marker:$val} and .metadata.deletionTimestamp == null and
        (.binaryData // {}) == {} and .immutable != true and
        (.metadata.uid | type == "string" and length &gt; 0) and
        (.metadata.resourceVersion | type == "string" and length &gt; 0)) |
@@ -587,19 +591,20 @@ lab_argo app history "$affected" --app-namespace argocd</code></pre>
 </ol>
 <h2 id="20-references">20. References</h2>
 <ul>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/">Argo CD RBAC</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/">Argo CD declarative setup and project privileges</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Argo CD Projects</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/security/">Argo CD Security Considerations</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/">Argo CD User Management</a></li>
-<li><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/">Kubernetes Auditing</a></li>
-<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Kubernetes RBAC</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/">Argo CD diff command</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/">Diff customization</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/">Private repository credentials</a></li>
+<li><p><a href="https://jqlang.org/manual/">jq input streams, slurp and exit status</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/">Argo CD RBAC</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/">Argo CD declarative setup and project privileges</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Argo CD Projects</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/security/">Argo CD Security Considerations</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/">Argo CD User Management</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/">Kubernetes Auditing</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Kubernetes RBAC</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/">Argo CD diff command</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/">Diff customization</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/">Private repository credentials</a></p></li>
 </ul>
 <hr>
 <p><a href="047-argocd-high-availability-scaling-production-resilience.html">← Previous · 047</a> · <a href="../index.html">GitOps index</a> · <a href="049-argocd-multicluster-access-credential-management-secure-fleet-operations.html">Next · 049 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/c9db475e481de4ea4f909123b2cd06e3f4927b89/gitops/10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72a2bc0e11563a8db91859d90ff8e1788f8803a5/gitops/10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.md">Markdown source</a></footer></main></div></body></html>

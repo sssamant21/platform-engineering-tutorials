@@ -223,13 +223,13 @@ for subject in platform-demo-observers platform-demo-dev-operators \
     esac
     check_access "$read_ok" "$subject" get applications "demo-platform/demo-app-$env"
     check_access "$sync_ok" "$subject" sync applications "demo-platform/demo-app-$env"
+    for action in update delete override; do
+      check_access No "$subject" "$action" applications "demo-platform/demo-app-$env"
+    done
   done
   check_access No "$subject" get applications other/demo-app-dev
   check_access No "$subject" sync applications other/demo-app-dev
   check_access No "$subject" get applications demo-platform/demo-app-extra
-  check_access No "$subject" update applications demo-platform/demo-app-dev
-  check_access No "$subject" delete applications demo-platform/demo-app-dev
-  check_access No "$subject" override applications demo-platform/demo-app-dev
   check_access No "$subject" create applicationsets demo-platform/demo-multisource
   check_access No "$subject" update projects demo-platform
   check_access No "$subject" create applications demo-platform/demo-app-prod
@@ -237,7 +237,7 @@ for subject in platform-demo-observers platform-demo-dev-operators \
   check_access No "$subject" create exec demo-platform/demo-app-dev
   check_access No "$subject" get logs demo-platform/demo-app-prod
 done</code></pre>
-<p>Expect 100 decisions, including 10 allows and 90 denials. These are individual subject checks against a local file. They cannot establish SSO membership, session revocation or the deployed policy.</p>
+<p>Expect 145 decisions, including 10 allows and 135 denials. Test update, delete and override for every environment, including the Applications each operator can sync. These are individual subject checks against a local file. They cannot establish SSO membership, session revocation or the deployed policy.</p>
 <p>For live checks use <a href="../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.html">Chapter 038</a> helpers in a verified session. Sign in separately as each approved non-admin test user. Repeat the matrix with <code>lab_argo account can-i</code> and capture redacted decisions. For the Dev group alone expect yes, yes, no and no in order.</p>
 <pre class="bash" tabindex="0"><code>lab_argo account can-i get applications demo-platform/demo-app-dev
 lab_argo account can-i sync applications demo-platform/demo-app-dev
@@ -704,4 +704,4 @@ Decision: PASS / NOT READY / NOT TESTED</code></pre>
 <p><a href="../09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.html">← Previous · 045</a> · <a href="../index.html">GitOps index</a> · <a href="047-argocd-high-availability-scaling-production-resilience.html">Next · 047 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/c9db475e481de4ea4f909123b2cd06e3f4927b89/gitops/10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72a2bc0e11563a8db91859d90ff8e1788f8803a5/gitops/10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md">Markdown source</a></footer></main></div></body></html>

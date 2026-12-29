@@ -288,18 +288,21 @@ printf 'Record parent UID: %s\n' "${created_uid:?missing parent UID}"
 lab_kube get applicationsets.argoproj.io demo-environments -n argocd \
   -o jsonpath='{.metadata.uid}{"\n"}{.status.conditions[*].type}{"\n"}'</code></pre>
 <p>Wait for reconciliation. Use jq to check the child inventory against the parent's UID. Retry the read after investigating any mismatch. Do not retry creation.</p>
+<p>The API should return one list of children. With jq, <code>-s</code> collects all input documents so the check can reject an empty or combined response. Require the expected ApplicationSet API version, controller and UID on each child.</p>
 <pre class="bash" tabindex="0"><code>parent_uid=$(lab_kube get applicationsets.argoproj.io demo-environments -n argocd \
   -o jsonpath='{.metadata.uid}')
 [[ "$parent_uid" == "${created_uid:?use the recorded parent UID}" ]] || exit 1
 lab_kube get applications.argoproj.io -n argocd -o json |
-  jq -e --arg uid "${parent_uid:?missing parent UID}" '
+  jq -se --arg uid "${parent_uid:?missing parent UID}" '
+    select(length == 1) | .[0] |
     [.items[] | select(any(.metadata.ownerReferences[]?;
-      .kind == "ApplicationSet" and .name == "demo-environments" and
+      .apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet" and .name == "demo-environments" and
       .controller == true and .uid == $uid))] as $children |
     ([$children[].metadata.name] | sort) ==
       ["demo-app-dev","demo-app-prod","demo-app-staging","demo-app-test"] and
     all($children[];
       (.metadata.name | sub("^demo-app-"; "")) as $e |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.namespace == "argocd" and .metadata.deletionTimestamp == null and
       (.metadata.ownerReferences | length) == 1 and .operation == null and
       (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
@@ -317,11 +320,13 @@ lab_kube get applications.argoproj.io -n argocd -o json |
 <p>Chapter 039 checks a standalone Application and rejects any owner. For this generated child, replace only its entire <code>verify_target</code> function in section 9 with the version below before running the block. Keep the other functions, approval prompts and revision checks. Use the UID verified against the original creation record above. If you changed the example repository URL, update the exact source checks consistently.</p>
 <pre class="bash" tabindex="0"><code>verify_target() {
   lab_argo app get "$app" --app-namespace argocd --refresh -o json |
-    jq -e --arg uid "${parent_uid:?verify the parent first}" --arg repo "$repo" --arg rev "$revision" '
+    jq -se --arg uid "${parent_uid:?verify the parent first}" --arg repo "$repo" --arg rev "$revision" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == "demo-app-dev" and .metadata.namespace == "argocd" and
       .metadata.deletionTimestamp == null and
       (.metadata.ownerReferences | length) == 1 and
-      (.metadata.ownerReferences[0] | .controller == true and .kind == "ApplicationSet" and
+      (.metadata.ownerReferences[0] | .controller == true and .apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet" and
        .name == "demo-environments" and .uid == $uid) and
       (.metadata.finalizers // []) == [] and
       .spec.project == "demo-platform" and
@@ -608,19 +613,20 @@ Decision: PASS / NOT READY / NOT TESTED</code></pre>
 <p><strong>Pass:</strong> You can safely generate four manual-sync Applications from a List generator, validate source/destination policy, inspect generated ownership, and recover from generator failures through reviewed GitOps changes.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/">Controller modification policies</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/">Deletion and retention</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/GoTemplate/">Go templates</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Git/">Git generators</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Matrix/">Matrix generator</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Merge/">Merge generator</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/">Cluster generator</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-List/">List generator</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Security/">ApplicationSet security</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_appset_generate/">Preview command</a></li>
+<li><p><a href="https://jqlang.org/manual/">jq input streams, slurp and exit status</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/">Controller modification policies</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/">Deletion and retention</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/GoTemplate/">Go templates</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Git/">Git generators</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Matrix/">Matrix generator</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Merge/">Merge generator</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/">Cluster generator</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-List/">List generator</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Security/">ApplicationSet security</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_appset_generate/">Preview command</a></p></li>
 </ul>
 <hr>
 <p><a href="041-argocd-application-architecture-sources-destinations-multi-environment-design.html">← Previous · 041</a> · <a href="../index.html">GitOps index</a> · <a href="043-argocd-applicationset-git-cluster-generators-multi-environment-operations.html">Next · 043 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/c9db475e481de4ea4f909123b2cd06e3f4927b89/gitops/09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72a2bc0e11563a8db91859d90ff8e1788f8803a5/gitops/09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.md">Markdown source</a></footer></main></div></body></html>

@@ -208,6 +208,7 @@ lab_kube -n argocd logs -l app.kubernetes.io/name=argocd-server --prefix --since
 <h2 id="9-hands-on-lab-a--measure-a-single-api-server-eviction">9. Hands-on lab A — Measure a single API server eviction</h2>
 <p>Use an approved disposable installation with the exact section 4 release names. A planned eviction tests graceful disruption. Abrupt loss of a node requires separate evidence. Start continuous independent probes before the change. Exercise the normal authenticated ingress route, not a port-forward to the selected Pod. Separately monitor workload HTTP success and latency. Record UTC times, interval, request deadline, sample counts, failures and longest consecutive failure interval. A sampling gap is unknown availability.</p>
 <p>Check that both server and repo-server replicas are Ready on different nodes within each pair, the server budget selects both, the Deployment is stable, and there are no concurrent disruptions. Require spare capacity and a tested recovery route. Use a dedicated Bash session with the verified helpers.</p>
+<p>Require a single Pod list with two distinct Pod UIDs and two nonempty node names. Stop if the budget lookup produces zero or multiple documents.</p>
 <pre class="bash" tabindex="0"><code>set -eu -o pipefail
 selector='app.kubernetes.io/name=argocd-server,app.kubernetes.io/instance=argocd'
 lab_kube -n argocd get pods -l "$selector" -o wide
@@ -217,11 +218,14 @@ read -r -p "Reviewed server Pod name: " pod
 [[ "$pod" =~ ^argocd-server-[a-z0-9]+-[a-z0-9]+$ ]] || exit 1
 server_uid() {
   lab_kube -n argocd get pods -l "$selector" -o json |
-    jq -er --arg pod "$pod" '
+    jq -ser --arg pod "$pod" '
+      select(length == 1) | .[0] |
       .items | select(length == 2) |
       select(all(.[]; .metadata.deletionTimestamp == null and
-        .spec.nodeName != null and
+        (.spec.nodeName | type == "string" and length &gt; 0) and
+        (.metadata.uid | type == "string" and length &gt; 0) and
         any(.status.conditions[]?; .type == "Ready" and .status == "True"))) |
+      select((map(.metadata.uid) | unique | length) == 2) |
       select((map(.spec.nodeName) | unique | length) == 2) |
       .[] | select(.metadata.name == $pod) | .metadata.uid | select(length &gt; 0)'
 }
@@ -233,13 +237,14 @@ lab_kube -n argocd get pod "$pod" -o jsonpath='{.metadata.ownerReferences}{"\n"}
 current=$(server_uid)
 [[ "$current" == "$uid" ]] || exit 1
 lab_kube -n argocd get pdb argocd-server -o json |
-  jq -e '.metadata.deletionTimestamp == null and
+  jq -se '
+    select(length == 1) | .[0] | .metadata.deletionTimestamp == null and
          .spec.selector == {matchLabels:{"app.kubernetes.io/name":"argocd-server",
                                         "app.kubernetes.io/instance":"argocd"}} and
          .spec.minAvailable == 1 and .metadata.generation != null and
          .status.observedGeneration == .metadata.generation and
          .status.expectedPods == 2 and .status.currentHealthy == 2 and
-         (.status.disruptionsAllowed | type == "number" and . &gt;= 1)' &gt;/dev/null
+         (.status.disruptionsAllowed | type == "number" and . &gt;= 1)' &gt;/dev/null || exit 1
 jq -n --arg name "$pod" --arg uid "$uid" '
   {apiVersion:"policy/v1",kind:"Eviction",
    metadata:{name:$name,namespace:"argocd"},deleteOptions:{preconditions:{uid:$uid}}}' |
@@ -255,14 +260,16 @@ read -r -p "Approved values commit: " rev
 [[ "$rev" =~ ^[0-9a-f]{40}$ &amp;&amp; ! "$rev" =~ ^0{40}$ ]] || exit 1
 check_staging() {
   lab_argo app get "$app" --app-namespace argocd --hard-refresh --timeout 60 -o json |
-    jq -e --arg rev "$rev" --arg uid "$expected_uid" '
+    jq -se --arg rev "$rev" --arg uid "$expected_uid" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == "demo-app-staging" and .metadata.namespace == "argocd" and
       .spec.project == "demo-platform" and
       .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-staging"} and
       .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and .spec.source == null and
       (.metadata.ownerReferences | length) == 1 and
       (.metadata.ownerReferences[0] | .name == "demo-multisource" and
-       .kind == "ApplicationSet" and .controller == true and .uid == $uid) and
+       .apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet" and .controller == true and .uid == $uid) and
       .spec.sources == [
         {repoURL:"https://charts.example.com",chart:"demo-app",targetRevision:"0.1.0",
          helm:{valueFiles:["$values/environments/staging/values.yaml"]}},
@@ -502,17 +509,18 @@ lab_kube -n argocd get deploy,sts -o wide</code></pre>
 </ol>
 <h2 id="18-references">18. References</h2>
 <ul>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/">Argo CD operator manual</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/">Argo CD high availability</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/metrics/">Argo CD metrics</a></li>
-<li><a href="https://github.com/argoproj/argo-helm">Argo Helm chart repository</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
-<li><a href="https://github.com/argoproj/argo-helm/tree/argo-cd-10.20.14/charts/argo-cd">Chart 10.20.14 source and values</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">Kubernetes Eviction API</a></li>
-<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">Safely drain a node</a></li>
+<li><p><a href="https://jqlang.org/manual/">jq input streams, slurp and exit status</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/">Argo CD operator manual</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/">Argo CD high availability</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/metrics/">Argo CD metrics</a></p></li>
+<li><p><a href="https://github.com/argoproj/argo-helm">Argo Helm chart repository</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></p></li>
+<li><p><a href="https://github.com/argoproj/argo-helm/tree/argo-cd-10.20.14/charts/argo-cd">Chart 10.20.14 source and values</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">Kubernetes Eviction API</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">Safely drain a node</a></p></li>
 </ul>
 <hr>
 <p><a href="046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.html">← Previous · 046</a> · <a href="../index.html">GitOps index</a> · <a href="048-argocd-security-hardening-auditability-operational-governance.html">Next · 048 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/c9db475e481de4ea4f909123b2cd06e3f4927b89/gitops/10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72a2bc0e11563a8db91859d90ff8e1788f8803a5/gitops/10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.md">Markdown source</a></footer></main></div></body></html>
