@@ -69,4 +69,4 @@ Pin reviewed GitHub Action SHAs before enabling. The CI workflow is an example o
 
 **Production extension:** Add a reviewed API framework, OpenAPI schemas, OIDC/JWT verification, tenant isolation, real drivers, TLS, migrations, transactional outbox, distributed cache invalidation, OTel and integration/load/security tests in an approved staging environment.
 
-**Validation:** Tests published; exact committed execution, CI, live integrations and production acceptance pending.
+**Local checks** · 47 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

@@ -3,6 +3,16 @@ from contextlib import redirect_stdout
 from io import StringIO
 from failover_lab import FailoverError,region,lease,write_allowed,elect,recovery,dependencies,reconcile,chaos,demo,main
 class Tests(unittest.TestCase):
+    def test_invalid_lease_contents(self):
+        record = lease("primary", 1, 200, 100)
+        record["epoch"] = True
+        self.bad(lambda: write_allowed(record, "primary", 1, 120))
+
+    def test_invalid_recovery_evidence(self):
+        target = self.standby()
+        target["healthy"] = "false"
+        self.bad(lambda: self.rec(self.primary(), target, 60, 60, True, True, True, True))
+
     def bad(self,f):
         with self.assertRaises(FailoverError):f()
     def primary(self):return region("us-east-1",True,0,5,10)

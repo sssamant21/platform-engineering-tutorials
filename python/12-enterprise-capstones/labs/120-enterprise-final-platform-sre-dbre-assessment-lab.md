@@ -128,9 +128,10 @@ Collect commit SHA, Python version, test output, reports and reviewer sign-off. 
 
 - [x] Chapter 120 tutorial and offline executable project published
 - [x] Automated test source and incident/runbook lab published
-- [ ] Execute exact committed code and capture local test results
+- [x] Run the offline Python capstones locally and [record the results](../../STATUS.md)
 - [ ] Configure and run CI across supported Python versions
-- [ ] Audit all 120 chapter links, code paths, tests and formatting against GitHub tree
+- [x] Check the course directory for all 120 chapter and lab targets
+- [ ] Review rendered pages, external references and remaining integration procedures
 - [ ] Conduct security/dependency review and cloud staging integrations
 - [ ] Complete live load, restore, DR, failover and chaos drills
 - [ ] Obtain production owner acceptance

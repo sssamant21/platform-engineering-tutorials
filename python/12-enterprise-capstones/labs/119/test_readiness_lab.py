@@ -3,6 +3,9 @@ from io import StringIO
 from contextlib import redirect_stdout
 from readiness_lab import ReadinessError,Evidence,WEIGHTS,review,slo,load_gate,chaos_plan,incident,sample,main
 class Tests(unittest.TestCase):
+    def test_exact_budget(self):
+        self.assertEqual(slo(9,10,.9,1,10,1,10)["remaining_budget"], 0)
+
     def bad(self,fn):
         with self.assertRaises(ReadinessError):fn()
     def evidence(self):return [Evidence(k,True,"platform_team",f"evidence/{k}/20261019","2026-10-19T20:00:00Z") for k in WEIGHTS]

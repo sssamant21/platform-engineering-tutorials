@@ -4,6 +4,7 @@ No network, cloud calls, production writes, fault injection, or actual security 
 Python 3.11+ standard library.
 """
 from __future__ import annotations
+from decimal import Decimal
 import argparse,hashlib,json,math,re
 from dataclasses import dataclass
 
@@ -52,9 +53,9 @@ def slo(good:int,total:int,target:float,fast_errors:int,fast_total:int,slow_erro
     metric(target,"target",True);require(target<1,"target")
     if not total or not fast_total or not slow_total:
         return {"status":"unknown","availability":None,"remaining_budget":None,"fast_burn":None,"slow_burn":None}
-    allowed=(1-target)*total
+    allowed=float(total * (1 - Decimal(str(target))))
     spent=total-good
-    return {"status":"pass" if good/total>=target else "breach","availability":good/total,"remaining_budget":max(0,allowed-spent),"fast_burn":(fast_errors/fast_total)/(1-target),"slow_burn":(slow_errors/slow_total)/(1-target)}
+    return {"status":"pass" if good/total>=target else "breach","availability":good/total,"remaining_budget":max(0,allowed-spent),"fast_burn":float(Decimal(fast_errors) / (fast_total * (1 - Decimal(str(target))))),"slow_burn":float(Decimal(slow_errors) / (slow_total * (1 - Decimal(str(target)))))}
 
 def load_gate(p99_ms:float,p99_limit_ms:float,error_rate:float,error_limit:float,cpu_util:float,memory_util:float,db_pool_util:float)->dict:
     for name,v in (("p99",p99_ms),("p99_limit",p99_limit_ms),("error_rate",error_rate),("error_limit",error_limit),("cpu",cpu_util),("memory",memory_util),("pool",db_pool_util)):metric(v,name,name=="p99_limit")

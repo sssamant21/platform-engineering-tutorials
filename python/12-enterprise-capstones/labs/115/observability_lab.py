@@ -2,6 +2,7 @@
 No network, exporters, production mutations, paging or credentials.
 """
 from __future__ import annotations
+from decimal import Decimal
 from dataclasses import dataclass,field
 import argparse,hashlib,json,math,re
 class EvidenceError(ValueError):pass
@@ -38,12 +39,12 @@ def sli(good,total,target=.999):
     require(type(good) is int and type(total) is int and 0<=good<=total,"counts")
     require(type(target) in (int,float) and math.isfinite(target) and 0<target<1,"target")
     if total==0:return {"status":"unknown","ratio":None,"budget_events":None,"remaining_events":None}
-    ratio=good/total;budget=total*(1-target)
+    ratio=good/total;budget=float(total * (1 - Decimal(str(target))))
     return {"status":"pass" if ratio>=target else "breach","ratio":ratio,"budget_events":budget,"remaining_events":budget-(total-good)}
 def burn(bad,total,target=.999):
     require(type(bad) is int and type(total) is int and 0<=bad<=total,"counts")
     require(type(target) in (int,float) and math.isfinite(target) and 0<target<1,"target")
-    return None if total==0 else (bad/total)/(1-target)
+    return None if total==0 else float(Decimal(bad) / (total * (1 - Decimal(str(target)))))
 def multiwindow(short_bad,short_total,long_bad,long_total,target=.999,threshold=14.4):
     require(type(threshold) in (int,float) and math.isfinite(threshold) and threshold>0,"threshold")
     a=burn(short_bad,short_total,target);b=burn(long_bad,long_total,target)

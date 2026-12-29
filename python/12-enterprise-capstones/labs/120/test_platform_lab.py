@@ -3,6 +3,22 @@ from io import StringIO
 from contextlib import redirect_stdout
 from platform_lab import PlatformError,Event,authorized,Pipeline,capacity,slo,dr,acceptance,demo,main
 class Tests(unittest.TestCase):
+    def test_exact_budget(self):
+        self.assertEqual(slo(9,10,.9)["budget_remaining"], 0)
+
+    def test_missing_principal_is_rejected(self):
+        pipeline = Pipeline()
+        self.assertFalse(pipeline.submit(self.event()))
+        self.assertEqual(pipeline.source, {})
+        self.assertEqual(pipeline.outbox, [])
+
+    def test_warehouse_only_record_blocks_readiness(self):
+        pipeline = Pipeline()
+        pipeline.warehouse[("tenant-a", "record")] = self.event()
+        result = pipeline.reconcile()
+        self.assertFalse(result["consistent"])
+        self.assertEqual(len(result["extra"]), 1)
+
     def bad(self,fn):
         with self.assertRaises(PlatformError):fn()
     def event(self,version=1):return Event("record",version,"synthetic","tenant-a")
@@ -17,35 +33,35 @@ class Tests(unittest.TestCase):
     def test_reader_denied(self):self.assertFalse(authorized("reader","tenant-a",self.event()))
     def test_admin(self):self.assertTrue(authorized("admin","other",self.event()))
     def test_pipeline_empty(self):self.assertTrue(Pipeline().reconcile()["consistent"])
-    def test_submit(self):self.assertTrue(Pipeline().submit(self.event()))
+    def test_submit(self):self.assertTrue(Pipeline().submit(self.event(), principal_tenant="tenant-a"))
     def test_cross_tenant(self):self.assertFalse(Pipeline().submit(self.event(),principal_tenant="tenant-b"))
     def test_source_revision(self):
-        p=Pipeline();self.assertTrue(p.submit(self.event()));self.assertTrue(p.submit(self.event(2)));self.assertEqual(p.source[("tenant-a","record")].version,2)
+        p=Pipeline();self.assertTrue(p.submit(self.event(), principal_tenant="tenant-a"));self.assertTrue(p.submit(self.event(2), principal_tenant="tenant-a"));self.assertEqual(p.source[("tenant-a","record")].version,2)
     def test_stale(self):
-        p=Pipeline();p.submit(self.event());self.assertFalse(p.submit(self.event()));self.assertEqual(p.metrics["stale"],1)
+        p=Pipeline();p.submit(self.event(), principal_tenant="tenant-a");self.assertFalse(p.submit(self.event(), principal_tenant="tenant-a"));self.assertEqual(p.metrics["stale"],1)
     def test_backpressure(self):
-        p=Pipeline(queue_limit=1);p.submit(self.event());self.assertFalse(p.submit(Event("another",1,"x","tenant-a")))
+        p=Pipeline(queue_limit=1);p.submit(self.event(), principal_tenant="tenant-a");self.assertFalse(p.submit(Event("another",1,"x","tenant-a"), principal_tenant="tenant-a"))
     def test_publish(self):
-        p=Pipeline();p.submit(self.event());self.assertEqual(p.publish(),1)
+        p=Pipeline();p.submit(self.event(), principal_tenant="tenant-a");self.assertEqual(p.publish(),1)
     def test_publish_batch(self):
-        p=Pipeline();p.submit(self.event());self.assertEqual(p.publish(1),1)
+        p=Pipeline();p.submit(self.event(), principal_tenant="tenant-a");self.assertEqual(p.publish(1),1)
     def test_publish_invalid(self):self.bad(lambda:Pipeline().publish(0))
     def test_partition_stable(self):
-        p=Pipeline();p.submit(self.event());p.publish();self.assertEqual(sum(map(len,p.log)),1)
+        p=Pipeline();p.submit(self.event(), principal_tenant="tenant-a");p.publish();self.assertEqual(sum(map(len,p.log)),1)
     def test_consume(self):
-        p=Pipeline();p.submit(self.event());p.publish();self.assertEqual(p.consume(),1)
+        p=Pipeline();p.submit(self.event(), principal_tenant="tenant-a");p.publish();self.assertEqual(p.consume(),1)
     def test_idempotent_projection(self):
-        p=Pipeline();p.submit(self.event());p.publish();p.consume();p.log[0].append(self.event()) if p.log[0] else p.log[next(i for i,v in enumerate(p.log) if v)].append(self.event());p.consume();self.assertEqual(p.metrics["applied"],1)
+        p=Pipeline();p.submit(self.event(), principal_tenant="tenant-a");p.publish();p.consume();p.log[0].append(self.event()) if p.log[0] else p.log[next(i for i,v in enumerate(p.log) if v)].append(self.event());p.consume();self.assertEqual(p.metrics["applied"],1)
     def test_failed_sink_no_commit(self):
-        p=Pipeline();p.submit(self.event());p.publish();self.assertEqual(p.consume(fail_keys={"record"}),0);self.assertEqual(sum(p.offsets),0)
+        p=Pipeline();p.submit(self.event(), principal_tenant="tenant-a");p.publish();self.assertEqual(p.consume(fail_keys={"record"}),0);self.assertEqual(sum(p.offsets),0)
     def test_lag(self):
-        p=Pipeline();p.submit(self.event());self.assertEqual(p.lag(),1)
+        p=Pipeline();p.submit(self.event(), principal_tenant="tenant-a");self.assertEqual(p.lag(),1)
     def test_reconcile_missing(self):
-        p=Pipeline();p.submit(self.event());self.assertFalse(p.reconcile()["consistent"])
+        p=Pipeline();p.submit(self.event(), principal_tenant="tenant-a");self.assertFalse(p.reconcile()["consistent"])
     def test_reconcile_clean(self):
-        p=Pipeline();p.submit(self.event());p.publish();p.consume();self.assertTrue(p.reconcile()["consistent"])
+        p=Pipeline();p.submit(self.event(), principal_tenant="tenant-a");p.publish();p.consume();self.assertTrue(p.reconcile()["consistent"])
     def test_reconcile_version(self):
-        p=Pipeline();p.submit(self.event());p.publish();p.consume();p.submit(self.event(2));self.assertFalse(p.reconcile()["consistent"])
+        p=Pipeline();p.submit(self.event(), principal_tenant="tenant-a");p.publish();p.consume();p.submit(self.event(2), principal_tenant="tenant-a");self.assertFalse(p.reconcile()["consistent"])
     def test_reconcile_extra(self):
         p=Pipeline();p.search[("tenant-a","record")]=self.event();self.assertTrue(p.reconcile()["extra"])
     def test_invalid_partitions(self):self.bad(lambda:Pipeline(partitions=0))

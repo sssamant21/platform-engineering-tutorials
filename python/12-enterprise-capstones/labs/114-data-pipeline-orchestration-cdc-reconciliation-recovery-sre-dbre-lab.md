@@ -103,4 +103,4 @@ python pipeline_lab.py --partial
 
 Pass at 90+ with locally executed tests, a durable replay plan and approved rollback.
 
-**Validation:** Offline test source published; exact committed execution, CI, live integration and production acceptance pending.
+**Local checks** · 47 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

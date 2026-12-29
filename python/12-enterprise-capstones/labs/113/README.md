@@ -54,4 +54,4 @@ jobs:
 
 Pin action commit SHAs before enabling. **Safety:** In-memory DLQ recording and offset advancement are not crash-durable or transactional. Production requires durable DLQ publication before offset commit, idempotent external effects and reviewed security controls.
 
-**Validation:** Source and tests published; exact committed execution, CI, live Kafka/CDC and production acceptance pending.
+**Local checks** · 47 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

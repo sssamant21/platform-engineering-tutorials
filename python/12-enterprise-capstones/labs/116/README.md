@@ -68,4 +68,4 @@ Pin reviewed GitHub Action SHAs before enabling; this is an example, not an inst
 
 **Security note:** The offline checks are metadata simulations, not authentication, signature verification, encryption or actual restore tests. Human approval and real staging drills are required.
 
-**Validation:** Source and automated tests published; exact committed execution, CI, real cloud integrations, security review and production DR acceptance pending.
+**Local checks** · 43 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

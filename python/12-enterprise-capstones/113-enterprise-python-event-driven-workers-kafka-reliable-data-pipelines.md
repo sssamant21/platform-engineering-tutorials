@@ -4,7 +4,34 @@
 
 Replay a list of book-return events. Use event IDs so a duplicated message only increases available stock once.
 
+## Count one return once
+
+```python
+stock = {"Atlas": 0}
+seen = {}
+for event, title in [("R1", "Atlas"), ("R1", "Atlas")]:
+    if event in seen:
+        if seen[event] != title:
+            raise ValueError("Conflicting return")
+        continue
+    stock[title] += 1
+    seen[event] = title
+print(stock)
+```
+
+Expected output
+
+```text
+{'Atlas': 1}
+```
+
+The second message describes the same return. Change only its title to trigger the error. After a restart the dictionary would be empty. The final project stores IDs in SQLite and also checks the loan number.
+
+[Python reference · stdtypes](https://docs.python.org/3.12/library/stdtypes.html) · [Community library](community-library/README.md)
+
 [Course directory](../README.md) · [Extended lab](labs/113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 12 — Enterprise Capstone Projects | Chapter 113/120 | Python 3.11+**
 
@@ -98,6 +125,6 @@ Use separate producer/consumer identities and topic ACLs, encrypted broker conne
 
 The [full lab](labs/113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.md) and [executable project](labs/113/README.md) implement schema checks, deterministic partition routing, in-memory outbox, broker offsets, consumer idempotency, synthetic DLQ, lag, admission/backpressure, retry delays, SLO budget and automated tests.
 
-**Validation boundary:** The simulator has no real Kafka broker, PostgreSQL transaction, Debezium connector, Kubernetes workload, network, durable DLQ, transactional offset commit or production mutation. Published test source requires execution. CI, live integration, security review and operational acceptance remain pending.
+**Validation boundary:** The simulator has no real Kafka broker, PostgreSQL transaction, Debezium connector, Kubernetes workload, network, durable DLQ, transactional offset commit or production mutation. Offline tests passed locally. CI, live integration, security review and operational acceptance remain pending.
 
 **Next:** Chapter 114 — Enterprise Python Data Pipeline Orchestration, CDC Reconciliation and Recovery.

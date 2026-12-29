@@ -1,5 +1,6 @@
 """Offline enterprise SRE/DBRE architecture simulator. Python 3.11+, stdlib only."""
 from __future__ import annotations
+from decimal import Decimal
 from dataclasses import dataclass,asdict
 import argparse,json,math,re,hashlib
 class ArchitectureError(ValueError):pass
@@ -43,7 +44,7 @@ def percentile(samples,p):
 def slo(good,total,target=.999):
     if type(good) is not int or type(total) is not int or not 0<=good<=total:raise ArchitectureError("events")
     if type(target) not in (int,float) or not math.isfinite(target) or not 0<target<1:raise ArchitectureError("target")
-    budget=total*(1-target);bad=total-good
+    budget=float(total * (1 - Decimal(str(target))));bad=total-good
     return {"availability":None if total==0 else good/total,"remaining_budget":budget-bad,"status":"unknown" if total==0 else "breached" if bad>budget else "pass"}
 def policy(role,action,secret_age,has_trace,has_rollback):
     if role not in {"reader","operator","admin"} or action not in {"read","deploy","delete"}:raise ArchitectureError("role/action")

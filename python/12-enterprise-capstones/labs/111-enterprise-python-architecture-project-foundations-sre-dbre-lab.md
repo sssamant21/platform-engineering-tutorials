@@ -95,4 +95,4 @@ Design Kubernetes service accounts/workload identity, NetworkPolicies, probes, C
 
 Pass at least 90 points with local tests executed, an architecture review, failure-mode checklist, and approved rollback design.
 
-**Validation:** Offline source and tests published; exact committed runtime execution, CI, live adapters and production acceptance pending.
+**Local checks** · 45 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

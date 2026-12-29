@@ -108,4 +108,4 @@ python observability_lab.py --partial
 
 Pass at 90+ with executed tests, no-live-write evidence, an SLO specification, incident timeline and rollback design.
 
-**Validation:** Source and tests published; exact committed execution, CI, live telemetry and production acceptance pending.
+**Local checks** · 52 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

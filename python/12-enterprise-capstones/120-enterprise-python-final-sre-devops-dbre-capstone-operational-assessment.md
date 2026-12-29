@@ -4,7 +4,37 @@
 
 Demonstrate the complete library app. Borrow, return, replay a duplicate event and restore a backup. Compare final stock against the starting inventory.
 
+## Recover a return history
+
+```python
+import sqlite3
+from contextlib import closing
+
+with closing(sqlite3.connect(":memory:")) as source, closing(sqlite3.connect(":memory:")) as restored:
+    source.execute("CREATE TABLE returns(event TEXT PRIMARY KEY)")
+    with source:
+        source.execute("INSERT INTO returns VALUES ('R1')")
+    source.backup(restored)
+    with restored:
+        restored.execute("INSERT INTO returns VALUES ('R1') ON CONFLICT(event) DO NOTHING")
+    print(restored.execute("SELECT COUNT(*) FROM returns").fetchone()[0])
+```
+
+Expected output
+
+```text
+1
+```
+
+The primary key still protects the restored table. This miniature version records only event IDs. [Run the full community library](community-library/README.md) to check out a copy, return it, replay the event and verify every table after a restore.
+
+[Python reference · sqlite3](https://docs.python.org/3.12/library/sqlite3.html) · [Community library](community-library/README.md)
+
 [Course directory](../README.md) · [Extended lab](labs/120-enterprise-final-platform-sre-dbre-assessment-lab.md)
+
+In the platform simulator, pass the caller’s tenant independently of the event. A missing tenant is rejected. The offline score is advisory. Every mandatory check must pass.
+
+## Optional engineering extension
 
 **Part 12 — Enterprise Capstone Projects | Chapter 120/120 | Python 3.11+**
 
@@ -133,4 +163,4 @@ No external services, network, cloud credentials, live failure injection, or pro
 
 The Python curriculum covers **120 planned chapters across 12 parts**. Publication completeness requires each chapter's tutorial, lab and README/STATUS index entry. **Operational validation is separate:** actual local test runs, CI, security review, real infrastructure integration, staging load tests, backup/restore drills and incident game days require evidence before a real production-ready claim. A GitHub file count or green synthetic test alone does not prove production safety.
 
-**Publication status:** Chapter 120 closes the planned chapter sequence. **Execution and operational acceptance remain pending.**
+**Publication status:** Chapter 120 closes the planned chapter sequence. The offline tests passed. Live operational acceptance remains pending.

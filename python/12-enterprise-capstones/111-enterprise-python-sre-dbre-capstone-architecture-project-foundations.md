@@ -4,7 +4,37 @@
 
 Design a community library app. Separate catalog storage from borrowing rules so a fake store can exercise the rules without disk access.
 
+## Separate a rule from the catalog
+
+```python
+from typing import Callable
+
+def can_borrow(title: str, lookup: Callable[[str], int]) -> bool:
+    return lookup(title) > 0
+
+stock = {"Atlas": 2, "Poems": 0}
+
+def copies(title):
+    return stock[title]
+
+print(can_borrow("Atlas", copies))
+print(can_borrow("Poems", copies))
+```
+
+Expected output
+
+```text
+True
+False
+```
+
+The rule needs a function that returns a count. The dictionary supplies it here. Try an unknown title. A missing entry raises KeyError, which is different from a known book with zero copies.
+
+[Python reference · typing](https://docs.python.org/3.12/library/typing.html) · [Community library](community-library/README.md)
+
 [Course directory](../README.md) · [Extended lab](labs/111-enterprise-python-architecture-project-foundations-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 12 — Enterprise Capstone Projects | Chapter 111/120 | Python 3.11+**
 
@@ -158,6 +188,6 @@ Threat-model ingress, CI/CD, identity, data stores and event pipelines. Apply TL
 
 The [complete lab](labs/111-enterprise-python-architecture-project-foundations-sre-dbre-lab.md) and [offline Python project](labs/111/README.md) implement validated dependency topology, per-edge timeout/concurrency/retry contracts, connection budget checks, queue admission, p99/SLO analysis, identity/rotation/trace/rollback gates, synthetic failure classification and automated tests.
 
-**Validation boundary:** The Chapter 111 project has no live API, Kafka consumer, database drivers, Kubernetes manifests, OTel exporter or production mutations. Test code is published; exact committed runtime execution, integration tests, architecture/security review and production acceptance remain pending.
+**Validation boundary:** The Chapter 111 project has no live API, Kafka consumer, database drivers, Kubernetes manifests, OTel exporter or production mutations. Test code is published; integration tests, architecture/security review and production acceptance remain pending.
 
 **Next:** Chapter 112 — Enterprise Python API Services, Contracts and Data Access Integration.

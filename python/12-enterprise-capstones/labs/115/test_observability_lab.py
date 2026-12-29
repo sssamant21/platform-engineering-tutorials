@@ -3,6 +3,12 @@ from io import StringIO
 from contextlib import redirect_stdout
 from observability_lab import EvidenceError,percentile,redact,validate_trace,sli,burn,multiwindow,red,use,correlate,gate,demo,main
 class Tests(unittest.TestCase):
+    def test_exact_budget(self):
+        self.assertEqual(sli(9,10,.9)["remaining_events"], 0)
+
+    def test_exact_page_threshold(self):
+        self.assertEqual(multiwindow(144, 1000, 144, 1000, .99)["status"], "page")
+
     def bad(self,fn):
         with self.assertRaises(EvidenceError):fn()
     def span(self,ident="root_001",parent=None):return {"id":ident,"parent":parent,"service":"api","duration_ms":10,"status":"ok"}

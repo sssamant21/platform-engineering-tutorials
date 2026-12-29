@@ -4,7 +4,40 @@
 
 Reconcile yesterday’s catalog with today’s edits. Stop halfway and resume from a checkpoint. Compare with an uninterrupted run.
 
+## Resume a catalog update
+
+```python
+edits = [("Atlas", 2), ("Poems", 1), ("Birds", 3), ("Atlas", 4)]
+
+def apply(catalog, start, stop):
+    for index in range(start, stop):
+        title, copies = edits[index]
+        catalog[title] = copies
+    return stop
+
+catalog = {"Atlas": 1}
+expected = catalog.copy()
+apply(expected, 0, len(edits))
+checkpoint = apply(catalog, 0, 2)
+print(checkpoint)
+apply(catalog, checkpoint, len(edits))
+print(catalog == expected)
+```
+
+Expected output
+
+```text
+2
+True
+```
+
+The checkpoint is the next index to read. After two edits the next index is 2. Try pausing at index 1. In the optional lab, offsets are consecutive by design. A failed write must be retried before advancing to another record.
+
+[Python reference · functions](https://docs.python.org/3.12/library/functions.html) · [Community library](community-library/README.md)
+
 [Course directory](../README.md) · [Extended lab](labs/114-data-pipeline-orchestration-cdc-reconciliation-recovery-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 12 — Enterprise Capstone Projects | Chapter 114/120 | Python 3.11+**
 
@@ -103,6 +136,6 @@ Use TLS, cloud workload identity, narrow DB publication/change-stream permission
 
 The [complete lab](labs/114-data-pipeline-orchestration-cdc-reconciliation-recovery-sre-dbre-lab.md) and [offline Python project](labs/114/README.md) implement a DAG planner, event validation, source-specific checkpoints, per-entity versioned projections, simulated sink failures, safe replay, reconciliation, bounded backfill ranges, advisory release gates and automated tests.
 
-**Validation boundary:** No actual CDC connectors, PostgreSQL/MongoDB/Snowflake/Elasticsearch drivers, Kafka broker, production write, orchestration engine or network access are included. Test source is published; exact committed execution, CI, live integrations and security/operational acceptance remain pending.
+**Validation boundary:** No actual CDC connectors, PostgreSQL/MongoDB/Snowflake/Elasticsearch drivers, Kafka broker, production write, orchestration engine or network access are included. Test source is published; CI, live integrations and security/operational acceptance remain pending.
 
 **Next:** Chapter 115 — Enterprise Python Observability, SLOs, Incident Response and Reliability Operations.

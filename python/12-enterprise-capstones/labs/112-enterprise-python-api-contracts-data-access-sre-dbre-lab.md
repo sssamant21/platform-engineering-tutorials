@@ -90,4 +90,4 @@ Check end-to-end timeout budgets, error counts and p99; design OTel spans, RED/U
 
 Pass at 90+ with locally executed tests, no-write evidence, an outbox/reconciliation design and reviewed rollback.
 
-**Validation:** Offline test code published; exact committed execution, CI, real datastore integration and security/production acceptance pending.
+**Local checks** · 47 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

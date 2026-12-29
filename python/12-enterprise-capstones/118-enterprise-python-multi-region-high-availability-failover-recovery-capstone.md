@@ -4,7 +4,36 @@
 
 Simulate two branches with separate catalog copies. Reject a stale copy during a switch and accept it after synchronization.
 
+## Check the second branch
+
+```python
+from copy import deepcopy
+
+primary = {"version": 2, "books": {"Atlas": 1}}
+standby = {"version": 1, "books": {"Atlas": 2}}
+
+def ready(candidate):
+    return candidate == primary
+
+print(ready(standby))
+standby = deepcopy(primary)
+print(ready(standby))
+```
+
+Expected output
+
+```text
+False
+True
+```
+
+Both the revision and the data must match. Set only the version to 2 and try again. The deep copy keeps the two dictionaries independent. Actual failover also needs a way to prevent the old branch from accepting writes.
+
+[Python reference · copy](https://docs.python.org/3.12/library/copy.html) · [Community library](community-library/README.md)
+
 [Course directory](../README.md) · [Extended lab](labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 12 — Enterprise Capstone Projects | Chapter 118/120 | Python 3.11+**
 
@@ -112,6 +141,6 @@ Track region health, synthetic probes, control-plane availability, write leader 
 
 The [complete lab](labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.md) and [offline Python project](labs/118/README.md) model regional health, leases/epochs, simple quorum decisions, recovery gates, DAG dependencies, reconciliation and synthetic chaos, with automated tests, 40 incident scenarios and 100-point assessment.
 
-**Validation boundary:** No real consensus, distributed locks, cloud services, failover, database promotion, chaos injection or production writes. Exact committed tests, CI, staging DR drills and operational acceptance remain pending.
+**Validation boundary:** No real consensus, distributed locks, cloud services, failover, database promotion, chaos injection or production writes. CI, staging DR drills and operational acceptance remain pending.
 
 **Next:** Chapter 119 — Enterprise Python Production Readiness, Chaos Engineering and Reliability Acceptance Capstone.

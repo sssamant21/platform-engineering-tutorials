@@ -6,9 +6,9 @@ The [course directory](README.md) lists all 120 chapters and all 120 lab guides.
 
 Local checks used CPython 3.12 on Linux.
 
-- Ran both Chapter 001 programs and compared the output of all 78 opening examples in Chapters 003–080 with their stated results.
+- Ran both Chapter 001 programs and compared the output of all 118 opening examples in Chapters 003–120 with their stated results.
 - Extracted the source and tests from the first ten lab guides into a fresh virtual environment. All 94 tests passed after the fundamentals revision.
-- Ran unittest discovery separately in each of the 36 project directories for Chapters 085–120. All 1,432 tests passed after correcting Azure ID handling in Chapter 097.
+- Ran unittest discovery separately in each of the 36 project directories for Chapters 085–120. All 1,471 tests passed in the final local regression run, including the Chapter 097 Azure ID checks.
 - Checked relative Markdown link destinations and compiled the Python files and fenced Python examples. Compilation alone does not verify behavior.
 
 ### Fundamentals review · Chapters 001–010
@@ -83,7 +83,17 @@ Executed all ten opening examples and matched their expected output. Ran the two
 
 Both parts used CPython 3.12.16 on Linux. These results cover the local simulations. Hosted CI, Windows, macOS, real identity and secret providers, live scanning and signing, remote telemetry, fault injection and production performance remain unverified.
 
-The local exercises in Chapters 111–120 are independent practice prompts. The remaining embedded lab procedures, external services, platform-specific setup, live deployments and production acceptance still need separate verification.
+### Enterprise capstones and community library · Chapters 111–120
+
+The general route now has worked examples through Chapter 120. The [community library](12-enterprise-capstones/community-library/README.md) passed 12 tests and the seven-line demo matched its expected output. After restoring a temporary SQLite backup the demo rejected a replayed return and compared every record in all three tables.
+
+Ran 475 tests and 18 CLI examples in the ten engineering capstones. Checked exact error-budget boundaries, conflicting replays, checkpoint progression after a sink failure, invalid recovery evidence, missing caller identity and extra warehouse records. Chapter 120’s healthy simulation scored 100 and the failure simulation scored 45. Both reported zero production changes. These are simulator results only.
+
+### Course-wide local regression
+
+All 120 chapters and their 120 lab guides are linked from the course directory. Ran 1,471 tests across the 36 standalone engineering labs in Chapters 085–120 and 90 tests in ten general projects. These totals include the Chapter 111–120 tests above. The earlier embedded lab results are recorded by part. Compiled the Python files and fenced Python snippets and checked relative Markdown destinations. A destination check does not verify the contents of an external reference or rendered page.
+
+The detailed content pass covers 120 of 120 chapters. The draft remains under review. Hosted CI, native Windows and macOS runs, remaining live integrations, production load and recovery drills, external reference review and publication acceptance remain separate.
 
 ## Original publication record · October 19, 2026
 

@@ -4,7 +4,39 @@
 
 Inject a storage failure into a mock checkout. Confirm that the original reservation survives and the error reaches the caller.
 
+## Keep the reservation on failure
+
+```python
+from unittest.mock import Mock
+
+def checkout(reservation, save):
+    updated = {**reservation, "state": "borrowed"}
+    save(updated)
+    return updated
+
+record = {"title": "Atlas", "state": "reserved"}
+save = Mock(side_effect=OSError("Storage unavailable"))
+try:
+    record = checkout(record, save)
+except OSError as error:
+    print(error)
+print(record["state"])
+```
+
+Expected output
+
+```text
+Storage unavailable
+reserved
+```
+
+The assignment runs only after the function returns. Replace the mock with `Mock()` to see the success path. In a database, group the related writes in a transaction so a failure can roll them back together.
+
+[Python reference · unittest.mock](https://docs.python.org/3.12/library/unittest.mock.html) · [Community library](community-library/README.md)
+
 [Course directory](../README.md) · [Extended lab](labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 12 — Enterprise Capstone Projects | Chapter 119/120 | Python 3.11+**
 
@@ -119,6 +151,6 @@ Acceptance: **90+ points**, all mandatory critical domains passing, named owners
 
 The [full lab](labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.md) and [offline project](labs/119/README.md) provide a typed evidence model, 100-point scoring, critical-domain gates, SLO/burn calculations, load-test guardrails, synthetic chaos plans, incident triage and automated regression tests. Exercise 40 production-style scenarios and document acceptance evidence.
 
-**Validation boundary:** No real CI/CD gates, IAM validation, OTel/Prometheus integrations, cloud API calls, fault injection, live load testing or production writes. Source and tests published; exact committed execution, staging validation, CI and production acceptance remain pending.
+**Validation boundary:** No real CI/CD gates, IAM validation, OTel/Prometheus integrations, cloud API calls, fault injection, live load testing or production writes. Source and tests published; staging validation, CI and production acceptance remain pending.
 
 **Next:** Chapter 120 — Enterprise Python Final SRE/DevOps/DBRE Capstone, Operational Assessment and Curriculum Completion.

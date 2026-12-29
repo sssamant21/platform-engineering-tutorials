@@ -70,4 +70,4 @@ Pin reviewed GitHub Action commit SHAs before enabling. No CI job is installed b
 
 **Safety:** No real load, cloud billing or production modifications. Forecast and prices are illustrative, not calibrated to a live environment.
 
-**Validation:** Source and tests published; exact committed execution, CI, live load tests and production acceptance pending.
+**Local checks** · 48 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

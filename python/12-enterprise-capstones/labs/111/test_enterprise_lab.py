@@ -4,6 +4,9 @@ from contextlib import redirect_stdout
 from dataclasses import replace
 from enterprise_lab import ArchitectureError,Dependency,topology,capacity,admission,percentile,slo,policy,failure,demo,main
 class Tests(unittest.TestCase):
+    def test_exact_budget(self):
+        self.assertEqual(slo(9,10,.9)["remaining_budget"], 0)
+
     def reject(self,fn):
         with self.assertRaises(ArchitectureError):fn()
     def edge(self):return Dependency("api","postgres",500,5,1)

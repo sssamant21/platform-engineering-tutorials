@@ -109,4 +109,4 @@ python security_dr_lab.py --failure
 
 Pass at 90+ with executed offline tests, reviewed threat model, recovery dependency map, approved restore drill and documented rollback.
 
-**Validation:** Offline source and tests published; exact committed execution, CI, real security controls, restore drills and production acceptance pending.
+**Local checks** · 43 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

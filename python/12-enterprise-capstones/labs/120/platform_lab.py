@@ -5,6 +5,7 @@ SLO/capacity/DR/security checks and an audit-safe release decision.
 No real network, databases, Kubernetes, cryptography or production mutations.
 """
 from __future__ import annotations
+from decimal import Decimal
 import argparse,hashlib,json,math
 from dataclasses import dataclass
 
@@ -43,7 +44,7 @@ class Pipeline:
         self.dlq=[];self.metrics={"accepted":0,"published":0,"applied":0,"duplicates":0,"stale":0,"rejected":0}
     def submit(self,event,role="writer",principal_tenant=None):
         require(type(event) is Event,"event")
-        if not authorized(role,event.tenant if principal_tenant is None else principal_tenant,event):
+        if not principal_tenant or not authorized(role, principal_tenant, event):
             self.metrics["rejected"]+=1;return False
         key=(event.tenant,event.key)
         current=self.source.get(key)
@@ -84,7 +85,7 @@ class Pipeline:
     def reconcile(self):
         missing=sorted(str(k) for k in self.source.keys()-self.search.keys())
         mismatch=sorted(str(k) for k in self.source.keys()&self.search.keys() if self.source[k].version!=self.search[k].version or self.source[k].digest!=self.search[k].digest or self.warehouse.get(k)!=self.search[k])
-        extra=sorted(str(k) for k in self.search.keys()-self.source.keys())
+        extra=sorted(str(k) for k in (self.search.keys() | self.warehouse.keys()) - self.source.keys())
         return {"missing":missing,"mismatched":mismatch,"extra":extra,"consistent":not(missing or mismatch or extra)}
     def report(self):return {"metrics":dict(self.metrics),"lag":self.lag(),"reconciliation":self.reconcile(),"partitions":self.partitions,"network_calls":0,"production_changes":0}
 
@@ -98,7 +99,7 @@ def slo(good,total,target=.999):
     require(type(good) is int and type(total) is int and 0<=good<=total,"counts")
     numeric(target,"target",True);require(target<1,"target")
     if not total:return {"status":"unknown","availability":None,"budget_remaining":None}
-    allowed=(1-target)*total
+    allowed=float(total * (1 - Decimal(str(target))))
     return {"status":"pass" if good/total>=target else "breach","availability":good/total,"budget_remaining":max(0,allowed-(total-good))}
 def dr(lag_seconds,rpo_seconds,restore_minutes,rto_minutes,fenced,approved,verified):
     for name,v in (("lag",lag_seconds),("rpo",rpo_seconds),("restore",restore_minutes),("rto",rto_minutes)):numeric(v,name)
@@ -120,7 +121,7 @@ def acceptance(reconciled,lag,capacity_ok,slo_ok,dr_ok,security_ok,observability
     return {"score":score,"max_score":100,"failed":failed,"decision":"advisory-ready" if score>=90 and not failed else "hold","production_changes":0}
 def demo(failure=False):
     p=Pipeline()
-    for i in range(5):p.submit(Event(f"patient-{i}",1,f"synthetic-{i}","demo"))
+    for i in range(5):p.submit(Event(f"patient-{i}",1,f"synthetic-{i}","demo"), principal_tenant="demo")
     p.publish()
     p.consume(fail_keys={"patient-2"} if failure else set())
     r=p.report()

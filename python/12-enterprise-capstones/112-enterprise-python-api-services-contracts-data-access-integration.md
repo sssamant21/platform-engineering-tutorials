@@ -4,7 +4,40 @@
 
 Define a reservation request using title and member ID. Reject a missing field and verify a valid request returns one reservation ID.
 
+## Validate a reservation
+
+```python
+from uuid import uuid4
+
+def reserve(request):
+    for field in ("title", "member"):
+        value = request.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Missing {field}")
+    return {"reservation_id": uuid4().hex}
+
+try:
+    reserve({"title": "Atlas"})
+except ValueError as error:
+    print(error)
+result = reserve({"title": "Atlas", "member": "M1"})
+print(list(result), len(result["reservation_id"]))
+```
+
+Expected output
+
+```text
+Missing member
+['reservation_id'] 32
+```
+
+The ID changes each time. Check its presence and length instead of predicting the value. This function assumes a dictionary. A retry would create another ID, so a real reservation service needs a way to recognize the same request.
+
+[Python reference · uuid](https://docs.python.org/3.12/library/uuid.html) · [Community library](community-library/README.md)
+
 [Course directory](../README.md) · [Extended lab](labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 12 — Enterprise Capstone Projects | Chapter 112/120 | Python 3.11+**
 
@@ -104,6 +137,6 @@ Instrument HTTP request count, error rate, duration histograms, inflight request
 
 The [full lab](labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md) and [offline project](labs/112/README.md) provide typed request validation, stable error envelopes, role gates, optimistic revisions, idempotency, bounded pools, search, MongoDB documents, Redis TTL, timeouts, request telemetry, automated tests and guided incidents.
 
-**Security/validation boundary:** No HTTP server, real credentials, JWT verification, actual DB drivers, TLS, production network, durable transaction, real exporter or live writes are included. Exact committed test execution, CI, security review and staging integrations remain pending.
+**Security/validation boundary:** No HTTP server, real credentials, JWT verification, actual DB drivers, TLS, production network, durable transaction, real exporter or live writes are included. CI, security review and staging integrations remain pending.
 
 **Next:** Chapter 113 — Enterprise Python Event-Driven Workers, Kafka Integration and Reliable Data Pipelines.

@@ -42,4 +42,4 @@ jobs:
       - run: python -m unittest -v test_enterprise_lab.py
 ```
 
-Pin action SHAs before enabling. **Validation:** Test code published; exact committed execution, CI, integration and production acceptance pending. This is an offline architecture evaluator, not a deployed enterprise platform.
+Pin action SHAs before enabling. **Local checks** · 45 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

@@ -117,4 +117,4 @@ Record Python version, commit SHA, test output, decision, fingerprint and proof 
 
 **Pass:** 90+, all critical controls pass, evidence and owners present, human approval and tested rollback. The offline score is advisory; production acceptance requires live evidence and sign-off.
 
-**Validation:** Offline source and automated tests published; exact committed execution, CI, real chaos experiments, security review and production acceptance pending.
+**Local checks** · 46 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

@@ -4,7 +4,32 @@
 
 Estimate monthly storage for 1000 photos of 2 MB each. Use decimal units and compare the result with twice as many photos.
 
+## Estimate storage growth
+
+```python
+from decimal import Decimal
+
+def gigabytes(photos, mb_each):
+    return Decimal(photos) * Decimal(mb_each) / 1000
+
+for count in (1000, 2000):
+    print(count, gigabytes(count, "2"), "GB")
+```
+
+Expected output
+
+```text
+1000 2 GB
+2000 4 GB
+```
+
+One decimal GB equals 1,000 MB. At 1,000 new photos per month, six months adds 12 GB if nothing is deleted. The estimate excludes thumbnails, backups and replicas. Try a mean size of 2.5 MB.
+
+[Python reference · decimal](https://docs.python.org/3.12/library/decimal.html) · [Community library](community-library/README.md)
+
 [Course directory](../README.md) · [Extended lab](labs/117-capacity-performance-finops-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 12 — Enterprise Capstone Projects | Chapter 117/120 | Python 3.11+**
 
@@ -104,6 +129,6 @@ Require sufficient CPU headroom, safe disk IO, database connection reserve, pass
 
 The [complete lab](labs/117-capacity-performance-finops-sre-dbre-lab.md) and [offline Python project](labs/117/README.md) implement growth forecasting, CPU sizing, replica saturation, retention/replica storage, disk IOPS, connection budgets, cost attribution, load-test SLO evaluation and advisory production gates. Automated tests and 40 incident exercises cover failure boundaries.
 
-**Validation boundary:** No real cloud APIs, profilers, load generators, Kubernetes clusters, billing exports or production changes are included. Actual costs require current rate cards and measured utilization; simulated costs are examples. Exact committed tests, CI, live load tests and production acceptance remain pending.
+**Validation boundary:** No real cloud APIs, profilers, load generators, Kubernetes clusters, billing exports or production changes are included. Actual costs require current rate cards and measured utilization; simulated costs are examples. CI, live load tests and production acceptance remain pending.
 
 **Next:** Chapter 118 — Enterprise Python Multi-Region High Availability, Failover and Recovery Capstone.

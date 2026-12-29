@@ -5,6 +5,9 @@ from event_lab import PipelineError,validate_event,partition,Outbox,Broker,Consu
 def event(eid="evt_001",aid="patient_001",version=1,action="created"):
     return {"event_id":eid,"aggregate_id":aid,"version":version,"payload":{"action":action}}
 class Tests(unittest.TestCase):
+    def test_exact_budget(self):
+        self.assertEqual(slo(9,10,.9)["remaining_bad_events"], 0)
+
     def reject(self,fn):
         with self.assertRaises(PipelineError):fn()
     def test_event(self):self.assertEqual(validate_event(event())["version"],1)

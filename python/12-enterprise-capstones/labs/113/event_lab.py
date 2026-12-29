@@ -2,6 +2,7 @@
 No brokers, sockets, databases, background tasks or production mutations.
 """
 from __future__ import annotations
+from decimal import Decimal
 from dataclasses import dataclass,field
 import argparse,hashlib,json,math,re
 class PipelineError(ValueError):pass
@@ -78,7 +79,7 @@ def lag(broker,consumer):
 def slo(success,total,target=.99):
     require(type(success) is int and type(total) is int and 0<=success<=total,"counts")
     require(type(target) in (float,int) and math.isfinite(target) and 0<target<1,"target")
-    return {"status":"unknown" if total==0 else "pass" if success/total>=target else "breached","remaining_bad_events":total*(1-target)-(total-success)}
+    return {"status":"unknown" if total==0 else "pass" if success/total>=target else "breached","remaining_bad_events":float(total * (1 - Decimal(str(target))))-(total-success)}
 def demo():
     e={"event_id":"evt_001","aggregate_id":"patient_001","version":1,"payload":{"action":"created"}}
     outbox=Outbox();commit=outbox.commit(e);broker=Broker(3)

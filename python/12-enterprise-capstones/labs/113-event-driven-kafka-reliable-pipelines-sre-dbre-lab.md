@@ -104,4 +104,4 @@ Model bounded active workers, queued and rejected events, consumer lag and succe
 
 Pass at 90+ with local tests executed, no-live-write evidence, a durable outbox/DLQ design, reviewed replay controls and incident rollback plan.
 
-**Validation:** Offline tests published; exact committed execution, CI, live Kafka/CDC integration and production acceptance pending.
+**Local checks** · 47 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

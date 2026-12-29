@@ -68,4 +68,4 @@ Pin reviewed action SHAs before enabling. This is a template, not an installed C
 
 **Safety:** Real quorum, leader election and fencing must be implemented with proven consensus and authoritative storage controls; this offline simulator does not guarantee split-brain prevention.
 
-**Validation:** Source/tests published; exact committed execution, CI, staging DR drills and production acceptance pending.
+**Local checks** · 43 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

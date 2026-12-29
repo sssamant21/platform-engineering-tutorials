@@ -31,16 +31,18 @@ class Checkpoints:
 class Projection:
     records:dict=field(default_factory=dict)
     versions:dict=field(default_factory=dict)
-    applied:set=field(default_factory=set)
+    applied:dict=field(default_factory=dict)
     def apply(self,e):
         validate=event(e["source"],e["entity"],e["seq"],e["operation"],e["value"])
         k=key(validate);eid=(k,validate["seq"])
-        if eid in self.applied:return "duplicate"
+        if eid in self.applied:
+            check(self.applied[eid] == validate, "conflicting_replay")
+            return "duplicate"
         prior=self.versions.get(k,0)
         check(validate["seq"]==prior+1,"gap_or_reorder")
         if validate["operation"]=="delete":self.records.pop(k,None)
         else:self.records[k]=dict(validate["value"])
-        self.versions[k]=validate["seq"];self.applied.add(eid)
+        self.versions[k]=validate["seq"];self.applied[eid]=validate
         return "applied"
     def snapshot(self):return {k:dict(v) for k,v in sorted(self.records.items())}
 @dataclass
@@ -50,13 +52,17 @@ class Pipeline:
     search:Projection=field(default_factory=Projection)
     warehouse:Projection=field(default_factory=Projection)
     dlq:list=field(default_factory=list)
+    pending:dict=field(default_factory=dict)
     def ingest(self,source,offset,e,fail_sink=None):
         check(fail_sink in (None,"search","warehouse"),"sink")
         check(source==e["source"],"source_mismatch")
         check(type(offset) is int and offset>=0,"offset")
-        check(offset>self.checkpoints.offsets.get(source,-1),"offset_replay")
+        # This simulator numbers input records consecutively from zero.
+        check(offset == self.checkpoints.offsets.get(source, -1) + 1, "unexpected_offset")
         # Model a preflight stage, then sink application, then checkpoint.
         # Not atomic across real external systems.
+        if source in self.pending:
+            check(self.pending[source] == e, "retry_changed_event")
         canonical_result=self.canonical.apply(e)
         try:
             if fail_sink=="search":raise PipelineError("search_unavailable")
@@ -64,9 +70,11 @@ class Pipeline:
             if fail_sink=="warehouse":raise PipelineError("warehouse_unavailable")
             self.warehouse.apply(e)
         except PipelineError as ex:
+            self.pending[source] = event(source, e["entity"], e["seq"], e["operation"], e["value"])
             self.dlq.append({"source":source,"offset":offset,"entity":e["entity"],"reason":str(ex)})
             return {"status":"retry_required","checkpointed":False}
         self.checkpoints.advance(source,offset)
+        self.pending.pop(source, None)
         return {"status":canonical_result,"checkpointed":True}
     def repair(self,e):
         # Safe replay to projections after a previously failed sink.

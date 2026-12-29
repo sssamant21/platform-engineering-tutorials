@@ -69,4 +69,4 @@ Pin reviewed action SHAs before enabling. This template does not create a CI wor
 
 **Safety:** No real alerts, production dashboards, collector, token handling or data mutations. The release gate is advisory only.
 
-**Validation:** Source and automated tests published; exact committed execution, CI, live OTel/Prometheus integrations and production acceptance pending.
+**Local checks** · 52 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

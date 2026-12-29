@@ -4,7 +4,34 @@
 
 Measure reservation success over 100 fake attempts. Report 98% for two failures and list only the failure categories.
 
+## Measure successful reservations
+
+```python
+from collections import Counter
+
+outcomes = ["ok"] * 98 + ["no copies", "timeout"]
+counts = Counter(outcomes)
+if outcomes:
+    print(f"{counts['ok'] / len(outcomes):.0%}")
+    print(sorted(set(counts) - {"ok"}))
+else:
+    print("No attempts")
+```
+
+Expected output
+
+```text
+98%
+['no copies', 'timeout']
+```
+
+The denominator includes every attempt. No copies is a valid business outcome and a timeout may need investigation. Decide which categories belong in a service reliability measure. Try an empty list.
+
+[Python reference · collections](https://docs.python.org/3.12/library/collections.html) · [Community library](community-library/README.md)
+
 [Course directory](../README.md) · [Extended lab](labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 12 — Enterprise Capstone Projects | Chapter 115/120 | Python 3.11+**
 
@@ -103,6 +130,6 @@ Capture timeline (UTC), impact and duration, detection gap, contributing factors
 
 The [full lab](labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.md) and [offline project](labs/115/README.md) cover trace graph validation, privacy-aware sample redaction, RED/USE, percentile latency, availability SLI/error budget, multiwindow burn rate, signal correlation and advisory release gates, with automated tests and 40 guided incident scenarios.
 
-**Validation boundary:** No real OTel SDK/Collector, Prometheus server, Grafana, PagerDuty, cloud connection, database or production mutation is included. Exact committed tests, CI, live telemetry integration and production acceptance remain pending.
+**Validation boundary:** No real OTel SDK/Collector, Prometheus server, Grafana, PagerDuty, cloud connection, database or production mutation is included. CI, live telemetry integration and production acceptance remain pending.
 
 **Next:** Chapter 116 — Enterprise Python Security, Compliance and Disaster Recovery Operations.

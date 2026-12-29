@@ -107,4 +107,4 @@ python failover_lab.py --failure
 
 Pass at 90+ with locally executed tests, a reviewed fencing plan, measurable RPO/RTO, staged chaos plan, owner approval and rollback evidence.
 
-**Validation:** Offline source and tests published; exact committed execution, CI, staging DR drills and production acceptance pending.
+**Local checks** · 43 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.
