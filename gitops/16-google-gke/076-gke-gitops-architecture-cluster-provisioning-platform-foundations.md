@@ -77,7 +77,7 @@ impersonation=$(gcloud config get-value auth/impersonate_service_account 2>/dev/
 [[ -z "$impersonation" || "$impersonation" == "(unset)" ]]
 gc=(gcloud --account="$account" --project="$project")
 "${gc[@]}" projects describe "$project" --format=json |
-  jq -e --arg id "$project" --arg number "${APPROVED_PROJECT_NUMBER:?}" '
+  jq -se --arg id "$project" --arg number "${APPROVED_PROJECT_NUMBER:?}" 'if length != 1 then error("expected one JSON document") else .[0] end |
     .projectId == $id and (.projectNumber|tostring) == $number and
     .lifecycleState == "ACTIVE"' >/dev/null
 gcloud version
@@ -436,7 +436,7 @@ readonly work
 trap 'rm -f -- "$work/config" "$work/config.lock" "$work/info" && rmdir -- "$work"' EXIT
 export KUBECONFIG="$work/config"
 "${gc[@]}" container clusters describe "$cluster" --region="$region" --format=json > "$work/info"
-jq -e --arg p "$project" --arg r "$region" --arg c "$cluster" '
+jq -se --arg p "$project" --arg r "$region" --arg c "$cluster" 'if length != 1 then error("expected one JSON document") else .[0] end |
   .name == $c and .location == $r and .status == "RUNNING" and
   .workloadIdentityConfig.workloadPool == ($p + ".svc.id.goog") and
   .privateClusterConfig.enablePrivateNodes == true and
@@ -445,15 +445,17 @@ jq -e --arg p "$project" --arg r "$region" --arg c "$cluster" '
   (.masterAuth.clusterCaCertificate | strings | length > 0)' "$work/info" >/dev/null
 "${gc[@]}" container clusters get-credentials "$cluster" --region="$region" --internal-ip
 ctx="gke_${project}_${region}_${cluster}"
+# Trust only this freshly generated configuration. Inspect plugin arguments and environment separately.
 [[ $(kubectl config current-context) == "$ctx" ]]
 k=(kubectl --kubeconfig="$KUBECONFIG" --context="$ctx" --namespace=demo-staging)
 "${k[@]}" config view --minify --raw -o json |
-  jq -e --arg ctx "$ctx" --slurpfile info "$work/info" '
+  jq -se --arg ctx "$ctx" --slurpfile info "$work/info" 'if length != 1 then error("expected one JSON document") else .[0] end |
     .clusters[0].cluster as $c |
     ."current-context" == $ctx and (.contexts|length) == 1 and
     .contexts[0].name == $ctx and (.clusters|length) == 1 and (.users|length) == 1 and
     .contexts[0].context.cluster == .clusters[0].name and
     .contexts[0].context.user == .users[0].name and
+    ($info | length) == 1 and $c["certificate-authority"] == null and
     $c["tls-server-name"] == null and $c["proxy-url"] == null and
     $c.server == ("https://" + $info[0].privateClusterConfig.privateEndpoint) and
     $c["certificate-authority-data"] == $info[0].masterAuth.clusterCaCertificate and
@@ -910,6 +912,7 @@ After assessment, suspend reconciliation for disposable targets before removing 
 [Chapter 075](../15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) · [Chapter 077](077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md)
 
 **Chapter 076 complete — Part 16: Google Kubernetes Engine started.**
+- [jq input handling and slurp mode](https://jqlang.org/manual/)
 
 ---
 

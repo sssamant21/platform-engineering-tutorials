@@ -162,7 +162,7 @@ set -eu -o pipefail
 target74 || exit 1
 issuer74() {
   az aks show --subscription "$sub" -g "$rg" -n "$cluster" -o json |
-    jq -er --arg id "$rid" '
+    jq -ser --arg id "$rid" 'if length != 1 then error("expected one JSON document") else .[0] end |
       select((.id | ascii_downcase) == ($id | ascii_downcase) and
         .oidcIssuerProfile.enabled == true and
         .securityProfile.workloadIdentity.enabled == true) |
@@ -187,7 +187,7 @@ current=$(issuer74)
 identity=uami-demo-reader
 identity_id="/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/$identity"
 az identity show --subscription "$sub" -g "$rg" -n "$identity" -o json |
-  jq -e --arg id "$identity_id" --arg tenant "$tenant" --arg client "${APPROVED_CLIENT_ID:?required}" '
+  jq -se --arg id "$identity_id" --arg tenant "$tenant" --arg client "${APPROVED_CLIENT_ID:?required}" 'if length != 1 then error("expected one JSON document") else .[0] end |
     (.id | ascii_downcase) == ($id | ascii_downcase) and
     .tenantId == $tenant and .clientId == $client and
     (.principalId | type == "string" and length > 0)' >/dev/null
@@ -438,7 +438,7 @@ groups:
     interval: 1m
     rules:
       - alert: ReaderUnavailable
-        expr: max(kube_deployment_status_replicas_available{namespace="demo-staging",deployment="demo-reader"}) < 2
+        expr: min(kube_deployment_status_replicas_available{namespace="demo-staging",deployment="demo-reader"}) < 2
         for: 5m
         labels: {severity: warning}
       - alert: ReaderMetricAbsent
@@ -446,6 +446,8 @@ groups:
         for: 5m
         labels: {severity: warning}
 ~~~
+
+Use the minimum so a second exporter reporting two replicas cannot hide a sustained report of one. Compare exporter timestamps and inspect the Deployment before declaring an outage. The absence rule requires all matching series to disappear. Its five-minute timer starts when the expression first detects absence.
 
 Run promtool check rules and promtool test rules before converting to the supported managed rule-group format. Missing data can indicate a collection gap or a deleted Deployment. For unavailable replicas inspect Pod events and mount failures. Neither alert establishes whether the application loaded a rotated secret. Track that separately with a nonsecret application status.
 
@@ -883,6 +885,8 @@ Recovery time and approver:
 - [Azure CLI federated credentials](https://learn.microsoft.com/en-us/cli/azure/identity/federated-credential?view=azure-cli-latest)
 - [AKSAudit fields](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/aksaudit)
 - [AKSAuditAdmin coverage](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/aksauditadmin)
+- [jq input handling and slurp mode](https://jqlang.org/manual/)
+- [Prometheus absence and range functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 
 ---
 

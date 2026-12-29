@@ -140,7 +140,7 @@ set -eu -o pipefail
 target72 || exit 1
 pool72=$(az aks nodepool show --subscription "$sub" -g "$rg" \
   --cluster-name "$cluster" --name apps -o json)
-jq -e --arg id "$rid/agentPools/apps" '
+jq -se --arg id "$rid/agentPools/apps" 'if length != 1 then error("expected one JSON document") else .[0] end |
   select((.id | ascii_downcase) == ($id | ascii_downcase) and
          .name == "apps" and .mode == "User" and (.typePropertiesType // .type) == "VirtualMachineScaleSets" and
          .provisioningState == "Succeeded" and .enableAutoScaling == true and
@@ -845,6 +845,7 @@ Recovery time, owner and approver:
 - [Azure CLI pool operations](https://learn.microsoft.com/en-us/cli/azure/aks/nodepool?view=azure-cli-latest)
 - [Kubernetes Jobs](https://kubernetes.io/docs/concepts/workloads/controllers/job/)
 - [Argo CD sync options](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/)
+- [jq input handling and slurp mode](https://jqlang.org/manual/)
 
 ---
 

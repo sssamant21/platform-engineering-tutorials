@@ -105,7 +105,7 @@ spec:
 ~~~bash
 "${k[@]}" get service demo-api
 "${k[@]}" get endpointslices -l kubernetes.io/service-name=demo-api -o json |
-  jq -e '[.items[].endpoints[]? | select(.conditions.ready == true) | .addresses[]] | length > 0'
+  jq -se 'if length != 1 then error("expected one JSON document") else .[0] end | [.items[].endpoints[]? | select(.conditions.ready == true) | .addresses[]] | length > 0'
 ~~~
 
 From an approved test Pod, resolve demo-api.demo-staging.svc.cluster.local using the actual cluster domain and request /ready on port 80. Distinguish DNS failures from empty endpoints and application failures.
@@ -335,29 +335,45 @@ Set APPROVED_PRIVATE_VIP from the allocated internal Gateway address in the appr
 ~~~bash
 set -euo pipefail
 controller=$("${k[@]}" get gatewayclass gke-l7-rilb -o json |
-  jq -er '.spec.controllerName | strings | select(length > 0)')
+  jq -ser 'if length != 1 then error("expected one JSON document") else .[0] end | .spec.controllerName | strings | select(length > 0)')
 current78='def ok($kind; $gen):
-  any(.conditions[]?; .type == $kind and .status == "True" and
+  [.conditions[]? | select(.type == $kind)] | length == 1 and
+  all(.[]; .status == "True" and
     .observedGeneration == $gen and ($gen | type) == "number");'
 kubectl --kubeconfig="$KUBECONFIG" --context="$ctx" -n platform-ingress \
   get gateway internal-apps -o json |
-  jq -e --arg vip "${APPROVED_PRIVATE_VIP:?}" "$current78"'
+  jq -se --arg vip "${APPROVED_PRIVATE_VIP:?}" "$current78"'if length != 1 then error("expected one JSON document") else .[0] end |
     .metadata.generation as $g |
+    .metadata.name == "internal-apps" and .metadata.namespace == "platform-ingress" and
     .spec.gatewayClassName == "gke-l7-rilb" and
+    any(.spec.listeners[]?; .name == "https" and .port == 443 and .protocol == "HTTPS" and
+      .hostname == "api.staging.example.internal" and .tls.mode == "Terminate") and
     (.status | ok("Accepted"; $g) and ok("Programmed"; $g) and
       any(.addresses[]?; .value == $vip) and
       any(.listeners[]?; .name == "https" and ok("Accepted"; $g) and
         ok("ResolvedRefs"; $g)))'
 "${k[@]}" get httproute demo-api -o json |
-  jq -e --arg owner "$controller" "$current78"'
+  jq -se --arg owner "$controller" "$current78"'if length != 1 then error("expected one JSON document") else .[0] end |
     .metadata.generation as $g |
-    any(.status.parents[]?; .controllerName == $owner and
+    .metadata.name == "demo-api" and .metadata.namespace == "demo-staging" and
+    .spec.hostnames == ["api.staging.example.internal"] and
+    (.spec.rules | length == 1) and (.spec.rules[0].backendRefs | length == 1) and
+    (.spec.rules[0].backendRefs[0] | .name == "gateway-api" and .port == 80 and
+      (.namespace // "demo-staging") == "demo-staging" and (.kind // "Service") == "Service" and
+      (.group // "") == "" and (.weight // 1) > 0) and
+    any(.status.parents[]?; (.parentRef.kind // "Gateway") == "Gateway" and
+      (.parentRef.group // "gateway.networking.k8s.io") == "gateway.networking.k8s.io" and .controllerName == $owner and
       .parentRef.name == "internal-apps" and .parentRef.namespace == "platform-ingress" and
       .parentRef.sectionName == "https" and ok("Accepted"; $g) and ok("ResolvedRefs"; $g))'
-"${k[@]}" get healthcheckpolicy gateway-ready -o yaml
+"${k[@]}" get healthcheckpolicy gateway-ready -o json |
+  jq -se 'if length != 1 then error("expected one JSON document") else .[0] end | .metadata.namespace == "demo-staging" and .spec.targetRef.kind == "Service" and
+    .spec.targetRef.group == "" and .spec.targetRef.name == "gateway-api" and
+    .spec.default.config.type == "HTTP" and
+    (.spec.default.config.httpHealthCheck | .portSpecification == "USE_FIXED_PORT" and
+      .port == 8080 and .requestPath == "/ready")'
 ~~~
 
-Check current observed generations. Require Gateway Accepted and Programmed, listener readiness and the intended route parent with Accepted and ResolvedRefs true. Verify backend health separately.
+Check current observed generations. Require Gateway Accepted and Programmed, listener readiness and the intended route parent with Accepted and ResolvedRefs true. The policy check compares configuration only. Inspect policy attachment, match paths, certificate references, backend health and permitted traffic separately.
 
 ## 18. TLS, certificates and DNS
 
@@ -968,6 +984,7 @@ Measured recovery, owner and approval:
 ---
 
 [Chapter 077](./077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) · [Chapter 079](./079-gke-security-workload-identity-federation-observability-upgrade-operations.md)
+- [jq input handling and slurp mode](https://jqlang.org/manual/)
 
 ---
 

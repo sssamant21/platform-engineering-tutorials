@@ -137,7 +137,7 @@ bucket=${APPROVED_SYNTHETIC_BUCKET:?}
 number=${APPROVED_PROJECT_NUMBER:?}
 pool="$project.svc.id.goog"
 "${gc[@]}" storage buckets describe "gs://$bucket" --raw --format=json |
-  jq -e --arg b "$bucket" --arg n "$number" '
+  jq -se --arg b "$bucket" --arg n "$number" 'if length != 1 then error("expected one JSON document") else .[0] end |
     .name == $b and (.projectNumber|tostring) == $n and
     .iamConfiguration.uniformBucketLevelAccess.enabled == true' >/dev/null
 principal="principal://iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$pool/subject/ns/demo-staging/sa/reader-direct-79"
@@ -464,6 +464,8 @@ spec:
           labels:
             severity: warning
 ~~~
+
+The ratio must exceed 1% with at least 100 estimated requests in the sliding window for two continuous minutes. At exactly 1% it stays clear. The missing series test uses a ten-minute lookback followed by a two-minute hold. A new evaluator with no history can start the hold immediately.
 
 Managed Rules scope these expressions to the resource project, cluster and namespace. Reserve this metric name for the demo API. Ensure the application initializes its counters even during idle periods. Missing series differ from zero traffic. Check individual scrape failures separately. Configure the managed rule evaluator and alert delivery path and verify both firing and resolution.
 
@@ -849,6 +851,8 @@ Do not archive access tokens, secret payloads, private keys or privileged kubeco
 ---
 
 [Chapter 078](./078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md) · [Chapter 080](./080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md)
+- [jq input handling and slurp mode](https://jqlang.org/manual/)
+- [Prometheus absence and range functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 
 ---
 

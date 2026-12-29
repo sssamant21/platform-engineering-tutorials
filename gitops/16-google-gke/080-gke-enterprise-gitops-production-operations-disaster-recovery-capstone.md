@@ -124,7 +124,7 @@ impersonation=$(gcloud config get-value auth/impersonate_service_account 2>/dev/
 [[ -z "$impersonation" || "$impersonation" == "(unset)" ]]
 gc=(gcloud --account="$account" --project="$project")
 "${gc[@]}" projects describe "$project" --format=json |
-  jq -e --arg id "$project" --arg number "${APPROVED_PROJECT_NUMBER:?}" '
+  jq -se --arg id "$project" --arg number "${APPROVED_PROJECT_NUMBER:?}" 'if length != 1 then error("expected one JSON document") else .[0] end |
     .projectId == $id and (.projectNumber|tostring) == $number and
     .lifecycleState == "ACTIVE"' >/dev/null
 umask 077
@@ -133,7 +133,7 @@ readonly work
 trap 'rm -f -- "$work/config" "$work/config.lock" "$work/info" && rmdir -- "$work"' EXIT
 export KUBECONFIG="$work/config"
 "${gc[@]}" container clusters describe "$cluster" --region="$region" --format=json > "$work/info"
-jq -e --arg p "$project" --arg r "$region" --arg c "$cluster" '
+jq -se --arg p "$project" --arg r "$region" --arg c "$cluster" 'if length != 1 then error("expected one JSON document") else .[0] end |
   .name == $c and .location == $r and .status == "RUNNING" and
   .workloadIdentityConfig.workloadPool == ($p + ".svc.id.goog") and
   .privateClusterConfig.enablePrivateNodes == true and
@@ -142,15 +142,17 @@ jq -e --arg p "$project" --arg r "$region" --arg c "$cluster" '
   (.masterAuth.clusterCaCertificate | strings | length > 0)' "$work/info" >/dev/null
 "${gc[@]}" container clusters get-credentials "$cluster" --region="$region" --internal-ip
 ctx="gke_${project}_${region}_${cluster}"
+# Trust only this freshly generated configuration. Inspect plugin arguments and environment separately.
 [[ $(kubectl config current-context) == "$ctx" ]]
 k=(kubectl --kubeconfig="$KUBECONFIG" --context="$ctx")
 "${k[@]}" config view --minify --raw -o json |
-  jq -e --arg ctx "$ctx" --slurpfile info "$work/info" '
+  jq -se --arg ctx "$ctx" --slurpfile info "$work/info" 'if length != 1 then error("expected one JSON document") else .[0] end |
     .clusters[0].cluster as $c |
     ."current-context" == $ctx and (.contexts|length) == 1 and
     .contexts[0].name == $ctx and (.clusters|length) == 1 and (.users|length) == 1 and
     .contexts[0].context.cluster == .clusters[0].name and
     .contexts[0].context.user == .users[0].name and
+    ($info | length) == 1 and $c["certificate-authority"] == null and
     $c["tls-server-name"] == null and $c["proxy-url"] == null and
     $c.server == ("https://" + $info[0].privateClusterConfig.privateEndpoint) and
     $c["certificate-authority-data"] == $info[0].masterAuth.clusterCaCertificate and
@@ -224,8 +226,10 @@ Run from a fresh trusted repository root with a clean Terraform environment. Set
 set -eu -o pipefail
 umask 077
 set +x
+# Supply the physical directory path with no symlinks or trailing slash.
 [[ ${PRIVATE_PLAN_ROOT:?required} == /* ]] || exit 1
 root=$(cd -- "$PRIVATE_PLAN_ROOT" && pwd -P)
+[[ "$root" == "$PRIVATE_PLAN_ROOT" && "$root" != / ]] || exit 1
 repo=$(git rev-parse --show-toplevel)
 repo=$(cd -- "$repo" && pwd -P)
 [[ "$root" != "$repo" && "$root" != "$repo/"* ]] || exit 1
@@ -387,6 +391,12 @@ verify:
   image: registry.example.internal/ci/security-tools@sha256:REPLACE_WITH_64_HEX
   script:
     - test -s image.ref
+    - |
+      ref=$(cat image.ref)
+      digest=${ref##*@sha256:}
+      printf '%s\n' "$digest" | LC_ALL=C grep -Ex '[0-9a-f]{64}' >/dev/null || exit 1
+      test "${#digest}" -eq 64 || exit 1
+      printf '%s@sha256:%s\n' "${APPROVED_REPOSITORY:?}" "$digest" | cmp - image.ref || exit 1
     - ./ci/verify-signatures.sh image.ref > verified.ref
     - test -s verified.ref
     - ./ci/check-policy.sh verified.ref
@@ -399,8 +409,16 @@ promote:
   image: registry.example.internal/ci/gitlab-tools@sha256:REPLACE_WITH_64_HEX
   script:
     - test -s verified.ref
+    - |
+      ref=$(cat verified.ref)
+      digest=${ref##*@sha256:}
+      printf '%s\n' "$digest" | LC_ALL=C grep -Ex '[0-9a-f]{64}' >/dev/null || exit 1
+      test "${#digest}" -eq 64 || exit 1
+      printf '%s@sha256:%s\n' "${APPROVED_REPOSITORY:?}" "$digest" | cmp - verified.ref || exit 1
     - ./ci/propose-protected-gitops-mr.sh verified.ref
 ~~~
+
+Set APPROVED_REPOSITORY from a protected allowlist outside the build artifacts. Use the exact registry and repository path without a tag or digest. The verify and promote jobs require one lowercase SHA-256 digest followed by one newline.
 
 Images and scripts are placeholders, not supplied runnable components. Pin real tool digests. The builder must write one canonical allowlisted repository@sha256 digest to image.ref and generate the SBOM, scan, sign and produce any required attestation. Verify provenance against the expected source commit and signer before forwarding that unchanged file. The verifier writes only that exact reference to standard output on success. Promotion must recheck it against the source commit and trusted provenance and propose that exact reference. Reject missing, mutable or malformed references. Keep credentials out of artifacts. Restrict OIDC audience, project, ref and protected runner access independently of pipeline rules. Validate in GitLab CI Lint before use.
 
@@ -877,6 +895,7 @@ Require all mandatory labs and critical controls, including proven writer fencin
 ---
 
 **Chapter 080 complete — Part 16: Google Kubernetes Engine complete (Chapters 076–080).**
+- [jq input handling and slurp mode](https://jqlang.org/manual/)
 
 ---
 

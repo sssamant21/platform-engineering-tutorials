@@ -281,6 +281,12 @@ def calculations():
         invalid(f, ts(2), ts(1), ts(3), **flags)
         invalid(f, ts(1), ts(3), ts(2), **flags)
         invalid(f, True, ts(1), ts(2), **flags)
+        for x in (
+            ["2026-02-29T00:00:00Z", "2026-01-01T00:00:00", "1970-01-01T00:00:00+00:00"]
+            if n == 75
+            else [-1, 1.0, "1"]
+        ):
+            invalid(f, x, ts(1), ts(2), **flags)
     print("Capacity and both DR boundary suites passed")
 
 
@@ -404,6 +410,7 @@ def targets():
         Path("marker").unlink(missing_ok=True)
         for key, value in [
             ("certificate-authority-data", "eA=="),
+            ("certificate-authority", "/other"),
             ("server", "https://wrong"),
             ("proxy-url", "http://proxy"),
             ("tls-server-name", "wrong"),
@@ -412,6 +419,10 @@ def targets():
             bad = deepcopy(cfg)
             bad["clusters"][0]["cluster"][key] = value
             save("config", bad)
+            run(script, True, **env)
+            assert not Path("marker").exists()
+        for invalid in ("", json.dumps(cfg) * 2):
+            put("config", invalid)
             run(script, True, **env)
             assert not Path("marker").exists()
         bad = deepcopy(cfg)
@@ -433,6 +444,8 @@ def targets():
                 save("pool", dict(pool, maxCount=mx))
                 out = run(script + bash(72, 0) + bash(72, 1), mx == 10, **env)
                 assert ("az aks nodepool update" in out) == (mx == 6)
+            put("pool", json.dumps(dict(pool, maxCount=6)) * 2)
+            run(script + bash(72, 0) + bash(72, 1), True, **env)
         else:
             run(script, True, **dict(env, APPROVED_PROJECT_NUMBER="99"))
             run(script, True, **env, IMPERSONATE="other")
@@ -446,6 +459,171 @@ def targets():
     print("AKS and GKE target, pool and denial fixtures passed")
 
 
+def cloud_inputs():
+    def cases(script, file, obj, mutations):
+        save(file, obj)
+        run(script)
+        for o, key, value in mutations:
+            old = o[key]
+            o[key] = value
+            save(file, obj)
+            run(script, True)
+            o[key] = old
+        for data in ["", json.dumps(obj) * 2]:
+            put(file, data)
+            run(script, True)
+
+    snap = next(
+        o
+        for _, l, b in blocks(paths[73])
+        if l == "yaml"
+        for o in yaml.safe_load_all(b)
+        if o.get("kind") == "VolumeSnapshot"
+    )
+    snap["metadata"]["uid"] = "uid"
+    snap["status"] = dict(
+        readyToUse=True, restoreSize="20Gi", boundVolumeSnapshotContentName="vsc"
+    )
+    content = dict(
+        metadata=dict(name="vsc"),
+        status=dict(readyToUse=True),
+        spec=dict(
+            volumeSnapshotRef=dict(
+                name=name(snap), namespace="demo-staging", uid="uid"
+            ),
+            volumeSnapshotClassName="disk-retain-73",
+            driver="disk.csi.azure.com",
+            deletionPolicy="Retain",
+        ),
+    )
+    script = """target73(){ :; }
+k71(){ if [[ $2 == volumesnapshotcontent ]]; then cat content; else cat snap; fi; }
+""" + bash(73, 4)
+    save("snap", snap)
+    cases(
+        script,
+        "content",
+        content,
+        [
+            (content["spec"]["volumeSnapshotRef"], "uid", "old"),
+            (content["spec"], "driver", "other"),
+            (content["status"], "readyToUse", False),
+            (content["spec"], "deletionPolicy", "Delete"),
+        ],
+    )
+    save("content", content)
+    cases(
+        script,
+        "snap",
+        snap,
+        [
+            (snap["status"], "readyToUse", False),
+            (snap["status"], "restoreSize", "21Gi"),
+            (snap["spec"]["source"], "persistentVolumeClaimName", "other"),
+        ],
+    )
+    labels = {
+        "cloud.google.com/gke-nodepool": "apps",
+        "topology.kubernetes.io/zone": "west-a",
+    }
+    node = dict(
+        metadata=dict(labels=labels, deletionTimestamp=None),
+        status=dict(conditions=[dict(type="Ready", status="True")]),
+    )
+    script = """gc=(gcloud)
+k=(kubectl)
+cluster=c
+region=r
+gcloud(){ :; }
+kubectl(){ if [[ $* == *json ]]; then cat nodes; fi; }
+""" + bash(77, 0)
+    cases(
+        script,
+        "nodes",
+        dict(items=[node]),
+        [
+            (labels, "cloud.google.com/gke-nodepool", "other"),
+            (labels, "topology.kubernetes.io/zone", None),
+            (node["metadata"], "deletionTimestamp", "now"),
+        ],
+    )
+    script = """gc=(gcloud)
+project=lab
+APPROVED_PROJECT_NUMBER=12
+APPROVED_SYNTHETIC_BUCKET=lab-test
+gcloud(){ cat bucket; }
+""" + bash(79, 2)
+    ubla = dict(enabled=True)
+    bucket = dict(
+        name="lab-test",
+        projectNumber="12",
+        iamConfiguration=dict(uniformBucketLevelAccess=ubla),
+    )
+    cases(
+        script,
+        "bucket",
+        bucket,
+        [
+            (bucket, "projectNumber", "99"),
+            (bucket, "name", "other"),
+            (ubla, "enabled", False),
+        ],
+    )
+    save("bucket", bucket)
+    assert (
+        "projects/12/locations/global/workloadIdentityPools/lab.svc.id.goog/subject/ns/demo-staging/sa/reader-direct-79"
+        in run(script)
+    )
+    script = """sub=sub
+rg=rg
+rid=rid
+cluster=cluster
+tenant=tenant
+APPROVED_CLIENT_ID=client
+APPROVED_ISSUER=https://issuer/
+target74(){ :; }
+k71(){ :; }
+az(){ case "$*" in "aks show "*) cat issuer ;; "identity show "*) cat identity ;; "identity list "*) : ;; *) return 88 ;; esac; }
+""" + bash(74, 2) + bash(74, 3)
+    oidc = dict(enabled=True, issuerUrl="https://issuer/")
+    issuer = dict(
+        id="rid",
+        oidcIssuerProfile=oidc,
+        securityProfile=dict(workloadIdentity=dict(enabled=True)),
+    )
+    user = dict(
+        id="/subscriptions/sub/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/uami-demo-reader",
+        tenantId="tenant",
+        clientId="client",
+        principalId="principal",
+    )
+    save("issuer", issuer)
+    cases(
+        script,
+        "identity",
+        user,
+        [
+            (user, "tenantId", "other"),
+            (user, "clientId", "other"),
+            (user, "principalId", ""),
+        ],
+    )
+    save("identity", user)
+    cases(
+        script,
+        "issuer",
+        issuer,
+        [
+            (oidc, "enabled", False),
+            (oidc, "issuerUrl", "https://issuer"),
+            (issuer["securityProfile"]["workloadIdentity"], "enabled", False),
+        ],
+    )
+    print(
+        "Snapshot binding, GKE placement, bucket principal and Azure federation passed"
+    )
+
+
 def routes():
     script = """
  k=(kubectl)
@@ -456,7 +634,7 @@ def routes():
  *"get gatewayclass "*) echo '{"spec":{"controllerName":"lab"}}' ;;
  *"get gateway "*) cat gateway ;;
  *"get httproute "*) cat route ;;
- *"get healthcheckpolicy "*) : ;;
+ *"get healthcheckpolicy "*) cat policy ;;
  *) return 88 ;;
  esac
  }
@@ -484,13 +662,25 @@ def routes():
     )
     rt["status"] = dict(parents=[parent])
 
+    hp = docs(78, 6)[1]
+
     def test(fail):
+        save("policy", hp)
         save("gateway", gw)
         save("route", rt)
         run(script, fail)
 
     test(False)
     for o, k, v in [
+        (hp["spec"]["targetRef"], "name", "other"),
+        (hp["spec"]["default"]["config"]["httpHealthCheck"], "port", 80),
+        (hp["spec"]["default"]["config"]["httpHealthCheck"], "requestPath", "/"),
+        (gw["spec"]["listeners"][0], "protocol", "HTTP"),
+        (gw["spec"]["listeners"][0], "port", 8443),
+        (rt["spec"]["rules"][0]["backendRefs"][0], "name", "other"),
+        (rt["spec"]["rules"][0]["backendRefs"][0], "port", 81),
+        (rt["spec"], "hostnames", ["wrong"]),
+        (parent, "conditions", parent["conditions"] * 2),
         (parent, "controllerName", "wrong"),
         (parent["parentRef"], "namespace", "other"),
         (parent["parentRef"], "sectionName", "other"),
@@ -510,7 +700,7 @@ def routes():
 def plans():
     root = Path.cwd()
     run(
-        "git init -q repo; git init -q other; mkdir -p private repo/nested; ln -s repo/nested link"
+        "git init -q repo; git init -q other; mkdir -p private repo/nested; ln -s repo/nested link; ln -s private alias"
     )
     stub = """cd repo
  terraform(){ echo "$*" >> ../calls; }
@@ -520,6 +710,7 @@ def plans():
             "private",
             root / "repo",
             root / "link",
+            root / "alias",
             root / "other",
             root / "private",
         ):
@@ -570,10 +761,24 @@ def promotion():
         ref = "example.test/demo@sha256:" + "a" * 64 + "\n"
         put("image.ref", ref)
         s = "\n".join(jobs["verify"]["script"] + jobs["promote"]["script"])
-        assert run(s) == ref
-        run(s, True, EXTRA="changed")
+        env = dict(APPROVED_REPOSITORY="example.test/demo")
+        assert run(s, **env) == ref
+        run(s, True, EXTRA="changed", **env)
+        for bad in [
+            ref * 2,
+            ref.rstrip(),
+            ref.replace("demo", "other"),
+            ref.upper(),
+            ref[:-2] + "\n",
+            ref + "x",
+            "example.test/demo:latest\n",
+        ]:
+            put("image.ref", bad)
+            run(s, True, **env)
+            put("verified.ref", bad)
+            run("\n".join(jobs["promote"]["script"]), True, **env)
         put("image.ref", "")
-        run(s, True)
+        run(s, True, **env)
     print("Simulated digest handoffs passed")
 
 
@@ -595,6 +800,7 @@ if __name__ == "__main__":
         contracts()
         calculations()
         plans()
+        cloud_inputs()
         routes()
         promotion()
         targets()

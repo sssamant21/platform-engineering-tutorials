@@ -52,7 +52,11 @@ Run the read-only blocks at the relevant lab stages. Append each block to the [C
 "${gc[@]}" container node-pools list --cluster="$cluster" --region="$region"
 "${k[@]}" get nodes -L topology.kubernetes.io/zone,cloud.google.com/gke-nodepool,workload_tier
 "${k[@]}" get nodes -l cloud.google.com/gke-nodepool=apps -o json |
-  jq -e '[.items[] | {zone:.metadata.labels["topology.kubernetes.io/zone"],
+  jq -se 'if length != 1 then error("expected one JSON document") else .[0] end | [.items[] | select(.metadata.deletionTimestamp == null) |
+    if .metadata.labels["cloud.google.com/gke-nodepool"] != "apps" or
+       (.metadata.labels["topology.kubernetes.io/zone"] | type != "string" or length == 0)
+    then error("unexpected pool or missing zone") else . end |
+    {zone:.metadata.labels["topology.kubernetes.io/zone"],
     ready:any(.status.conditions[]; .type=="Ready" and .status=="True"),
     cordoned:(.spec.unschedulable // false)}] |
     if length == 0 then error("no apps nodes") else
@@ -60,7 +64,7 @@ Run the read-only blocks at the relevant lab stages. Append each block to the [C
     readyUncordoned:map(select(.ready and (.cordoned|not)))|length}) end'
 ~~~
 
-Compare this snapshot with the three approved locations. A zone with zero nodes is absent from the grouping. Ready and uncordoned nodes may still be unsuitable for a specific Pod.
+The summary excludes deleting nodes and rejects missing zone labels. Compare this snapshot with the three approved locations. A zone with zero nodes is absent from the grouping. Ready and uncordoned nodes may still be unsuitable for a specific Pod.
 
 ## 5. System and user pool strategy
 
@@ -737,6 +741,7 @@ GitLab/Argo CD revision and approver:
 ---
 
 [Chapter 076](./076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) · [Chapter 078](./078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md)
+- [jq input handling and slurp mode](https://jqlang.org/manual/)
 
 ---
 

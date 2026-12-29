@@ -529,6 +529,28 @@ spec:
     requests: {storage: 20Gi}
 ~~~
 
+Before restoring, compare both sides of the binding. The check below assumes read access to the named cluster-scoped content and this lab’s exact 20Gi restore size. Have the storage owner inspect the source volume handle against the recorded ID. A different quantity representation requires manual review. Keep the snapshot and content identifiers private.
+
+~~~bash
+set -eu -o pipefail
+target73 || exit 1
+snap=$(k71 -n demo-staging get volumesnapshot disk-checkpoint-73 -o json)
+content=$(jq -ser 'if length != 1 then error("expected one JSON document") else .[0] end |
+  select(.metadata.name == "disk-checkpoint-73" and .metadata.namespace == "demo-staging" and
+    .metadata.deletionTimestamp == null and .spec.source.persistentVolumeClaimName == "demo-data" and
+    .spec.volumeSnapshotClassName == "disk-retain-73" and .status.readyToUse == true and
+    .status.error == null and .status.restoreSize == "20Gi") |
+  .status.boundVolumeSnapshotContentName | strings | select(length > 0)' <<< "$snap")
+k71 get volumesnapshotcontent "$content" -o json |
+  jq -se --argjson s "$snap" 'if length != 1 then error("expected one JSON document") else .[0] end |
+    .metadata.name == $s.status.boundVolumeSnapshotContentName and .metadata.deletionTimestamp == null and
+    .spec.driver == "disk.csi.azure.com" and .spec.deletionPolicy == "Retain" and
+    .spec.volumeSnapshotClassName == $s.spec.volumeSnapshotClassName and
+    .status.readyToUse == true and .status.error == null and
+    (.spec.volumeSnapshotRef | .name == $s.metadata.name and .namespace == $s.metadata.namespace and
+      .uid == $s.metadata.uid and (.uid | type == "string" and length > 0))' >/dev/null
+~~~
+
 For this dataSource path, keep snapshot and new PVC together in the disposable namespace. Copy the section 18 Deployment as disk-restore-73. Set both its selector and Pod template app label to disk-restore-73, claimName to demo-restored-73 and volumeMounts[0].readOnly to true. Confirm a different disk ID and compare the saved checksum. For a new namespace or cluster use a tested backup import or supported snapshot transfer with destination key access. Test Azure Files recovery separately with its own supported backup path.
 
 Record interruption time, the last continuous verified transaction recovered and the time the restored service passes its agreed checks. Compare the recovered data age at interruption and outage duration to RPO and RTO. A successful snapshot alone establishes neither.
@@ -888,6 +910,7 @@ SLO, recovery time and approver:
 - [Overlay address planning](https://learn.microsoft.com/azure/aks/concepts-network-azure-cni-overlay)
 - [Kubernetes access modes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Azure Disk redundancy options](https://learn.microsoft.com/azure/aks/csi-storage-drivers)
+- [jq input handling and slurp mode](https://jqlang.org/manual/)
 
 ---
 

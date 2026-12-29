@@ -74,6 +74,8 @@ Feature support, defaults and supported Kubernetes versions change. Check the se
 - Approved IP address ranges, Azure region, Kubernetes version and VM SKUs.
 - Azure Policy, Log Analytics and cost budget design.
 
+Each jq check below requires exactly one JSON response. Stop on an empty or combined response. The CA check trusts only the embedded certificate data. Protect the generated file and verify the exec plugin, arguments and environment before use.
+
 Use a private Bash session with jq, tracing disabled and an isolated Azure CLI configuration. Populate the four APPROVED variables from the change record before login. This example uses a human Azure public cloud user and the exact account name reported by Azure CLI. Keep the session for later checks. CI uses a separate federated principal.
 
 ~~~bash
@@ -89,7 +91,7 @@ az login --tenant "$tenant" --output none
 az account set --subscription "$sub"
 account71() {
   az account show --output json |
-    jq -e --arg sub "$sub" --arg tenant "$tenant" --arg who "$operator" '
+    jq -se --arg sub "$sub" --arg tenant "$tenant" --arg who "$operator" 'if length != 1 then error("expected one JSON document") else .[0] end |
       .id == $sub and .tenantId == $tenant and .state == "Enabled" and
       .environmentName == "AzureCloud" and .user.type == "user" and
       .user.name == $who' >/dev/null
@@ -358,8 +360,10 @@ Run from a fresh trusted repository root with a clean Terraform environment. Set
 set -eu -o pipefail
 umask 077
 set +x
+# Supply the physical directory path with no symlinks or trailing slash.
 [[ ${PRIVATE_PLAN_ROOT:?required} == /* ]] || exit 1
 root=$(cd -- "$PRIVATE_PLAN_ROOT" && pwd -P)
+[[ "$root" == "$PRIVATE_PLAN_ROOT" && "$root" != / ]] || exit 1
 repo=$(git rev-parse --show-toplevel)
 repo=$(cd -- "$repo" && pwd -P)
 [[ "$root" != "$repo" && "$root" != "$repo/"* ]] || exit 1
@@ -390,7 +394,7 @@ rid="/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.ContainerService
 private71() {
   account71 || return 1
   az aks show --subscription "$sub" -g "$rg" -n "$cluster" -o json |
-    jq -er --arg id "$rid" --arg region "$region" '
+    jq -ser --arg id "$rid" --arg region "$region" 'if length != 1 then error("expected one JSON document") else .[0] end |
       select((.id | ascii_downcase) == ($id | ascii_downcase) and
         .location == $region and .provisioningState == "Succeeded" and
         .apiServerAccessProfile.enablePrivateCluster == true and
@@ -411,7 +415,7 @@ k71() {
   live=$(private71) || return 1
   [[ -n "$live" && "$live" == "$host71" && -s "$cfg71" ]] || return 1
   ca=$(kubectl --kubeconfig "$cfg71" config view --minify --raw -o json |
-    jq -er --arg name "$cluster" --arg url "https://$live" '
+    jq -ser --arg name "$cluster" --arg url "https://$live" 'if length != 1 then error("expected one JSON document") else .[0] end |
       select(."current-context" == $name and (.clusters | length) == 1 and
       (.contexts | length) == 1 and .contexts[0].name == $name and
       (.users | length) == 1 and .users[0].user.exec.command == "kubelogin" and
@@ -420,7 +424,7 @@ k71() {
       (.clusters[0].cluster |
         ((.server | ascii_downcase) == $url or (.server | ascii_downcase) == ($url + ":443")) and
         .["insecure-skip-tls-verify"] != true and
-        .["tls-server-name"] == null and .["proxy-url"] == null and
+        .["certificate-authority"] == null and .["tls-server-name"] == null and .["proxy-url"] == null and
         (.["certificate-authority-data"] | type == "string" and length > 0))) |
       .clusters[0].cluster["certificate-authority-data"]' |
     base64 --decode | sha256sum) || return 1
@@ -953,6 +957,7 @@ Owner and reviewer:
 - [Kubelogin authentication](https://learn.microsoft.com/azure/aks/kubelogin-authentication)
 - [Azure CLI AKS reference](https://learn.microsoft.com/cli/azure/aks?view=azure-cli-latest)
 - [Azure CNI powered by Cilium](https://learn.microsoft.com/azure/aks/azure-cni-powered-by-cilium)
+- [jq input handling and slurp mode](https://jqlang.org/manual/)
 
 ---
 

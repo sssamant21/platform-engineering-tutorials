@@ -223,8 +223,10 @@ case "$env75" in
   *) exit 1 ;;
 esac
 set +x
+# Supply the physical directory path with no symlinks or trailing slash.
 [[ ${PRIVATE_PLAN_ROOT:?required} == /* ]] || exit 1
 root=$(cd -- "$PRIVATE_PLAN_ROOT" && pwd -P)
+[[ "$root" == "$PRIVATE_PLAN_ROOT" && "$root" != / ]] || exit 1
 repo=$(git rev-parse --show-toplevel)
 repo=$(cd -- "$repo" && pwd -P)
 [[ "$root" != "$repo" && "$root" != "$repo/"* ]] || exit 1
@@ -352,6 +354,12 @@ verify:
   stage: verify
   image: registry.example.internal/ci/security-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
+    - |
+      ref=$(cat image.ref)
+      digest=${ref##*@sha256:}
+      printf '%s\n' "$digest" | LC_ALL=C grep -Ex '[0-9a-f]{64}' >/dev/null || exit 1
+      test "${#digest}" -eq 64 || exit 1
+      printf '%s@sha256:%s\n' "${APPROVED_REPOSITORY:?}" "$digest" | cmp - image.ref || exit 1
     - ./ci/scan-and-sign.sh image.ref
     - ./ci/verify-image-signature.sh image.ref > verified.ref
     - test -s verified.ref
@@ -368,10 +376,18 @@ promote:
   image: registry.example.internal/ci/gitlab-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
     - test -s verified.ref
+    - |
+      ref=$(cat verified.ref)
+      digest=${ref##*@sha256:}
+      printf '%s\n' "$digest" | LC_ALL=C grep -Ex '[0-9a-f]{64}' >/dev/null || exit 1
+      test "${#digest}" -eq 64 || exit 1
+      printf '%s@sha256:%s\n' "${APPROVED_REPOSITORY:?}" "$digest" | cmp - verified.ref || exit 1
     - ./ci/propose-protected-gitops-mr.sh verified.ref
 ~~~
 
 The images and scripts are interfaces to implement. Use shell-capable runners with cmp. Run merge request validation and tests in isolation without Azure, signing or promotion credentials. Enforce protected refs and trusted runner access outside the pipeline too. Scope short-lived federated credentials to each job.
+
+Set APPROVED_REPOSITORY from a protected allowlist outside the build artifacts. Use the exact registry and repository path without a tag or digest. The verify and promote jobs require one lowercase SHA-256 digest followed by one newline.
 
 Require a single approved ACR repository@sha256 reference in image.ref. Bind the SBOM, scan, signature and provenance to this digest. Verification must check the trusted signer, issuer, expected source revision and attestations and emit only the verified reference on success. Fail closed on missing evidence. The byte comparison detects handoff errors. It cannot verify a signature. Independently enforce verification in the receiving project and at admission. The final job proposes an MR and cannot approve it.
 

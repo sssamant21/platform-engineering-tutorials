@@ -1,5 +1,9 @@
 # GitOps validation tracker
 
+## Additional verification · Chapters 071–080
+
+See the [December 29 AKS and GKE checks](READINESS.md#additional-checks-for-chapters-071080) for the snapshot, identity, routing, promotion, alert and recovery results. Terraform provider validation and live cloud acceptance remain open.
+
 ## Additional verification · Chapters 061–070
 
 See the [December 29 security and EKS checks](READINESS.md#additional-checks-for-chapters-061070) for disposable-key recovery, policy CLI results, provenance checks, monitoring and recovery tests. Live enforcement and cloud acceptance remain open.
