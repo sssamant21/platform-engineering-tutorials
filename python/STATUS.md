@@ -35,9 +35,13 @@ The earlier pass also exercised a 1,201-node in-memory chain and a batch of 1,00
 
 ### Functions, packages and CLI review · Chapters 021–030
 
-The [reading planner](03-functions-modules-packages/reading-project/README.md) is the completed general project. Checked 57 Python blocks in their intended contexts, including package modules and test files. All 289 tests from the ten extended labs and three reading planner tests passed. Checked 40 lab command invocations and 20 planner CLI cases, including failure exits and configuration precedence. The goal calculation satisfied the rounding rule for 15,531 combinations of pages and days.
+The [section register](quality/functions.csv) maps 168 lesson sections, 118 lab sections and two [reading planner](03-functions-modules-packages/reading-project/README.md) sections to references and review methods. Sources cover language and tool behavior. Thresholds, exit codes 3–5, deployment policies and assessment criteria belong to the examples.
 
-Built six wheels locally (the two planner versions plus labs 025, 026, 027 and 030). Installed them offline and ran commands outside the source folders, upgrading the planner from 0.1.0 to 0.2.0. Built and inspected the Chapter 027 source distribution and verified its local manifest. Build environments used preinstalled setuptools with build isolation disabled. Chapter 027 used uv in place of the build frontend shown in the lab. No external registry publication, independent provenance verification, online dependency resolution, Windows or macOS execution was performed.
+On Linux with CPython 3.12.16, ran 57 lesson Python blocks in their intended contexts and checked three TOML blocks. All ten opening outputs matched. All 289 extended lab tests and three planner tests passed. Checked 31 lab command invocations and 20 installed planner cases. Verified the rounding rule for 15,531 combinations of 0–500 pages and 1–31 days. The updated labs reject oversized retry delays, incorrectly typed manifest fields and abbreviated options in the two operational CLIs.
+
+Built six wheels locally with preinstalled build requirements and isolation disabled. Installed both planner versions and the wheels for labs 025, 026, 027 and 030 offline. Tested outside the project trees, including an upgrade from 0.1.0 to 0.2.0. All four lab environments passed `pip check`. Chapter 027 used `python -m build --no-isolation`, created a source distribution, built the wheel from it and verified the local manifest. The earlier pass recorded 40 lab invocations. Counts from the two passes overlap.
+
+PowerShell, macOS, online resolution, isolated build dependency downloads, registry publication, independent publisher verification and live deployment procedures remain untested.
 
 ### Object-oriented programming review · Chapters 031–040
 

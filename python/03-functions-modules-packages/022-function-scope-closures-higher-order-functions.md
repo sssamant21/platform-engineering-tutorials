@@ -56,7 +56,7 @@ Understand LEGB name resolution, local/global/nonlocal scope, lexical closures, 
 A script that relies on mutable module-level state can mix results between environments or incident investigations. Hidden state makes concurrency, testing and retries difficult. Explicit parameters and function-local state keep operational tools predictable.
 
 ## 2. LEGB: local, enclosing, global, built-in
-Python resolves an unqualified name by searching **L**ocal, **E**nclosing, **G**lobal and **B**uilt-in scopes, in that order.
+For ordinary nested functions, the LEGB mnemonic describes how Python looks up names. Class scopes have special rules and methods do not automatically capture class attributes. For the example below, search **L**ocal, **E**nclosing, **G**lobal and **B**uilt-in scopes, in that order.
 
 ```python
 label = "global"
@@ -88,7 +88,7 @@ b = counter_factory()
 assert (a(), a(), b()) == (1, 2, 1)
 ```
 
-`nonlocal` rebinds a variable in the nearest enclosing function scope. `global` rebinds a module variable. Prefer explicit dependency injection or isolated closures over mutable globals in operational tooling.
+`nonlocal count` directs assignments to the nearest enclosing function scope that already binds `count`. It can skip an intermediate function. Without such a binding the declaration raises `SyntaxError`, even if a module variable exists. `global count` directs assignment to the module namespace. Calling `items.append(value)` changes a list without rebinding `items`, so that call alone needs neither declaration. Prefer explicit dependency injection or isolated closures over mutable globals in operational tooling.
 
 ## 4. Closures and function factories
 A closure retains references to values from its lexical environment after the outer function returns.

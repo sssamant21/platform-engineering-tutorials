@@ -167,7 +167,10 @@ def create_manifest(paths: list[Path]) -> dict:
 
 
 def verify_manifest(manifest: dict, directory: Path) -> bool:
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+    if not isinstance(manifest, dict) or set(manifest) != {"schema_version", "artifacts"}:
+        raise ValueError("invalid manifest fields")
+    version = manifest["schema_version"]
+    if type(version) is not int or version != 1:
         raise ValueError("invalid manifest schema")
     entries = manifest.get("artifacts")
     if not isinstance(entries, list) or not entries:
@@ -176,6 +179,9 @@ def verify_manifest(manifest: dict, directory: Path) -> bool:
     for entry in entries:
         if not isinstance(entry, dict) or set(entry) != {"filename", "sha256", "size_bytes", "member_count"}:
             raise ValueError("invalid artifact entry")
+        for field in ("size_bytes", "member_count"):
+            if type(entry[field]) is not int or entry[field] < 0:
+                raise ValueError("invalid artifact count or size")
         name = entry["filename"]
         if not isinstance(name, str) or not name or Path(name).name != name or "\\" in name:
             raise ValueError("invalid artifact filename")
@@ -306,6 +312,14 @@ class ArtifactTests(unittest.TestCase):
             wheel(path)
             manifest = create_manifest([path])
             self.assertTrue(verify_manifest(manifest, Path(folder)))
+            for version in (True, 1.0, "1"):
+                with self.subTest(version=version), self.assertRaises(ValueError):
+                    verify_manifest(dict(manifest, schema_version=version), Path(folder))
+            for field in ("size_bytes", "member_count"):
+                entry = manifest["artifacts"][0].copy()
+                entry[field] = float(entry[field])
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    verify_manifest(dict(manifest, artifacts=[entry]), Path(folder))
     def test_modified_artifact(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "test.whl"

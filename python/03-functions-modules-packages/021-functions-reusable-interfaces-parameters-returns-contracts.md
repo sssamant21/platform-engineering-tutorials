@@ -78,7 +78,7 @@ def classify_latency(latency_ms: float, *, warning_ms: float, critical_ms: float
 
 assert classify_latency(300, warning_ms=200, critical_ms=500) == "warning"
 ```
-The `*` makes threshold arguments keyword-only. This prevents accidentally swapping warning and critical thresholds. A `/` marker can declare positional-only parameters, useful for APIs that do not want to commit to parameter names.
+The `*` makes threshold arguments keyword-only. This forces callers to name each threshold. A caller can still supply the values in the wrong order, so check that warning is below critical. A `/` marker can declare positional-only parameters, useful for APIs that do not want to commit to parameter names.
 
 ```python
 def ratio(numerator: float, denominator: float, /) -> float:
@@ -86,6 +86,8 @@ def ratio(numerator: float, denominator: float, /) -> float:
         raise ValueError("denominator must not be zero")
     return numerator / denominator
 ```
+
+Read a function signature from left to right. Parameters between `/` and `*` accept either style. A bare `*` collects nothing. In contrast, `*args` collects extra positional arguments in a tuple and `**kwargs` collects unmatched keyword arguments in a dictionary. Passing the same ordinary parameter twice, once by position and once by name, raises `TypeError`.
 
 ## 4. Return values and error signaling
 Prefer explicit return types and a single predictable output shape. For invalid input, raise `ValueError` or `TypeError` rather than returning a misleading default such as `0` or `"healthy"`. Catch exceptions at application boundaries, where a CLI can print an actionable error without masking the underlying problem.

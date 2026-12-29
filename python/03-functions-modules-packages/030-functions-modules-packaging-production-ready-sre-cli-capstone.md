@@ -97,6 +97,8 @@ python -m pip install --no-index --no-deps dist/reading_club_demo-0.2.0-py3-none
 
 Move outside the project and run `readclub 31 --days 5` in the activated environment. Without activation, use the full path to `.venv/bin/readclub` or `.venv\Scripts\readclub.exe`. Compare its output with `python -m readclub 31 --days 5`. Both should print the same goal. If you still see just 7, check the installed version and interpreter.
 
+The module guard calls `main()` when Python executes the package with `-m`. The installed console script imports `main` and uses its return value as the exit status. Test both routes with `31 --days 0` as well. Each should write a usage error to standard error, print no goal to standard output and exit with status 2. The optional lab below defines additional status codes for its own commands.
+
 The general project is complete when the tests pass, invalid requests produce no goal, and both installed entry points work outside the checkout.
 
 [Python reference](https://docs.python.org/3.12/library/__main__.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/031-python-classes-objects-encapsulation.md)

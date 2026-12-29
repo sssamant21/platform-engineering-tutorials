@@ -100,22 +100,23 @@ def plan(environment, target, *, execute=False):
 
 def parser_factory():
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         prog="srectl", description="Offline operational SRE CLI"
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    check = sub.add_parser("check", help="classify one synthetic service")
+    check = sub.add_parser("check", allow_abbrev=False, help="classify one synthetic service")
     check.add_argument("--service", required=True)
     check.add_argument("--latency-ms", type=float, required=True)
     check.add_argument("--warning-ms", type=float, default=200)
     check.add_argument("--critical-ms", type=float, default=500)
-    batch = sub.add_parser("batch", help="classify a JSON file")
+    batch = sub.add_parser("batch", allow_abbrev=False, help="classify a JSON file")
     batch.add_argument("--input", type=Path, required=True)
-    maintenance = sub.add_parser("plan", help="preview an operation (never executes)")
+    maintenance = sub.add_parser("plan", allow_abbrev=False, help="preview an operation (never executes)")
     maintenance.add_argument("--environment", choices=("dev", "staging", "prod"), required=True)
     maintenance.add_argument("--target", choices=TARGETS, required=True)
     maintenance.add_argument("--execute", action="store_true",
                              help="deliberately blocked; demonstrates safety control")
-    sub.add_parser("version", help="print CLI version")
+    sub.add_parser("version", allow_abbrev=False, help="print CLI version")
     return parser
 
 
@@ -277,6 +278,8 @@ python -m py_compile srectl.py
 **Expected:** healthy check exits 0; warning/critical check and batch breach exit 3; blocked execute exits 4; bad file exits 5. The plan always contains `"dry_run": true` and `"mutations": []`. **30 unit tests** are included. On PowerShell inspect the last exit with `$LASTEXITCODE`; on Bash use `echo $?` immediately after the command.
 
 ## 6. Failure injection
+Run `python srectl.py plan --environment staging --target kafka --exec`. Expect usage error 2 and empty standard output. The complete option `--execute` reaches the safety check and returns 4.
+
 1. `--latency-ms nan`: usage failure (2).
 2. `python srectl.py batch --input missing.json`: input failure (5).
 3. Duplicate service in JSON: validation failure (2).

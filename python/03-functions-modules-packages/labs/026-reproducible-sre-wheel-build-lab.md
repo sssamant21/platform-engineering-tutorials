@@ -95,7 +95,7 @@ if __name__ == "__main__":
 
 ## 6. `scripts/check_artifact.py`
 ```python
-"""Create or verify an explicit SHA-256 artifact manifest."""
+"""Print a wheel digest or compare it with an expected SHA-256 value."""
 import argparse
 import hashlib
 from pathlib import Path

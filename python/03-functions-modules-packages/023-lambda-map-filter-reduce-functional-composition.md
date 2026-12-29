@@ -96,6 +96,8 @@ assert total == 15
 
 Always consider an explicit initializer: `reduce` without one fails on empty inputs. For sums use `sum()`, for counts use `Counter`, and for maximum use `max(..., default=...)` when clearer. Use `reduce` for genuinely custom associative or sequential accumulation, not as a readability contest.
 
+Try `list(map(pow, [2, 3], [4]))`. The result is `[16]` because processing stops at the shortest iterable. To detect unequal lengths on Python 3.12, iterate over `zip(bases, powers, strict=True)` and consume it fully. With `filter(None, values)`, every false value disappears, including zero. To keep zero, test `value is not None` explicitly. In Python 3.12 pass the starting value to `reduce` as the third positional argument. It becomes the result for empty input. Without it an empty input raises `TypeError`.
+
 ## 6. Comprehensions versus functional operators
 ```python
 latencies = [100, 500, 800]

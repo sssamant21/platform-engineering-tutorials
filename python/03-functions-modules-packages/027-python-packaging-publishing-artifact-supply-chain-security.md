@@ -96,12 +96,14 @@ name = "sre-artifact-audit-lab"
 version = "0.1.0"
 requires-python = ">=3.10"
 dependencies = []
-description = "Offline SRE packaging security lab"
+description = "Offline SRE artifact validation exercise"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 ```
 Build requirements are examples. In production pin vetted build tooling, use a controlled index, and record interpreter/backend versions. A `src/` layout reduces accidental imports from the checkout.
+
+When repeating a local exercise with the same version, pip may skip an already installed wheel. Use a fresh smoke-test environment or add `--force-reinstall` to the local wheel install. Check the installed version and import path from outside the source directory. For a release, give changed artifacts a new version.
 
 ## 5. Artifact verification
 Review:

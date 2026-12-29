@@ -74,6 +74,8 @@ Do not silently read every environment variable in the host process. Use a docum
 - `dataclasses`: immutable typed configuration objects.
 - Secret manager clients: separate, authenticated interfaces; not demonstrated with live credentials in this offline lab.
 
+Environment values in `os.environ` are strings. For the planner, a missing `READCLUB_DAYS` selects seven days. An empty string is present and fails integer conversion. An explicit `--days 5` takes priority even over a malformed environment value. Checking `override is not None` keeps zero visible for validation. Using `override or default` would silently replace zero.
+
 ## 3. Safe precedence example
 ```python
 defaults = {"environment": "staging", "timeout_seconds": 5}

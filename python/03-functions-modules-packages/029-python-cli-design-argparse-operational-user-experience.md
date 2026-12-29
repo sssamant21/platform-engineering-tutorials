@@ -83,6 +83,8 @@ args = parser.parse_args(["check", "--latency-ms", "300"])
 
 Prefer named flags for high-risk inputs. Add descriptions, examples and meaningful validation errors. `argparse` normally exits 0 for `--help` and 2 for usage errors.
 
+By default `argparse` accepts unambiguous long-option prefixes. The planner disables this so `--da 5` fails even when `--days` is the only match. Each subparser has its own setting. The labs disable abbreviations on the main parser and every subparser to keep the accepted spellings stable.
+
 ## 3. Subcommands and discoverability
 Subcommands separate actions with different contracts: `check`, `batch`, `config` and `version`. Keep names consistent and support `--help` at the root and subcommand levels. A CLI should not silently infer an environment or target.
 

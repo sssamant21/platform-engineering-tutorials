@@ -18,7 +18,7 @@ No real cluster calls, network requests or notifications. The lab simulates a tr
 """Reusable instrumentation for read-only, idempotent operations."""
 from collections import Counter
 from functools import wraps
-import math
+import sys
 import time
 
 
@@ -32,7 +32,7 @@ def retry(*, attempts=3, delay_seconds=0.0, sleeper=time.sleep):
         raise ValueError("attempts must be positive integer")
     if isinstance(delay_seconds, bool) or not isinstance(delay_seconds, (int, float)):
         raise ValueError("delay_seconds must be numeric")
-    if not math.isfinite(delay_seconds) or delay_seconds < 0:
+    if not 0 <= delay_seconds <= sys.float_info.max:
         raise ValueError("delay_seconds must be finite and nonnegative")
     if not callable(sleeper):
         raise TypeError("sleeper must be callable")
@@ -87,7 +87,7 @@ class Metrics:
     def record(self, operation, outcome, seconds):
         if operation not in {"probe"} or outcome not in {"success", "failure"}:
             raise ValueError("unexpected metric labels")
-        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not math.isfinite(seconds) or seconds < 0:
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 <= seconds <= sys.float_info.max:
             raise ValueError("invalid duration")
         if len(self.durations) >= self.max_records:
             raise ValueError("metrics capacity exceeded")
@@ -191,6 +191,8 @@ class InstrumentationTests(unittest.TestCase):
     def test_invalid_delay_nan(self):
         with self.assertRaises(ValueError):
             retry(delay_seconds=float("nan"))
+        with self.assertRaises(ValueError):
+            retry(delay_seconds=10**400)
 
     def test_invalid_sleeper(self):
         with self.assertRaises(TypeError):

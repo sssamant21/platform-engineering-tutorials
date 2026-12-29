@@ -75,6 +75,8 @@ sre-probe-kit/
 
 The **src layout** reduces accidental imports from the repository root and helps tests exercise the installed package.
 
+The planner is a regular package. Its empty `__init__.py` runs when the package first loads. Python also supports namespace packages whose portions can span directories without that file. To run the planner from source, start in the directory containing `readclub` and use `python -m readclub`. Running `readclub/__main__.py` by file path loses the package context needed by its relative imports.
+
 ## 3. Import mechanics and sys.path
 
 Install the optional lab package first. The next two blocks use that installed package.

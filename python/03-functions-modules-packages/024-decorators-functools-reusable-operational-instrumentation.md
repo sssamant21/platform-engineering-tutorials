@@ -81,7 +81,7 @@ def health_status(): return "healthy"
 assert health_status.__name__ == "health_status"
 ```
 
-The decorator expression runs at **definition/import time**; the wrapper runs on each call. `@wraps` preserves `__name__`, `__doc__`, `__wrapped__` and signature introspection support.
+The decorator expression runs at **definition/import time**; the wrapper runs on each call. `@wraps` copies metadata such as `__name__` and `__doc__` and sets `__wrapped__` to the wrapped callable. `inspect.signature` normally follows that link. The wrapper itself still receives `*args, **kwargs`.
 
 ## 2. Parameterized decorator factories
 ```python
@@ -98,7 +98,7 @@ def label(name):
 `@label("read-only")` is evaluated once to create the decorator, then applied to the function.
 
 ## 3. Retry semantics: only transient and safe operations
-Retry **only** classified transient failures, with finite attempts, exponential backoff, jitter and a deadline. Never automatically retry non-idempotent writes without a verified idempotency key and owner-approved policy. In the lab, retries are immediate by default using an injected sleeper, so tests never wait.
+Retry **only** classified transient failures, with finite attempts, exponential backoff, jitter and a deadline. Never automatically retry non-idempotent writes without a verified idempotency key and owner-approved policy. The lab uses a fixed delay that defaults to zero and counts the initial call as attempt one. The separate calculation below gives the capped delay after failure number three. Neither demonstration adds random jitter or enforces a deadline.
 
 ```python
 base_delay, max_delay, attempt = 0.5, 4.0, 3
@@ -164,7 +164,7 @@ The decorated definition is equivalent to `operation = outer(inner(operation))`.
 - Snowflake metadata retrieval with a cache policy and freshness contract.
 
 ## 10. Complexity and resource tradeoffs
-A wrapper adds O(1) overhead per invocation apart from its delegated work. With at most a attempts, retry work is O(a × operation cost) plus backoff. An LRU cache with capacity k consumes O(k) memory. Instrumentation buffers must be bounded or exported asynchronously by a vetted metrics backend.
+A wrapper adds O(1) overhead per invocation apart from its delegated work. With at most a attempts, retry work is O(a × operation cost) plus backoff. An LRU cache with capacity k holds at most k entries. It retains references to arguments and results until eviction or clearing, so actual bytes depend on their sizes. Arguments must be hashable. Instrumentation buffers must be bounded or exported asynchronously by a vetted metrics backend.
 
 ## 11. Security and failure analysis
 | Symptom | Root cause | Action |
