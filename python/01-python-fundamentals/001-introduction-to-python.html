@@ -9,21 +9,20 @@
 </code></pre>
 <p>In a terminal opened in that folder, run <code>python reading.py</code>. On Windows try <code>py -3 reading.py</code> and on macOS or Linux try <code>python3 reading.py</code>. If you see a <code>&gt;&gt;&gt;</code> prompt, you are inside Python. Enter <code>exit()</code> before running a terminal command. If you need to install Python, go to <a href="002-python-installation-vscode-git-virtual-environments.html">Chapter 002</a> and return here.</p>
 <p>You should see <code>My reading log</code>. The quotes tell Python where the text starts and ends. They are absent from the output. Change the title, save and rerun. If the output stays the same, check which file you saved and which folder the terminal is using.</p>
+<p>The default line ending for print is a newline. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>) The interpreter can run a script supplied by filename. (<a href="https://docs.python.org/3.12/tutorial/interpreter.html">2</a>)</p>
 <p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/tutorial/interpreter.html">Python reference</a> · <a href="002-python-installation-vscode-git-virtual-environments.html">Next chapter</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/library/functions.html">1</a>, <a href="https://docs.python.org/3.12/tutorial/interpreter.html">2</a></p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <p>Explain what Python is, how the interpreter executes programs, why virtual environments matter, and how to use Python to solve everyday problems. Execute a basic Python program and interpret its output.</p>
 <h2 id="1-what-is-python">1. What is Python?</h2>
 <p>Python is a general-purpose, high-level programming language used for automation, web services, data processing, testing, and infrastructure tooling. It emphasizes readable code and has an extensive standard library.</p>
-<p>A Python source file (<code>.py</code>) is processed by the Python interpreter. CPython commonly compiles source into bytecode and executes that bytecode in its virtual machine; the details vary by Python implementation. (<a href="https://docs.python.org/3.12/library/dis.html">4</a>)</p>
-<p>Sources <a href="https://docs.python.org/3.12/glossary.html">3</a></p>
+<p>A Python source file (<code>.py</code>) is processed by the Python interpreter. CPython commonly compiles source into bytecode and executes that bytecode in its virtual machine; the details vary by Python implementation.</p>
+<p>CPython bytecode details can change between releases. (<a href="https://docs.python.org/3.12/library/dis.html">3</a>)</p>
 <h2 id="2-what-can-you-build">2. What can you build?</h2>
 <p>A reading log adds up pages, a quiz checks answers and a photo organizer groups files by date. Each program takes input, applies rules and returns a result.</p>
 <p>Start with one line in <code>hello.py</code>.</p>
 <pre tabindex="0"><code class="language-python">print("Hello, Python!")
 </code></pre>
-<p>Run <code>python hello.py</code>. The output is <code>Hello, Python!</code> without the quotes. Change the greeting and run it again. If you need an interpreter, follow the <a href="002-python-installation-vscode-git-virtual-environments.html">setup guide</a>. (<a href="https://docs.python.org/3.12/tutorial/interpreter.html">2</a>)</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/functions.html">1</a></p>
+<p>Run <code>python hello.py</code>. The output is <code>Hello, Python!</code> without the quotes. Change the greeting and run it again. If you need an interpreter, follow the <a href="002-python-installation-vscode-git-virtual-environments.html">setup guide</a>.</p>
 <h2 id="3-optional-extension-add-a-timestamp">3. Optional extension — Add a timestamp</h2>
 <p>Replace the contents of <code>hello.py</code>:</p>
 <pre tabindex="0"><code class="language-python">from datetime import datetime, timezone
@@ -37,7 +36,6 @@ if __name__ == "__main__":
 </code></pre>
 <p>Run with <code>python hello.py</code> on systems where <code>python</code> points to Python 3; on Windows <code>py -3 hello.py</code> may be appropriate.</p>
 <p>Expected: the greeting and an ISO 8601 UTC timestamp. The timestamp changes on each run.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/datetime.html">5</a>, <a href="https://docs.python.org/3.12/library/__main__.html">6</a></p>
 <h2 id="4-understanding-the-code">4. Understanding the code</h2>
 <ul>
 <li><code>from ... import ...</code> imports library symbols.</li>
@@ -46,9 +44,9 @@ if __name__ == "__main__":
 <li><code>if __name__ == "__main__"</code> calls main when this file is the top-level program, including execution with python -m. An ordinary import skips the call.</li>
 <li><code>datetime.now(timezone.utc)</code> produces a timezone-aware UTC datetime.</li>
 </ul>
-<p>Sources <a href="https://docs.python.org/3.12/library/__main__.html">6</a>, <a href="https://docs.python.org/3.12/library/datetime.html">5</a>, <a href="https://docs.python.org/3.12/library/functions.html">1</a></p>
+<p>The top-level module has the name <code>__main__</code>. (<a href="https://docs.python.org/3.12/library/__main__.html">4</a>) An aware datetime carries usable time zone information. (<a href="https://docs.python.org/3.12/library/datetime.html">5</a>)</p>
 <h2 id="5-operational-considerations">5. Operational considerations</h2>
-<p>Python is well suited to automation, but scripts need explicit timeouts, safe retries, structured logs, exception handling, dependency pinning and testing before production use. Avoid running privileged maintenance commands as a learning exercise. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">7</a>, <a href="https://packaging.python.org/en/latest/guides/installing-using-pip-and-virtual-environments/">8</a>)</p>
+<p>Python is well suited to automation, but scripts need explicit timeouts, safe retries, structured logs, exception handling, dependency pinning and testing before production use. Avoid running privileged maintenance commands as a learning exercise.</p>
 <h2 id="6-troubleshooting">6. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -81,8 +79,7 @@ if __name__ == "__main__":
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">9</a>, <a href="https://docs.python.org/3.12/tutorial/interpreter.html">2</a></p>
-<h2 id="7-exercises">7. Exercises</h2>
+</div><h2 id="7-exercises">7. Exercises</h2>
 <ol>
 <li>Change the greeting to include your name.</li>
 <li>Print the Python interpreter version using <code>sys.version</code>.</li>
@@ -97,20 +94,20 @@ if __name__ == "__main__":
 <li>Optional extension — the lab's system information script passes the supplied checks.</li>
 </ul>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/interpreter.html">Using the Python Interpreter</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/glossary.html">Glossary</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dis.html">dis — Disassembler for Python bytecode</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/datetime.html">datetime — Basic date and time types</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/__main__.html">__main__ — Top-level code environment</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/datetime.html">datetime — Basic date and time types</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="6">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/glossary.html">Glossary</a></li>
 <li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging - OWASP Cheat Sheet Series</a></li>
 <li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/guides/installing-using-pip-and-virtual-environments/">Install packages in a virtual environment using pip and venv - Python Packaging User Guide</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="10">
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/platform.html">platform — Access to underlying platform’s identifying data</a></li>
@@ -123,4 +120,4 @@ if __name__ == "__main__":
 <hr>
 <p><a href="../index.html#part-1">Part 1 directory</a> · <a href="002-python-installation-vscode-git-virtual-environments.html">Next · 002</a></p>
 </article></main><aside aria-label="Page navigation"><a href="001-introduction-to-python.html">Chapter overview</a><a href="labs/001-introduction-lab.html">Open the lab</a><a href="002-python-installation-vscode-git-virtual-environments.html">Chapter 002 →</a><details open><summary>On this page</summary><a href="#start-a-reading-log">Start a reading log</a><a href="#learning-objectives">Learning objectives</a><a href="#1-what-is-python">1. What is Python?</a><a href="#2-what-can-you-build">2. What can you build?</a><a href="#3-optional-extension-add-a-timestamp">3. Optional extension — Add a timestamp</a><a href="#4-understanding-the-code">4. Understanding the code</a><a href="#5-operational-considerations">5. Operational considerations</a><a href="#6-troubleshooting">6. Troubleshooting</a><a href="#7-exercises">7. Exercises</a><a href="#acceptance-criteria">Acceptance criteria</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/01-python-fundamentals/001-introduction-to-python.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/01-python-fundamentals/001-introduction-to-python.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

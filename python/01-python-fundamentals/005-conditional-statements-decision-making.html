@@ -10,7 +10,8 @@ else:
     print("standard")
 </code></pre>
 <p>Expected output is <code>standard</code>.</p>
-<p>At the boundary, 12 is excluded from the first branch. Which operator would include it? (<a href="https://docs.python.org/3.12/reference/expressions.html">1</a>, <a href="https://docs.python.org/3.12/tutorial/controlflow.html">2</a>)</p>
+<p>At the boundary, 12 is excluded from the first branch. Which operator would include it?</p>
+<p>An if statement runs the first suite whose condition is true. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">1</a>)</p>
 <h2 id="decide-what-to-display">Decide what to display</h2>
 <p>Indent each branch by four spaces. Python tests the conditions in order and runs the first matching branch. The final <code>else</code> handles the remaining valid counts.</p>
 <pre tabindex="0"><code class="language-python">length = 53
@@ -52,11 +53,10 @@ else:
 </tbody>
 </table>
 </div><p>Replace the first <code>or</code> with <code>and</code> and try 54. Explain why the invalid count now reaches the last branch, then restore the rule.</p>
+<p>An elif clause supplies another condition when earlier conditions fail. (<a href="https://docs.python.org/3.12/tutorial/controlflow.html">2</a>)</p>
 <p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/tutorial/controlflow.html">Python reference</a> · <a href="006-loops-iteration-control-flow.html">Next chapter</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/compound_stmts.html">3</a>, <a href="https://docs.python.org/3.12/reference/expressions.html">1</a></p>
 <h2 id="optional-extension">Optional extension</h2>
 <p><strong>Part 01 — Python Fundamentals | Python 3.10+ | 60–90 minutes</strong></p>
-<p>Sources <a href="https://docs.python.org/3.12/tutorial/interpreter.html">4</a>, <a href="https://devguide.python.org/versions/">5</a></p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <p>Use <code>if</code>, <code>elif</code>, and <code>else</code> correctly; understand Boolean expressions, short-circuiting, nested decisions, guard clauses, conditional expressions and <code>match</code>; design a classification rule with tested thresholds and missing-data handling.</p>
 <h2 id="1-how-python-chooses-a-branch">1. How Python chooses a branch</h2>
@@ -71,7 +71,6 @@ else:
 # warning
 </code></pre>
 <p>Indent with four spaces, avoid mixing tabs and spaces, and test boundary values. <strong>Branch order matters</strong>: check the most severe threshold first.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/compound_stmts.html">3</a></p>
 <h2 id="2-comparisons-and-boolean-logic">2. Comparisons and Boolean logic</h2>
 <pre tabindex="0"><code class="language-python">latency_ms = 1200
 error_rate_pct = 2.5
@@ -86,7 +85,7 @@ if total &gt; 0 and 10 / total &gt; 1:
     print("never reached")
 </code></pre>
 <p>Truthiness is not the same as parsing: <code>bool("False")</code> is <code>True</code>. An absent metric must not be silently interpreted as zero.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/expressions.html">1</a></p>
+<p>Boolean conjunction and disjunction can short-circuit evaluation. (<a href="https://docs.python.org/3.12/reference/expressions.html">3</a>)</p>
 <h2 id="3-nested-conditions-versus-guard-clauses">3. Nested conditions versus guard clauses</h2>
 <p>Nested logic can become difficult to maintain:</p>
 <pre tabindex="0"><code class="language-python">def status_nested(value: float | None) -&gt; str:
@@ -111,12 +110,12 @@ def status_guarded(value: float | None) -&gt; str:
         return "warning"
     return "healthy"
 </code></pre>
-<p>Sources <a href="https://docs.python.org/3.12/reference/compound_stmts.html">3</a></p>
 <h2 id="4-conditional-expressions">4. Conditional expressions</h2>
 <pre tabindex="0"><code class="language-python">replicas = 2
 message = "insufficient" if replicas &lt; 3 else "sufficient"
 </code></pre>
-<p>Use for simple expressions, not multi-step incident decision trees. (<a href="https://docs.python.org/3.12/reference/expressions.html">1</a>)</p>
+<p>Use for simple expressions, not multi-step incident decision trees.</p>
+<p>A conditional expression evaluates only the selected alternative. (<a href="https://docs.python.org/3.12/reference/expressions.html">3</a>)</p>
 <h2 id="5-structural-pattern-matching-python-3-10">5. Structural pattern matching (Python 3.10+)</h2>
 <pre tabindex="0"><code class="language-python">def action_for(severity: str) -&gt; str:
     match severity:
@@ -129,7 +128,8 @@ message = "insufficient" if replicas &lt; 3 else "sufficient"
         case _:
             return "manual-review"
 </code></pre>
-<p><code>match</code> dispatches based on patterns; it does not replace threshold comparison. Avoid routing production actions directly from untrusted labels without authorization. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">3</a>)</p>
+<p><code>match</code> dispatches based on patterns; it does not replace threshold comparison. Avoid routing production actions directly from untrusted labels without authorization.</p>
+<p>Pattern matching selects the first matching case whose guard, if present, succeeds. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">1</a>)</p>
 <h2 id="6-alert-policy-precedence-and-unknown-states">6. Alert policy: precedence and unknown states</h2>
 <p>Apply this illustrative policy in order. First check every required value. A missing or invalid value makes the result unknown even if another metric is critical.</p>
 <ul>
@@ -152,7 +152,6 @@ def classify(cpu: float | None, memory: float | None, errors: float | None) -&gt
     return "healthy"
 </code></pre>
 <p>For production alerting, use monitoring-system alert rules, evaluation windows, rate-of-change, deduplication, inhibition, ownership, and runbooks. A single sample is not enough to establish an incident.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/stdtypes.html">6</a>, <a href="https://docs.python.org/3.12/reference/compound_stmts.html">3</a></p>
 <h2 id="7-troubleshooting">7. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -200,10 +199,9 @@ def classify(cpu: float | None, memory: float | None, errors: float | None) -&gt
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">7</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">6</a></p>
+</div><p>Empty containers and numeric zero are false in a Boolean context. (<a href="https://docs.python.org/3.12/library/stdtypes.html">4</a>)</p>
 <h2 id="8-hands-on-lab">8. Hands-on lab</h2>
 <p><a href="labs/005-alert-classification-engine-lab.html">Chapter 005 — Alert Classification Engine</a> builds a read-only CLI with JSON output, deterministic severity rules, explicit unknown states, tests and failure injection.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">8</a>, <a href="https://docs.python.org/3.12/library/json.html">9</a></p>
 <h2 id="9-exercises">9. Exercises</h2>
 <ol>
 <li>Explain why critical rules run before warning rules.</li>
@@ -221,20 +219,20 @@ def classify(cpu: float | None, memory: float | None, errors: float | None) -&gt
 <li>No external system is modified.</li>
 </ul>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/controlflow.html">More Control Flow Tools</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/controlflow.html">More Control Flow Tools</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="5">
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/interpreter.html">Using the Python Interpreter</a></li>
 <li>Python Developer’s Guide — <a href="https://devguide.python.org/versions/">Status of Python versions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="10">
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
@@ -242,4 +240,4 @@ def classify(cpu: float | None, memory: float | None, errors: float | None) -&gt
 <hr>
 <p><a href="004-operators-expressions-type-conversion.html">Previous · 004</a> · <a href="../index.html#part-1">Part 1 directory</a> · <a href="006-loops-iteration-control-flow.html">Next · 006</a></p>
 </article></main><aside aria-label="Page navigation"><a href="005-conditional-statements-decision-making.html">Chapter overview</a><a href="labs/005-alert-classification-engine-lab.html">Open the lab</a><a href="004-operators-expressions-type-conversion.html">← Chapter 004</a><a href="006-loops-iteration-control-flow.html">Chapter 006 →</a><details open><summary>On this page</summary><a href="#choose-a-ticket">Choose a ticket</a><a href="#decide-what-to-display">Decide what to display</a><a href="#optional-extension">Optional extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-how-python-chooses-a-branch">1. How Python chooses a branch</a><a href="#2-comparisons-and-boolean-logic">2. Comparisons and Boolean logic</a><a href="#3-nested-conditions-versus-guard-clauses">3. Nested conditions versus guard clauses</a><a href="#4-conditional-expressions">4. Conditional expressions</a><a href="#5-structural-pattern-matching-python-3-10">5. Structural pattern matching (Python 3.10+)</a><a href="#6-alert-policy-precedence-and-unknown-states">6. Alert policy: precedence and unknown states</a><a href="#7-troubleshooting">7. Troubleshooting</a><a href="#8-hands-on-lab">8. Hands-on lab</a><a href="#9-exercises">9. Exercises</a><a href="#extension-checklist">Extension checklist</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/01-python-fundamentals/005-conditional-statements-decision-making.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/01-python-fundamentals/005-conditional-statements-decision-making.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

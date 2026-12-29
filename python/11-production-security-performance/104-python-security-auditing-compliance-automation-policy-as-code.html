@@ -18,7 +18,8 @@ for number, row in enumerate(rows, start=1):
 <pre tabindex="0"><code class="language-text">2 missing
 3 refused
 </code></pre>
-<p>A single truthiness check would merge missing and refused. Add a fourth row with the text <code>"yes"</code> and verify that the output reports only the number and category. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>, <a href="https://docs.python.org/3.12/library/functions.html">2</a>)</p>
+<p>A single truthiness check would merge missing and refused. Add a fourth row with the text <code>"yes"</code> and verify that the output reports only the number and category.</p>
+<p>The start argument of enumerate sets its initial count. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/functions.html">Python reference · functions</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.html">Extended lab</a> · <a href="105-python-secure-software-supply-chain-dependency-risk-automation.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -43,13 +44,14 @@ Kubernetes audit / RBAC / admission┘                 v
                                             |
                        approval-gated advisory plan / audit export
 </code></pre>
-<p>Sources <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html">3</a>, <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log">4</a>, <a href="https://cloud.google.com/logging/docs/audit">5</a>, <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/">6</a></p>
+<p>CloudTrail records account activity as events. (<a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html">2</a>)</p>
 <h2 id="1-governance-risk-and-compliance-foundations">1. Governance, risk and compliance foundations</h2>
 <p>Compliance is an ongoing evidence and control process, not a one-time scanner result. Distinguish policy intent, technical implementation, operating effectiveness, audit evidence, exceptions and independent assessment. Inventory gaps, inaccessible accounts and missing telemetry must be reported as <strong>unknown</strong>, never passing.</p>
 <p><strong>CIS Benchmarks:</strong> prescriptive configuration recommendations, versioned by product and release; apply only the applicable benchmark and profile.</p>
-<p><strong>NIST SP 800-53:</strong> a catalog of security and privacy controls (for example AC, AU, CM, IA, SC, SI families), not an automatic compliance certification. Map control implementations to selected baselines and organizational overlays. (<a href="https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final">7</a>)</p>
-<p><strong>SOC 2:</strong> an attestation based on Trust Services Criteria, control design/operation and auditor testing. A Python rule cannot independently establish SOC 2 compliance. (<a href="https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2">9</a>)</p>
-<p>Sources <a href="https://www.nist.gov/cyberframework">8</a></p>
+<p><strong>NIST SP 800-53:</strong> a catalog of security and privacy controls (for example AC, AU, CM, IA, SC, SI families), not an automatic compliance certification. Map control implementations to selected baselines and organizational overlays.</p>
+<p><strong>SOC 2:</strong> an attestation based on Trust Services Criteria, control design/operation and auditor testing. A Python rule cannot independently establish SOC 2 compliance.</p>
+<p>SOC 2 concerns controls at service organizations. (<a href="https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2">3</a>) NIST SP 800-53 catalogs security and privacy controls. (<a href="https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final">4</a>)</p>
+<p>The NIST Cybersecurity Framework organizes cybersecurity risk management activities. (<a href="https://www.nist.gov/cyberframework">5</a>)</p>
 <h2 id="2-example-control-mappings">2. Example control mappings</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -93,34 +95,37 @@ Kubernetes audit / RBAC / admission┘                 v
 </tr>
 </tbody>
 </table>
-</div><p>These are <strong>illustrative mappings</strong>, not normative control identifiers or audit opinions. Map precise benchmark versions, NIST controls and Trust Services Criteria with a qualified compliance owner. (<a href="https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final">7</a>, <a href="https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2">9</a>)</p>
-<p>Sources <a href="https://www.cisecurity.org/cis-benchmarks">10</a></p>
+</div><p>These are <strong>illustrative mappings</strong>, not normative control identifiers or audit opinions. Map precise benchmark versions, NIST controls and Trust Services Criteria with a qualified compliance owner.</p>
 <h2 id="3-aws-audit-evidence">3. AWS audit evidence</h2>
-<p>Use scoped CloudTrail trails/event selectors, AWS Config configuration history/rules, IAM Access Analyzer, Security Hub findings and AWS Organizations account inventory. Verify CloudTrail coverage, organization trails, management/data event selection, log retention, access controls and evidence timestamp. S3 Object Lock and CloudTrail log file validation can strengthen tamper resistance when properly configured. The executable lab does not call boto3. (<a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-management-events-with-cloudtrail.html">11</a>, <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html">12</a>, <a href="https://docs.aws.amazon.com/config/latest/developerguide/WhatIsConfig.html">13</a>)</p>
-<p>Sources <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html">14</a>, <a href="https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub.html">15</a> · Product documentation <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html">16</a></p>
+<p>Use scoped CloudTrail trails/event selectors, AWS Config configuration history/rules, IAM Access Analyzer, Security Hub findings and AWS Organizations account inventory. Verify CloudTrail coverage, organization trails, management/data event selection, log retention, access controls and evidence timestamp. S3 Object Lock and CloudTrail log file validation can strengthen tamper resistance when properly configured. The executable lab does not call boto3.</p>
+<p>Security Hub collects security findings. (<a href="https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub.html">6</a>) IAM Access Analyzer can identify external access. (<a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html">7</a>)</p>
+<p>AWS Config tracks resource configuration changes. (<a href="https://docs.aws.amazon.com/config/latest/developerguide/WhatIsConfig.html">8</a>)</p>
 <h2 id="4-azure-audit-evidence">4. Azure audit evidence</h2>
 <p>Collect Azure Activity Logs, Azure Policy assignments/compliance states, Microsoft Entra sign-in/audit logs, Defender for Cloud recommendations and relevant resource diagnostic logs. Activity Logs alone do not cover all data-plane access. Validate tenant/subscription scope, RBAC, retention, Log Analytics export and private endpoints. The lab does not call Azure SDKs.</p>
-<p>Sources <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log">4</a>, <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/platform/diagnostic-settings">17</a>, <a href="https://learn.microsoft.com/en-us/azure/governance/policy/overview">18</a>, <a href="https://learn.microsoft.com/en-us/entra/identity/monitoring-health/concept-audit-logs">19</a>, <a href="https://learn.microsoft.com/en-us/azure/defender-for-cloud/review-security-recommendations">20</a></p>
+<p>Microsoft Entra audit logs record changes to directory objects. (<a href="https://learn.microsoft.com/en-us/entra/identity/monitoring-health/concept-audit-logs">9</a>) Defender for Cloud provides security recommendations. (<a href="https://learn.microsoft.com/en-us/azure/defender-for-cloud/review-security-recommendations">10</a>)</p>
+<p>Azure Policy evaluates resources for compliance. (<a href="https://learn.microsoft.com/en-us/azure/governance/policy/overview">11</a>) The Azure Activity Log records control plane events. (<a href="https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log">12</a>)</p>
 <h2 id="5-gcp-audit-evidence">5. GCP audit evidence</h2>
 <p>Collect Cloud Audit Logs (Admin Activity, Data Access when enabled, System Event and Policy Denied as applicable), Cloud Asset Inventory, IAM policy analysis, Security Command Center and organization policies. Data Access logs can require explicit configuration and have different cost/coverage. Validate folder/project scope, log sinks, exclusions and retention. The lab does not call GCP SDKs.</p>
-<p>Sources <a href="https://cloud.google.com/logging/docs/audit">5</a>, <a href="https://cloud.google.com/logging/docs/audit/configure-data-access">21</a>, <a href="https://cloud.google.com/asset-inventory/docs/overview">22</a>, <a href="https://cloud.google.com/security-command-center/docs/concepts-security-sources">23</a></p>
+<p>Cloud Audit Logs distinguishes Admin Activity from Data Access. (<a href="https://cloud.google.com/logging/docs/audit">13</a>) Cloud Asset Inventory tracks resource metadata. (<a href="https://cloud.google.com/asset-inventory/docs/overview">14</a>)</p>
+<p>Data Access audit logging can be configured by service. (<a href="https://cloud.google.com/logging/docs/audit/configure-data-access">15</a>)</p>
 <h2 id="6-kubernetes-evidence">6. Kubernetes evidence</h2>
-<p>Collect Kubernetes API audit logs, RBAC/ClusterRoleBindings, admission policy results, Pod Security Admission settings, encryption-at-rest configuration, service-account token policy and workload inventory. Cluster audit configuration and managed-control-plane access vary by provider. Do not expose Secret payloads in evidence collection. (<a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/">6</a>, <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">24</a>, <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">25</a>)</p>
+<p>Collect Kubernetes API audit logs, RBAC/ClusterRoleBindings, admission policy results, Pod Security Admission settings, encryption-at-rest configuration, service-account token policy and workload inventory. Cluster audit configuration and managed-control-plane access vary by provider. Do not expose Secret payloads in evidence collection.</p>
 <p>AWS CloudTrail event history covers management events. Data events need separate selection. Azure Activity Log records control-plane operations. Check resource logs for data-plane evidence. Google Cloud Data Access logging defaults vary, including the BigQuery exception. For Kubernetes, use a reviewed audit policy and limit sensitive resource events to metadata. Confirm the destination received the events before declaring coverage. ()</p>
-<p>Sources <a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">26</a>, <a href="https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/">27</a> · Product documentation <a href="https://kubernetes.io/docs/concepts/cluster-administration/logging/">28</a></p>
+<p>API server encryption configuration controls encryption at rest. (<a href="https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/">16</a>) An audit policy controls which API events are recorded. (<a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/">17</a>)</p>
+<p>Pod Security Admission supports enforce, audit and warn modes. (<a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">18</a>) Kubernetes supports collecting container logs at the node level. (<a href="https://kubernetes.io/docs/concepts/cluster-administration/logging/">19</a>)</p>
 <h2 id="7-python-policy-engines-and-evidence-schema">7. Python policy engines and evidence schema</h2>
-<p>A policy engine should ingest normalized evidence with provider, scope, resource ID, control ID, outcome, collection time, source reference, owner and policy version. Use strict validation, deny-by-default on missing/invalid data, stable rule IDs and versioned policy bundles. Python is appropriate for deterministic control checks and orchestration; consider OPA/Rego or CEL when cross-language policy portability is important. (<a href="https://www.openpolicyagent.org/docs/policy-language">29</a>, <a href="https://www.openpolicyagent.org/docs">30</a>)</p>
+<p>A policy engine should ingest normalized evidence with provider, scope, resource ID, control ID, outcome, collection time, source reference, owner and policy version. Use strict validation, deny-by-default on missing/invalid data, stable rule IDs and versioned policy bundles. Python is appropriate for deterministic control checks and orchestration; consider OPA/Rego or CEL when cross-language policy portability is important.</p>
 <p>Separate <strong>evidence collection</strong> from <strong>policy evaluation</strong>. Preserve raw source references, provenance and collection completeness, and bound pagination/retries. A failed collector must not silently turn findings into passes.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">31</a></p>
+<p>OPA policies can use Rego to evaluate structured inputs. (<a href="https://www.openpolicyagent.org/docs/policy-language">20</a>)</p>
 <h2 id="8-integrity-provenance-and-audit-trail">8. Integrity, provenance and audit trail</h2>
-<p>Canonical JSON plus SHA-256 detects accidental or malicious modifications <strong>only when the expected digest is independently trusted</strong>. A hash is not an authenticated signature or immutable log. Production evidence integrity should use signed manifests, KMS-backed signing where appropriate, append-only/WORM retention, trusted timestamps, access controls and independent verification. Redact credentials and personal data. (<a href="https://docs.python.org/3.12/library/hashlib.html">32</a>, <a href="https://www.rfc-editor.org/rfc/rfc8785.html">33</a>)</p>
+<p>Canonical JSON plus SHA-256 detects accidental or malicious modifications <strong>only when the expected digest is independently trusted</strong>. A hash is not an authenticated signature or immutable log. Production evidence integrity should use signed manifests, KMS-backed signing where appropriate, append-only/WORM retention, trusted timestamps, access controls and independent verification. Redact credentials and personal data.</p>
 <p>A stale or future record stays unknown even if its owner is missing. Exceptions apply only to fresh failures. The lab digest covers evidence and exception fingerprints, coverage, evaluation time and maximum age. Compare at a fixed time for repeatable tests. A sorted Python JSON encoding here is a local convention. Cross-language systems need an agreed canonical representation and independently trusted provenance.</p>
-<p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">34</a></p>
+<p>OWASP recommends keeping access tokens out of logs. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">21</a>) hashlib provides SHA-256 digests. (<a href="https://docs.python.org/3.12/library/hashlib.html">22</a>)</p>
 <h2 id="9-compliance-drift-and-exceptions">9. Compliance drift and exceptions</h2>
-<p>Compare complete snapshots using stable resource/control identities. Mark incomplete snapshots unknown rather than asserting deletion or resolution. Exceptions require a ticket, independent risk owner, documented reason, scope, compensating controls and expiry. An approved exception changes disposition, <strong>not the underlying technical failure</strong>. Automatically re-evaluate expired exceptions and escalate. (<a href="https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final">7</a>, <a href="https://sre.google/sre-book/automation-at-google/">35</a>)</p>
+<p>Compare complete snapshots using stable resource/control identities. Mark incomplete snapshots unknown rather than asserting deletion or resolution. Exceptions require a ticket, independent risk owner, documented reason, scope, compensating controls and expiry. An approved exception changes disposition, <strong>not the underlying technical failure</strong>. Automatically re-evaluate expired exceptions and escalate.</p>
 <h2 id="10-least-privilege-and-change-approvals">10. Least privilege and change approvals</h2>
 <p>Inventory AWS IAM roles, Azure RBAC, GCP IAM and Kubernetes RBAC by effective scope; inspect wildcard permissions, role trust, identity federation and privileged service accounts. Avoid granting broad read permissions merely to run an auditor. Use separate collection identities and scoped resource allowlists. Remediation should follow observe → propose → independent approval → execute → verify → rollback. The offline lab stops at advisory approval; no cloud mutations.</p>
-<p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">36</a>, <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">37</a>, <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">38</a></p>
+<p>Kubernetes recommends granting only the RBAC permissions needed. (<a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">23</a>) AWS recommends temporary credentials and least privilege. (<a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">24</a>)</p>
 <h2 id="11-sre-dbre-incident-scenarios">11. SRE/DBRE incident scenarios</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -172,67 +177,65 @@ Kubernetes audit / RBAC / admission┘                 v
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://sre.google/sre-book/managing-incidents/">39</a>, <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/">6</a>, <a href="https://cloud.google.com/logging/docs/audit">5</a> · Product documentation <a href="https://www.elastic.co/docs/reference/elasticsearch/clients/python">40</a>, <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">41</a></p>
+</div><p>An incident commander coordinates the response. (<a href="https://sre.google/sre-book/managing-incidents/">25</a>)</p>
 <h2 id="12-operational-runbooks">12. Operational runbooks</h2>
-<p><strong>Audit outage:</strong> establish blast radius, identify missing providers/accounts, preserve last complete snapshot, restore sinks, verify freshness and document blind spots. (<a href="https://sre.google/sre-book/managing-incidents/">39</a>)</p>
-<p><strong>Unauthorized access:</strong> contain, preserve logs, validate identity/RBAC and audit all affected resources. (<a href="https://cloud.google.com/logging/docs/audit/configure-data-access">21</a>)</p>
+<p><strong>Audit outage:</strong> establish blast radius, identify missing providers/accounts, preserve last complete snapshot, restore sinks, verify freshness and document blind spots.</p>
+<p><strong>Unauthorized access:</strong> contain, preserve logs, validate identity/RBAC and audit all affected resources.</p>
 <p><strong>Compliance drift:</strong> compare control versions, source freshness, exception status and owner; create an evidence-backed change ticket.</p>
 <p><strong>Evidence tampering:</strong> validate signatures/trusted digests, isolate storage, preserve immutable copies and involve incident response.</p>
 <p><strong>Exception expiry:</strong> notify risk owner, re-evaluate control and remove exception only through approved workflow.</p>
 <p><strong>DBRE backup evidence:</strong> test restore in isolation, verify RPO/RTO and record reproducible checks without exposing data.</p>
-<p>Sources <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html">3</a>, <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/platform/diagnostic-settings">17</a></p>
 <h2 id="13-hands-on-lab">13. Hands-on lab</h2>
 <p>The <a href="labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.html">full lab</a> and <a href="labs/104/index.html">executable project</a> implement synthetic AWS/Azure/GCP/Kubernetes evidence, control checks, freshness, completeness, drift, SHA-256 reports, expiring exceptions, bounded pagination, independent advisory approval, incident exercises, troubleshooting and a 100-point assessment.</p>
 <p><strong>Validation boundary:</strong> The simulator does not call real cloud APIs, attest compliance, digitally sign evidence or perform remediation. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">42</a>, <a href="https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final">7</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
 <li>AWS — <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html">What Is AWS CloudTrail? - AWS CloudTrail</a></li>
-<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log">Activity Log in Azure Monitor - Azure Monitor</a></li>
-<li>Google Cloud — <a href="https://cloud.google.com/logging/docs/audit">Cloud Audit Logs overview | Cloud Logging | Google Cloud Documentation</a></li>
-<li>Kubernetes — <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/">Auditing</a></li>
+<li>AICPA &amp; CIMA — <a href="https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2">System and Organization Controls: SOC Suite of Services</a></li>
 <li>NIST — <a href="https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final">SP 800-53 Rev. 5, Security and Privacy Controls for Information Systems and Organizations</a></li>
 <li>NIST — <a href="https://www.nist.gov/cyberframework">Cybersecurity Framework</a></li>
-<li>AICPA &amp; CIMA — <a href="https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2">System and Organization Controls: SOC Suite of Services</a></li>
-<li>Center for Internet Security — <a href="https://www.cisecurity.org/cis-benchmarks">CIS Benchmarks®</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-management-events-with-cloudtrail.html">Logging management events - AWS CloudTrail</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html">Logging data events - AWS CloudTrail</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/config/latest/developerguide/WhatIsConfig.html">What Is AWS Config? - AWS Config</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html">Using AWS Identity and Access Management Access Analyzer - AWS Identity and Access Management</a></li>
 <li>AWS — <a href="https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub.html">Introduction to AWS Security Hub CSPM - AWS Security Hub</a></li>
-<li>AWS Boto3 — <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html">Credentials</a></li>
-<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/platform/diagnostic-settings">Diagnostic Settings in Azure Monitor - Azure Monitor</a></li>
-<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/governance/policy/overview">Overview of Azure Policy - Azure Policy</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html">Using AWS Identity and Access Management Access Analyzer - AWS Identity and Access Management</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/config/latest/developerguide/WhatIsConfig.html">What Is AWS Config? - AWS Config</a></li>
 <li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/entra/identity/monitoring-health/concept-audit-logs">Learn about the audit logs in Microsoft Entra ID - Microsoft Entra ID</a></li>
 <li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/defender-for-cloud/review-security-recommendations">Review Security Recommendations in Microsoft Defender for Cloud - Microsoft Defender for Cloud</a></li>
-<li>Google Cloud — <a href="https://cloud.google.com/logging/docs/audit/configure-data-access">Enable Data Access audit logs | Cloud Logging | Google Cloud Documentation</a></li>
+<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/governance/policy/overview">Overview of Azure Policy - Azure Policy</a></li>
+<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log">Activity Log in Azure Monitor - Azure Monitor</a></li>
+<li>Google Cloud — <a href="https://cloud.google.com/logging/docs/audit">Cloud Audit Logs overview | Cloud Logging | Google Cloud Documentation</a></li>
 <li>Google Cloud — <a href="https://cloud.google.com/asset-inventory/docs/overview">Cloud Asset Inventory overview | Google Cloud Documentation</a></li>
-<li>Google Cloud — <a href="https://cloud.google.com/security-command-center/docs/concepts-security-sources">Choose the services to enable | Security Command Center | Google Cloud Documentation</a></li>
-<li>Kubernetes — <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Using RBAC Authorization</a></li>
-<li>Kubernetes — <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">Validating Admission Policy</a></li>
-<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">Pod Security Admission</a></li>
+<li>Google Cloud — <a href="https://cloud.google.com/logging/docs/audit/configure-data-access">Enable Data Access audit logs | Cloud Logging | Google Cloud Documentation</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/">Encrypting Confidential Data at Rest</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/">Auditing</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">Pod Security Admission</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/cluster-administration/logging/">Logging Architecture</a></li>
 <li>Open Policy Agent — <a href="https://www.openpolicyagent.org/docs/policy-language">Policy Language</a></li>
-<li>Open Policy Agent — <a href="https://www.openpolicyagent.org/docs">Open Policy Agent (OPA)</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
-<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc8785.html">RFC 8785: JSON Canonicalization Scheme (JCS)</a></li>
 <li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging - OWASP Cheat Sheet Series</a></li>
-<li>Google SRE — <a href="https://sre.google/sre-book/automation-at-google/">Google SRE - Google Automation For Reliability</a></li>
-<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">Authorization - OWASP Cheat Sheet Series</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">Role Based Access Control Good Practices</a></li>
 <li>AWS — <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">Security best practices in IAM - AWS Identity and Access Management</a></li>
 <li>Google SRE — <a href="https://sre.google/sre-book/managing-incidents/">Google SRE - Incident Management: Key to Restore Operations</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="26">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>Center for Internet Security — <a href="https://www.cisecurity.org/cis-benchmarks">CIS Benchmarks®</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-management-events-with-cloudtrail.html">Logging management events - AWS CloudTrail</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html">Logging data events - AWS CloudTrail</a></li>
+<li>AWS Boto3 — <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html">Credentials</a></li>
+<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/platform/diagnostic-settings">Diagnostic Settings in Azure Monitor - Azure Monitor</a></li>
+<li>Google Cloud — <a href="https://cloud.google.com/security-command-center/docs/concepts-security-sources">Choose the services to enable | Security Command Center | Google Cloud Documentation</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Using RBAC Authorization</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">Validating Admission Policy</a></li>
+<li>Open Policy Agent — <a href="https://www.openpolicyagent.org/docs">Open Policy Agent (OPA)</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc8785.html">RFC 8785: JSON Canonicalization Scheme (JCS)</a></li>
+<li>Google SRE — <a href="https://sre.google/sre-book/automation-at-google/">Google SRE - Google Automation For Reliability</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">Authorization - OWASP Cheat Sheet Series</a></li>
 <li>Elastic — <a href="https://www.elastic.co/docs/reference/elasticsearch/clients/python">Elasticsearch Python client</a></li>
 <li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">Continuous Archiving and Point-in-Time Recovery (PITR)</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="43">
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
@@ -240,4 +243,4 @@ Kubernetes audit / RBAC / admission┘                 v
 <hr>
 <p><a href="103-python-secrets-management-encryption-key-lifecycle-automation.html">Previous · 103</a> · <a href="../index.html#part-11">Part 11 directory</a> · <a href="105-python-secure-software-supply-chain-dependency-risk-automation.html">Next · 105</a></p>
 </article></main><aside aria-label="Page navigation"><a href="104-python-security-auditing-compliance-automation-policy-as-code.html">Chapter overview</a><a href="labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.html">Open the lab</a><a href="103-python-secrets-management-encryption-key-lifecycle-automation.html">← Chapter 103</a><a href="105-python-secure-software-supply-chain-dependency-risk-automation.html">Chapter 105 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#distinguish-refusal-from-missing-consent">Distinguish refusal from missing consent</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#architecture">Architecture</a><a href="#1-governance-risk-and-compliance-foundations">1. Governance, risk and compliance foundations</a><a href="#2-example-control-mappings">2. Example control mappings</a><a href="#3-aws-audit-evidence">3. AWS audit evidence</a><a href="#4-azure-audit-evidence">4. Azure audit evidence</a><a href="#5-gcp-audit-evidence">5. GCP audit evidence</a><a href="#6-kubernetes-evidence">6. Kubernetes evidence</a><a href="#7-python-policy-engines-and-evidence-schema">7. Python policy engines and evidence schema</a><a href="#8-integrity-provenance-and-audit-trail">8. Integrity, provenance and audit trail</a><a href="#9-compliance-drift-and-exceptions">9. Compliance drift and exceptions</a><a href="#10-least-privilege-and-change-approvals">10. Least privilege and change approvals</a><a href="#11-sre-dbre-incident-scenarios">11. SRE/DBRE incident scenarios</a><a href="#12-operational-runbooks">12. Operational runbooks</a><a href="#13-hands-on-lab">13. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/11-production-security-performance/104-python-security-auditing-compliance-automation-policy-as-code.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/11-production-security-performance/104-python-security-auditing-compliance-automation-policy-as-code.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

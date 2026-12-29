@@ -11,7 +11,8 @@ logger.warning("Missing page %d", 3)
 print(buffer.getvalue().strip())
 </code></pre>
 <p>Expected output is <code>Missing page 3</code>.</p>
-<p>Logging can target a stream. Change the minimum level to ERROR. (<a href="https://docs.python.org/3.12/library/logging.html">1</a>, <a href="https://docs.python.org/3.12/library/io.html">2</a>)</p>
+<p>Logging can target a stream. Change the minimum level to ERROR.</p>
+<p>A stream handler writes log records to a stream. (<a href="https://docs.python.org/3.12/library/logging.html">1</a>) StringIO provides an in-memory text stream. (<a href="https://docs.python.org/3.12/library/io.html">2</a>)</p>
 <h2 id="keep-progress-messages-out-of-the-report">Keep progress messages out of the report</h2>
 <p>Someone may want to load the report as JSON. Use a separate stream for progress. Here a text buffer stands in for that stream so we can inspect it.</p>
 <pre tabindex="0"><code class="language-python">import io
@@ -34,15 +35,15 @@ print(progress.getvalue().strip())
 <pre tabindex="0"><code class="language-text">Read 3 loans
 </code></pre>
 <p>Change INFO to DEBUG to see both messages. The project sends progress to standard error and the report to standard output.</p>
+<p>Repeated getLogger calls with the same name return the same logger. (<a href="https://docs.python.org/3.12/library/logging.html">1</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/logging.html">Python reference · logging</a> · <a href="loan-report/index.html">Loan report project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="045-python-configuration-management-environment-variables.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">1</a>, <a href="https://docs.python.org/3.12/library/io.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 05 | Python 3.10+ | SRE/DBRE | 4–6 hours</strong></p>
 <h2 id="objectives">Objectives</h2>
 <p>Build a structured logging pipeline with Python <code>logging</code>, JSON lines, validated event metadata, <code>contextvars</code> correlation IDs, secret redaction, rotating file handlers, deterministic tests and operational runbooks.</p>
 <h2 id="1-logging-architecture">1. Logging architecture</h2>
-<p>A logger creates <code>LogRecord</code> objects. Levels filter events; handlers route them; formatters serialize them. Prefer a named logger with <code>propagate=False</code> when configuring a standalone application. Reconfiguration must close old handlers to avoid duplicate records and file-descriptor leaks. (<a href="https://docs.python.org/3.12/library/logging.html">1</a>, <a href="https://docs.python.org/3.12/howto/logging.html">3</a>)</p>
+<p>A logger creates <code>LogRecord</code> objects. Levels filter events; handlers route them; formatters serialize them. Prefer a named logger with <code>propagate=False</code> when configuring a standalone application. Reconfiguration must close old handlers to avoid duplicate records and file-descriptor leaks.</p>
 <pre tabindex="0"><code class="language-python">import logging
 logger = logging.getLogger("sre.preflight")
 logger.warning("synthetic replication lag threshold exceeded")
@@ -83,22 +84,24 @@ logger.warning("synthetic replication lag threshold exceeded")
 </tr>
 </tbody>
 </table>
-</div><h2 id="2-json-structured-logging">2. JSON structured logging</h2>
-<p>A stable allowlisted schema is easier to query than free-form messages. This chapter emits timestamp, level, logger, event, service, status, correlation_id and message. A JSON formatter ensures each event is one parseable line. Reject unknown event types and services instead of accepting arbitrary untrusted <code>extra</code> fields. (<a href="https://docs.python.org/3.12/library/json.html">4</a>)</p>
+</div><p>Logger and handler levels can each filter log records. (<a href="https://docs.python.org/3.12/library/logging.html">1</a>) Log levels distinguish event severity. (<a href="https://docs.python.org/3.12/howto/logging.html">3</a>)</p>
+<p>Log propagation can deliver records to handlers on ancestor loggers. (<a href="https://docs.python.org/3.12/library/logging.html">1</a>)</p>
+<h2 id="2-json-structured-logging">2. JSON structured logging</h2>
+<p>A stable allowlisted schema is easier to query than free-form messages. This chapter emits timestamp, level, logger, event, service, status, correlation_id and message. A JSON formatter ensures each event is one parseable line. Reject unknown event types and services instead of accepting arbitrary untrusted <code>extra</code> fields.</p>
 <pre tabindex="0"><code class="language-json">{"timestamp":"2026-10-17T12:00:00Z","level":"WARNING","logger":"sre_ch044","event":"probe_result","service":"postgresql","status":"warning","correlation_id":"incident_001","message":"synthetic lag exceeded threshold"}
 </code></pre>
-<p>The timestamp is illustrative. The formatter uses <code>time.gmtime</code> before writing the UTC marker <code>Z</code>. Adding <code>Z</code> to a local clock reading would mislabel the time. (<a href="https://docs.python.org/3.12/library/time.html">5</a>)</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">1</a></p>
+<p>The timestamp is illustrative. The formatter uses <code>time.gmtime</code> before writing the UTC marker <code>Z</code>. Adding <code>Z</code> to a local clock reading would mislabel the time.</p>
 <h2 id="3-correlation-ids-and-context-propagation">3. Correlation IDs and context propagation</h2>
-<p>Use <code>contextvars.ContextVar</code> to carry request identity across asynchronous task contexts. Validate IDs (length and characters) and always reset the token in <code>finally</code>. Do not use PHI, credentials or user secrets as correlation IDs. Trace IDs and span IDs remain separate distributed tracing concepts. (<a href="https://docs.python.org/3.12/library/contextvars.html">6</a>)</p>
+<p>Use <code>contextvars.ContextVar</code> to carry request identity across asynchronous task contexts. Validate IDs (length and characters) and always reset the token in <code>finally</code>. Do not use PHI, credentials or user secrets as correlation IDs. Trace IDs and span IDs remain separate distributed tracing concepts.</p>
+<p>ContextVar stores a value for the current context. (<a href="https://docs.python.org/3.12/library/contextvars.html">4</a>)</p>
 <h2 id="4-sensitive-data-minimization">4. Sensitive-data minimization</h2>
 <p>Prefer <strong>never logging sensitive values</strong>. The lab demonstrates basic redaction for assignments such as <code>password=...</code>, <code>token:...</code>, <code>secret=...</code> and <code>api_key=...</code>. Regex-based redaction is incomplete for encoded, nested or unusual secrets; it is not a production guarantee. Avoid raw SQL parameters, connection URLs, patient records, bearer tokens and unreviewed exception strings.</p>
-<p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">7</a>, <a href="https://docs.python.org/3.12/library/re.html">8</a></p>
+<p>OWASP recommends keeping access tokens out of logs. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">5</a>)</p>
 <h2 id="5-rotation-and-retention">5. Rotation and retention</h2>
 <p><code>RotatingFileHandler</code> uses <code>maxBytes</code> as a rollover threshold. A single large record can exceed it. Use positive <code>maxBytes</code> and <code>backupCount</code> values for size-based rotation. The lab keeps up to two backups plus the active file by default. It is not multiprocess-safe when multiple processes rotate the same file. Prefer stdout with centralized collection in containers. Enforce least-privilege filesystem permissions, disk alerts and retention policies.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/logging.handlers.html">9</a>, <a href="https://docs.python.org/3.12/howto/logging-cookbook.html">10</a></p>
+<p>RotatingFileHandler can rotate log files based on size. (<a href="https://docs.python.org/3.12/library/logging.handlers.html">6</a>)</p>
 <h2 id="6-logs-metrics-and-traces">6. Logs, metrics and traces</h2>
-<p>Logs explain events; metrics quantify behavior and SLOs; traces connect operations across components. Use correlation IDs to link signals, but do not replace metrics and tracing with logs alone. (<a href="https://docs.python.org/3.12/library/logging.html">1</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">7</a>)</p>
+<p>Logs explain events; metrics quantify behavior and SLOs; traces connect operations across components. Use correlation IDs to link signals, but do not replace metrics and tracing with logs alone.</p>
 <h2 id="7-sre-dbre-use-cases">7. SRE/DBRE use cases</h2>
 <ul>
 <li>PostgreSQL: synthetic replication-lag warning and recovery event.</li>
@@ -107,7 +110,8 @@ logger.warning("synthetic replication lag threshold exceeded")
 <li>Redis: synthetic cache health events.</li>
 </ul>
 <p>The executable lab is offline and never connects to these systems.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">1</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">11</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">12</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">13</a>, <a href="https://redis.io/docs/latest/commands/info/">14</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">7</a>) Redis INFO can report memory and replication statistics. (<a href="https://redis.io/docs/latest/commands/info/">8</a>)</p>
+<p>PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">9</a>)</p>
 <h2 id="8-failure-matrix">8. Failure matrix</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -160,37 +164,36 @@ logger.warning("synthetic replication lag threshold exceeded")
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/logging.handlers.html">9</a>, <a href="https://docs.python.org/3.12/library/logging.html">1</a></p>
-<h2 id="9-production-runbooks">9. Production runbooks</h2>
-<p><strong>Logging outage:</strong> inspect disk space, permissions, logger levels and collection health; restore safe logging before changing infrastructure. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">7</a>, <a href="https://docs.python.org/3.12/howto/logging-cookbook.html">10</a>)</p>
+</div><h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>Logging outage:</strong> inspect disk space, permissions, logger levels and collection health; restore safe logging before changing infrastructure.</p>
 <p><strong>Secret exposure:</strong> restrict access to affected logs, coordinate credential rotation, preserve incident evidence and update data-minimization controls.</p>
 <p><strong>High log volume:</strong> inspect duplicate handlers and per-service cardinality, reduce DEBUG volume, retain actionable ERROR/WARNING events.</p>
 <p><strong>Correlation incident:</strong> test concurrent request scopes and context reset; verify tracing context propagation.</p>
 <p><strong>Rollback:</strong> restore last known-good formatter/schema, replay sanitized fixtures and validate downstream dashboards and alert queries.</p>
+<p>Multiple handlers can send log records to different destinations. (<a href="https://docs.python.org/3.12/howto/logging-cookbook.html">10</a>)</p>
 <h2 id="10-lab-and-assessment">10. Lab and assessment</h2>
 <p><a href="labs/044-structured-logging-correlation-sre-dbre-lab.html">Chapter 044 — Structured Logging and Correlation SRE/DBRE Lab</a> contains complete executable modules, 40 unit tests, synthetic scenarios, failure injection, troubleshooting and acceptance checklist. <strong>All 40 tests passed in the authoring Linux sandbox.</strong></p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">15</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/io.html">io — Core tools for working with streams</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/howto/logging.html">Logging HOWTO</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/contextvars.html">contextvars — Context Variables</a></li>
 <li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging - OWASP Cheat Sheet Series</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/re.html">re — Regular expression operations</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.handlers.html">logging.handlers — Logging handlers</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/howto/logging-cookbook.html">Logging Cookbook</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">Stack monitoring</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
 <li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
 <li>Redis — <a href="https://redis.io/docs/latest/commands/info/">INFO</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/howto/logging-cookbook.html">Logging Cookbook</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="16">
+<ol start="11">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/re.html">re — Regular expression operations</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">Stack monitoring</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sys.html">sys — System-specific parameters and functions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
@@ -199,4 +202,4 @@ logger.warning("synthetic replication lag threshold exceeded")
 <hr>
 <p><a href="043-python-exceptions-custom-errors-resilient-failure-handling.html">Previous · 043</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="045-python-configuration-management-environment-variables.html">Next · 045</a></p>
 </article></main><aside aria-label="Page navigation"><a href="044-python-logging-structured-logs-operational-observability.html">Chapter overview</a><a href="labs/044-structured-logging-correlation-sre-dbre-lab.html">Open the lab</a><a href="043-python-exceptions-custom-errors-resilient-failure-handling.html">← Chapter 043</a><a href="045-python-configuration-management-environment-variables.html">Chapter 045 →</a><details open><summary>On this page</summary><a href="#capture-a-log">Capture a log</a><a href="#keep-progress-messages-out-of-the-report">Keep progress messages out of the report</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-logging-architecture">1. Logging architecture</a><a href="#2-json-structured-logging">2. JSON structured logging</a><a href="#3-correlation-ids-and-context-propagation">3. Correlation IDs and context propagation</a><a href="#4-sensitive-data-minimization">4. Sensitive-data minimization</a><a href="#5-rotation-and-retention">5. Rotation and retention</a><a href="#6-logs-metrics-and-traces">6. Logs, metrics and traces</a><a href="#7-sre-dbre-use-cases">7. SRE/DBRE use cases</a><a href="#8-failure-matrix">8. Failure matrix</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-lab-and-assessment">10. Lab and assessment</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/05-files-exceptions-logging-configuration/044-python-logging-structured-logs-operational-observability.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/05-files-exceptions-logging-configuration/044-python-logging-structured-logs-operational-observability.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

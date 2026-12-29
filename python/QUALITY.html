@@ -19,11 +19,11 @@
 </tr>
 <tr>
 <td>Markdown</td>
-<td>Rendered 289 pages locally with one top-level heading each. All 2,019 local link occurrences resolve, including the part anchors.</td>
+<td>Rendered 289 pages locally with one top-level heading each. All 2,021 local link occurrences resolve, including the part anchors.</td>
 </tr>
 <tr>
 <td>Markdown references</td>
-<td>6,921 external links including reading lists, covering 691 distinct URLs. Verified all 13 fragment targets.</td>
+<td>4,635 external links including reading lists, covering 691 distinct URLs. Verified all 13 fragment targets.</td>
 </tr>
 <tr>
 <td>Syntax</td>
@@ -47,6 +47,10 @@
 <li>Matched 3,309 register entries against file paths, line numbers and section or function names. Verified coverage of every second-level lesson and lab heading. A register entry can cover multiple technical statements.</li>
 <li>Rendered all 289 pages locally with Markdown tables enabled. Checked 120 chapter and lab pairings in directory rows, both directions across part boundaries, all footer destinations and reachability from the course directory. The local preview does not simulate the final website theme, browser layout or mobile behavior.</li>
 </ul>
+<h2 id="how-to-trace-an-inline-citation">How to trace an inline citation</h2>
+<p>The <a href="quality/citation-checks.csv" download="">current citation register</a> pairs each of the 1,621 numbered citations with its chapter, section, statement, URL and a term to find on that page. Search for the term and read its surrounding paragraph or API entry. Numbers are local to each chapter. Unnumbered links to tutorials and downloads remain separate.</p>
+<p>The <a href="quality/citation-review.csv" download="">placement review</a> tracks all 3,907 numbered links in source revision 91febbf. Of those, 1,604 now have a narrower statement in the same section, 1,149 point to a source used elsewhere in the chapter and 1,154 are retained only as additional reading. The original number identifies the old reference, so several old placements can lead to one current statement. A change in placement does not by itself indicate an incorrect technical statement.</p>
+<p>The review used section registers, source text, API names and automated matching to identify relevant passages. The checker verifies citation placement and URLs against the register. A matching term alone cannot prove a technical assertion. The review does not certify every surrounding sentence, reproduce every configuration or validate a complete operational procedure. The numbered references support the behavior described immediately before each number. Exercise thresholds, simulated outcomes, approval gates and recovery sequences require separate evaluation in the intended environment.</p>
 <h2 id="claim-review-and-runtime-evidence">Claim review and runtime evidence</h2>
 <p>The <a href="quality/claims.csv" download="">claim register</a> contains <strong>263 checks across all 120 chapters</strong>, with 103 distinct source URLs. Filter by chapter and use the last column to locate the relevant section or term. Every chapter has an example check and a boundary or procedure check. Additional rows document specific corrections. The source explains the underlying behavior. Project policies and local test observations are identified through the examples and regression results. The URL counts for the register and Markdown overlap.</p>
 <p>This is a targeted review. A chapter with two checks can contain many more statements. Source coverage remains incomplete for specialist sections, including provider configuration, access policies, recovery and incident procedures. A successful parse or local test does not verify those claims.</p>
@@ -131,5 +135,5 @@ python python/quality/check_course.py
 <li>Check setup instructions on native Windows and macOS before claiming cross-platform validation.</li>
 <li>Treat source relevance as spot-checked. Reachability alone cannot establish every technical claim in the specialist material. Verify provider-specific steps against the chosen versions and run integration, recovery and load exercises in authorized environments before relying on them operationally.</li>
 </ul>
-</article></main><aside aria-label="Page navigation"><a href="index.html">Browse all 120 chapters</a><details open><summary>On this page</summary><a href="#evidence">Evidence</a><a href="#consolidated-reference-and-navigation-audit">Consolidated reference and navigation audit</a><a href="#claim-review-and-runtime-evidence">Claim review and runtime evidence</a><a href="#corrections">Corrections</a><a href="#repeat-the-offline-check">Repeat the offline check</a><a href="#before-release">Before release</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/QUALITY.md">Markdown source</a><a href="STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="index.html">Browse all 120 chapters</a><details open><summary>On this page</summary><a href="#evidence">Evidence</a><a href="#consolidated-reference-and-navigation-audit">Consolidated reference and navigation audit</a><a href="#how-to-trace-an-inline-citation">How to trace an inline citation</a><a href="#claim-review-and-runtime-evidence">Claim review and runtime evidence</a><a href="#corrections">Corrections</a><a href="#repeat-the-offline-check">Repeat the offline check</a><a href="#before-release">Before release</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/QUALITY.md">Markdown source</a><a href="STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

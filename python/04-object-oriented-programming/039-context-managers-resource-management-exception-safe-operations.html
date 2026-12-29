@@ -9,7 +9,8 @@ with StringIO("note") as stream:
 print(text, stream.closed)
 </code></pre>
 <p>Expected output is <code>note True</code>.</p>
-<p>Leaving the block closes the stream. Try reading again outside it. (<a href="https://docs.python.org/3.12/library/io.html">1</a>, <a href="https://docs.python.org/3.12/reference/compound_stmts.html">2</a>)</p>
+<p>Leaving the block closes the stream. Try reading again outside it.</p>
+<p>StringIO provides an in-memory text stream. (<a href="https://docs.python.org/3.12/library/io.html">1</a>) A with statement uses a context manager to enter and leave a block. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">2</a>)</p>
 <h2 id="always-return-a-temporary-loan">Always return a temporary loan</h2>
 <p>A context manager defines what happens on entry and exit. A reading-room copy should become available again even if someone interrupts the session.</p>
 <pre tabindex="0"><code class="language-python">from contextlib import contextmanager
@@ -39,14 +40,14 @@ True
 </code></pre>
 <p>The code before yield acquires the copy. The with body runs while the generator is paused. The finally block restores availability before the outer handler sees the exception. Remove the raise line and compare the output.</p>
 <p>This example assumes one owner of the set. Chapter 040 handles a loan being returned early and replaced by another loan during the session.</p>
+<p>A matching except clause handles an exception raised in the try suite. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">2</a>)</p>
 <p><a href="https://docs.python.org/3.12/reference/compound_stmts.html#the-with-statement">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="040-object-oriented-sre-dbre-production-capstone.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/library/contextlib.html">3</a>, <a href="https://docs.python.org/3.12/reference/compound_stmts.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours</strong></p>
 <h2 id="objectives">Objectives</h2>
 <p>Understand <code>with</code> statement semantics, <code>__enter__</code>/<code>__exit__</code>, exception propagation, <code>contextlib.contextmanager</code>, <code>closing</code>, <code>nullcontext</code>, <code>ExitStack</code>, resource ownership, cleanup ordering, exception-safe temporary files, and reliable SRE/DBRE operational workflows. Implement a synthetic maintenance preflight with an in-memory sequence of audit events.</p>
 <h2 id="1-why-deterministic-cleanup-matters">1. Why deterministic cleanup matters</h2>
-<p>DBRE and SRE tools acquire files, locks, sessions, temporary workspaces and API connections. Failure during validation or processing must not leak resources or silently suppress the original incident. Context managers scope ownership explicitly and run cleanup on normal completion and exceptions. (<a href="https://docs.python.org/3.12/reference/datamodel.html">4</a>, <a href="https://docs.python.org/3.12/library/contextlib.html">3</a>)</p>
+<p>DBRE and SRE tools acquire files, locks, sessions, temporary workspaces and API connections. Failure during validation or processing must not leak resources or silently suppress the original incident. Context managers scope ownership explicitly and run cleanup on normal completion and exceptions.</p>
 <pre tabindex="0"><code class="language-python">from io import StringIO
 
 with StringIO('{"title":"Atlas"}') as handle:
@@ -54,6 +55,7 @@ with StringIO('{"title":"Atlas"}') as handle:
 assert handle.closed
 </code></pre>
 <p>The file closes whether parsing succeeds or raises. The lab never connects to a live database or performs maintenance.</p>
+<p>The suppress context manager suppresses only the specified exception types. (<a href="https://docs.python.org/3.12/library/contextlib.html">3</a>)</p>
 <h2 id="2-class-based-context-managers">2. Class-based context managers</h2>
 <pre tabindex="0"><code class="language-python">class ManagedResource:
     def __enter__(self):
@@ -64,7 +66,7 @@ assert handle.closed
         self.opened = False
         return False
 </code></pre>
-<p>The <code>__exit__</code> method receives exception information when the body raises. Returning a truthy value suppresses that exception; return <code>False</code> or <code>None</code> to propagate it. An exception raised in <code>__enter__</code> does <strong>not</strong> trigger that manager's <code>__exit__</code>: use internal <code>try/finally</code> or <code>ExitStack</code> during multi-step acquisition. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">2</a>, <a href="https://docs.python.org/3.12/reference/datamodel.html">4</a>)</p>
+<p>The <code>__exit__</code> method receives exception information when the body raises. Returning a truthy value suppresses that exception; return <code>False</code> or <code>None</code> to propagate it. An exception raised in <code>__enter__</code> does <strong>not</strong> trigger that manager's <code>__exit__</code>: use internal <code>try/finally</code> or <code>ExitStack</code> during multi-step acquisition.</p>
 <h2 id="3-generator-based-managers-with-contextlib">3. Generator-based managers with contextlib</h2>
 <pre tabindex="0"><code class="language-python">from contextlib import contextmanager
 
@@ -76,9 +78,10 @@ def audit_scope(events):
     finally:
         events.append("exit")
 </code></pre>
-<p>A <code>@contextmanager</code> generator must yield exactly once. Exceptions from the <code>with</code> body are thrown into the generator at the yield point. To avoid swallowing exceptions, re-raise them or use a <code>finally</code> block without suppression. (<a href="https://docs.python.org/3.12/library/contextlib.html">3</a>, <a href="https://docs.python.org/3.12/reference/expressions.html">5</a>)</p>
+<p>A <code>@contextmanager</code> generator must yield exactly once. Exceptions from the <code>with</code> body are thrown into the generator at the yield point. To avoid swallowing exceptions, re-raise them or use a <code>finally</code> block without suppression.</p>
+<p>A generator used with contextmanager must yield exactly once. (<a href="https://docs.python.org/3.12/library/contextlib.html">3</a>)</p>
 <h2 id="4-exitstack-and-partial-acquisition">4. ExitStack and partial acquisition</h2>
-<p><code>contextlib.ExitStack</code> registers cleanup callbacks or nested context managers dynamically. Cleanup runs in last-in, first-out order. Use it when the number of resources depends on configuration. (<a href="https://docs.python.org/3.12/library/contextlib.html">3</a>)</p>
+<p><code>contextlib.ExitStack</code> registers cleanup callbacks or nested context managers dynamically. Cleanup runs in last-in, first-out order. Use it when the number of resources depends on configuration.</p>
 <pre tabindex="0"><code class="language-python">from contextlib import ExitStack
 
 from io import StringIO
@@ -90,11 +93,14 @@ assert all(handle.closed for handle in handles)
 </code></pre>
 <p>For <code>AsyncExitStack</code>, see asynchronous programming chapters; do not mix synchronous and asynchronous resource protocols inadvertently.</p>
 <p>If the second <code>enter_context</code> fails during entry, leaving the enclosing <code>with ExitStack()</code> unwinds the first manager. The second must handle its own partial acquisition. Callbacks added with <code>stack.callback</code> cannot suppress exceptions. A registered <code>__exit__</code> method can suppress an exception by returning a truthy value. Calling <code>stack.close()</code> explicitly unwinds as if no exception were active.</p>
+<p>ExitStack invokes registered exit callbacks in reverse order. (<a href="https://docs.python.org/3.12/library/contextlib.html">3</a>)</p>
 <h2 id="5-temporary-files-and-atomic-publication">5. Temporary files and atomic publication</h2>
-<p>For operational reports, write to a temporary file in the destination directory, flush and <code>fsync</code> as appropriate, then <code>os.replace</code> to atomically replace the destination on a supported local filesystem. Atomic rename does not guarantee durability across power failure or remote filesystems; production deployments must account for filesystem semantics. Do not claim a report is committed before the rename succeeds. (<a href="https://docs.python.org/3.12/library/os.html">6</a>, <a href="https://docs.python.org/3.12/library/tempfile.html">7</a>)</p>
+<p>For operational reports, write to a temporary file in the destination directory, flush and <code>fsync</code> as appropriate, then <code>os.replace</code> to atomically replace the destination on a supported local filesystem. Atomic rename does not guarantee durability across power failure or remote filesystems; production deployments must account for filesystem semantics. Do not claim a report is committed before the rename succeeds.</p>
 <p>The lab uses <strong>in-memory audit sinks</strong> and synthetic fixtures only, so there are no filesystem mutations beyond reading the supplied fixture.</p>
+<p>A successful replace operation is atomic, but crossing filesystems can fail. (<a href="https://docs.python.org/3.12/library/os.html">4</a>)</p>
 <h2 id="6-exception-taxonomy">6. Exception taxonomy</h2>
-<p>Catch only errors that you can handle. Preserve exception chains with <code>raise ... from exc</code> where helpful; do not catch <code>BaseException</code> casually. Cleanup should be idempotent and should avoid masking the primary exception. When cleanup itself can fail, log or aggregate failures with a clear policy, using <code>ExceptionGroup</code> on Python 3.11+ when appropriate. (<a href="https://docs.python.org/3.12/tutorial/errors.html">8</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">9</a>)</p>
+<p>Catch only errors that you can handle. Preserve exception chains with <code>raise ... from exc</code> where helpful; do not catch <code>BaseException</code> casually. Cleanup should be idempotent and should avoid masking the primary exception. When cleanup itself can fail, log or aggregate failures with a clear policy, using <code>ExceptionGroup</code> on Python 3.11+ when appropriate.</p>
+<p>A bare raise inside an exception handler re-raises the active exception. (<a href="https://docs.python.org/3.12/tutorial/errors.html">5</a>) Exception is the base class for most application errors. (<a href="https://docs.python.org/3.12/library/exceptions.html">6</a>)</p>
 <h2 id="7-sre-dbre-architecture">7. SRE/DBRE architecture</h2>
 <pre tabindex="0"><code class="language-text">synthetic JSON fixture
         |
@@ -109,7 +115,6 @@ assert all(handle.closed for handle in handles)
      final report JSON
 </code></pre>
 <p>The lab models a <strong>dry-run maintenance preflight</strong>, not execution: each task is evaluated as approved/rejected using an allowlist, and the caller of <code>run_item</code> can inspect its event list even after an exception. The batch helper keeps its event list local. It does not return that list on failure or write a durable audit log.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/contextlib.html">3</a></p>
 <h2 id="8-production-scenarios">8. Production scenarios</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -153,7 +158,7 @@ assert all(handle.closed for handle in handles)
 </tbody>
 </table>
 </div><p>Real production operations require approved change tickets, least-privilege credentials, timeouts, rollback and service-owner signoff.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/contextlib.html">3</a> · Product documentation <a href="https://www.elastic.co/docs/reference/elasticsearch/clients/python">10</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">11</a>, <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">12</a></p>
+<p>PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">7</a>)</p>
 <h2 id="9-troubleshooting">9. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -206,35 +211,32 @@ assert all(handle.closed for handle in handles)
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/contextlib.html">3</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">9</a></p>
-<h2 id="10-production-runbooks">10. Production runbooks</h2>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
 <p><strong>Leaked resource:</strong> stop repeated executions, inspect open sessions/handles, verify enter/exit paths, add exception-injection regression test, deploy fix.</p>
 <p><strong>Missing audit trail:</strong> preserve sanitized evidence, verify audit manager enters before work, fail closed if audit sink unavailable.</p>
 <p><strong>Exception suppression:</strong> inspect <code>__exit__</code> return value and generator manager exception handling; re-raise original exception.</p>
 <p><strong>Change execution safety:</strong> dry-run first, verify owner approval, scope read-only validation, capture change ID, and do not convert preflight checks into live mutations without separate authorization.</p>
-<p>Sources <a href="https://docs.python.org/3.12/tutorial/errors.html">8</a>, <a href="https://docs.python.org/3.12/library/contextlib.html">3</a></p>
 <h2 id="11-lab-and-assessment">11. Lab and assessment</h2>
 <p><a href="labs/039-exception-safe-sre-dbre-resource-management-lab.html">Chapter 039 — Exception-Safe SRE/DBRE Resource Management Lab</a> provides complete source, synthetic fixture, <strong>32 unit tests</strong>, failure injection and operational runbooks.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">13</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/io.html">io — Core tools for working with streams</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/contextlib.html">contextlib — Utilities for with-statement contexts</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/datamodel.html">Data model</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/os.html">os — Miscellaneous operating system interfaces</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/tempfile.html">tempfile — Generate temporary files and directories</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/errors.html">Errors and Exceptions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/reference/elasticsearch/clients/python">Elasticsearch Python client</a></li>
 <li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
-<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">The Kubernetes API</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="14">
+<ol start="8">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/datamodel.html">Data model</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/tempfile.html">tempfile — Generate temporary files and directories</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/reference/elasticsearch/clients/python">Elasticsearch Python client</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">The Kubernetes API</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
@@ -245,4 +247,4 @@ assert all(handle.closed for handle in handles)
 <hr>
 <p><a href="038-iterators-generators-lazy-object-oriented-pipelines.html">Previous · 038</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="040-object-oriented-sre-dbre-production-capstone.html">Next · 040</a></p>
 </article></main><aside aria-label="Page navigation"><a href="039-context-managers-resource-management-exception-safe-operations.html">Chapter overview</a><a href="labs/039-exception-safe-sre-dbre-resource-management-lab.html">Open the lab</a><a href="038-iterators-generators-lazy-object-oriented-pipelines.html">← Chapter 038</a><a href="040-object-oriented-sre-dbre-production-capstone.html">Chapter 040 →</a><details open><summary>On this page</summary><a href="#close-a-stream">Close a stream</a><a href="#always-return-a-temporary-loan">Always return a temporary loan</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-why-deterministic-cleanup-matters">1. Why deterministic cleanup matters</a><a href="#2-class-based-context-managers">2. Class-based context managers</a><a href="#3-generator-based-managers-with-contextlib">3. Generator-based managers with contextlib</a><a href="#4-exitstack-and-partial-acquisition">4. ExitStack and partial acquisition</a><a href="#5-temporary-files-and-atomic-publication">5. Temporary files and atomic publication</a><a href="#6-exception-taxonomy">6. Exception taxonomy</a><a href="#7-sre-dbre-architecture">7. SRE/DBRE architecture</a><a href="#8-production-scenarios">8. Production scenarios</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-lab-and-assessment">11. Lab and assessment</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/04-object-oriented-programming/039-context-managers-resource-management-exception-safe-operations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/04-object-oriented-programming/039-context-managers-resource-management-exception-safe-operations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

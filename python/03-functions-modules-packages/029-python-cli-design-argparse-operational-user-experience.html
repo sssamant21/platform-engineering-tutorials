@@ -9,9 +9,10 @@ parser.add_argument("--copies", type=int)
 print(parser.parse_args(["--copies", "3"]).copies)
 </code></pre>
 <p>Expected output is <code>3</code>.</p>
-<p>Supplying an argument list makes the parser testable. Try a nonnumeric value. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
+<p>Supplying an argument list makes the parser testable. Try a nonnumeric value.</p>
+<p>ArgumentParser parses command-line arguments with parse_args. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
 <h2 id="parse-a-command-without-changing-the-terminal">Parse a command without changing the terminal</h2>
-<p>A command-line interface (CLI) turns text typed after the program name into values. Save as <code>readclub/arguments.py</code>. The pages argument is required. The days option is optional. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
+<p>A command-line interface (CLI) turns text typed after the program name into values. Save as <code>readclub/arguments.py</code>. The pages argument is required. The days option is optional.</p>
 <pre tabindex="0"><code class="language-python">import argparse
 
 def make_parser():
@@ -42,7 +43,7 @@ print(second.pages, second.days)
 <h2 id="outcomes">Outcomes</h2>
 <p>Design an operational CLI with <code>argparse</code>, subcommands, validated options, stable machine-readable JSON, human-readable output, clear exit codes, dry-run and confirmation safeguards, predictable stderr/stdout contracts, offline unit tests, and release/runbook guidance.</p>
 <h2 id="1-cli-is-an-operational-api">1. CLI is an operational API</h2>
-<p>A command-line interface is an API for humans, cron jobs, GitLab pipelines and incident automation. Changing exit codes or JSON field names can break downstream alerting. Design contracts before implementation. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
+<p>A command-line interface is an API for humans, cron jobs, GitLab pipelines and incident automation. Changing exit codes or JSON field names can break downstream alerting. Design contracts before implementation.</p>
 <pre tabindex="0"><code class="language-text">operator/CI → argparse → strict validation → policy decision → read-only adapter
                                     |
                                     +→ stdout: JSON result
@@ -50,7 +51,7 @@ print(second.pages, second.days)
                                     +→ exit status: machine contract
 </code></pre>
 <p>Never let <code>--help</code> import cloud clients or contact a production cluster.</p>
-<p>Product documentation <a href="https://docs.gitlab.com/ci/pipelines/">2</a></p>
+<p>GitLab pipelines organize jobs into stages. (<a href="https://docs.gitlab.com/ci/pipelines/">2</a>) By default, invalid command-line arguments cause the parser to exit with status 2. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
 <h2 id="2-argparse-fundamentals">2. argparse fundamentals</h2>
 <pre tabindex="0"><code class="language-python">import argparse
 parser = argparse.ArgumentParser(prog="srectl")
@@ -60,11 +61,12 @@ check.add_argument("--latency-ms", type=float, required=True)
 args = parser.parse_args(["check", "--latency-ms", "300"])
 </code></pre>
 <p>Prefer named flags for high-risk inputs. Add descriptions, examples and meaningful validation errors. <code>argparse</code> normally exits 0 for <code>--help</code> and 2 for usage errors.</p>
-<p>By default <code>argparse</code> accepts unambiguous long-option prefixes. The planner disables this so <code>--da 5</code> fails even when <code>--days</code> is the only match. Each subparser has its own setting. The labs disable abbreviations on the main parser and every subparser to keep the accepted spellings stable. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
+<p>By default <code>argparse</code> accepts unambiguous long-option prefixes. The planner disables this so <code>--da 5</code> fails even when <code>--days</code> is the only match. Each subparser has its own setting. The labs disable abbreviations on the main parser and every subparser to keep the accepted spellings stable.</p>
 <h2 id="3-subcommands-and-discoverability">3. Subcommands and discoverability</h2>
-<p>Subcommands separate actions with different contracts: <code>check</code>, <code>batch</code>, <code>config</code> and <code>version</code>. Keep names consistent and support <code>--help</code> at the root and subcommand levels. A CLI should not silently infer an environment or target. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
+<p>Subcommands separate actions with different contracts: <code>check</code>, <code>batch</code>, <code>config</code> and <code>version</code>. Keep names consistent and support <code>--help</code> at the root and subcommand levels. A CLI should not silently infer an environment or target.</p>
 <h2 id="4-stdout-stderr-and-json">4. stdout, stderr and JSON</h2>
-<p>Send successful structured results to stdout, errors to stderr, and avoid progress messages in JSON output. Use <code>json.dumps(..., sort_keys=True, allow_nan=False)</code> and a documented schema version. Never serialize secrets, environment dumps or raw credentials. Deterministic key and record ordering supports testing and reproducible incident artifacts. (<a href="https://docs.python.org/3.12/library/sys.html">3</a>, <a href="https://docs.python.org/3.12/library/json.html">4</a>)</p>
+<p>Send successful structured results to stdout, errors to stderr, and avoid progress messages in JSON output. Use <code>json.dumps(..., sort_keys=True, allow_nan=False)</code> and a documented schema version. Never serialize secrets, environment dumps or raw credentials. Deterministic key and record ordering supports testing and reproducible incident artifacts.</p>
+<p>The sort_keys option sorts dictionary keys in JSON output. (<a href="https://docs.python.org/3.12/library/json.html">3</a>)</p>
 <h2 id="5-exit-codes">5. Exit codes</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -103,12 +105,12 @@ args = parser.parse_args(["check", "--latency-ms", "300"])
 </tbody>
 </table>
 </div><p>Document exit codes rather than relying on an exception's string. Keep exit semantics stable across versions. <code>argparse</code> uses 2 for usage errors; the lab maps file failures to 5.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">1</a>, <a href="https://docs.python.org/3.12/library/sys.html">3</a></p>
 <h2 id="6-dry-run-and-safety">6. Dry-run and safety</h2>
 <p><code>--dry-run</code> must show the intended operation without performing a mutation. It is not a guarantee unless <strong>every side-effecting adapter</strong> honors it. Prefer a pure planner and a separate executor. This lab contains no executor: <code>plan</code> is always non-mutating and explicitly rejects requests to execute.</p>
-<p>For production changes, require independent authorization, least-privilege identity, explicit environment/cluster selection, idempotency and rollback. Do not rely solely on a confirmation prompt in CI. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
+<p>For production changes, require independent authorization, least-privilege identity, explicit environment/cluster selection, idempotency and rollback. Do not rely solely on a confirmation prompt in CI.</p>
 <h2 id="7-input-validation">7. Input validation</h2>
-<p>Reject negative latency, booleans passed through APIs, NaN/infinity, invalid thresholds, malformed JSON, duplicate service IDs and unknown keys. Validate <strong>before</strong> filtering or planning. Avoid accepting arbitrary code, shell snippets or paths with unclear semantics. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>, <a href="https://docs.python.org/3.12/library/json.html">4</a>)</p>
+<p>Reject negative latency, booleans passed through APIs, NaN/infinity, invalid thresholds, malformed JSON, duplicate service IDs and unknown keys. Validate <strong>before</strong> filtering or planning. Avoid accepting arbitrary code, shell snippets or paths with unclear semantics.</p>
+<p>Invalid JSON can raise JSONDecodeError. (<a href="https://docs.python.org/3.12/library/json.html">3</a>)</p>
 <h2 id="8-cli-ux-guidelines">8. CLI UX guidelines</h2>
 <ul>
 <li>Show units in flags: <code>--latency-ms</code>, <code>--timeout-seconds</code>.</li>
@@ -119,7 +121,6 @@ args = parser.parse_args(["check", "--latency-ms", "300"])
 <li>Make dry-run plans visible and deterministic.</li>
 <li>Ensure terminal output is safe to paste into tickets.</li>
 </ul>
-<p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">1</a></p>
 <h2 id="9-production-sre-dbre-examples">9. Production SRE/DBRE examples</h2>
 <ul>
 <li><code>srectl check --service api --latency-ms 350</code>: offline classification.</li>
@@ -127,7 +128,7 @@ args = parser.parse_args(["check", "--latency-ms", "300"])
 <li><code>srectl plan --environment staging --target elasticsearch</code>: non-mutating maintenance preview.</li>
 <li>Similar patterns extend to PostgreSQL diagnostics, Kafka consumer checks, Kubernetes inventory and Snowflake metadata audit.</li>
 </ul>
-<p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">1</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">5</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">6</a>, <a href="https://kafka.apache.org/41/design/design/">7</a>, <a href="https://docs.snowflake.com/en/user-guide/warehouses-overview">8</a>, <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">9</a></p>
+<p>PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">4</a>) The API server exposes Kubernetes resources over HTTP. (<a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">5</a>)</p>
 <h2 id="10-troubleshooting">10. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -175,7 +176,7 @@ args = parser.parse_args(["check", "--latency-ms", "300"])
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">1</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">10</a></p>
+</div><p>Exception is the base class for most application errors. (<a href="https://docs.python.org/3.12/library/exceptions.html">6</a>)</p>
 <h2 id="11-runbook">11. Runbook</h2>
 <ol>
 <li>Verify command version and <code>--help</code>.</li>
@@ -186,31 +187,29 @@ args = parser.parse_args(["check", "--latency-ms", "300"])
 <li>Preserve sanitized results for audit.</li>
 <li>On unexpected behavior, stop automation, pin the known-good CLI artifact, and investigate schema/exit-code changes.</li>
 </ol>
-<p>Sources <a href="https://docs.python.org/3.12/library/sys.html">3</a>, <a href="https://docs.python.org/3.12/library/argparse.html">1</a></p>
 <h2 id="12-lab-and-acceptance">12. Lab and acceptance</h2>
 <p><a href="labs/029-operational-sre-cli-argparse-lab.html">Chapter 029 — Operational SRE CLI Lab</a> provides a complete single-file CLI, fixture, 30 unit tests, failure injection and operational guidance. It is entirely offline and read-only.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">11</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>GitLab — <a href="https://docs.gitlab.com/ci/pipelines/">CI/CD pipelines</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sys.html">sys — System-specific parameters and functions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">Stack monitoring</a></li>
 <li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
-<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
-<li>Snowflake — <a href="https://docs.snowflake.com/en/user-guide/warehouses-overview">Overview of warehouses</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">The Kubernetes API</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="12">
+<ol start="7">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sys.html">sys — System-specific parameters and functions</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">Stack monitoring</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
+<li>Snowflake — <a href="https://docs.snowflake.com/en/user-guide/warehouses-overview">Overview of warehouses</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
 <li>pip — <a href="https://pip.pypa.io/en/stable/cli/pip_install/">pip install - pip documentation v26.3.1</a></li>
 </ol>
 <hr>
 <p><a href="028-python-project-configuration-environment-variables-secrets-hygiene.html">Previous · 028</a> · <a href="../index.html#part-3">Part 3 directory</a> · <a href="030-functions-modules-packaging-production-ready-sre-cli-capstone.html">Next · 030</a></p>
 </article></main><aside aria-label="Page navigation"><a href="029-python-cli-design-argparse-operational-user-experience.html">Chapter overview</a><a href="labs/029-operational-sre-cli-argparse-lab.html">Open the lab</a><a href="028-python-project-configuration-environment-variables-secrets-hygiene.html">← Chapter 028</a><a href="030-functions-modules-packaging-production-ready-sre-cli-capstone.html">Chapter 030 →</a><details open><summary>On this page</summary><a href="#parse-arguments">Parse arguments</a><a href="#parse-a-command-without-changing-the-terminal">Parse a command without changing the terminal</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#1-cli-is-an-operational-api">1. CLI is an operational API</a><a href="#2-argparse-fundamentals">2. argparse fundamentals</a><a href="#3-subcommands-and-discoverability">3. Subcommands and discoverability</a><a href="#4-stdout-stderr-and-json">4. stdout, stderr and JSON</a><a href="#5-exit-codes">5. Exit codes</a><a href="#6-dry-run-and-safety">6. Dry-run and safety</a><a href="#7-input-validation">7. Input validation</a><a href="#8-cli-ux-guidelines">8. CLI UX guidelines</a><a href="#9-production-sre-dbre-examples">9. Production SRE/DBRE examples</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-runbook">11. Runbook</a><a href="#12-lab-and-acceptance">12. Lab and acceptance</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/03-functions-modules-packages/029-python-cli-design-argparse-operational-user-experience.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/03-functions-modules-packages/029-python-cli-design-argparse-operational-user-experience.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

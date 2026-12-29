@@ -9,7 +9,8 @@ except ValueError:
     print("Enter a whole number")
 </code></pre>
 <p>Expected output is <code>Enter a whole number</code>.</p>
-<p>Catch the specific conversion error. Add an else branch for success. (<a href="https://docs.python.org/3.12/library/exceptions.html">1</a>)</p>
+<p>Catch the specific conversion error. Add an else branch for success.</p>
+<p>ValueError represents an inappropriate value of an otherwise acceptable type. (<a href="https://docs.python.org/3.12/library/exceptions.html">1</a>)</p>
 <h2 id="explain-a-bad-date">Explain a bad date</h2>
 <p>Give the reader a record number while keeping the original exception available for debugging.</p>
 <pre tabindex="0"><code class="language-python">from datetime import date
@@ -31,16 +32,16 @@ except LoanError as error:
 <p>Expected output</p>
 <pre tabindex="0"><code class="language-text">Check the date in record 2
 </code></pre>
-<p>The inner function adds context. Its caller decides how to display the error. Change 2023 to 2024 and the date prints successfully. (<a href="https://docs.python.org/3.12/library/datetime.html">2</a>)</p>
+<p>The inner function adds context. Its caller decides how to display the error. Change 2023 to 2024 and the date prints successfully.</p>
+<p>The date.fromisoformat method parses supported ISO calendar dates. (<a href="https://docs.python.org/3.12/library/datetime.html">2</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/exceptions.html">Python reference · exceptions</a> · <a href="loan-report/index.html">Loan report project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="044-python-logging-structured-logs-operational-observability.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/simple_stmts.html">3</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 4–5 hours</strong></p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <p>Design explicit exception hierarchies, preserve root causes with exception chaining, classify retryable and permanent failures, enforce retry budgets and deadlines, apply exponential backoff, avoid unsafe retries, and implement deterministic SRE/DBRE resilience tests.</p>
 <h2 id="1-exception-hierarchy-and-semantics">1. Exception hierarchy and semantics</h2>
-<p>Python exceptions derive from <code>BaseException</code>; application failures normally derive from <code>Exception</code>. Do not broadly catch <code>BaseException</code>, which includes process termination and interrupts. Catch only exceptions you can meaningfully handle. Keep error messages sanitized: never embed passwords, access tokens, patient information, or raw connection strings. (<a href="https://docs.python.org/3.12/library/exceptions.html">1</a>)</p>
+<p>Python exceptions derive from <code>BaseException</code>; application failures normally derive from <code>Exception</code>. Do not broadly catch <code>BaseException</code>, which includes process termination and interrupts. Catch only exceptions you can meaningfully handle. Keep error messages sanitized: never embed passwords, access tokens, patient information, or raw connection strings.</p>
 <pre tabindex="0"><code class="language-python">class OperationalError(Exception):
     pass
 
@@ -54,9 +55,10 @@ class DeadlineExceeded(OperationalError):
     pass
 </code></pre>
 <p>An explicit hierarchy supports stable classification and actionable runbooks. Preserve machine-readable fields (service, category, attempts) separately from the human-readable message.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/enum.html">4</a></p>
+<p>Exception is the base class for most application errors. (<a href="https://docs.python.org/3.12/library/exceptions.html">1</a>)</p>
 <h2 id="2-try-except-else-finally">2. try, except, else, finally</h2>
-<p><code>except</code> handles matching exceptions raised in the <code>try</code> suite. <code>else</code> runs only if control reaches the end of that suite without an exception, <code>return</code>, <code>break</code> or <code>continue</code>. An exception raised inside <code>else</code> bypasses the preceding handlers. <code>finally</code> runs when control leaves the statement, including during a return. Prefer <code>with</code> for resource ownership. A <code>return</code> inside <code>finally</code> can accidentally suppress an exception—avoid it. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">5</a>)</p>
+<p><code>except</code> handles matching exceptions raised in the <code>try</code> suite. <code>else</code> runs only if control reaches the end of that suite without an exception, <code>return</code>, <code>break</code> or <code>continue</code>. An exception raised inside <code>else</code> bypasses the preceding handlers. <code>finally</code> runs when control leaves the statement, including during a return. Prefer <code>with</code> for resource ownership. A <code>return</code> inside <code>finally</code> can accidentally suppress an exception—avoid it.</p>
+<p>A matching except clause handles an exception raised in the try suite. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">3</a>) A finally clause runs when control leaves the try statement. (<a href="https://docs.python.org/3.12/tutorial/errors.html">4</a>)</p>
 <h2 id="3-exception-chaining">3. Exception chaining</h2>
 <pre tabindex="0"><code class="language-python">class OperationalError(Exception):
     pass
@@ -72,7 +74,8 @@ try:
 except OperationalError as error:
     print(error)
 </code></pre>
-<p>Chaining preserves the original traceback for diagnostics. The public error should avoid exposing raw sensitive inputs. Use <code>raise</code> (not <code>raise exc</code>) when re-raising an unchanged exception. (<a href="https://docs.python.org/3.12/reference/simple_stmts.html">3</a>, <a href="https://docs.python.org/3.12/tutorial/errors.html">6</a>)</p>
+<p>Chaining preserves the original traceback for diagnostics. The public error should avoid exposing raw sensitive inputs. Use <code>raise</code> (not <code>raise exc</code>) when re-raising an unchanged exception.</p>
+<p>A bare raise inside an exception handler re-raises the active exception. (<a href="https://docs.python.org/3.12/tutorial/errors.html">4</a>)</p>
 <h2 id="4-error-taxonomy">4. Error taxonomy</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -106,15 +109,13 @@ except OperationalError as error:
 </tbody>
 </table>
 </div><p>HTTP 429/503 and throttling may be retryable if the API contract permits. A timeout does not prove a write failed; it may have completed remotely.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">1</a>, <a href="https://www.rfc-editor.org/rfc/rfc9110">7</a>, <a href="https://www.rfc-editor.org/rfc/rfc6585">8</a></p>
+<p>HTTP 429 signals too many requests. (<a href="https://www.rfc-editor.org/rfc/rfc6585">5</a>)</p>
 <h2 id="5-exponential-backoff-and-budgets">5. Exponential backoff and budgets</h2>
-<p>For retry number <code>n</code>, bounded exponential backoff is <code>min(max_delay, base_delay × 2^(n-1))</code>. Production systems should add randomized jitter, respect <code>Retry-After</code>, limit concurrency, and enforce <strong>one overall deadline</strong>. A retry count alone is not a time budget. (<a href="https://docs.python.org/3.12/library/time.html">9</a>)</p>
+<p>For retry number <code>n</code>, bounded exponential backoff is <code>min(max_delay, base_delay × 2^(n-1))</code>. Production systems should add randomized jitter, respect <code>Retry-After</code>, limit concurrency, and enforce <strong>one overall deadline</strong>. A retry count alone is not a time budget.</p>
 <p>The lab uses a <strong>virtual clock</strong> and deterministic backoff to make tests reproducible; it is not a real wall-clock timeout or cancellation mechanism.</p>
 <p>The initial call is attempt 1. With three attempts, the default policy can schedule at most two waits, 0.1 and 0.2 seconds. A delay that would reach the deadline exactly is rejected. The simulated clock advances only during those waits. The report records a failed outcome when retries run out, while the CLI still exits successfully for a valid batch.</p>
-<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc9110">7</a></p>
 <h2 id="6-idempotency-and-safe-retry-design">6. Idempotency and safe retry design</h2>
-<p>Retries of reads are often safer than retries of writes, but even reads can overload dependencies. For mutation operations, use a server-supported idempotency key, transaction semantics or a reconciliation strategy. Do not retry index deletion, backups, failovers, schema changes, or Kubernetes mutations without explicit approval and documented safety guarantees. (<a href="https://www.rfc-editor.org/rfc/rfc9110">7</a>)</p>
-<p>Product documentation <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">10</a></p>
+<p>Retries of reads are often safer than retries of writes, but even reads can overload dependencies. For mutation operations, use a server-supported idempotency key, transaction semantics or a reconciliation strategy. Do not retry index deletion, backups, failovers, schema changes, or Kubernetes mutations without explicit approval and documented safety guarantees.</p>
 <h2 id="7-architecture">7. Architecture</h2>
 <pre tabindex="0"><code class="language-text">synthetic scenario JSON
         |
@@ -129,7 +130,7 @@ except OperationalError as error:
  deterministic JSON report
 </code></pre>
 <p>The lab simulates PostgreSQL replication checks, Elasticsearch search checks, Kafka consumer checks, and Redis cache checks. It makes no network calls or infrastructure changes.</p>
-<p>Sources <a href="https://docs.python.org/3.12/tutorial/errors.html">6</a>, <a href="https://docs.python.org/3.12/library/time.html">9</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">11</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">12</a>, <a href="https://kafka.apache.org/41/design/design/">13</a>, <a href="https://redis.io/docs/latest/commands/info/">14</a></p>
+<p>Redis INFO can report memory and replication statistics. (<a href="https://redis.io/docs/latest/commands/info/">6</a>) PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">7</a>)</p>
 <h2 id="8-failure-handling-pitfalls">8. Failure handling pitfalls</h2>
 <ul>
 <li>Swallowing exceptions makes incidents appear healthy.</li>
@@ -141,7 +142,6 @@ except OperationalError as error:
 <li>Shared retry budgets should be enforced across nested calls; avoid multiplicative retries.</li>
 <li>Circuit breakers and bulkheads can complement—but not replace—timeouts and bounded retries.</li>
 </ul>
-<p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">1</a>, <a href="https://docs.python.org/3.12/tutorial/errors.html">6</a></p>
 <h2 id="9-troubleshooting">9. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -194,38 +194,35 @@ except OperationalError as error:
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/tutorial/errors.html">6</a></p>
-<h2 id="10-production-runbooks">10. Production runbooks</h2>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
 <p><strong>Transient dependency incident:</strong> establish impact and SLOs, check saturation and throttling, cap retry rate, verify jitter and deadlines, disable aggressive retries if they amplify load.</p>
 <p><strong>Permanent error incident:</strong> stop retries, verify schema/permissions/configuration, preserve sanitized evidence, repair through approved change and validate before replay.</p>
 <p><strong>Timeout incident:</strong> determine whether the operation may have completed remotely; reconcile state before retrying mutations, check end-to-end deadline and upstream/downstream timeout alignment.</p>
 <p><strong>Retry exhaustion:</strong> surface degraded status, preserve attempts and failure category, escalate through on-call policy; do not hide failures.</p>
 <p><strong>Deployment rollback:</strong> use a synthetic replay fixture, confirm retry budgets and nonretryable cases, deploy behind controlled rollout, revert on elevated error rate or latency.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">1</a>, <a href="https://www.rfc-editor.org/rfc/rfc9110">7</a></p>
 <h2 id="11-hands-on-lab">11. Hands-on lab</h2>
 <p><a href="labs/043-resilient-sre-dbre-probe-retry-lab.html">Chapter 043 — Resilient SRE/DBRE Probe and Retry Lab</a> includes a complete offline Python implementation, virtual clock, JSON CLI, <strong>46 automated tests</strong>, failure injection and runbooks. All 46 tests were executed successfully in the authoring Linux sandbox.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">15</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/datetime.html">datetime — Basic date and time types</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/simple_stmts.html">Simple statements</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/enum.html">enum — Support for enumerations</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/errors.html">Errors and Exceptions</a></li>
-<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110: HTTP Semantics</a></li>
 <li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc6585">RFC 6585: Additional HTTP Status Codes</a></li>
+<li>Redis — <a href="https://redis.io/docs/latest/commands/info/">INFO</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="8">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/simple_stmts.html">Simple statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/enum.html">enum — Support for enumerations</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110: HTTP Semantics</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">The Kubernetes API</a></li>
 <li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">Stack monitoring</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
 <li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
-<li>Redis — <a href="https://redis.io/docs/latest/commands/info/">INFO</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="16">
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sys.html">sys — System-specific parameters and functions</a></li>
@@ -236,4 +233,4 @@ except OperationalError as error:
 <hr>
 <p><a href="042-file-formats-csv-json-structured-data-processing.html">Previous · 042</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="044-python-logging-structured-logs-operational-observability.html">Next · 044</a></p>
 </article></main><aside aria-label="Page navigation"><a href="043-python-exceptions-custom-errors-resilient-failure-handling.html">Chapter overview</a><a href="labs/043-resilient-sre-dbre-probe-retry-lab.html">Open the lab</a><a href="042-file-formats-csv-json-structured-data-processing.html">← Chapter 042</a><a href="044-python-logging-structured-logs-operational-observability.html">Chapter 044 →</a><details open><summary>On this page</summary><a href="#handle-an-invalid-count">Handle an invalid count</a><a href="#explain-a-bad-date">Explain a bad date</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-exception-hierarchy-and-semantics">1. Exception hierarchy and semantics</a><a href="#2-try-except-else-finally">2. try, except, else, finally</a><a href="#3-exception-chaining">3. Exception chaining</a><a href="#4-error-taxonomy">4. Error taxonomy</a><a href="#5-exponential-backoff-and-budgets">5. Exponential backoff and budgets</a><a href="#6-idempotency-and-safe-retry-design">6. Idempotency and safe retry design</a><a href="#7-architecture">7. Architecture</a><a href="#8-failure-handling-pitfalls">8. Failure handling pitfalls</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/05-files-exceptions-logging-configuration/043-python-exceptions-custom-errors-resilient-failure-handling.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/05-files-exceptions-logging-configuration/043-python-exceptions-custom-errors-resilient-failure-handling.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

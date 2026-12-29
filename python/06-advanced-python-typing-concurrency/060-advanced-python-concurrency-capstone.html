@@ -8,7 +8,8 @@ with ThreadPoolExecutor(max_workers=2) as pool:
     print(list(pool.map(str.strip, [" A ", " B "])))
 </code></pre>
 <p>Expected output is <code>['A', 'B']</code>.</p>
-<p>Add handling for a missing name and compare ordered results with a sequential baseline. (<a href="https://docs.python.org/3.12/library/concurrent.futures.html">1</a>)</p>
+<p>Add handling for a missing name and compare ordered results with a sequential baseline.</p>
+<p>Executor.map can overlap calls while yielding results in input order. (<a href="https://docs.python.org/3.12/library/concurrent.futures.html">1</a>)</p>
 <h2 id="check-a-concurrent-result-against-a-simple-one">Check a concurrent result against a simple one</h2>
 <p>Count one entry per nonblank line. A title on both lists counts twice because two readers chose it.</p>
 <pre tabindex="0"><code class="language-python">from concurrent.futures import ThreadPoolExecutor
@@ -27,14 +28,13 @@ print(actual, sum(actual))
 <pre tabindex="0"><code class="language-text">[2, 1] 3
 </code></pre>
 <p>Add a third list containing only spaces. Expect a zero count and the same total. Then <a href="reading-lists/index.html">run the project</a> to compare real files with one to four workers.</p>
+<p>ThreadPoolExecutor runs submitted calls in a pool of threads. (<a href="https://docs.python.org/3.12/library/concurrent.futures.html">1</a>) The default line ending for print is a newline. (<a href="https://docs.python.org/3.12/library/functions.html">2</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/concurrent.futures.html">Python reference · concurrent.futures</a> · <a href="reading-lists/index.html">Reading club project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="../07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/library/concurrent.futures.html">1</a>, <a href="https://docs.python.org/3.12/library/functions.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 06 — Advanced Python, Typing and Concurrency | Python 3.11+ | 8–12 hours</strong></p>
 <h2 id="capstone-mission">Capstone mission</h2>
 <p>Build a production-minded <strong>offline</strong> SRE/DBRE telemetry processor that integrates asynchronous orchestration, bounded producer–consumer queues, thread-pool I/O adapters, process-pool CPU workers, thread-safe observability, cancellation, deadlines and deterministic reporting. The lab does not contact or mutate PostgreSQL, Elasticsearch, Kafka or any other live service.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/concurrent.futures.html">1</a>, <a href="https://docs.python.org/3.12/library/asyncio-task.html">3</a></p>
 <h2 id="learning-outcomes">Learning outcomes</h2>
 <ol>
 <li>Choose the correct concurrency model for I/O, CPU and orchestration.</li>
@@ -78,13 +78,14 @@ async producer -&gt; bounded asyncio.Queue (1..16)
                            v
                    sanitized JSON report
 </code></pre>
-<p>Sources <a href="https://docs.python.org/3.12/library/asyncio-queue.html">4</a>, <a href="https://docs.python.org/3.12/library/asyncio-eventloop.html">5</a></p>
+<p>The queue expects one task_done call per completed item. (<a href="https://docs.python.org/3.12/library/asyncio-queue.html">3</a>)</p>
 <h2 id="2-concurrency-design-decisions">2. Concurrency design decisions</h2>
-<p><strong>AsyncIO:</strong> owns producer, queue, consumers and structured task lifetime. Asyncio tasks are cooperatively scheduled, not automatically parallel across cores. (<a href="https://docs.python.org/3.12/library/concurrent.futures.html">1</a>, <a href="https://docs.python.org/3.12/library/asyncio-sync.html">7</a>)</p>
+<p><strong>AsyncIO:</strong> owns producer, queue, consumers and structured task lifetime. Asyncio tasks are cooperatively scheduled, not automatically parallel across cores.</p>
 <p><strong>ThreadPoolExecutor:</strong> isolates a synthetic blocking I/O adapter from the event loop. Worker functions may execute on different threads, so shared counters require a real <code>threading.Lock</code>.</p>
-<p><strong>ProcessPoolExecutor:</strong> isolates CPU-intensive deterministic hashing. Workers are top-level importable functions, and inputs/outputs are picklable dataclasses. Explicit <code>spawn</code> avoids inheriting multithreaded state through unsafe fork. Process startup and IPC overhead can dominate small workloads; benchmark before deploying. (<a href="https://docs.python.org/3.12/library/multiprocessing.html">6</a>)</p>
+<p><strong>ProcessPoolExecutor:</strong> isolates CPU-intensive deterministic hashing. Workers are top-level importable functions, and inputs/outputs are picklable dataclasses. Explicit <code>spawn</code> avoids inheriting multithreaded state through unsafe fork. Process startup and IPC overhead can dominate small workloads; benchmark before deploying.</p>
 <p><strong>Queue:</strong> <code>asyncio.Queue(maxsize=N)</code> bounds queued events. <code>await queue.put</code> applies backpressure. Every successful <code>get</code> receives exactly one <code>task_done</code> in <code>finally</code>. One private sentinel per consumer initiates normal shutdown.</p>
 <p><strong>Semaphore:</strong> caps simultaneous thread/process work. The semaphore does not limit already-created task count; input is separately capped.</p>
+<p>An asyncio semaphore limits concurrent acquisitions. (<a href="https://docs.python.org/3.12/library/asyncio-sync.html">4</a>) The spawn start method starts a fresh Python interpreter. (<a href="https://docs.python.org/3.12/library/multiprocessing.html">5</a>)</p>
 <h2 id="3-correctness-and-safety-contracts">3. Correctness and safety contracts</h2>
 <ul>
 <li>Fail input validation before opening executors.</li>
@@ -97,10 +98,12 @@ async producer -&gt; bounded asyncio.Queue (1..16)
 <li>Report thread read/failure counts and the peak depth sampled after data puts. Shutdown tokens are excluded. Compare sorted results and counts when testing repeatability.</li>
 <li>Never include credentials, network endpoints or worker PIDs in reports.</li>
 </ul>
-<p>Sources <a href="https://docs.python.org/3.12/library/threading.html">8</a>, <a href="https://docs.python.org/3.12/library/asyncio-queue.html">4</a></p>
+<p>A thread lock allows one holder at a time. (<a href="https://docs.python.org/3.12/library/threading.html">6</a>)</p>
 <h2 id="4-deadlines-cancellation-and-limitations">4. Deadlines, cancellation and limitations</h2>
-<p><code>asyncio.timeout</code> cancels the current async scope cooperatively. It does <strong>not</strong> kill synchronous thread workers or process-pool workers. Executor context managers wait for running work at shutdown, potentially exceeding the apparent deadline. This capstone bounds input size and CPU iterations to limit normal work, but <strong>does not provide a hard wall-clock execution guarantee</strong>. Production systems requiring a hard kill need supervised subprocesses, driver-level I/O timeouts and tested termination/cleanup policies. Cancellation of <code>run_in_executor</code> futures does not stop already-running work. (<a href="https://docs.python.org/3.12/library/asyncio-task.html">3</a>, <a href="https://docs.python.org/3.12/library/concurrent.futures.html">1</a>)</p>
-<p>The timeout starts after input validation and executor construction. It covers the task group, including time spent awaiting executor results. Synchronous pool shutdown happens outside that scope and can block the event loop. This design is for a short standalone command. A service sharing its loop with other requests would need separate ownership of pool shutdown. (<a href="https://docs.python.org/3.12/library/asyncio-eventloop.html">5</a>)</p>
+<p><code>asyncio.timeout</code> cancels the current async scope cooperatively. It does <strong>not</strong> kill synchronous thread workers or process-pool workers. Executor context managers wait for running work at shutdown, potentially exceeding the apparent deadline. This capstone bounds input size and CPU iterations to limit normal work, but <strong>does not provide a hard wall-clock execution guarantee</strong>. Production systems requiring a hard kill need supervised subprocesses, driver-level I/O timeouts and tested termination/cleanup policies. Cancellation of <code>run_in_executor</code> futures does not stop already-running work.</p>
+<p>The timeout starts after input validation and executor construction. It covers the task group, including time spent awaiting executor results. Synchronous pool shutdown happens outside that scope and can block the event loop. This design is for a short standalone command. A service sharing its loop with other requests would need separate ownership of pool shutdown.</p>
+<p>An asyncio timeout context converts its cancellation into TimeoutError outside the context. (<a href="https://docs.python.org/3.12/library/asyncio-task.html">7</a>) A context-managed executor waits for pending work during normal shutdown. (<a href="https://docs.python.org/3.12/library/concurrent.futures.html">1</a>)</p>
+<p>run_in_executor schedules work in an executor. (<a href="https://docs.python.org/3.12/library/asyncio-eventloop.html">8</a>)</p>
 <h2 id="5-observability-and-reliability">5. Observability and reliability</h2>
 <p>Collect queue peak depth, accepted/processed event counts, thread I/O failures, task failures, end-to-end latency, per-stage duration, timeout rate, process worker restarts, memory RSS and CPU quota pressure. The sample reports a small safe subset; extend with Prometheus/OpenTelemetry in a real deployment. Synthetic warning/critical thresholds are for training, not production SLOs.</p>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -133,7 +136,8 @@ async producer -&gt; bounded asyncio.Queue (1..16)
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/asyncio-dev.html">9</a>, <a href="https://docs.python.org/3.12/library/threading.html">8</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">10</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">11</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">12</a>, <a href="https://prometheus.io/docs/concepts/metric_types/">13</a>, <a href="https://opentelemetry.io/docs/languages/python/instrumentation/">14</a></p>
+</div><p>A thread event lets one thread signal others through a shared flag. (<a href="https://docs.python.org/3.12/library/threading.html">6</a>) Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">9</a>)</p>
+<p>PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">10</a>) Additional replicas may increase search throughput depending on available resources. (<a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">11</a>)</p>
 <h2 id="6-failure-modes">6. Failure modes</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -196,39 +200,38 @@ async producer -&gt; bounded asyncio.Queue (1..16)
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/concurrent.futures.html">1</a>, <a href="https://docs.python.org/3.12/library/asyncio-task.html">3</a></p>
+</div><p>A TaskGroup waits for its tasks when the context exits. (<a href="https://docs.python.org/3.12/library/asyncio-task.html">7</a>)</p>
 <h2 id="7-production-runbooks">7. Production runbooks</h2>
 <p><strong>Queue overload:</strong> pause intake, inspect producer and consumer rates, validate downstream health, reduce batch size, replay only idempotent telemetry.</p>
 <p><strong>Thread race or I/O hang:</strong> collect thread stacks, inspect lock scope and driver timeouts, restore a known-good adapter and rerun stress tests.</p>
 <p><strong>Process crash or memory pressure:</strong> inspect worker exit codes, RSS, cgroup limits and pickling errors; restart a fresh pool and lower concurrency.</p>
-<p><strong>Cancellation/timeout:</strong> inspect active tasks and executor workers, enforce external hard-stop policy where needed, and verify cleanup. (<a href="https://docs.python.org/3.12/library/concurrent.futures.html">1</a>)</p>
+<p><strong>Cancellation/timeout:</strong> inspect active tasks and executor workers, enforce external hard-stop policy where needed, and verify cleanup.</p>
 <p><strong>Corrupt telemetry:</strong> quarantine the source export, reject partial reports, validate schemas and replay offline fixtures.</p>
 <p><strong>Rollback:</strong> restore previous code and budgets, run full unit and integration tests, verify deterministic results, and resume scheduled operations only after acceptance.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/asyncio-dev.html">9</a></p>
 <h2 id="8-acceptance-gates">8. Acceptance gates</h2>
-<p>See <a href="labs/060-advanced-python-concurrency-capstone-sre-dbre-lab.html">Chapter 060 Capstone Lab</a> for complete executable source, tests, incident simulations and a 100-point rubric. Require at least 90/100, all safety tests passing, and independent verification of test execution before production promotion. (<a href="https://docs.python.org/3.12/library/unittest.html">15</a>)</p>
+<p>See <a href="labs/060-advanced-python-concurrency-capstone-sre-dbre-lab.html">Chapter 060 Capstone Lab</a> for complete executable source, tests, incident simulations and a 100-point rubric. Require at least 90/100, all safety tests passing, and independent verification of test execution before production promotion.</p>
 <p><strong>Part 06 completion:</strong> Chapter 060 completes Chapters 051–060.</p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/concurrent.futures.html">concurrent.futures — Launching parallel tasks</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-task.html">Coroutines and Tasks</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-queue.html">Queues</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-eventloop.html">Event Loop</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/multiprocessing.html">multiprocessing — Process-based parallelism</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-sync.html">Synchronization Primitives</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/multiprocessing.html">multiprocessing — Process-based parallelism</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/threading.html">threading — Thread-based parallelism</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-dev.html">Developing with asyncio</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-task.html">Coroutines and Tasks</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-eventloop.html">Event Loop</a></li>
 <li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="12">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-dev.html">Developing with asyncio</a></li>
 <li>Prometheus — <a href="https://prometheus.io/docs/concepts/metric_types/">Metric types</a></li>
 <li>OpenTelemetry — <a href="https://opentelemetry.io/docs/languages/python/instrumentation/">Instrumentation</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="16">
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
@@ -237,4 +240,4 @@ async producer -&gt; bounded asyncio.Queue (1..16)
 <hr>
 <p><a href="059-python-advanced-asyncio-synchronization-resilient-concurrency.html">Previous · 059</a> · <a href="../index.html#part-6">Part 6 directory</a> · <a href="../07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.html">Next · 061</a></p>
 </article></main><aside aria-label="Page navigation"><a href="060-advanced-python-concurrency-capstone.html">Chapter overview</a><a href="labs/060-advanced-python-concurrency-capstone-sre-dbre-lab.html">Open the lab</a><a href="059-python-advanced-asyncio-synchronization-resilient-concurrency.html">← Chapter 059</a><a href="../07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.html">Chapter 061 →</a><details open><summary>On this page</summary><a href="#build-a-batch-processor">Build a batch processor</a><a href="#check-a-concurrent-result-against-a-simple-one">Check a concurrent result against a simple one</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#capstone-mission">Capstone mission</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-architecture-and-ownership">1. Architecture and ownership</a><a href="#2-concurrency-design-decisions">2. Concurrency design decisions</a><a href="#3-correctness-and-safety-contracts">3. Correctness and safety contracts</a><a href="#4-deadlines-cancellation-and-limitations">4. Deadlines, cancellation and limitations</a><a href="#5-observability-and-reliability">5. Observability and reliability</a><a href="#6-failure-modes">6. Failure modes</a><a href="#7-production-runbooks">7. Production runbooks</a><a href="#8-acceptance-gates">8. Acceptance gates</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/06-advanced-python-typing-concurrency/060-advanced-python-concurrency-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/06-advanced-python-typing-concurrency/060-advanced-python-concurrency-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

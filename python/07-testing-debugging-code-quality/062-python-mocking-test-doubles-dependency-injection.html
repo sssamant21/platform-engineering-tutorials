@@ -9,10 +9,11 @@ print(lookup("Atlas"))
 lookup.assert_called_once_with("Atlas")
 </code></pre>
 <p>Expected output is <code>available</code>.</p>
-<p>Change the expected title to see a call assertion fail. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>)</p>
+<p>Change the expected title to see a call assertion fail.</p>
+<p>A mock can supply a fixed return value. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>)</p>
 <h2 id="check-whether-a-message-would-be-sent">Check whether a message would be sent</h2>
 <p>Pass in a function so the test can record a call without delivering a real message.</p>
-<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>. (<a href="https://docs.pytest.org/en/stable/how-to/usage.html">2</a>)</p>
+<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>.</p>
 <pre tabindex="0"><code class="language-python">from unittest.mock import Mock
 
 def celebrate(count, notify):
@@ -26,7 +27,7 @@ def test_celebration():
     celebrate(2, notify)
     notify.assert_called_once_with("Goal reached")
 </code></pre>
-<p>The same mock remembers both steps. Add another call with two books and predict why the last assertion fails. This checks how the function uses its collaborator. A real delivery service would need its own integration test. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>)</p>
+<p>The same mock remembers both steps. Add another call with two books and predict why the last assertion fails. This checks how the function uses its collaborator. A real delivery service would need its own integration test.</p>
 <p><a href="https://docs.python.org/3.12/library/unittest.mock.html">Reference for this lesson</a> · <a href="reading-goal/index.html">Reading goal project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="063-python-test-fixtures-parameterization-coverage-engineering.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -34,18 +35,19 @@ def test_celebration():
 <h2 id="objectives">Objectives</h2>
 <p>Design testable SRE/DBRE adapters; distinguish stubs, fakes, spies and mocks; use <code>unittest.mock.Mock</code>, <code>MagicMock</code>, <code>AsyncMock</code>, <code>patch</code> and <code>side_effect</code>; inject clients and clocks; simulate transient failures without sleeping; and validate safe retry/deadline policies.</p>
 <h2 id="1-why-operational-automation-needs-test-doubles">1. Why operational automation needs test doubles</h2>
-<p>Real PostgreSQL, Elasticsearch and Kafka connections make unit tests slow, fragile and potentially destructive. Dependency injection lets tests replace network clients, clocks and retry policies with deterministic objects. A mock verifies interactions; a stub returns configured values; a fake implements lightweight working behavior; a spy records calls. The distinction is conceptual rather than enforced by Python types. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>)</p>
-<p>Product documentation <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">3</a></p>
+<p>Real PostgreSQL, Elasticsearch and Kafka connections make unit tests slow, fragile and potentially destructive. Dependency injection lets tests replace network clients, clocks and retry policies with deterministic objects. A mock verifies interactions; a stub returns configured values; a fake implements lightweight working behavior; a spy records calls. The distinction is conceptual rather than enforced by Python types.</p>
+<p>Mock objects can stand in for dependencies in tests. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>) PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">2</a>)</p>
 <h2 id="2-dependency-inversion-and-protocol">2. Dependency inversion and Protocol</h2>
 <pre tabindex="0"><code class="language-python">from typing import Protocol
 class Client(Protocol):
     async def read(self, engine: str, service: str) -&gt; dict[str, object]: ...
 </code></pre>
 <p>Pass <code>Client</code> and <code>Clock</code> as arguments instead of constructing live SDK clients inside business logic. The lab uses structural Protocol typing, an in-memory <code>FakeClient</code>, and a <code>FakeClock</code>. Python type hints do not validate runtime inputs.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/typing.html">4</a></p>
+<p>A protocol can describe a structural interface. (<a href="https://docs.python.org/3.12/library/typing.html">3</a>)</p>
 <h2 id="3-mock-and-magicmock">3. Mock and MagicMock</h2>
-<p><code>Mock</code> records call arguments and can supply <code>return_value</code>, <code>side_effect</code> and <code>spec</code>. Use <code>spec_set</code> or <code>autospec</code> where practical to catch invalid attribute access. <code>MagicMock</code> supplies magic methods, such as <code>__enter__</code> and <code>__exit__</code>, for testing context managers. Do not use a mock as a substitute for real integration contract testing. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>)</p>
+<p><code>Mock</code> records call arguments and can supply <code>return_value</code>, <code>side_effect</code> and <code>spec</code>. Use <code>spec_set</code> or <code>autospec</code> where practical to catch invalid attribute access. <code>MagicMock</code> supplies magic methods, such as <code>__enter__</code> and <code>__exit__</code>, for testing context managers. Do not use a mock as a substitute for real integration contract testing.</p>
 <p>A spec limits attribute lookup. A spec set also limits assignment. Use <code>create_autospec</code> to check call signatures. When an async mock is called, a coroutine is created. The await assertion checks that the caller actually awaited it.</p>
+<p>A mock spec limits which attributes the mock exposes. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>)</p>
 <h2 id="4-asyncmock">4. AsyncMock</h2>
 <p>Async methods require await-aware doubles:</p>
 <pre tabindex="0"><code class="language-python">import asyncio
@@ -59,18 +61,18 @@ async def main():
 
 asyncio.run(main())
 </code></pre>
-<p>A plain <code>Mock</code> is not a reliable substitute for an awaited coroutine. Inspect <code>await_count</code>, <code>await_args_list</code> and <code>assert_awaited_once_with</code> for asynchronous interactions. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>)</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/asyncio-task.html">5</a></p>
+<p>A plain <code>Mock</code> is not a reliable substitute for an awaited coroutine. Inspect <code>await_count</code>, <code>await_args_list</code> and <code>assert_awaited_once_with</code> for asynchronous interactions.</p>
 <h2 id="5-patch-and-lookup-sites">5. patch and lookup sites</h2>
-<p>Patch <strong>where the name is looked up</strong>, not where it was originally declared. For example, if <code>my_module</code> imports <code>from clock import monotonic</code>, patch <code>my_module.monotonic</code>. Use context-manager or decorator scope so patches are restored even when assertions fail. Avoid global patches leaking into other tests. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>)</p>
+<p>Patch <strong>where the name is looked up</strong>, not where it was originally declared. For example, if <code>my_module</code> imports <code>from clock import monotonic</code>, patch <code>my_module.monotonic</code>. Use context-manager or decorator scope so patches are restored even when assertions fail. Avoid global patches leaking into other tests.</p>
+<p>Patch the name where the code under test looks it up. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>)</p>
 <h2 id="6-side-effect-and-failure-injection">6. side_effect and failure injection</h2>
 <p><code>side_effect</code> can raise an exception, call a function or return a sequence of outcomes. The lab scripts a transient failure followed by success to verify retry counts. For async clients, use <code>AsyncMock(side_effect=[TransientReadError(...), reading])</code>. Never retry permanent validation errors or uncertain non-idempotent writes.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a></p>
+<p>A mock can use successive side effects to return values or raise exceptions. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>)</p>
 <h2 id="7-fake-clocks-and-deadlines">7. Fake clocks and deadlines</h2>
-<p>Wall-clock sleeps make tests slow and flaky. Inject a monotonic clock and a sleep abstraction; a fake advances simulated time immediately. This is useful for deterministic backoff assertions. <strong>Important limitation:</strong> fake time cannot interrupt a hung awaited network operation. Production code still needs real I/O timeouts, cooperative cancellation and an overall deadline enforced by the runtime or driver. (<a href="https://docs.python.org/3.12/library/time.html">6</a>, <a href="https://docs.python.org/3.12/library/asyncio-task.html">5</a>)</p>
+<p>Wall-clock sleeps make tests slow and flaky. Inject a monotonic clock and a sleep abstraction; a fake advances simulated time immediately. This is useful for deterministic backoff assertions. <strong>Important limitation:</strong> fake time cannot interrupt a hung awaited network operation. Production code still needs real I/O timeouts, cooperative cancellation and an overall deadline enforced by the runtime or driver.</p>
+<p>A monotonic clock cannot go backwards. (<a href="https://docs.python.org/3.12/library/time.html">4</a>) Awaiting asyncio.sleep suspends the current task so other tasks can run. (<a href="https://docs.python.org/3.12/library/asyncio-task.html">5</a>)</p>
 <h2 id="8-retry-and-testability-contracts">8. Retry and testability contracts</h2>
 <p>The lab uses at most five attempts, exponential backoff, strict schema validation, source identity checks and a synthetic deadline. Backoff is capped by validated input but does not include jitter, which real distributed clients should use. No production network I/O is performed.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>, <a href="https://docs.python.org/3.12/library/asyncio-task.html">5</a></p>
 <h2 id="9-architecture">9. Architecture</h2>
 <pre tabindex="0"><code class="language-text">test runner
    |---- Mock / MagicMock / AsyncMock / patch
@@ -114,7 +116,7 @@ fetch_with_retry(Client, Clock)
 </tbody>
 </table>
 </div><p>These thresholds and telemetry readings are synthetic training data.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/typing.html">4</a>, <a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">7</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">8</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">6</a>) Additional replicas may increase search throughput depending on available resources. (<a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">7</a>)</p>
 <h2 id="10-troubleshooting">10. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -167,34 +169,33 @@ fetch_with_retry(Client, Clock)
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>, <a href="https://docs.python.org/3.12/library/asyncio-task.html">5</a></p>
+</div><p>An asyncio timeout context converts its cancellation into TimeoutError outside the context. (<a href="https://docs.python.org/3.12/library/asyncio-task.html">5</a>)</p>
 <h2 id="11-production-runbooks">11. Production runbooks</h2>
-<p><strong>Mock drift:</strong> compare fake responses with provider schemas in isolated contract tests, update fake and rerun safety checks. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a>)</p>
+<p><strong>Mock drift:</strong> compare fake responses with provider schemas in isolated contract tests, update fake and rerun safety checks.</p>
 <p><strong>Retry incident:</strong> inspect attempts and error taxonomy, stop unsafe retries, enforce rate limits and total deadlines.</p>
-<p><strong>Clock-dependent flakes:</strong> replace sleeps with fake monotonic time and deterministic scheduling. (<a href="https://docs.python.org/3.12/library/time.html">6</a>)</p>
+<p><strong>Clock-dependent flakes:</strong> replace sleeps with fake monotonic time and deterministic scheduling.</p>
 <p><strong>Credential leak:</strong> remove unsafe fixture/logging, rotate exposed credentials if real, and add redaction tests.</p>
 <p><strong>Rollback:</strong> restore prior client adapter and test double, rerun deterministic and integration gates, then resume deployments.</p>
 <h2 id="12-lab">12. Lab</h2>
 <p><a href="labs/062-mocking-test-doubles-dependency-injection-sre-dbre-lab.html">Chapter 062 — Mocking and Dependency Injection SRE/DBRE Lab</a> provides complete executable code, automated tests, fake clocks, fake clients, interaction assertions, failure simulations and a 100-point assessment.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">9</a>, <a href="https://docs.python.org/3.12/library/unittest.mock.html">1</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.mock.html">unittest.mock — mock object library</a></li>
-<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/usage.html">How to invoke pytest</a></li>
 <li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/typing.html">typing — Support for type hints</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-task.html">Coroutines and Tasks</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-task.html">Coroutines and Tasks</a></li>
 <li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="10">
+<ol start="8">
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/usage.html">How to invoke pytest</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 </ol>
 <hr>
 <p><a href="061-python-testing-foundations-unittest-pytest.html">Previous · 061</a> · <a href="../index.html#part-7">Part 7 directory</a> · <a href="063-python-test-fixtures-parameterization-coverage-engineering.html">Next · 063</a></p>
 </article></main><aside aria-label="Page navigation"><a href="062-python-mocking-test-doubles-dependency-injection.html">Chapter overview</a><a href="labs/062-mocking-test-doubles-dependency-injection-sre-dbre-lab.html">Open the lab</a><a href="061-python-testing-foundations-unittest-pytest.html">← Chapter 061</a><a href="063-python-test-fixtures-parameterization-coverage-engineering.html">Chapter 063 →</a><details open><summary>On this page</summary><a href="#replace-an-external-call">Replace an external call</a><a href="#check-whether-a-message-would-be-sent">Check whether a message would be sent</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-why-operational-automation-needs-test-doubles">1. Why operational automation needs test doubles</a><a href="#2-dependency-inversion-and-protocol">2. Dependency inversion and Protocol</a><a href="#3-mock-and-magicmock">3. Mock and MagicMock</a><a href="#4-asyncmock">4. AsyncMock</a><a href="#5-patch-and-lookup-sites">5. patch and lookup sites</a><a href="#6-side-effect-and-failure-injection">6. side_effect and failure injection</a><a href="#7-fake-clocks-and-deadlines">7. Fake clocks and deadlines</a><a href="#8-retry-and-testability-contracts">8. Retry and testability contracts</a><a href="#9-architecture">9. Architecture</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-production-runbooks">11. Production runbooks</a><a href="#12-lab">12. Lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/07-testing-debugging-code-quality/062-python-mocking-test-doubles-dependency-injection.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/07-testing-debugging-code-quality/062-python-mocking-test-doubles-dependency-injection.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -10,7 +10,8 @@ with closing(sqlite3.connect(":memory:")) as db:
     print(rows.fetchmany(1), rows.fetchmany(1))
 </code></pre>
 <p>Expected output is <code>[(1,)] [(2,)]</code>.</p>
-<p>Call fetchmany again. Distinguish the end of results from a failed query. (<a href="https://docs.python.org/3.12/library/sqlite3.html">1</a>)</p>
+<p>Call fetchmany again. Distinguish the end of results from a failed query.</p>
+<p>The fetchmany method returns an empty list when no rows remain. (<a href="https://docs.python.org/3.12/library/sqlite3.html">1</a>)</p>
 <h2 id="process-a-final-partial-batch">Process a final partial batch</h2>
 <p>Five books arrive in groups of two. A short final group still contains a book.</p>
 <pre tabindex="0"><code class="language-python">from contextlib import closing
@@ -29,7 +30,6 @@ with closing(sqlite3.connect(":memory:")) as db:
 <p>Try a batch size of three. Stop when there are no rows. <code>fetchmany</code> limits the rows handed to this loop. A client-side driver may already have buffered the query result.</p>
 <p><a href="https://www.psycopg.org/psycopg3/docs/advanced/cursors.html">Reference for this lesson</a> · <a href="catalog/index.html">Catalog project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="079-python-database-migrations-schema-evolution-operational-automation.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/library/sqlite3.html">1</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 08 — APIs, Networking and Databases | Python 3.11+ | PostgreSQL 15+ | psycopg 3</strong></p>
 <h2 id="outcomes">Outcomes</h2>
@@ -42,26 +42,33 @@ with closing(sqlite3.connect(":memory:")) as db:
   -&gt; COPY FROM STDIN -&gt; WAL/checkpoints/replication
   -&gt; query timeouts + transaction lifecycle -&gt; metrics/runbooks
 </code></pre>
-<p>Sources <a href="https://www.psycopg.org/psycopg3/docs/advanced/cursors.html">2</a>, <a href="https://www.psycopg.org/psycopg3/docs/advanced/pipeline.html">3</a></p>
 <h2 id="1-query-plans">1. Query plans</h2>
-<p>Use <code>EXPLAIN</code> to inspect estimated cost without executing a query. <code>EXPLAIN ANALYZE</code> <strong>executes</strong> the statement, so for mutating statements use a disposable database or explicit transaction rollback; even a rolled-back statement can have side effects such as sequence advancement and external function calls. <code>BUFFERS</code> reveals shared hits, reads, dirtied and written blocks. Inspect actual versus estimated rows, sequential/index/bitmap scans, nested-loop/hash/merge joins, sort spills, temp blocks, planning time and execution time. Plans depend on statistics, parameter selectivity, indexes, work_mem and PostgreSQL version. Avoid assuming an index scan is always better than a sequential scan. (<a href="https://www.postgresql.org/docs/16/using-explain.html">4</a>, <a href="https://www.postgresql.org/docs/16/sql-explain.html">5</a>)</p>
+<p>Use <code>EXPLAIN</code> to inspect estimated cost without executing a query. <code>EXPLAIN ANALYZE</code> <strong>executes</strong> the statement, so for mutating statements use a disposable database or explicit transaction rollback; even a rolled-back statement can have side effects such as sequence advancement and external function calls. <code>BUFFERS</code> reveals shared hits, reads, dirtied and written blocks. Inspect actual versus estimated rows, sequential/index/bitmap scans, nested-loop/hash/merge joins, sort spills, temp blocks, planning time and execution time. Plans depend on statistics, parameter selectivity, indexes, work_mem and PostgreSQL version. Avoid assuming an index scan is always better than a sequential scan.</p>
+<p>EXPLAIN ANALYZE executes the statement it measures. (<a href="https://www.postgresql.org/docs/16/sql-explain.html">2</a>)</p>
 <h2 id="2-performance-baselines">2. Performance baselines</h2>
-<p>Record p50/p95/p99 latency, rows processed per second, client memory high-water mark, WAL volume, CPU, IOPS, temp files, lock waits and transaction age. Capture sanitized SQL fingerprints and query IDs, excluding sensitive identifiers. Compare warm/cold cache and realistic row distributions. Use <code>ANALYZE</code> after large data changes; check <code>pg_stat_statements</code> only where enabled. Avoid changing global settings without change control. (<a href="https://www.postgresql.org/docs/16/sql-analyze.html">7</a>, <a href="https://www.postgresql.org/docs/16/pgstatstatements.html">8</a>)</p>
-<p>Sources <a href="https://www.postgresql.org/docs/16/monitoring-stats.html">6</a></p>
+<p>Record p50/p95/p99 latency, rows processed per second, client memory high-water mark, WAL volume, CPU, IOPS, temp files, lock waits and transaction age. Capture sanitized SQL fingerprints and query IDs, excluding sensitive identifiers. Compare warm/cold cache and realistic row distributions. Use <code>ANALYZE</code> after large data changes; check <code>pg_stat_statements</code> only where enabled. Avoid changing global settings without change control.</p>
+<p>The pg_stat_statements extension groups statistics for normalized statements. (<a href="https://www.postgresql.org/docs/16/pgstatstatements.html">3</a>)</p>
 <h2 id="3-psycopg-3-parameterization">3. psycopg 3 parameterization</h2>
-<p>Use <code>cur.execute("SELECT ... WHERE id = %s", (value,))</code> for values. For SQL identifiers, use <code>psycopg.sql.Identifier</code> with a strict allowlist; never interpolate untrusted table/column names. Do not put secrets in DSNs printed to logs. For bulk inserts, <code>executemany</code> can batch protocol operations; measure it against COPY for large ingest. (<a href="https://www.psycopg.org/psycopg3/docs/basic/params.html">9</a>, <a href="https://www.psycopg.org/psycopg3/docs/api/sql.html">10</a>)</p>
+<p>Use <code>cur.execute("SELECT ... WHERE id = %s", (value,))</code> for values. For SQL identifiers, use <code>psycopg.sql.Identifier</code> with a strict allowlist; never interpolate untrusted table/column names. Do not put secrets in DSNs printed to logs. For bulk inserts, <code>executemany</code> can batch protocol operations; measure it against COPY for large ingest.</p>
+<p>Psycopg provides Identifier for composing SQL object names. (<a href="https://www.psycopg.org/psycopg3/docs/api/sql.html">4</a>) Psycopg accepts query values separately from SQL text. (<a href="https://www.psycopg.org/psycopg3/docs/basic/params.html">5</a>)</p>
 <h2 id="4-batch-inserts-and-copy">4. Batch inserts and COPY</h2>
-<p>Bound batch size and transaction size to control memory, WAL spikes and lock duration. <code>executemany</code> is convenient for moderate volumes; psycopg 3 COPY supports high-throughput ingestion. For row-wise COPY, use <code>with cur.copy("COPY ... FROM STDIN") as copy: copy.write_row(tuple)</code>. Use explicit column lists and a staging table where appropriate. COPY can increase WAL, checkpoint pressure and replication lag; coordinate with DBRE capacity controls. Do not treat successful COPY as proof downstream replicas are caught up. (<a href="https://www.psycopg.org/psycopg3/docs/basic/copy.html">11</a>, <a href="https://www.postgresql.org/docs/16/sql-copy.html">13</a>)</p>
+<p>Bound batch size and transaction size to control memory, WAL spikes and lock duration. <code>executemany</code> is convenient for moderate volumes; psycopg 3 COPY supports high-throughput ingestion. For row-wise COPY, use <code>with cur.copy("COPY ... FROM STDIN") as copy: copy.write_row(tuple)</code>. Use explicit column lists and a staging table where appropriate. COPY can increase WAL, checkpoint pressure and replication lag; coordinate with DBRE capacity controls. Do not treat successful COPY as proof downstream replicas are caught up.</p>
 <p>In this lab <code>batch_size</code> controls how many rows are passed to one <code>executemany</code> call. All calls share one transaction. An invalid row late in the input rolls back earlier batches too. For periodic commits, design checkpoints and replay handling before changing this boundary.</p>
-<p>Sources <a href="https://www.psycopg.org/psycopg3/docs/api/cursors.html">12</a>, <a href="https://www.psycopg.org/psycopg3/docs/basic/transactions.html">14</a></p>
+<p>A Psycopg connection can begin a transaction even for a SELECT. (<a href="https://www.psycopg.org/psycopg3/docs/basic/transactions.html">6</a>) COPY FROM STDIN reads data over the client connection. (<a href="https://www.postgresql.org/docs/16/sql-copy.html">7</a>)</p>
+<p>Psycopg supports streaming rows through COPY. (<a href="https://www.psycopg.org/psycopg3/docs/basic/copy.html">8</a>)</p>
 <h2 id="5-streaming-large-results">5. Streaming large results</h2>
-<p>A regular cursor's <code>fetchmany</code> bounds the number of rows returned to the application per call, but may still buffer the entire result client-side depending on driver and query mode. A <strong>named server-side cursor</strong> (<code>conn.cursor(name="...")</code>) fetches incremental batches from PostgreSQL, limiting buffered rows when the caller also discards processed rows. Named cursors generally require an open transaction and hold a snapshot; long-lived cursors can impede VACUUM and increase MVCC bloat. Prefer keyset pagination or short-lived batched transactions for sustained production exports when possible. Avoid OFFSET pagination at very large offsets. (<a href="https://www.psycopg.org/psycopg3/docs/advanced/cursors.html">2</a>, <a href="https://www.postgresql.org/docs/16/sql-declare.html">15</a>)</p>
-<p>If you break out early, use <code>with contextlib.closing(stream_events()) as rows:</code> around the loop. This releases the named cursor and connection promptly. Here <code>fetchmany(batch_size)</code> sets the fetch count. <code>itersize</code> controls iteration over the cursor itself. (<a href="https://docs.python.org/3.12/library/contextlib.html">16</a>)</p>
+<p>A regular cursor's <code>fetchmany</code> bounds the number of rows returned to the application per call, but may still buffer the entire result client-side depending on driver and query mode. A <strong>named server-side cursor</strong> (<code>conn.cursor(name="...")</code>) fetches incremental batches from PostgreSQL, limiting buffered rows when the caller also discards processed rows. Named cursors generally require an open transaction and hold a snapshot; long-lived cursors can impede VACUUM and increase MVCC bloat. Prefer keyset pagination or short-lived batched transactions for sustained production exports when possible. Avoid OFFSET pagination at very large offsets.</p>
+<p>If you break out early, use <code>with contextlib.closing(stream_events()) as rows:</code> around the loop. This releases the named cursor and connection promptly. Here <code>fetchmany(batch_size)</code> sets the fetch count. <code>itersize</code> controls iteration over the cursor itself.</p>
+<p>Server-side cursors let clients fetch results in batches. (<a href="https://www.psycopg.org/psycopg3/docs/advanced/cursors.html">9</a>) The closing context manager calls close on exit. (<a href="https://docs.python.org/3.12/library/contextlib.html">10</a>)</p>
+<p>DECLARE creates a cursor for fetching query results. (<a href="https://www.postgresql.org/docs/16/sql-declare.html">11</a>)</p>
 <h2 id="6-timeouts">6. Timeouts</h2>
-<p>Set driver <code>connect_timeout</code>, session <code>statement_timeout</code>, <code>lock_timeout</code> and <code>idle_in_transaction_session_timeout</code> to approved values. PostgreSQL SQLSTATE <code>57014</code> denotes query cancellation, often from statement timeout. A statement timeout is not a full job deadline. Bound overall job time and use safe cancellation/rollback. Avoid retrying non-idempotent COPY after an ambiguous COMMIT; reconcile by batch/job key. (<a href="https://www.postgresql.org/docs/16/runtime-config-client.html">17</a>, <a href="https://www.postgresql.org/docs/16/errcodes-appendix.html">18</a>, <a href="https://www.postgresql.org/docs/16/libpq-connect.html">19</a>)</p>
+<p>Set driver <code>connect_timeout</code>, session <code>statement_timeout</code>, <code>lock_timeout</code> and <code>idle_in_transaction_session_timeout</code> to approved values. PostgreSQL SQLSTATE <code>57014</code> denotes query cancellation, often from statement timeout. A statement timeout is not a full job deadline. Bound overall job time and use safe cancellation/rollback. Avoid retrying non-idempotent COPY after an ambiguous COMMIT; reconcile by batch/job key.</p>
+<p>The libpq connection timeout applies separately to each host. (<a href="https://www.postgresql.org/docs/16/libpq-connect.html">12</a>) The statement timeout limits how long a statement can run. (<a href="https://www.postgresql.org/docs/16/runtime-config-client.html">13</a>)</p>
+<p>PostgreSQL uses SQLSTATE 40001 for serialization failure. (<a href="https://www.postgresql.org/docs/16/errcodes-appendix.html">14</a>)</p>
 <h2 id="7-indexes-and-execution-plan-tradeoffs">7. Indexes and execution-plan tradeoffs</h2>
-<p>B-tree indexes support equality and ordered ranges. Composite index order, covering/index-only scans, partial indexes and selectivity affect plans. Index-only scans depend on visibility map coverage. A query that reads a large fraction of a table may favor a sequential scan. <code>CREATE INDEX CONCURRENTLY</code> reduces write blocking but has operational requirements and may leave invalid indexes on failure. Measure write amplification and storage cost. (<a href="https://www.postgresql.org/docs/16/indexes-multicolumn.html">20</a>, <a href="https://www.postgresql.org/docs/16/sql-createindex.html">21</a>, <a href="https://www.postgresql.org/docs/16/indexes-index-only-scans.html">22</a>)</p>
-<p>Sources <a href="https://www.postgresql.org/docs/16/indexes-partial.html">23</a>, <a href="https://www.postgresql.org/docs/16/indexes-types.html">24</a></p>
+<p>B-tree indexes support equality and ordered ranges. Composite index order, covering/index-only scans, partial indexes and selectivity affect plans. Index-only scans depend on visibility map coverage. A query that reads a large fraction of a table may favor a sequential scan. <code>CREATE INDEX CONCURRENTLY</code> reduces write blocking but has operational requirements and may leave invalid indexes on failure. Measure write amplification and storage cost.</p>
+<p>The visibility map can let an index-only scan skip heap visits. (<a href="https://www.postgresql.org/docs/16/indexes-index-only-scans.html">15</a>) PostgreSQL supports several index methods including B-tree and GIN. (<a href="https://www.postgresql.org/docs/16/indexes-types.html">16</a>)</p>
+<p>A concurrent index build cannot run in a transaction block. (<a href="https://www.postgresql.org/docs/16/sql-createindex.html">17</a>) Leading columns matter for a multicolumn B-tree scan. (<a href="https://www.postgresql.org/docs/16/indexes-multicolumn.html">18</a>)</p>
 <h2 id="8-production-incident-simulations">8. Production incident simulations</h2>
 <ol>
 <li>Large SELECT consumes application memory due to eager <code>fetchall</code>.</li>
@@ -85,7 +92,6 @@ with closing(sqlite3.connect(":memory:")) as db:
 <li>Stale statistics cause row estimate errors.</li>
 <li>Query text logging leaks sensitive parameters.</li>
 </ol>
-<p>Sources <a href="https://www.postgresql.org/docs/16/sql-explain.html">5</a>, <a href="https://www.postgresql.org/docs/16/runtime-config-client.html">17</a></p>
 <h2 id="9-troubleshooting-matrix">9. Troubleshooting matrix</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -143,47 +149,44 @@ with closing(sqlite3.connect(":memory:")) as db:
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://www.postgresql.org/docs/16/using-explain.html">4</a>, <a href="https://www.postgresql.org/docs/16/monitoring-stats.html">6</a></p>
-<h2 id="10-production-runbooks">10. Production runbooks</h2>
-<p><strong>Slow query:</strong> capture sanitized query ID, <code>EXPLAIN (ANALYZE, BUFFERS)</code> on an approved safe query, inspect stats, index selectivity and I/O; change only after baseline comparison. (<a href="https://www.postgresql.org/docs/16/monitoring-stats.html">6</a>)</p>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>Slow query:</strong> capture sanitized query ID, <code>EXPLAIN (ANALYZE, BUFFERS)</code> on an approved safe query, inspect stats, index selectivity and I/O; change only after baseline comparison.</p>
 <p><strong>Export memory pressure:</strong> replace eager materialization with bounded server-side streaming, monitor cursor transaction age, reduce batch size and consider keyset checkpoints.</p>
 <p><strong>COPY-induced lag:</strong> throttle ingest, shorten commits, monitor WAL/checkpoint/replica lag and verify downstream freshness before resuming full rate.</p>
 <p><strong>Timeout incident:</strong> distinguish connect, pool, lock, statement and job deadline; roll back incomplete work and reconcile ambiguous commits.</p>
 <p><strong>Rollback:</strong> revert approved query/index/batch settings, rerun disposable tests and canaries, verify latency, memory and replication SLOs.</p>
-<p>Sources <a href="https://www.postgresql.org/docs/16/runtime-config-client.html">17</a></p>
 <h2 id="11-lab-and-assessment">11. Lab and assessment</h2>
 <p><a href="labs/078-postgresql-query-performance-batching-streaming-sre-dbre-lab.html">Chapter 078 — Query Performance, COPY and Streaming SRE/DBRE Lab</a> includes complete psycopg 3 source, an opt-in disposable PostgreSQL test suite, EXPLAIN plan checks, named cursor streaming, executemany, COPY, timeout and rollback tests, incident drills and a 100-point assessment.</p>
-<p>Sources <a href="https://www.psycopg.org/psycopg3/docs/advanced/cursors.html">2</a>, <a href="https://www.psycopg.org/psycopg3/docs/basic/copy.html">11</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sqlite3.html">sqlite3 — DB-API 2.0 interface for SQLite databases</a></li>
-<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/advanced/cursors.html">Cursor types</a></li>
-<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/advanced/pipeline.html">Pipeline mode support</a></li>
-<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/using-explain.html">Using EXPLAIN</a></li>
 <li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-explain.html">PostgreSQL: Documentation: 16: EXPLAIN</a></li>
-<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/monitoring-stats.html">The Cumulative Statistics System</a></li>
-<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-analyze.html">PostgreSQL: Documentation: 16: ANALYZE</a></li>
 <li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/pgstatstatements.html">PostgreSQL: Documentation: 16: F.32. pg_stat_statements — track statistics of SQL planning and execution</a></li>
-<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/basic/params.html">Passing parameters to SQL queries</a></li>
 <li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/api/sql.html">sql – SQL string composition</a></li>
-<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/basic/copy.html">Using COPY TO and COPY FROM</a></li>
-<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/api/cursors.html">Cursor classes</a></li>
-<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-copy.html">PostgreSQL: Documentation: 16: COPY</a></li>
+<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/basic/params.html">Passing parameters to SQL queries</a></li>
 <li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/basic/transactions.html">Transactions management</a></li>
-<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-declare.html">PostgreSQL: Documentation: 16: DECLARE</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-copy.html">PostgreSQL: Documentation: 16: COPY</a></li>
+<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/basic/copy.html">Using COPY TO and COPY FROM</a></li>
+<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/advanced/cursors.html">Cursor types</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/contextlib.html">contextlib — Utilities for with-statement contexts</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-declare.html">PostgreSQL: Documentation: 16: DECLARE</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/libpq-connect.html">Database Connection Control Functions</a></li>
 <li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/runtime-config-client.html">Client Connection Defaults</a></li>
 <li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/errcodes-appendix.html">PostgreSQL: Documentation: 16: Appendix A. PostgreSQL Error Codes</a></li>
-<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/libpq-connect.html">Database Connection Control Functions</a></li>
-<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/indexes-multicolumn.html">Multicolumn Indexes</a></li>
-<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-createindex.html">PostgreSQL: Documentation: 16: CREATE INDEX</a></li>
 <li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/indexes-index-only-scans.html">Index-Only Scans and Covering Indexes</a></li>
-<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/indexes-partial.html">Partial Indexes</a></li>
 <li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/indexes-types.html">Index Types</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-createindex.html">PostgreSQL: Documentation: 16: CREATE INDEX</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/indexes-multicolumn.html">Multicolumn Indexes</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="25">
+<ol start="19">
+<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/advanced/pipeline.html">Pipeline mode support</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/using-explain.html">Using EXPLAIN</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-analyze.html">PostgreSQL: Documentation: 16: ANALYZE</a></li>
+<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/api/cursors.html">Cursor classes</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/indexes-partial.html">Partial Indexes</a></li>
 <li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-truncate.html">PostgreSQL: Documentation: 16: TRUNCATE</a></li>
 <li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-dropschema.html">PostgreSQL: Documentation: 16: DROP SCHEMA</a></li>
 <li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/datatype-numeric.html">Numeric Types</a></li>
@@ -196,4 +199,4 @@ with closing(sqlite3.connect(":memory:")) as db:
 <hr>
 <p><a href="077-python-postgresql-transactions-isolation-reliable-database-operations.html">Previous · 077</a> · <a href="../index.html#part-8">Part 8 directory</a> · <a href="079-python-database-migrations-schema-evolution-operational-automation.html">Next · 079</a></p>
 </article></main><aside aria-label="Page navigation"><a href="078-python-database-query-performance-batching-streaming-results.html">Chapter overview</a><a href="labs/078-postgresql-query-performance-batching-streaming-sre-dbre-lab.html">Open the lab</a><a href="077-python-postgresql-transactions-isolation-reliable-database-operations.html">← Chapter 077</a><a href="079-python-database-migrations-schema-evolution-operational-automation.html">Chapter 079 →</a><details open><summary>On this page</summary><a href="#read-a-batch">Read a batch</a><a href="#process-a-final-partial-batch">Process a final partial batch</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#architecture">Architecture</a><a href="#1-query-plans">1. Query plans</a><a href="#2-performance-baselines">2. Performance baselines</a><a href="#3-psycopg-3-parameterization">3. psycopg 3 parameterization</a><a href="#4-batch-inserts-and-copy">4. Batch inserts and COPY</a><a href="#5-streaming-large-results">5. Streaming large results</a><a href="#6-timeouts">6. Timeouts</a><a href="#7-indexes-and-execution-plan-tradeoffs">7. Indexes and execution-plan tradeoffs</a><a href="#8-production-incident-simulations">8. Production incident simulations</a><a href="#9-troubleshooting-matrix">9. Troubleshooting matrix</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-lab-and-assessment">11. Lab and assessment</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/08-apis-networking-databases/078-python-database-query-performance-batching-streaming-results.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/08-apis-networking-databases/078-python-database-query-performance-batching-streaming-results.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

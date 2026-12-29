@@ -20,7 +20,8 @@ print(active["title"])
 <p>Expected output</p>
 <pre tabindex="0"><code class="language-text">Second
 </code></pre>
-<p>Validate the draft before changing the active copy. A blank title leaves the second version in place. Try changing a valid draft after publishing and check that the active copy stays independent. (<a href="https://docs.python.org/3.12/library/copy.html">1</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
+<p>Validate the draft before changing the active copy. A blank title leaves the second version in place. Try changing a valid draft after publishing and check that the active copy stays independent.</p>
+<p>A deep copy recursively copies nested components, subject to type-specific behavior. (<a href="https://docs.python.org/3.12/library/copy.html">1</a>) The word boundaries used by str.title can produce unexpected capitalization after an apostrophe. (<a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/copy.html">Python reference · copy</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="labs/093-kubernetes-gitops-release-sre-dbre-lab.html">Extended lab</a> · <a href="094-python-aws-infrastructure-cloud-operations-automation.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -41,30 +42,30 @@ print(active["title"])
                      promote / hold / rollback proposal (offline)
 </code></pre>
 <p>The accompanying <strong>offline lab</strong> evaluates synthetic deployments and canary metrics. It never connects to or mutates a Kubernetes cluster. A production system needs authenticated approval, Git provider integration, verified metrics, change governance, controller permissions and audit retention.</p>
-<p>Sources <a href="https://opengitops.dev/">3</a>, <a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">4</a></p>
 <h2 id="1-kubernetes-python-client-and-deployment-orchestration">1. Kubernetes Python client and deployment orchestration</h2>
-<p>The official <code>kubernetes</code> Python package exposes <code>AppsV1Api</code>, <code>CoreV1Api</code>, <code>Watch</code> and <code>config</code>. Use explicit kubeconfig context in development and projected service-account identity in-cluster. List/get Deployments and Pods to inspect rollout state. For writes, use a GitOps source-of-truth workflow rather than patching live Deployment specs outside Git. Direct writes can be overwritten by GitOps reconciliation. (<a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">5</a>, <a href="https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/">6</a>, <a href="https://kubernetes.io/docs/concepts/containers/images/">7</a>)</p>
+<p>The official <code>kubernetes</code> Python package exposes <code>AppsV1Api</code>, <code>CoreV1Api</code>, <code>Watch</code> and <code>config</code>. Use explicit kubeconfig context in development and projected service-account identity in-cluster. List/get Deployments and Pods to inspect rollout state. For writes, use a GitOps source-of-truth workflow rather than patching live Deployment specs outside Git. Direct writes can be overwritten by GitOps reconciliation.</p>
 <p>Readiness must compare <code>metadata.generation</code> with <code>status.observed_generation</code>, desired replicas with updated and available replicas, the running image digest with the intended image digest, and the deployed Git revision with the intended commit. Also inspect conditions, events, image pulls, scheduling, PVCs and app-level SLOs. A Deployment showing available replicas does not guarantee application health.</p>
+<p>The Deployment spec can set a desired replica count. (<a href="https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/">3</a>) A container image digest identifies a specific image version. (<a href="https://kubernetes.io/docs/concepts/containers/images/">4</a>)</p>
 <h2 id="2-gitops-architecture-argo-cd-and-flux">2. GitOps architecture: Argo CD and Flux</h2>
-<p><strong>Argo CD:</strong> An ApplicationSet generates Applications. The application controller compares rendered desired state with live objects and reports sync and health separately. Automatic correction of live drift depends on the sync policy and self-heal settings. Sync windows, RBAC, Projects, sync waves and hooks constrain change rollout. Avoid unreviewed automated prune/self-heal for stateful resources. (<a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">8</a>, <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/health/">9</a>, <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/">10</a>)</p>
-<p><strong>Flux:</strong> source-controller fetches Git/OCI/Helm sources; kustomize-controller and helm-controller reconcile desired state. Suspend/resume, dependency ordering and health checks support maintenance and recovery. (<a href="https://fluxcd.io/flux/components/helm/helmreleases/">12</a>)</p>
+<p><strong>Argo CD:</strong> An ApplicationSet generates Applications. The application controller compares rendered desired state with live objects and reports sync and health separately. Automatic correction of live drift depends on the sync policy and self-heal settings. Sync windows, RBAC, Projects, sync waves and hooks constrain change rollout. Avoid unreviewed automated prune/self-heal for stateful resources.</p>
+<p><strong>Flux:</strong> source-controller fetches Git/OCI/Helm sources; kustomize-controller and helm-controller reconcile desired state. Suspend/resume, dependency ordering and health checks support maintenance and recovery.</p>
 <p>Git remains authoritative. A rollback is normally a <strong>reviewed Git revert or promotion of a known-good immutable image digest</strong>; a live kubectl rollback can be immediately undone by the GitOps controller. Validate repository revision, deployment health and metrics after rollback. ()</p>
-<p>Sources <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">11</a> · Product documentation <a href="https://kubernetes.io/docs/reference/kubectl/">13</a>, <a href="https://helm.sh/docs/topics/charts/">14</a></p>
+<p>Automated sync can prune resources removed from Git when pruning is enabled. (<a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">5</a>) Argo CD evaluates resource health separately from synchronization. (<a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/health/">6</a>)</p>
+<p>ApplicationSets generate Argo CD Applications. (<a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/">7</a>) kubectl sends commands to the Kubernetes API. (<a href="https://kubernetes.io/docs/reference/kubectl/">8</a>)</p>
+<p>Flux Kustomization objects specify resources to reconcile. (<a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">9</a>) Flux reconciles a HelmRelease with its desired release state. (<a href="https://fluxcd.io/flux/components/helm/helmreleases/">10</a>)</p>
 <h2 id="3-release-artifact-and-idempotency">3. Release artifact and idempotency</h2>
 <p>A release plan should bind environment, namespace, service, image by <code>sha256</code> digest, replica count, Git revision, expected current revision, approval identity, expiration and rollback reference. Canonical JSON plus SHA-256 provides an idempotency fingerprint; the fingerprint itself is <strong>not</strong> authentication. Require branch protections, signed/verified provenance where applicable, and independently authorized changes.</p>
 <p>The lab rejects mutable image tags, invalid namespace/service names and malformed release revisions. It produces only advisory proposals.</p>
 <p>A Git revision can match while a rollout is still progressing. The lab models sync using only the release revision and image. A real GitOps comparison also checks rendered manifests. The simulator stores just the digest. A Pod image reference needs the repository too, for example <code>registry.example.invalid/catalog@sha256:&lt;64 hex digits&gt;</code>. The canary uses nearest-rank p95 across individual observations. Never average per-Pod percentiles.</p>
-<p>Sources <a href="https://kubernetes.io/docs/concepts/containers/images/">7</a>, <a href="https://docs.python.org/3.12/library/hashlib.html">15</a>, <a href="https://opengitops.dev/">3</a></p>
+<p>hashlib provides SHA-256 digests. (<a href="https://docs.python.org/3.12/library/hashlib.html">11</a>)</p>
 <h2 id="4-progressive-delivery">4. Progressive delivery</h2>
 <p>Canary strategy: baseline -&gt; 5% -&gt; 20% -&gt; 50% -&gt; 100% (illustrative; real stages depend on traffic and risk). Gate each step using enough eligible requests, error rate, latency p95, availability SLI, saturation and telemetry freshness. Compare with baseline and control for low-traffic services. Hold if telemetry is missing or sample volume is insufficient; propose rollback when guardrails fail. Avoid treating one-minute averages as statistical proof.</p>
 <p>Blue/green strategies switch traffic after health checks, requiring backward-compatible schema changes and fast rollback paths. Stateful DB migrations should use expand/migrate/contract; never automatically roll back destructive schema changes.</p>
-<p>Sources <a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">4</a>, <a href="https://sre.google/workbook/alerting-on-slos/">16</a></p>
 <h2 id="5-approval-and-release-gates">5. Approval and release gates</h2>
 <p>Require an authenticated owner-approved plan, exact immutable digest, tested rollback, capacity readiness, fresh telemetry, no active Sev1, adequate error budget, and policy-compliant change window. Dry-run must be default. The offline lab uses booleans to <em>simulate</em> approval and emits no writes. Production enforcement belongs in CI/CD and GitOps policy, not user-supplied flags.</p>
-<p>Sources <a href="https://docs.github.com/en/actions/reference/security/secure-use">17</a>, <a href="https://opengitops.dev/">3</a></p>
 <h2 id="6-watch-and-retry-semantics">6. Watch and retry semantics</h2>
-<p>Kubernetes watch streams can disconnect or return 410 Gone; relist and rebuild cache from a fresh resourceVersion. Handle API 429 and transient 5xx with bounded exponential backoff, jitter and Retry-After. Do not retry 403. Avoid duplicate actions: re-read authoritative Git and Kubernetes state before applying changes. (<a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">18</a>, <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">8</a>)</p>
-<p>Sources <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">11</a></p>
+<p>Kubernetes watch streams can disconnect or return 410 Gone; relist and rebuild cache from a fresh resourceVersion. Handle API 429 and transient 5xx with bounded exponential backoff, jitter and Retry-After. Do not retry 403. Avoid duplicate actions: re-read authoritative Git and Kubernetes state before applying changes.</p>
+<p>A client may need to relist after a watch returns HTTP 410. (<a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">12</a>)</p>
 <h2 id="7-sre-dbre-incident-simulations">7. SRE/DBRE incident simulations</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -140,50 +141,50 @@ print(active["title"])
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://sre.google/sre-book/managing-incidents/">19</a>, <a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">4</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">20</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">21</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">22</a>, <a href="https://www.mongodb.com/docs/manual/core/replica-set-elections/">23</a></p>
+</div><p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">13</a>) A replica set elects a new primary when an election succeeds. (<a href="https://www.mongodb.com/docs/manual/core/replica-set-elections/">14</a>)</p>
+<p>Argo Rollouts uses AnalysisRuns to evaluate rollout metrics. (<a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">15</a>) PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">16</a>)</p>
+<p>An incident commander coordinates the response. (<a href="https://sre.google/sre-book/managing-incidents/">17</a>) Additional replicas may increase search throughput depending on available resources. (<a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">18</a>)</p>
 <h2 id="8-operational-runbooks">8. Operational runbooks</h2>
 <p><strong>Pre-release:</strong> verify immutable image, signed/approved Git change, namespace scope, capacity, rollback, SLOs, backup/restore evidence, paging route and on-call ownership.</p>
 <p><strong>Stalled rollout:</strong> inspect desired/updated/available replicas, observed generation, conditions, Pod events, quota, PVC and readiness. Pause risky promotion and escalate.</p>
-<p><strong>GitOps drift:</strong> compare desired Git revision with cluster state, inspect Argo CD or Flux controller status, confirm whether emergency changes are being reverted. Repair in Git rather than fighting reconciliation. (<a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">8</a>, <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">24</a>)</p>
+<p><strong>GitOps drift:</strong> compare desired Git revision with cluster state, inspect Argo CD or Flux controller status, confirm whether emergency changes are being reverted. Repair in Git rather than fighting reconciliation.</p>
 <p><strong>Canary failure:</strong> validate sample size and metric freshness; stop traffic increase, request reviewed rollback to known-good Git commit/image digest, and verify SLO recovery.</p>
 <p><strong>Stateful DBRE failure:</strong> validate backups, replication/quorum, migration compatibility, disk IOPS and RPO/RTO before any change.</p>
 <p><strong>API failure:</strong> bound retries and concurrency, preserve context/namespace, investigate 403/429/410 separately.</p>
-<p>Sources <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">11</a></p>
 <h2 id="9-acceptance-and-limitations">9. Acceptance and limitations</h2>
 <p>The <a href="labs/093-kubernetes-gitops-release-sre-dbre-lab.html">executable lab</a> includes deterministic Python, offline automated tests, 20+ incident exercises, runbooks and a <strong>100-point assessment</strong>.</p>
 <p>The implementation does <strong>not</strong> call the Kubernetes Python SDK, Argo CD, Flux or a Git provider: those integrations are taught conceptually and are production extension exercises. Offline simulation is not a production-ready deployment controller.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">25</a>, <a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">4</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/copy.html">copy — Shallow and deep copy operations</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
-<li>OpenGitOps — <a href="https://opengitops.dev/">OpenGitOps principles</a></li>
-<li>Argo Rollouts — <a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">Overview - Argo Rollouts - Kubernetes Progressive Delivery Controller</a></li>
-<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/">Deployment</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/containers/images/">Images</a></li>
 <li>Argo CD — <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Automated Sync Policy - Argo CD - Declarative GitOps CD for Kubernetes</a></li>
 <li>Argo CD — <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/health/">Resource Health - Argo CD - Declarative GitOps CD for Kubernetes</a></li>
 <li>Argo CD — <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/">Introduction - Argo CD - Declarative GitOps CD for Kubernetes</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/reference/kubectl/">Command line tool (kubectl)</a></li>
 <li>Flux — <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">Kustomization</a></li>
 <li>Flux — <a href="https://fluxcd.io/flux/components/helm/helmreleases/">Helm Releases</a></li>
-<li>Kubernetes — <a href="https://kubernetes.io/docs/reference/kubectl/">Command line tool (kubectl)</a></li>
-<li>Helm — <a href="https://helm.sh/docs/topics/charts/">Charts</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
-<li>Google SRE — <a href="https://sre.google/workbook/alerting-on-slos/">Google SRE - Prometheus Alerting: Turn SLOs into Alerts</a></li>
-<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">Kubernetes API Concepts</a></li>
-<li>Google SRE — <a href="https://sre.google/sre-book/managing-incidents/">Google SRE - Incident Management: Key to Restore Operations</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
 <li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
 <li>MongoDB — <a href="https://www.mongodb.com/docs/manual/core/replica-set-elections/">Replica Set Elections - Database Manual - MongoDB Docs</a></li>
-<li>Argo CD — <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">Sync Options - Argo CD - Declarative GitOps CD for Kubernetes</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Argo Rollouts — <a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">Overview - Argo Rollouts - Kubernetes Progressive Delivery Controller</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Google SRE — <a href="https://sre.google/sre-book/managing-incidents/">Google SRE - Incident Management: Key to Restore Operations</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="26">
+<ol start="19">
+<li>OpenGitOps — <a href="https://opengitops.dev/">OpenGitOps principles</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a></li>
+<li>Helm — <a href="https://helm.sh/docs/topics/charts/">Charts</a></li>
+<li>Google SRE — <a href="https://sre.google/workbook/alerting-on-slos/">Google SRE - Prometheus Alerting: Turn SLOs into Alerts</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
+<li>Argo CD — <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">Sync Options - Argo CD - Declarative GitOps CD for Kubernetes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/executionmodel.html">Execution model</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
@@ -191,4 +192,4 @@ print(active["title"])
 <hr>
 <p><a href="092-python-kubernetes-controllers-operators-reconciliation-automation.html">Previous · 092</a> · <a href="../index.html#part-10">Part 10 directory</a> · <a href="094-python-aws-infrastructure-cloud-operations-automation.html">Next · 094</a></p>
 </article></main><aside aria-label="Page navigation"><a href="093-python-kubernetes-deployment-gitops-release-automation.html">Chapter overview</a><a href="labs/093-kubernetes-gitops-release-sre-dbre-lab.html">Open the lab</a><a href="092-python-kubernetes-controllers-operators-reconciliation-automation.html">← Chapter 092</a><a href="094-python-aws-infrastructure-cloud-operations-automation.html">Chapter 094 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#keep-the-last-good-draft">Keep the last good draft</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#architecture">Architecture</a><a href="#1-kubernetes-python-client-and-deployment-orchestration">1. Kubernetes Python client and deployment orchestration</a><a href="#2-gitops-architecture-argo-cd-and-flux">2. GitOps architecture: Argo CD and Flux</a><a href="#3-release-artifact-and-idempotency">3. Release artifact and idempotency</a><a href="#4-progressive-delivery">4. Progressive delivery</a><a href="#5-approval-and-release-gates">5. Approval and release gates</a><a href="#6-watch-and-retry-semantics">6. Watch and retry semantics</a><a href="#7-sre-dbre-incident-simulations">7. SRE/DBRE incident simulations</a><a href="#8-operational-runbooks">8. Operational runbooks</a><a href="#9-acceptance-and-limitations">9. Acceptance and limitations</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/10-kubernetes-cloud-platform-engineering/093-python-kubernetes-deployment-gitops-release-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/10-kubernetes-cloud-platform-engineering/093-python-kubernetes-deployment-gitops-release-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

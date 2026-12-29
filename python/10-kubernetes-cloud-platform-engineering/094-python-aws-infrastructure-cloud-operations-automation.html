@@ -21,7 +21,8 @@ while True:
 <pre tabindex="0"><code class="language-text">['Atlas']
 ['Poems']
 </code></pre>
-<p>The initial request has no token. Each response tells you how to continue. Replace the final None with <code>"more"</code> to see the loop check. Real clients also need a page limit to stop an endless sequence of new tokens. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>)</p>
+<p>The initial request has no token. Each response tells you how to continue. Replace the final None with <code>"more"</code> to see the loop check. For this exercise, add a page limit as a second guard. A set detects repeated tokens, but a service could keep returning new ones.</p>
+<p>A set holds distinct hashable objects and supports membership tests. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/stdtypes.html#set-types-set-frozenset">Python reference · tracking visited tokens with sets</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.html">Extended lab</a> · <a href="095-python-azure-infrastructure-cloud-operations-automation.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -41,33 +42,38 @@ while True:
     -&gt; default dry-run; no mutations in executable lab
 </code></pre>
 <p>The included executable project is an <strong>offline AWS-shaped fake-client simulator</strong>. A separate opt-in adapter demonstrates real <strong>read-only</strong> boto3 inventory with explicit AWS profile and region. No AWS mutations are implemented.</p>
-<p>Sources <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html">2</a>, <a href="https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html">3</a>, <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">4</a></p>
 <h2 id="1-aws-sdk-fundamentals">1. AWS SDK fundamentals</h2>
-<p>boto3 sessions resolve identity via explicit profiles, environment credentials, instance/task roles or workload identity. For a workstation, use AWS IAM Identity Center (SSO) and named profiles. For EKS Pods, prefer IRSA or EKS Pod Identity, not node-wide credentials. Avoid static access keys, hard-coded secrets and printing credential fields. (<a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html">2</a>)</p>
-<p>Use <code>boto3.Session(profile_name=...,region_name=...)</code> and service clients: <code>sts</code>, <code>ec2</code>, <code>eks</code>, <code>rds</code>, <code>cloudwatch</code> and <code>ce</code> (Cost Explorer). <code>sts.get_caller_identity()</code> confirms the current account and ARN; do not infer permission from successful authentication. Cross-account <code>AssumeRole</code> requires explicit trust and least-privilege role policy. Restrict approved account IDs and regions. (<a href="https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html">3</a>)</p>
-<p>Use botocore <code>Config(retries={"mode":"standard","total_max_attempts":3},connect_timeout=3,read_timeout=10)</code> and application-level deadlines. Never stack uncontrolled retries. (<a href="https://botocore.amazonaws.com/v1/documentation/api/latest/reference/config.html">5</a>, <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html">6</a>)</p>
+<p>boto3 sessions resolve identity via explicit profiles, environment credentials, instance/task roles or workload identity. For a workstation, use AWS IAM Identity Center (SSO) and named profiles. For EKS Pods, prefer IRSA or EKS Pod Identity, not node-wide credentials. Avoid static access keys, hard-coded secrets and printing credential fields.</p>
+<p>Use <code>boto3.Session(profile_name=...,region_name=...)</code> and service clients: <code>sts</code>, <code>ec2</code>, <code>eks</code>, <code>rds</code>, <code>cloudwatch</code> and <code>ce</code> (Cost Explorer). <code>sts.get_caller_identity()</code> confirms the current account and ARN; do not infer permission from successful authentication. Cross-account <code>AssumeRole</code> requires explicit trust and least-privilege role policy. Restrict approved account IDs and regions.</p>
+<p>Use botocore <code>Config(retries={"mode":"standard","total_max_attempts":3},connect_timeout=3,read_timeout=10)</code> and application-level deadlines. Never stack uncontrolled retries.</p>
 <p>In a botocore <code>Config</code> object, <code>total_max_attempts=3</code> allows the initial request and up to two retries for one SDK operation. In that same object <code>max_attempts=3</code> allows three retries after the initial request. The shared AWS configuration file and <code>AWS_MAX_ATTEMPTS</code> count the initial call. Each page can require another request, so budget the entire scan separately.</p>
-<p>Product documentation <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">7</a></p>
+<p>In Botocore configuration, total_max_attempts includes the initial call. (<a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html">2</a>) Boto3 can resolve credentials through profiles and environment variables. (<a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html">3</a>)</p>
+<p>EKS Pod Identity associates a service account with an IAM role. (<a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">4</a>) Botocore separates connection and read timeouts. (<a href="https://botocore.amazonaws.com/v1/documentation/api/latest/reference/config.html">5</a>)</p>
 <h2 id="2-inventory-and-pagination">2. Inventory and pagination</h2>
-<p><strong>EC2:</strong> <code>describe_instances</code> returns Reservations containing Instances; use a paginator and bounded max items/pages. Extract instance ID, state, instance type, VPC/subnet, private IP and tags while redacting sensitive metadata. (<a href="https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeInstances.html">8</a>)</p>
-<p><strong>EKS:</strong> <code>list_clusters</code> is paginated; <code>describe_cluster</code> yields status/version/endpoint and control-plane metadata. Node groups and Fargate profiles are separate APIs. Do not log private endpoint credentials or token data. (<a href="https://docs.aws.amazon.com/eks/latest/APIReference/API_ListClusters.html">9</a>, <a href="https://docs.aws.amazon.com/eks/latest/APIReference/API_DescribeCluster.html">10</a>, <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/eks/paginator/ListClusters.html">13</a>)</p>
-<p><strong>RDS:</strong> <code>describe_db_instances</code> is paginated; inspect identifier, engine/version, instance class, Multi-AZ, storage, status and backup retention. Aurora clusters require <code>describe_db_clusters</code>; an RDS DB instance alone does not capture Aurora topology. Never stop/delete production databases from inventory automation. (<a href="https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBInstances.html">11</a>, <a href="https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusters.html">12</a>)</p>
+<p><strong>EC2:</strong> <code>describe_instances</code> returns Reservations containing Instances; use a paginator and bounded max items/pages. Extract instance ID, state, instance type, VPC/subnet, private IP and tags while redacting sensitive metadata.</p>
+<p><strong>EKS:</strong> <code>list_clusters</code> is paginated; <code>describe_cluster</code> yields status/version/endpoint and control-plane metadata. Node groups and Fargate profiles are separate APIs. Do not log private endpoint credentials or token data.</p>
+<p><strong>RDS:</strong> <code>describe_db_instances</code> is paginated; inspect identifier, engine/version, instance class, Multi-AZ, storage, status and backup retention. Aurora clusters require <code>describe_db_clusters</code>; an RDS DB instance alone does not capture Aurora topology. Never stop/delete production databases from inventory automation.</p>
 <p>All collectors should enforce account, region, page and record budgets; detect malformed responses and duplicate identifiers. Pagination consistency is not a transactional snapshot.</p>
 <p>The live exercise checks an account number before inventory. Confirm the expected role separately. Its read calls need <code>ec2:DescribeInstances</code>, <code>eks:ListClusters</code>, <code>eks:DescribeCluster</code> and <code>rds:DescribeDBInstances</code>. EKS listing returns names, so each name costs a separate describe call for status. The item limit stops an oversized scan with an error. The offline page limit does not apply to SDK iterators. Restrict output access because the ARN and resource IDs identify infrastructure.</p>
+<p>The EC2 DescribeInstances paginator can iterate over response pages. (<a href="https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeInstances.html">6</a>) EKS ListClusters supports paginated results. (<a href="https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/eks/paginator/ListClusters.html">7</a>)</p>
+<p>EKS ListClusters uses nextToken to continue a listing. (<a href="https://docs.aws.amazon.com/eks/latest/APIReference/API_ListClusters.html">8</a>) DescribeDBInstances returns instance metadata. (<a href="https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBInstances.html">9</a>)</p>
+<p>DescribeCluster returns information about one EKS cluster. (<a href="https://docs.aws.amazon.com/eks/latest/APIReference/API_DescribeCluster.html">10</a>)</p>
 <h2 id="3-monitoring-and-cloudwatch">3. Monitoring and CloudWatch</h2>
-<p>CloudWatch <code>get_metric_data</code> retrieves metric time series. EC2 CPUUtilization, RDS CPUUtilization, FreeStorageSpace, DatabaseConnections, ReadLatency and WriteLatency can help diagnose incidents. Check dimensions, unit, statistic, period, timestamp freshness, datapoint count and missing-data policy. EKS control-plane metrics and container/node metrics require appropriate add-ons and telemetry setup. (<a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_GetMetricData.html">14</a>, <a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html">15</a>)</p>
-<p>Use Prometheus/OpenTelemetry for app-level latency, errors and SLOs. Do not treat absent CloudWatch data as zero utilization or a healthy service. Correlate CloudWatch with Kubernetes events, PostgreSQL replication/locks, MongoDB WiredTiger, Elasticsearch disk IOPS, and Kafka lag. (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/viewing_metrics_with_cloudwatch.html">16</a>)</p>
+<p>CloudWatch <code>get_metric_data</code> retrieves metric time series. EC2 CPUUtilization, RDS CPUUtilization, FreeStorageSpace, DatabaseConnections, ReadLatency and WriteLatency can help diagnose incidents. Check dimensions, unit, statistic, period, timestamp freshness, datapoint count and missing-data policy. EKS control-plane metrics and container/node metrics require appropriate add-ons and telemetry setup.</p>
+<p>Use Prometheus/OpenTelemetry for app-level latency, errors and SLOs. Do not treat absent CloudWatch data as zero utilization or a healthy service. Correlate CloudWatch with Kubernetes events, PostgreSQL replication/locks, MongoDB WiredTiger, Elasticsearch disk IOPS, and Kafka lag.</p>
 <p>RDS FreeStorageSpace is in bytes. Divide by 1,000,000,000 for the exercise’s decimal GB or by 1,073,741,824 for GiB and adjust the threshold accordingly. RDS ReadLatency and WriteLatency use seconds per operation. Multiply by 1,000 before comparing with milliseconds.</p>
+<p>RDS publishes CPUUtilization to CloudWatch. (<a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html">11</a>) CloudWatch exposes EC2 monitoring metrics. (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/viewing_metrics_with_cloudwatch.html">12</a>)</p>
 <h2 id="4-capacity-and-finops">4. Capacity and FinOps</h2>
-<p>Track EC2 instance type and fleet size, RDS allocated storage and free space, EKS node capacity, CPU utilization and historical demand. Cost Explorer <code>get_cost_and_usage</code> is account/permission/region dependent and billing data can lag. Treat a simple hourly estimate as a <strong>planning proxy</strong>, not actual billed cost. Reserved Instances, Savings Plans, storage, data transfer, NAT, licenses and regional prices require authoritative billing data. (<a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/ce-what-is.html">17</a>, <a href="https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html">18</a>)</p>
+<p>Track EC2 instance type and fleet size, RDS allocated storage and free space, EKS node capacity, CPU utilization and historical demand. Cost Explorer <code>get_cost_and_usage</code> is account/permission/region dependent and billing data can lag. Treat a simple hourly estimate as a <strong>planning proxy</strong>, not actual billed cost. Reserved Instances, Savings Plans, storage, data transfer, NAT, licenses and regional prices require authoritative billing data.</p>
 <p>Set thresholds for CPU, storage, latency and cost growth; require time-window evidence before recommending rightsizing. Capacity is constrained by peak demand, memory, IOPS, failover headroom and SLOs, not CPU alone.</p>
+<p>Cost Explorer queries specify a time period and granularity. (<a href="https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html">13</a>) Cost Explorer reports cost and usage over time. (<a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/ce-what-is.html">14</a>)</p>
 <h2 id="5-retries-and-idempotency">5. Retries and idempotency</h2>
 <p>Use boto3 paginators and SDK retry policy for throttling and transient service failures. Bound retries, page counts and overall execution time. A 403/AccessDenied is an authorization issue, not a retry candidate. For ambiguous writes, reconcile authoritative state before retry; use API idempotency tokens where supported. The lab intentionally has no mutating AWS operations.</p>
-<p>Sources <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html">6</a>, <a href="https://botocore.amazonaws.com/v1/documentation/api/latest/reference/config.html">5</a></p>
+<p>In a Boto3 retry configuration, total_max_attempts includes the first attempt. (<a href="https://docs.aws.amazon.com/boto3/latest/guide/retries.html">15</a>)</p>
 <h2 id="6-approval-gates-and-dry-run">6. Approval gates and dry-run</h2>
 <p>A production change plan binds account, region, resource ARN, intended action, current state, expected version, rollback, owner, approval expiration and audit correlation. Compute a canonical SHA-256 plan fingerprint, then require <strong>independently authenticated approval</strong>. A fingerprint or CLI flag is not an authorization mechanism.</p>
 <p>Default to read-only and dry-run. For high-risk DBRE actions (RDS failover, cluster deletion, storage changes, IAM grants), require human approval, backups, maintenance windows, blast-radius review and recovery evidence.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/hashlib.html">19</a>, <a href="https://sre.google/sre-book/automation-at-google/">20</a>, <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html">21</a></p>
+<p>hashlib provides SHA-256 digests. (<a href="https://docs.python.org/3.12/library/hashlib.html">16</a>)</p>
 <h2 id="7-aws-iam-and-sts-security">7. AWS IAM and STS security</h2>
 <ul>
 <li>Use dedicated roles with least-privilege actions and resource conditions where supported.</li>
@@ -76,7 +82,8 @@ while True:
 <li>Log role ARN and request IDs, never session tokens or secrets.</li>
 <li>Validate assumed account ID and role ARN before collecting cross-account inventory.</li>
 </ul>
-<p>Sources <a href="https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html">3</a>, <a href="https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html">22</a>, <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">4</a></p>
+<p>GetCallerIdentity returns the caller ARN and account. (<a href="https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html">17</a>) AWS recommends temporary credentials and least privilege. (<a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">18</a>)</p>
+<p>EC2 authorization depends on the action and supported resources and conditions. (<a href="https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html">19</a>)</p>
 <h2 id="8-production-incident-simulations">8. Production incident simulations</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -136,53 +143,51 @@ while True:
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_GetMetricData.html">14</a>, <a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html">15</a>, <a href="https://sre.google/sre-book/managing-incidents/">23</a> · Product documentation <a href="https://kafka.apache.org/41/operations/monitoring/">24</a>, <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">25</a>, <a href="https://www.mongodb.com/docs/manual/reference/command/serverStatus/">26</a></p>
+</div><p>An incident commander coordinates the response. (<a href="https://sre.google/sre-book/managing-incidents/">20</a>)</p>
 <h2 id="9-runbooks">9. Runbooks</h2>
-<p><strong>Credential/STS failure:</strong> verify AWS SSO profile, session validity, caller identity, approved account and region. Never echo secrets. (<a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">4</a>)</p>
+<p><strong>Credential/STS failure:</strong> verify AWS SSO profile, session validity, caller identity, approved account and region. Never echo secrets.</p>
 <p><strong>Inventory failure:</strong> verify service permissions, pagination tokens, API throttling, region availability and budgets; preserve partial-data warning.</p>
-<p><strong>EKS incident:</strong> check cluster status, node groups, add-ons, Kubernetes events and API reachability. Avoid blind node termination. (<a href="https://sre.google/sre-book/managing-incidents/">23</a>)</p>
+<p><strong>EKS incident:</strong> check cluster status, node groups, add-ons, Kubernetes events and API reachability. Avoid blind node termination.</p>
 <p><strong>RDS incident:</strong> check storage/IOPS, connections, replication, backup and failover health. Do not restart a production primary without an approved plan.</p>
 <p><strong>Cost anomaly:</strong> correlate resource inventory with Cost Explorer/CUR, Savings Plans and tags; confirm billing lag before conclusions.</p>
 <p><strong>CloudWatch missing data:</strong> validate metric dimensions, periods, namespace and permissions; escalate unknown telemetry.</p>
-<p>Sources <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html">21</a></p>
 <h2 id="10-assessment-and-next-chapter">10. Assessment and next chapter</h2>
 <p>The <a href="labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.html">hands-on lab</a> contains executable offline code, unit tests, opt-in read-only boto3 adapter, incident drills, runbooks and a <strong>100-point assessment</strong>.</p>
 <p><strong>Validation boundary:</strong> Source publication and offline tests are distinct from live AWS validation. No cloud account access or production changes are required for the default lab.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">27</a>, <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeInstances.html">8</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
-<li>AWS Boto3 — <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html">Credentials</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html">GetCallerIdentity - AWS Security Token Service</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">Security best practices in IAM - AWS Identity and Access Management</a></li>
-<li>AWS Botocore — <a href="https://botocore.amazonaws.com/v1/documentation/api/latest/reference/config.html">Config Reference</a></li>
 <li>AWS Boto3 — <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html">Retries</a></li>
+<li>AWS Boto3 — <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html">Credentials</a></li>
 <li>AWS — <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">Learn how EKS Pod Identity grants pods access to AWS services - Amazon EKS</a></li>
+<li>AWS Botocore — <a href="https://botocore.amazonaws.com/v1/documentation/api/latest/reference/config.html">Config Reference</a></li>
 <li>AWS Boto3 — <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeInstances.html">DescribeInstances</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/eks/latest/APIReference/API_ListClusters.html">ListClusters - Amazon EKS</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/eks/latest/APIReference/API_DescribeCluster.html">DescribeCluster - Amazon EKS</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBInstances.html">DescribeDBInstances - Amazon Relational Database Service</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusters.html">DescribeDBClusters - Amazon Relational Database Service</a></li>
 <li>AWS Boto3 — <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/eks/paginator/ListClusters.html">ListClusters</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_GetMetricData.html">GetMetricData - Amazon CloudWatch</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/eks/latest/APIReference/API_ListClusters.html">ListClusters - Amazon EKS</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBInstances.html">DescribeDBInstances - Amazon Relational Database Service</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/eks/latest/APIReference/API_DescribeCluster.html">DescribeCluster - Amazon EKS</a></li>
 <li>AWS — <a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html">Amazon CloudWatch metrics for Amazon RDS - Amazon Relational Database Service</a></li>
 <li>AWS — <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/viewing_metrics_with_cloudwatch.html">CloudWatch metrics that are available for your instances - Amazon Elastic Compute Cloud</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/ce-what-is.html">Analyzing your costs and usage with AWS Cost Explorer - AWS Cost Management</a></li>
 <li>AWS — <a href="https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html">GetCostAndUsage - AWS Billing and Cost Management</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/ce-what-is.html">Analyzing your costs and usage with AWS Cost Explorer - AWS Cost Management</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/boto3/latest/guide/retries.html">Retries</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
-<li>Google SRE — <a href="https://sre.google/sre-book/automation-at-google/">Google SRE - Google Automation For Reliability</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html">What Is AWS CloudTrail? - AWS CloudTrail</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html">GetCallerIdentity - AWS Security Token Service</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">Security best practices in IAM - AWS Identity and Access Management</a></li>
 <li>AWS — <a href="https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html">Actions, resources, and condition keys for Amazon EC2 - Service Authorization Reference</a></li>
 <li>Google SRE — <a href="https://sre.google/sre-book/managing-incidents/">Google SRE - Incident Management: Key to Restore Operations</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="21">
+<li>AWS — <a href="https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusters.html">DescribeDBClusters - Amazon Relational Database Service</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_GetMetricData.html">GetMetricData - Amazon CloudWatch</a></li>
+<li>Google SRE — <a href="https://sre.google/sre-book/automation-at-google/">Google SRE - Google Automation For Reliability</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html">What Is AWS CloudTrail? - AWS CloudTrail</a></li>
 <li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
 <li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">Stack monitoring</a></li>
 <li>MongoDB — <a href="https://www.mongodb.com/docs/manual/reference/command/serverStatus/">serverStatus (database command) - Database Manual - MongoDB Docs</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="28">
-<li>AWS — <a href="https://docs.aws.amazon.com/boto3/latest/guide/retries.html">Retries</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
@@ -191,4 +196,4 @@ while True:
 <hr>
 <p><a href="093-python-kubernetes-deployment-gitops-release-automation.html">Previous · 093</a> · <a href="../index.html#part-10">Part 10 directory</a> · <a href="095-python-azure-infrastructure-cloud-operations-automation.html">Next · 095</a></p>
 </article></main><aside aria-label="Page navigation"><a href="094-python-aws-infrastructure-cloud-operations-automation.html">Chapter overview</a><a href="labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.html">Open the lab</a><a href="093-python-kubernetes-deployment-gitops-release-automation.html">← Chapter 093</a><a href="095-python-azure-infrastructure-cloud-operations-automation.html">Chapter 095 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#follow-a-page-token">Follow a page token</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-aws-sdk-fundamentals">1. AWS SDK fundamentals</a><a href="#2-inventory-and-pagination">2. Inventory and pagination</a><a href="#3-monitoring-and-cloudwatch">3. Monitoring and CloudWatch</a><a href="#4-capacity-and-finops">4. Capacity and FinOps</a><a href="#5-retries-and-idempotency">5. Retries and idempotency</a><a href="#6-approval-gates-and-dry-run">6. Approval gates and dry-run</a><a href="#7-aws-iam-and-sts-security">7. AWS IAM and STS security</a><a href="#8-production-incident-simulations">8. Production incident simulations</a><a href="#9-runbooks">9. Runbooks</a><a href="#10-assessment-and-next-chapter">10. Assessment and next chapter</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/10-kubernetes-cloud-platform-engineering/094-python-aws-infrastructure-cloud-operations-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/10-kubernetes-cloud-platform-engineering/094-python-aws-infrastructure-cloud-operations-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

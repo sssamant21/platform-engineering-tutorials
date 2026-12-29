@@ -7,7 +7,8 @@
 print([item for page in pages for item in page])
 </code></pre>
 <p>Expected output is <code>['A', 'B', 'C']</code>.</p>
-<p>Simulate an empty middle page. Consider how a real client signals completion. (<a href="https://docs.python.org/3.12/tutorial/datastructures.html">1</a>)</p>
+<p>Simulate an empty middle page. Consider how a real client signals completion.</p>
+<p>The order of comprehension clauses corresponds to the order in equivalent nested loops. (<a href="https://docs.python.org/3.12/tutorial/datastructures.html">1</a>)</p>
 <h2 id="stop-a-repeated-page">Stop a repeated page</h2>
 <p>A page can tell you where to look next. The last page uses <code>None</code>. Record the pages already visited to detect a loop.</p>
 <pre tabindex="0"><code class="language-python">pages = {1: (["Atlas", "Poems"], 2), 2: (["Birds"], None)}
@@ -25,9 +26,9 @@ while page is not None:
 Birds
 </code></pre>
 <p>Change the last pointer to 1. The error stops an endless loop. For real requests, also limit the total page count, use a session and set timeouts.</p>
+<p>A set holds distinct hashable objects and supports membership tests. (<a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
 <p><a href="https://requests.readthedocs.io/en/latest/user/advanced/">Reference for this lesson</a> · <a href="catalog/index.html">Catalog project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="074-python-async-http-clients-concurrent-api-operations.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/tutorial/datastructures.html">1</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 08 — APIs, Networking and Databases | Python 3.11+ | 10–14 hours</strong></p>
 <h2 id="outcomes">Outcomes</h2>
@@ -42,26 +43,29 @@ Birds
   -&gt; schema validation + sanitized metrics
   -&gt; circuit breaker: CLOSED -&gt; OPEN -&gt; HALF_OPEN -&gt; CLOSED
 </code></pre>
-<p>Sources <a href="https://requests.readthedocs.io/en/latest/user/advanced/">3</a>, <a href="https://urllib3.readthedocs.io/en/stable/reference/urllib3.util.html">4</a></p>
 <h2 id="1-requests-and-sessions">1. requests and sessions</h2>
-<p><code>requests.get</code> is convenient for isolated calls. <code>requests.Session</code> reuses connection pools, cookies and default headers, reducing repeated TCP/TLS handshakes. Configure <code>HTTPAdapter(pool_connections=..., pool_maxsize=..., pool_block=True)</code> to bound connections under concurrency. Close sessions with a context manager. A <code>Session</code> is not a guarantee of thread safety; prefer one session per worker or externally synchronize shared mutable state. Keep sensitive headers scoped to trusted origins. (<a href="https://requests.readthedocs.io/en/latest/user/advanced/">3</a>, <a href="https://requests.readthedocs.io/en/latest/api/">5</a>)</p>
+<p><code>requests.get</code> is convenient for isolated calls. <code>requests.Session</code> reuses connection pools, cookies and default headers, reducing repeated TCP/TLS handshakes. Configure <code>HTTPAdapter(pool_connections=..., pool_maxsize=..., pool_block=True)</code> to bound connections under concurrency. Close sessions with a context manager. A <code>Session</code> is not a guarantee of thread safety; prefer one session per worker or externally synchronize shared mutable state. Keep sensitive headers scoped to trusted origins.</p>
 <p><code>pool_connections</code> counts cached pools. With blocking enabled, <code>pool_maxsize</code> limits checked-out connections per pool. The Requests timeout tuple does not bound waiting for a free pool slot. The lab makes sequential calls. Consume the response or close it before sleeping or requesting the next page.</p>
+<p>A read timeout limits the wait between incoming bytes. (<a href="https://requests.readthedocs.io/en/latest/user/advanced/">3</a>)</p>
 <h2 id="2-timeouts-and-deadlines">2. Timeouts and deadlines</h2>
-<p><code>requests</code> accepts a timeout tuple <code>(connect_seconds, read_seconds)</code>. These are socket phase/inactivity timeouts, <strong>not</strong> a strict end-to-end deadline. Implement an application-level budget and consider streaming response limits for large bodies. Never omit timeouts in production. Distinguish <code>ConnectTimeout</code>, <code>ReadTimeout</code>, <code>ConnectionError</code>, <code>HTTPError</code> and invalid JSON. (<a href="https://requests.readthedocs.io/en/latest/user/quickstart/">6</a>, <a href="https://requests.readthedocs.io/en/latest/api/">5</a>)</p>
+<p><code>requests</code> accepts a timeout tuple <code>(connect_seconds, read_seconds)</code>. These are socket phase/inactivity timeouts, <strong>not</strong> a strict end-to-end deadline. Implement an application-level budget and consider streaming response limits for large bodies. Never omit timeouts in production. Distinguish <code>ConnectTimeout</code>, <code>ReadTimeout</code>, <code>ConnectionError</code>, <code>HTTPError</code> and invalid JSON.</p>
+<p>Requests accepts separate connect and read timeout values. (<a href="https://requests.readthedocs.io/en/latest/api/">4</a>)</p>
 <h2 id="3-retries-backoff-and-idempotency">3. Retries, backoff and idempotency</h2>
 <p>Only retry safe/idempotent operations under an explicit policy. A <code>GET</code> may be retried for transient 429/502/503/504 and connection errors; a POST requires documented idempotency semantics or a server-supported idempotency key. Use exponential backoff, bounded delay, jitter and an overall attempt cap. <code>Retry-After</code> can be seconds or an HTTP date; defer the request if that wait exceeds the remaining budget. Avoid nested automatic retries in adapters and application code; choose one owner of retry policy. The lab disables adapter-level retries and implements observable application-level retries.</p>
-<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc9110.html">7</a>, <a href="https://www.rfc-editor.org/rfc/rfc6585.html">8</a>, <a href="https://urllib3.readthedocs.io/en/stable/reference/urllib3.util.html">4</a></p>
+<p>Retry-After can specify a date or a delay in seconds. (<a href="https://www.rfc-editor.org/rfc/rfc9110.html">5</a>) The urllib3 Retry class can limit retries by HTTP method. (<a href="https://urllib3.readthedocs.io/en/stable/reference/urllib3.util.html">6</a>)</p>
 <h2 id="4-cursor-pagination">4. Cursor pagination</h2>
-<p>A cursor is opaque and must not be interpreted as an offset unless documented. Validate its type and length, detect repeated cursors, cap pages and total items, and deduplicate stable resource identifiers if required. Use a snapshot/version contract where supported to avoid missing/duplicated items during concurrent changes. Treat cursor strings as potentially sensitive and avoid logging them. Do not concatenate raw user-supplied URLs. (<a href="https://docs.python.org/3.12/library/urllib.parse.html">10</a>)</p>
+<p>A cursor is opaque and must not be interpreted as an offset unless documented. Validate its type and length, detect repeated cursors, cap pages and total items, and deduplicate stable resource identifiers if required. Use a snapshot/version contract where supported to avoid missing/duplicated items during concurrent changes. Treat cursor strings as potentially sensitive and avoid logging them. Do not concatenate raw user-supplied URLs.</p>
 <p>The fixture accepts cursors of 1–128 letters, digits, underscores or hyphens. This is a local API contract. Adapt it to the provider. A service identifier uses a separate 64-character limit.</p>
-<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc8288.html">9</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a></p>
+<p>The items view exposes key and value pairs. (<a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>) URL parsing alone does not validate a URL. (<a href="https://docs.python.org/3.12/library/urllib.parse.html">7</a>)</p>
 <h2 id="5-circuit-breakers">5. Circuit breakers</h2>
-<p>A circuit breaker protects an unhealthy upstream: CLOSED permits calls, OPEN rejects quickly, HALF_OPEN allows a limited probe after cooldown. Count defined transient failures, not every 4xx. Successful probes reset failure counts; failed probes reopen. A breaker is not a substitute for timeouts, rate limiting or retry budgets. Use a monotonic clock; in distributed systems, local breakers may not coordinate globally. (<a href="https://docs.python.org/3.12/library/time.html">11</a>, <a href="https://requests.readthedocs.io/en/latest/user/advanced/">3</a>)</p>
+<p>A circuit breaker protects an unhealthy upstream: CLOSED permits calls, OPEN rejects quickly, HALF_OPEN allows a limited probe after cooldown. Count defined transient failures, not every 4xx. Successful probes reset failure counts; failed probes reopen. A breaker is not a substitute for timeouts, rate limiting or retry budgets. Use a monotonic clock; in distributed systems, local breakers may not coordinate globally.</p>
+<p>A monotonic clock cannot go backwards. (<a href="https://docs.python.org/3.12/library/time.html">8</a>)</p>
 <h2 id="6-rate-limiting">6. Rate limiting</h2>
-<p>A <code>429</code> response signals the caller should slow down. Parse <code>Retry-After</code> conservatively, cap wait, use jitter, limit concurrent requests and respect provider quotas. Track <code>429</code> frequency and retry amplification. Use a token bucket or shared distributed limiter if many workers target one quota. (<a href="https://www.rfc-editor.org/rfc/rfc6585.html">8</a>, <a href="https://www.rfc-editor.org/rfc/rfc9110.html">7</a>)</p>
+<p>A <code>429</code> response signals the caller should slow down. Parse <code>Retry-After</code> conservatively, cap wait, use jitter, limit concurrent requests and respect provider quotas. Track <code>429</code> frequency and retry amplification. Use a token bucket or shared distributed limiter if many workers target one quota.</p>
+<p>A 429 response can include Retry-After. (<a href="https://www.rfc-editor.org/rfc/rfc6585.html">9</a>)</p>
 <h2 id="7-security-and-observability">7. Security and observability</h2>
 <p>Always use HTTPS and verify certificates for remote services. Allowlist scheme, host and path; disable redirects unless targets are reviewed; avoid SSRF and credentials in query strings. Redact authorization headers, cookies, cursors and raw response bodies. Emit only safe route templates, status classes, attempt counts and elapsed time. The lab allows HTTP <strong>only on 127.0.0.1</strong> for its disposable server.</p>
-<p>Sources <a href="https://requests.readthedocs.io/en/latest/user/advanced/">3</a>, <a href="https://www.rfc-editor.org/rfc/rfc6750.html">12</a></p>
+<p>A bearer token can be sent in the Authorization header. (<a href="https://www.rfc-editor.org/rfc/rfc6750.html">10</a>)</p>
 <h2 id="8-production-sre-dbre-scenarios">8. Production SRE/DBRE scenarios</h2>
 <ol>
 <li>PostgreSQL replication telemetry API returns <code>503</code> twice, then recovers.</li>
@@ -79,7 +83,7 @@ Birds
 <li>Retry-After is huge or invalid; cap or reject conservatively.</li>
 <li>Gateway redirects to another host; prevent token leakage.</li>
 </ol>
-<p>Sources <a href="https://requests.readthedocs.io/en/latest/api/">5</a>, <a href="https://www.rfc-editor.org/rfc/rfc6585.html">8</a> · Product documentation <a href="https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats">13</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">14</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">15</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">11</a>) PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">12</a>)</p>
 <h2 id="9-troubleshooting">9. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -137,40 +141,37 @@ Birds
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://requests.readthedocs.io/en/latest/user/quickstart/">6</a>, <a href="https://requests.readthedocs.io/en/latest/api/">5</a></p>
-<h2 id="10-production-runbooks">10. Production runbooks</h2>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
 <p><strong>Retry storm:</strong> reduce client concurrency, disable duplicate retry layers, set budgets and monitor 429/5xx and upstream saturation.</p>
 <p><strong>Circuit OPEN:</strong> confirm transient failures, check health/SLO, let cooldown pass, permit one controlled probe and escalate if repeated.</p>
 <p><strong>Pagination corruption:</strong> halt ingestion, preserve sanitized cursor sequence, verify stable ordering and snapshot semantics, reconcile duplicates before resuming.</p>
 <p><strong>Pool pressure:</strong> inspect active workers, blocked pool acquisitions and socket states; right-size per-worker pools and rate limits.</p>
 <p><strong>Credential/TLS incident:</strong> revoke or rotate compromised credentials, restore trust and verify approved host policies.</p>
-<p><strong>Rollback:</strong> restore approved client/retry policy, rerun loopback tests and production canaries, verify SLO and record change approval. (<a href="https://requests.readthedocs.io/en/latest/user/advanced/">3</a>)</p>
-<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc6585.html">8</a></p>
+<p><strong>Rollback:</strong> restore approved client/retry policy, rerun loopback tests and production canaries, verify SLO and record change approval.</p>
 <h2 id="11-lab">11. Lab</h2>
 <p><a href="labs/073-resilient-http-sessions-pagination-sre-dbre-lab.html">Chapter 073 — Resilient HTTP Sessions and Pagination SRE/DBRE Lab</a> includes complete client/server Python code, automated tests, deterministic fault injection, incident drills, a CI template and a 100-point acceptance rubric.</p>
-<p>Sources <a href="https://requests.readthedocs.io/en/latest/user/advanced/">3</a>, <a href="https://docs.python.org/3.12/library/unittest.html">16</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/datastructures.html">Data Structures</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
 <li>Requests — <a href="https://requests.readthedocs.io/en/latest/user/advanced/">Advanced Usage</a></li>
-<li>urllib3 — <a href="https://urllib3.readthedocs.io/en/stable/reference/urllib3.util.html">Utilities</a></li>
 <li>Requests — <a href="https://requests.readthedocs.io/en/latest/api/">Developer Interface</a></li>
-<li>Requests — <a href="https://requests.readthedocs.io/en/latest/user/quickstart/">Quickstart</a></li>
 <li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9110.html">RFC 9110: HTTP Semantics</a></li>
-<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc6585.html">RFC 6585 · Additional HTTP status codes</a></li>
-<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc8288.html">RFC 8288 · Web linking</a></li>
+<li>urllib3 — <a href="https://urllib3.readthedocs.io/en/stable/reference/urllib3.util.html">Utilities</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/urllib.parse.html">urllib.parse — Parse URLs into components</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc6585.html">RFC 6585 · Additional HTTP status codes</a></li>
 <li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc6750.html">RFC 6750 · Bearer token usage</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats">Get cluster statistics</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
 <li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="17">
+<ol start="13">
+<li>Requests — <a href="https://requests.readthedocs.io/en/latest/user/quickstart/">Quickstart</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc8288.html">RFC 8288 · Web linking</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats">Get cluster statistics</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/http.server.html">http.server — HTTP servers</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
@@ -180,4 +181,4 @@ Birds
 <hr>
 <p><a href="072-python-http-authentication-api-security-production-client-patterns.html">Previous · 072</a> · <a href="../index.html#part-8">Part 8 directory</a> · <a href="074-python-async-http-clients-concurrent-api-operations.html">Next · 074</a></p>
 </article></main><aside aria-label="Page navigation"><a href="073-python-http-requests-sessions-pagination-resilient-api-integrations.html">Chapter overview</a><a href="labs/073-resilient-http-sessions-pagination-sre-dbre-lab.html">Open the lab</a><a href="072-python-http-authentication-api-security-production-client-patterns.html">← Chapter 072</a><a href="074-python-async-http-clients-concurrent-api-operations.html">Chapter 074 →</a><details open><summary>On this page</summary><a href="#combine-pages">Combine pages</a><a href="#stop-a-repeated-page">Stop a repeated page</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#architecture">Architecture</a><a href="#1-requests-and-sessions">1. requests and sessions</a><a href="#2-timeouts-and-deadlines">2. Timeouts and deadlines</a><a href="#3-retries-backoff-and-idempotency">3. Retries, backoff and idempotency</a><a href="#4-cursor-pagination">4. Cursor pagination</a><a href="#5-circuit-breakers">5. Circuit breakers</a><a href="#6-rate-limiting">6. Rate limiting</a><a href="#7-security-and-observability">7. Security and observability</a><a href="#8-production-sre-dbre-scenarios">8. Production SRE/DBRE scenarios</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-lab">11. Lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/08-apis-networking-databases/073-python-http-requests-sessions-pagination-resilient-api-integrations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/08-apis-networking-databases/073-python-http-requests-sessions-pagination-resilient-api-integrations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

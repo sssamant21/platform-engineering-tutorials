@@ -9,7 +9,7 @@ print(pages * copies)
 </code></pre>
 <p>Expected output is <code>36</code>.</p>
 <p>The names refer to integers. Change 12 to "12" and predict why the result repeats text.</p>
-<p>Sources <a href="https://docs.python.org/3.12/tutorial/introduction.html">1</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>, <a href="https://docs.python.org/3.12/reference/simple_stmts.html">3</a></p>
+<p>Assignment can bind a name to a value. (<a href="https://docs.python.org/3.12/reference/simple_stmts.html">1</a>) Multiplying a sequence by an integer repeats its elements. (<a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
 <h2 id="record-a-reading-session">Record a reading session</h2>
 <p>A variable is a name you give a value. Python evaluates the right side of <code>=</code> before binding the name on the left. Replace the contents of <code>reading.py</code> with this example.</p>
 <pre tabindex="0"><code class="language-python">title = "Atlas"
@@ -20,11 +20,10 @@ print(type(pages).__name__)
 </code></pre>
 <p>Expect <code>Atlas 15</code> followed by <code>int</code>. The second assignment uses the previous value of <code>pages</code>. An integer is a whole number. Quoted digits such as <code>"12"</code> are text, so adding the integer 3 to that text raises <code>TypeError</code>. Use <code>int("12")</code> to convert it first.</p>
 <p>Try a session with zero pages. Zero is a known count. Use <code>None</code> for a count you have not recorded yet, and check for it before doing arithmetic.</p>
+<p>The int constructor converts a valid integer string to a number. (<a href="https://docs.python.org/3.12/library/functions.html">3</a>)</p>
 <p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/tutorial/introduction.html">Python reference</a> · <a href="004-operators-expressions-type-conversion.html">Next chapter</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/simple_stmts.html">3</a>, <a href="https://docs.python.org/3.12/library/functions.html">4</a></p>
 <h2 id="optional-extension">Optional extension</h2>
 <p><strong>Part 01: Python Fundamentals | Difficulty: Beginner | Estimated lab: 60 minutes</strong></p>
-<p>Sources <a href="https://docs.python.org/3.12/tutorial/interpreter.html">5</a>, <a href="https://devguide.python.org/versions/">6</a></p>
 <h2 id="objectives">Objectives</h2>
 <p>By the end of this chapter you can write correctly indented Python, use comments and identifiers, distinguish rebinding a name from mutating an object, work with int/float/str/bool/None, perform safe conversions, and validate input in a capacity calculator.</p>
 <h2 id="1-python-syntax-and-indentation">1. Python syntax and indentation</h2>
@@ -40,7 +39,7 @@ print(type(pages).__name__)
 print(classify_cpu(82.5))  # warning
 </code></pre>
 <p>Never mix tabs and spaces within a block. Use meaningful <code>snake_case</code> names for variables/functions and <code>UPPER_CASE</code> for constants by convention.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/lexical_analysis.html">7</a>, <a href="https://peps.python.org/pep-0008/">8</a></p>
+<p>PEP 8 recommends four spaces per indentation level. (<a href="https://peps.python.org/pep-0008/">4</a>) Leading whitespace determines indentation levels. (<a href="https://docs.python.org/3.12/reference/lexical_analysis.html">5</a>)</p>
 <h2 id="2-variables-assignment-and-object-identity">2. Variables, assignment and object identity</h2>
 <p>Assignment binds a name to an object; it does not declare a fixed storage type. <code>type(value)</code> inspects the runtime type, <code>id(value)</code> identifies an object during its lifetime and may be reused afterward, and <code>is</code> checks identity (not value equality).</p>
 <pre tabindex="0"><code class="language-python">node_count = 4
@@ -53,7 +52,7 @@ b.append(3)
 assert a == [1, 2, 3]  # same mutable list object
 </code></pre>
 <p>Use <code>==</code> for value equality; use <code>is None</code> for checking the None singleton. Do not depend on object IDs being stable across processes.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/functions.html">4</a>, <a href="https://docs.python.org/3.12/reference/datamodel.html">9</a></p>
+<p>The default line ending for print is a newline. (<a href="https://docs.python.org/3.12/library/functions.html">3</a>)</p>
 <h2 id="3-core-types">3. Core types</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -100,7 +99,7 @@ last_error: str | None = None  # union syntax requires Python 3.10+
 print(replicas, cpu_pct, environment, healthy, last_error)
 </code></pre>
 <p>Annotations improve tooling and static checks; they do not automatically enforce types at runtime.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html#types-union">10</a></p>
+<p>A vertical bar can express a union of types. (<a href="https://docs.python.org/3.12/library/stdtypes.html#types-union">6</a>) Empty containers and numeric zero are false in a Boolean context. (<a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
 <h2 id="4-strings-and-formatting">4. Strings and formatting</h2>
 <pre tabindex="0"><code class="language-python">service = "book-club"
 namespace = "staging"
@@ -108,7 +107,7 @@ print(f"service={service} namespace={namespace}")
 print(service.upper())
 print(service.startswith("book"))
 </code></pre>
-<p>Strings are immutable. Avoid placing credentials or personal data into logs. Prefer structured logging over interpolated free-form messages in production. (<a href="https://docs.python.org/3.12/tutorial/inputoutput.html">11</a>, <a href="https://docs.python.org/3.12/reference/lexical_analysis.html">7</a>)</p>
+<p>Strings are immutable. Avoid placing credentials or personal data into logs. Prefer structured logging over interpolated free-form messages in production.</p>
 <h2 id="5-operators-and-comparisons">5. Operators and comparisons</h2>
 <pre tabindex="0"><code class="language-python">used_gib = 82
 capacity_gib = 100
@@ -117,15 +116,17 @@ print(percent &gt;= 80)    # True
 print(used_gib // 10)   # 8 (floor division)
 print(used_gib % 10)    # 2 (remainder)
 </code></pre>
-<p>Use parentheses to clarify operator precedence. Avoid comparing measurements in different units. (<a href="https://docs.python.org/3.12/reference/expressions.html">12</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
+<p>Use parentheses to clarify operator precedence. Avoid comparing measurements in different units.</p>
+<p>Integer floor division rounds down and the remainder operator returns the corresponding remainder. (<a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>) Python supports chained comparisons. (<a href="https://docs.python.org/3.12/reference/expressions.html">7</a>)</p>
 <h2 id="6-explicit-type-conversion">6. Explicit type conversion</h2>
 <pre tabindex="0"><code class="language-python">raw_replicas = "5"
 replicas = int(raw_replicas)
 print(replicas + 1)  # 6
 </code></pre>
-<p><code>int("five")</code> raises <code>ValueError</code>; <code>int(None)</code> raises <code>TypeError</code>. <code>bool("False")</code> is <strong>True</strong> because any nonempty string is truthy. Parse booleans explicitly instead of casting arbitrary text with <code>bool()</code>. (<a href="https://docs.python.org/3.12/library/functions.html">4</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">13</a>)</p>
+<p><code>int("five")</code> raises <code>ValueError</code>; <code>int(None)</code> raises <code>TypeError</code>. <code>bool("False")</code> is <strong>True</strong> because any nonempty string is truthy. Parse booleans explicitly instead of casting arbitrary text with <code>bool()</code>.</p>
+<p>ValueError represents an inappropriate value of an otherwise acceptable type. (<a href="https://docs.python.org/3.12/library/exceptions.html">8</a>)</p>
 <h2 id="7-input-validation-and-defensive-programming">7. Input validation and defensive programming</h2>
-<p>Never trust external command-line input. Reject invalid numbers, non-finite floats (<code>nan</code>, <code>inf</code>), negative capacities, and percentages outside 0–100. Fail clearly instead of silently substituting values. (<a href="https://docs.python.org/3.12/library/math.html">14</a>, <a href="https://docs.python.org/3.12/library/functions.html">4</a>)</p>
+<p>Never trust external command-line input. Reject invalid numbers, non-finite floats (<code>nan</code>, <code>inf</code>), negative capacities, and percentages outside 0–100. Fail clearly instead of silently substituting values.</p>
 <pre tabindex="0"><code class="language-python">import math
 
 def validate_percentage(value: str) -&gt; float:
@@ -134,6 +135,7 @@ def validate_percentage(value: str) -&gt; float:
         raise ValueError("percentage must be finite and between 0 and 100")
     return number
 </code></pre>
+<p>The input function reads a line and strips the trailing newline. (<a href="https://docs.python.org/3.12/library/functions.html">3</a>)</p>
 <h2 id="8-capacity-warning">8. Capacity warning</h2>
 <pre tabindex="0"><code class="language-python">def disk_status(used_bytes: int, total_bytes: int) -&gt; str:
     if type(used_bytes) is not int or type(total_bytes) is not int:
@@ -147,7 +149,6 @@ def validate_percentage(value: str) -&gt; float:
 print(disk_status(85, 100))  # warning
 </code></pre>
 <p>These fixed thresholds compare integer products to avoid rounding at the boundary. The lab makes both thresholds configurable. A single measurement cannot establish a trend.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>, <a href="https://docs.python.org/3.12/reference/expressions.html">12</a></p>
 <h2 id="9-troubleshooting">9. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -190,8 +191,7 @@ print(disk_status(85, 100))  # warning
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">13</a></p>
-<h2 id="10-exercises">10. Exercises</h2>
+</div><h2 id="10-exercises">10. Exercises</h2>
 <ol>
 <li>Change the warning threshold to 75%.</li>
 <li>Explain why <code>0.1 + 0.2 == 0.3</code> may be false.</li>
@@ -206,25 +206,25 @@ print(disk_status(85, 100))  # warning
 <li>Lab tests pass and CLI exit codes are checked.</li>
 </ul>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/introduction.html">An Informal Introduction to Python</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/simple_stmts.html">Simple statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/interpreter.html">Using the Python Interpreter</a></li>
-<li>Python Developer’s Guide — <a href="https://devguide.python.org/versions/">Status of Python versions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/lexical_analysis.html">Lexical analysis</a></li>
 <li>Python PEPs — <a href="https://peps.python.org/pep-0008/">PEP 8 – Style Guide for Python Code</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/datamodel.html">Data model</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/lexical_analysis.html">Lexical analysis</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html#types-union">Built-in Types · types-union</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/inputoutput.html">Input and Output</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/math.html">math — Mathematical functions</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="15">
+<ol start="9">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/introduction.html">An Informal Introduction to Python</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/interpreter.html">Using the Python Interpreter</a></li>
+<li>Python Developer’s Guide — <a href="https://devguide.python.org/versions/">Status of Python versions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/datamodel.html">Data model</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/inputoutput.html">Input and Output</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/math.html">math — Mathematical functions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/floatingpoint.html">Floating-Point Arithmetic: Issues and Limitations</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
@@ -235,4 +235,4 @@ print(disk_status(85, 100))  # warning
 <hr>
 <p><a href="002-python-installation-vscode-git-virtual-environments.html">Previous · 002</a> · <a href="../index.html#part-1">Part 1 directory</a> · <a href="004-operators-expressions-type-conversion.html">Next · 004</a></p>
 </article></main><aside aria-label="Page navigation"><a href="003-python-syntax-variables-basic-data-types.html">Chapter overview</a><a href="labs/003-python-types-capacity-check-lab.html">Open the lab</a><a href="002-python-installation-vscode-git-virtual-environments.html">← Chapter 002</a><a href="004-operators-expressions-type-conversion.html">Chapter 004 →</a><details open><summary>On this page</summary><a href="#count-pages">Count pages</a><a href="#record-a-reading-session">Record a reading session</a><a href="#optional-extension">Optional extension</a><a href="#objectives">Objectives</a><a href="#1-python-syntax-and-indentation">1. Python syntax and indentation</a><a href="#2-variables-assignment-and-object-identity">2. Variables, assignment and object identity</a><a href="#3-core-types">3. Core types</a><a href="#4-strings-and-formatting">4. Strings and formatting</a><a href="#5-operators-and-comparisons">5. Operators and comparisons</a><a href="#6-explicit-type-conversion">6. Explicit type conversion</a><a href="#7-input-validation-and-defensive-programming">7. Input validation and defensive programming</a><a href="#8-capacity-warning">8. Capacity warning</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-exercises">10. Exercises</a><a href="#extension-checklist">Extension checklist</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/01-python-fundamentals/003-python-syntax-variables-basic-data-types.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/01-python-fundamentals/003-python-syntax-variables-basic-data-types.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

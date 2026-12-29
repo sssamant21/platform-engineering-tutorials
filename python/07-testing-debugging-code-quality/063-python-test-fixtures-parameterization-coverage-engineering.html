@@ -9,9 +9,10 @@ for raw, expected in cases:
 print(len(cases))
 </code></pre>
 <p>Expected output is <code>3</code>.</p>
-<p>Add a tab-only string and give the case a descriptive name. (<a href="https://docs.python.org/3.12/reference/simple_stmts.html">1</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
+<p>Add a tab-only string and give the case a descriptive name.</p>
+<p>With no argument, str.strip removes leading and trailing whitespace. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>)</p>
 <h2 id="give-each-test-a-fresh-list">Give each test a fresh list</h2>
-<p>A fixture is a function that supplies a test with data or resources. pytest matches the parameter name <code>books</code> to the fixture below. (<a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">3</a>, <a href="https://docs.pytest.org/en/stable/how-to/parametrize.html">4</a>)</p>
+<p>A fixture is a function that supplies a test with data or resources. pytest matches the parameter name <code>books</code> to the fixture below.</p>
 <p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>.</p>
 <pre tabindex="0"><code class="language-python">import pytest
 
@@ -25,6 +26,7 @@ def test_goal(books, extra, expected):
     assert (len(books) &gt;= 2) is expected
 </code></pre>
 <p>Expect two passes. Each case starts with a new list because the default fixture scope is one test invocation. Add a third case for three books. Run the project’s coverage command to see which decisions your tests exercise.</p>
+<p>Parametrization runs one test with multiple input sets. (<a href="https://docs.pytest.org/en/stable/how-to/parametrize.html">2</a>)</p>
 <p><a href="https://docs.pytest.org/en/stable/how-to/parametrize.html">Reference for this lesson</a> · <a href="reading-goal/index.html">Reading goal project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="064-python-property-based-testing-hypothesis.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -32,7 +34,7 @@ def test_goal(books, extra, expected):
 <h2 id="learning-objectives">Learning objectives</h2>
 <p>Engineer isolated pytest fixtures, choose fixture scopes, use yield-based teardown, temporary paths, monkeypatching and parameterization, measure line and branch coverage with coverage.py/pytest-cov, and enforce meaningful quality gates for SRE/DBRE automation.</p>
 <h2 id="1-fixture-lifecycle-and-scope">1. Fixture lifecycle and scope</h2>
-<p>A pytest fixture is a dependency injected into tests by name. The supported scopes are function, class, module, package and session. <strong>Function</strong> scope is the safest default for mutable state. Module and session scope can reduce setup cost but risk cross-test pollution. Shared scoped fixtures should return immutable data or defensive copies. (<a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">3</a>)</p>
+<p>A pytest fixture is a dependency injected into tests by name. The supported scopes are function, class, module, package and session. <strong>Function</strong> scope is the safest default for mutable state. Module and session scope can reduce setup cost but risk cross-test pollution. Shared scoped fixtures should return immutable data or defensive copies.</p>
 <pre tabindex="0"><code class="language-python">import pytest
 
 @pytest.fixture
@@ -43,23 +45,25 @@ def test_sample(sample):
     assert sample["value"] == 45
 </code></pre>
 <h2 id="2-yield-fixtures-and-cleanup">2. Yield fixtures and cleanup</h2>
-<p><code>yield</code> fixtures run setup before yielding and teardown afterward, including after test failures. Prefer <code>try/finally</code> inside complex fixtures and register cleanup immediately after acquiring each resource. Teardown code <strong>after</strong> a yield will not execute if setup fails before reaching the yield. For database integration tests, create disposable resources and explicitly roll back or delete them. (<a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">3</a>, <a href="https://docs.python.org/3.12/library/contextlib.html">5</a>)</p>
+<p><code>yield</code> fixtures run setup before yielding and teardown afterward, including after test failures. Prefer <code>try/finally</code> inside complex fixtures and register cleanup immediately after acquiring each resource. Teardown code <strong>after</strong> a yield will not execute if setup fails before reaching the yield. For database integration tests, create disposable resources and explicitly roll back or delete them.</p>
 <h2 id="3-tmp-path-and-filesystem-safety">3. tmp_path and filesystem safety</h2>
 <p><code>tmp_path</code> supplies a unique <code>pathlib.Path</code> for each test. Use it instead of fixed shared filenames, which can cause parallel CI collisions and accidental deletion. Never direct test cleanup at production paths. The lab reads bounded local JSON fixtures and rejects malformed/nonfinite data.</p>
-<p>Sources <a href="https://docs.pytest.org/en/stable/how-to/tmp_path.html">6</a>, <a href="https://docs.python.org/3.12/library/pathlib.html">7</a></p>
+<p>The tmp_path fixture supplies a temporary directory for each test. (<a href="https://docs.pytest.org/en/stable/how-to/tmp_path.html">3</a>) Path objects represent filesystem paths. (<a href="https://docs.python.org/3.12/library/pathlib.html">4</a>)</p>
 <h2 id="4-monkeypatch">4. monkeypatch</h2>
-<p>The built-in <code>monkeypatch</code> fixture temporarily changes environment variables, module attributes, dictionaries and current directories, restoring state at teardown. Patch the dependency's lookup site. Avoid patching global builtins or pytest internals, which can destabilize the runner. (<a href="https://docs.pytest.org/en/stable/how-to/monkeypatch.html">8</a>)</p>
+<p>The built-in <code>monkeypatch</code> fixture temporarily changes environment variables, module attributes, dictionaries and current directories, restoring state at teardown. Patch the dependency's lookup site. Avoid patching global builtins or pytest internals, which can destabilize the runner.</p>
+<p>pytest restores changes made through monkeypatch after the test or fixture. (<a href="https://docs.pytest.org/en/stable/how-to/monkeypatch.html">5</a>)</p>
 <h2 id="5-parameterization">5. Parameterization</h2>
-<p><code>@pytest.mark.parametrize</code> expands boundary tables into separate test cases. Cover healthy/warning/critical boundaries for PostgreSQL replication lag, Elasticsearch search latency and Kafka consumer lag. Test invalid units, booleans, NaN, Infinity, negative numbers, duplicates and oversized inputs. Prefer descriptive <code>ids</code> for large matrices. (<a href="https://docs.pytest.org/en/stable/how-to/parametrize.html">4</a>)</p>
+<p><code>@pytest.mark.parametrize</code> expands boundary tables into separate test cases. Cover healthy/warning/critical boundaries for PostgreSQL replication lag, Elasticsearch search latency and Kafka consumer lag. Test invalid units, booleans, NaN, Infinity, negative numbers, duplicates and oversized inputs. Prefer descriptive <code>ids</code> for large matrices.</p>
 <p>pytest passes parameter objects without copying them. Here <code>books.extend(extra)</code> mutates the fresh fixture list. Mutating <code>extra</code> itself could affect another case that reused that object.</p>
 <h2 id="6-coverage-py-and-pytest-cov">6. coverage.py and pytest-cov</h2>
-<p><code>coverage.py</code> instruments executed lines and branches. Branch measurement compares observed line-to-line transitions with possible destinations. Exercising both exits from each decision need not exercise every combination of decisions. The combined percentage includes executable statements and possible branch destinations. (<a href="https://coverage.readthedocs.io/en/latest/branch.html">9</a>)</p>
+<p><code>coverage.py</code> instruments executed lines and branches. Branch measurement compares observed line-to-line transitions with possible destinations. Exercising both exits from each decision need not exercise every combination of decisions. The combined percentage includes executable statements and possible branch destinations.</p>
 <pre tabindex="0"><code class="language-bash">python -m pip install pytest pytest-cov 'coverage&gt;=7.2'
 python -m pytest -q --cov=telemetry_quality --cov-branch --cov-report=term-missing --cov-report=xml --cov-fail-under=90
 python -m coverage report -m
 </code></pre>
-<p><code>--cov-fail-under=90</code> enforces an overall percentage threshold for the measured scope; it does <strong>not</strong> prove that every safety-critical branch was exercised. Avoid claiming a passing coverage score without executing the suite. (<a href="https://pytest-cov.readthedocs.io/en/latest/config.html">10</a>)</p>
-<p>Product documentation <a href="https://pip.pypa.io/en/stable/cli/pip_install/">11</a></p>
+<p><code>--cov-fail-under=90</code> enforces an overall percentage threshold for the measured scope; it does <strong>not</strong> prove that every safety-critical branch was exercised. Avoid claiming a passing coverage score without executing the suite.</p>
+<p>Branch coverage checks possible execution paths between lines. (<a href="https://coverage.readthedocs.io/en/latest/branch.html">6</a>) pytest-cov accepts coverage options on the pytest command line. (<a href="https://pytest-cov.readthedocs.io/en/latest/config.html">7</a>)</p>
+<p>pip install can read a requirements file. (<a href="https://pip.pypa.io/en/stable/cli/pip_install/">8</a>)</p>
 <h2 id="7-coverage-configuration">7. Coverage configuration</h2>
 <p>A small optional <code>.coveragerc</code> file:</p>
 <pre tabindex="0"><code class="language-ini">[run]
@@ -73,10 +77,8 @@ exclude_also =
     if __name__ == .__main__.:
 </code></pre>
 <p>Do not exclude complex validation or exception branches just to raise coverage. Document intentional exclusions and review them in code review.</p>
-<p>Sources <a href="https://coverage.readthedocs.io/en/latest/config.html">12</a>, <a href="https://pytest-cov.readthedocs.io/en/latest/config.html">10</a></p>
 <h2 id="8-test-engineering-and-ci">8. Test engineering and CI</h2>
 <p>Recommended gates: syntax, formatting/linting, pytest collection, deterministic unit tests, branch coverage, isolated integration tests, dependency scanning and manual approval for production-affecting actions. Pin development dependencies and keep test fixtures synthetic. Coverage should be measured in the same interpreter/environment used by CI. A low or flaky result blocks promotion; do not rerun until green without root-cause analysis.</p>
-<p>Sources <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">13</a>, <a href="https://docs.github.com/en/actions/reference/security/secure-use">14</a></p>
 <h2 id="9-sre-dbre-architecture">9. SRE/DBRE architecture</h2>
 <pre tabindex="0"><code class="language-text">synthetic PostgreSQL / Elasticsearch / Kafka JSON fixtures
        -&gt; tmp_path and monkeypatch isolation
@@ -116,7 +118,8 @@ exclude_also =
 </tbody>
 </table>
 </div><p>All thresholds are synthetic, not production SLO recommendations.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/json.html">15</a>, <a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">3</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">16</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">17</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">18</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">9</a>) PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">10</a>)</p>
+<p>Additional replicas may increase search throughput depending on available resources. (<a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">11</a>)</p>
 <h2 id="10-troubleshooting">10. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -169,41 +172,39 @@ exclude_also =
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">3</a>, <a href="https://coverage.readthedocs.io/en/latest/branch.html">9</a></p>
+</div><p>A yield fixture can run teardown code after the test. (<a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">12</a>)</p>
 <h2 id="11-production-runbooks">11. Production runbooks</h2>
 <p><strong>Coverage regression:</strong> identify missing branches and changed code, prioritize safety-critical paths, block unsafe deployment and add tests.</p>
 <p><strong>Flaky fixture incident:</strong> reproduce with random test order, isolate state and resources, remove shared filesystem paths.</p>
 <p><strong>Unsafe cleanup:</strong> stop test execution, inspect paths and permissions, restore affected data from verified backups if necessary, and replace cleanup with tmp_path isolation.</p>
-<p><strong>CI environment drift:</strong> compare Python, pytest and coverage versions, lock dependencies and rerun in a clean environment. (<a href="https://docs.pytest.org/en/stable/how-to/monkeypatch.html">8</a>)</p>
+<p><strong>CI environment drift:</strong> compare Python, pytest and coverage versions, lock dependencies and rerun in a clean environment.</p>
 <p><strong>Rollback:</strong> restore known-good code and tests, rerun quality gates, record approval and monitor deployment.</p>
-<p>Sources <a href="https://coverage.readthedocs.io/en/latest/config.html">12</a></p>
 <h2 id="12-hands-on-lab">12. Hands-on lab</h2>
 <p><a href="labs/063-fixtures-parameterization-coverage-sre-dbre-lab.html">Chapter 063 — Fixtures, Parameterization and Coverage SRE/DBRE Lab</a> provides complete Python code, pytest tests, coverage commands, CI workflow, incident simulations and a 100-point assessment.</p>
-<p>Sources <a href="https://pytest-cov.readthedocs.io/en/latest/config.html">10</a>, <a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">3</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/simple_stmts.html">Simple statements</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
-<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">How to use fixtures</a></li>
 <li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/parametrize.html">How to parametrize fixtures and test functions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/contextlib.html">contextlib — Utilities for with-statement contexts</a></li>
 <li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/tmp_path.html">How to use temporary directories and files in tests</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
 <li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/monkeypatch.html">How to monkeypatch/mock modules and environments</a></li>
 <li>Coverage.py — <a href="https://coverage.readthedocs.io/en/latest/branch.html">Branch coverage measurement</a></li>
 <li>pytest-cov — <a href="https://pytest-cov.readthedocs.io/en/latest/config.html">Configuration - pytest-cov 7.1.0 documentation</a></li>
 <li>pip — <a href="https://pip.pypa.io/en/stable/cli/pip_install/">pip install - pip documentation v26.3.1</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">How to use fixtures</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="13">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/simple_stmts.html">Simple statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/contextlib.html">contextlib — Utilities for with-statement contexts</a></li>
 <li>Coverage.py — <a href="https://coverage.readthedocs.io/en/latest/config.html">Configuration reference</a></li>
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
-<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="19">
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/math.html">math — Mathematical functions</a></li>
 <li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/capture-stdout-stderr.html">How to capture stdout/stderr output</a></li>
@@ -214,4 +215,4 @@ exclude_also =
 <hr>
 <p><a href="062-python-mocking-test-doubles-dependency-injection.html">Previous · 062</a> · <a href="../index.html#part-7">Part 7 directory</a> · <a href="064-python-property-based-testing-hypothesis.html">Next · 064</a></p>
 </article></main><aside aria-label="Page navigation"><a href="063-python-test-fixtures-parameterization-coverage-engineering.html">Chapter overview</a><a href="labs/063-fixtures-parameterization-coverage-sre-dbre-lab.html">Open the lab</a><a href="062-python-mocking-test-doubles-dependency-injection.html">← Chapter 062</a><a href="064-python-property-based-testing-hypothesis.html">Chapter 064 →</a><details open><summary>On this page</summary><a href="#check-multiple-inputs">Check multiple inputs</a><a href="#give-each-test-a-fresh-list">Give each test a fresh list</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-fixture-lifecycle-and-scope">1. Fixture lifecycle and scope</a><a href="#2-yield-fixtures-and-cleanup">2. Yield fixtures and cleanup</a><a href="#3-tmp-path-and-filesystem-safety">3. tmp_path and filesystem safety</a><a href="#4-monkeypatch">4. monkeypatch</a><a href="#5-parameterization">5. Parameterization</a><a href="#6-coverage-py-and-pytest-cov">6. coverage.py and pytest-cov</a><a href="#7-coverage-configuration">7. Coverage configuration</a><a href="#8-test-engineering-and-ci">8. Test engineering and CI</a><a href="#9-sre-dbre-architecture">9. SRE/DBRE architecture</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-production-runbooks">11. Production runbooks</a><a href="#12-hands-on-lab">12. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/07-testing-debugging-code-quality/063-python-test-fixtures-parameterization-coverage-engineering.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/07-testing-debugging-code-quality/063-python-test-fixtures-parameterization-coverage-engineering.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

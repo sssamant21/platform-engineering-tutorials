@@ -12,7 +12,7 @@ print(list(c), list(c))
 </code></pre>
 <p>Expected output is <code>[3, 2, 1] [3, 2, 1]</code>.</p>
 <p>Each call creates a new generator. Compare reusing a single iterator.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/expressions.html">1</a>, <a href="https://docs.python.org/3.12/tutorial/classes.html">2</a>, <a href="https://docs.python.org/3.12/reference/datamodel.html">3</a></p>
+<p>A container’s iterator method should return an iterator over its items. (<a href="https://docs.python.org/3.12/reference/datamodel.html">1</a>)</p>
 <h2 id="visit-available-titles-one-at-a-time">Visit available titles one at a time</h2>
 <p>An iterable supplies an iterator. An iterator remembers where it stopped. A generator function uses yield to produce an item and pause. This catalog creates a fresh generator for each traversal.</p>
 <pre tabindex="0"><code class="language-python">class Catalog:
@@ -41,14 +41,14 @@ print(list(catalog.matching("A")))
 </code></pre>
 <p>The second list call sees an exhausted generator. The last line requests a new one. Try next(matches, "No more books") after exhaustion.</p>
 <p>Filtering is lazy. The catalog itself stores all the titles in a tuple. For a large input file you would also need to read incrementally at the source.</p>
+<p>A tuple is an immutable sequence that can still refer to mutable objects. (<a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/stdtypes.html#iterator-types">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="039-context-managers-resource-management-exception-safe-operations.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/expressions.html">1</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">4</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours</strong></p>
 <h2 id="learning-outcomes">Learning outcomes</h2>
 <p>Implement the iterator protocol (<code>__iter__</code>, <code>__next__</code>), generator functions and expressions, <code>yield from</code>, lazy filtering and aggregation, single-pass stream semantics, bounded-memory telemetry processing, and safe cleanup. Build a deterministic SRE/DBRE streaming pipeline with validation, synthetic JSON Lines input, alert classification and automated tests.</p>
 <h2 id="1-why-streaming-matters-to-sre-and-dbre">1. Why streaming matters to SRE and DBRE</h2>
-<p>Log exports, PostgreSQL replication samples, Elasticsearch query metrics and Kafka consumer lag can produce millions of records. Loading an entire file with <code>readlines()</code> or <code>json.load()</code> creates unnecessary memory pressure. Lazy pipelines process records incrementally and permit early termination, provided downstream stages do not materialize the stream. (<a href="https://docs.python.org/3.12/library/io.html">5</a>)</p>
+<p>Log exports, PostgreSQL replication samples, Elasticsearch query metrics and Kafka consumer lag can produce millions of records. Loading an entire file with <code>readlines()</code> or <code>json.load()</code> creates unnecessary memory pressure. Lazy pipelines process records incrementally and permit early termination, provided downstream stages do not materialize the stream.</p>
 <pre tabindex="0"><code class="language-python">def valid_lines(lines):
     for line in lines:
         if line.strip():
@@ -60,6 +60,7 @@ with StringIO("first\n\nsecond\n") as source:
     print([line.strip() for line in valid_lines(source)])
 </code></pre>
 <p>This short demonstration stores both the input string and the output list. The lab reads a file incrementally and counts results without collecting every row. Its reader limits the size of each line.</p>
+<p>StringIO provides an in-memory text stream. (<a href="https://docs.python.org/3.12/library/io.html">3</a>)</p>
 <h2 id="2-iterator-protocol">2. Iterator protocol</h2>
 <p>An <strong>iterable</strong> works with <code>iter()</code>, usually through <code>__iter__()</code> or through indexed sequence access. An <strong>iterator</strong> supplies <code>__next__()</code> and returns itself from <code>__iter__()</code>. <code>next(iterator)</code> raises <code>StopIteration</code> when exhausted.</p>
 <pre tabindex="0"><code class="language-python">class Counter:
@@ -77,13 +78,15 @@ with StringIO("first\n\nsecond\n") as source:
         return self.current
 </code></pre>
 <p>This iterator is <strong>single-use</strong>. A reusable iterable can create a fresh iterator each time. Document whether a consumer may iterate twice.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/functions.html">6</a>, <a href="https://docs.python.org/3.12/library/collections.abc.html">7</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">4</a></p>
+<p>An exhausted iterator must continue to raise StopIteration. (<a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>) Iterable describes an interface for iteration. (<a href="https://docs.python.org/3.12/library/collections.abc.html">4</a>)</p>
+<p>Calling next advances the iterator by one item when an item is available. (<a href="https://docs.python.org/3.12/library/functions.html">5</a>)</p>
 <h2 id="3-generator-functions">3. Generator functions</h2>
-<p>A regular <code>def</code> containing <code>yield</code> in its own body creates a generator object when called; its body runs when advanced. Local variables persist between yields. Generator expressions are concise for simple transforms: (<a href="https://docs.python.org/3.12/reference/expressions.html">1</a>)</p>
+<p>A regular <code>def</code> containing <code>yield</code> in its own body creates a generator object when called; its body runs when advanced. Local variables persist between yields. Generator expressions are concise for simple transforms:</p>
 <pre tabindex="0"><code class="language-python">squared = (x * x for x in range(1000))
 first = next(squared)
 </code></pre>
-<p><code>yield from other_iterable</code> delegates iteration to another iterable and propagates values. Errors in a generator function body appear when it advances. In a generator expression, Python evaluates the leftmost iterable expression and obtains its iterator immediately. For example, <code>(x for x in None)</code> raises <code>TypeError</code> immediately. End a generator with <code>return</code>. An escaping <code>StopIteration</code> becomes <code>RuntimeError</code>. (<a href="https://peps.python.org/pep-0479/">8</a>)</p>
+<p><code>yield from other_iterable</code> delegates iteration to another iterable and propagates values. Errors in a generator function body appear when it advances. In a generator expression, Python evaluates the leftmost iterable expression and obtains its iterator immediately. For example, <code>(x for x in None)</code> raises <code>TypeError</code> immediately. End a generator with <code>return</code>. An escaping <code>StopIteration</code> becomes <code>RuntimeError</code>.</p>
+<p>A StopIteration escaping a generator becomes RuntimeError. (<a href="https://peps.python.org/pep-0479/">6</a>) A generator expression produces an iterator that evaluates its elements lazily. (<a href="https://docs.python.org/3.12/reference/expressions.html">7</a>)</p>
 <h2 id="4-lazy-composition">4. Lazy composition</h2>
 <pre tabindex="0"><code class="language-python">def warnings(records):
     for record in records:
@@ -98,14 +101,14 @@ source = [{"service": "api", "severity": "warning"}]
 pipeline = services(warnings(source))
 assert list(pipeline) == ["api"]
 </code></pre>
-<p>Avoid <code>list(pipeline)</code> on unbounded sources. For a bounded summary, retain counters and a capped preview. A lazy pipeline is only as memory efficient as its most eager stage. (<a href="https://docs.python.org/3.12/reference/expressions.html">1</a>, <a href="https://docs.python.org/3.12/library/itertools.html">9</a>)</p>
+<p>Avoid <code>list(pipeline)</code> on unbounded sources. For a bounded summary, retain counters and a capped preview. A lazy pipeline is only as memory efficient as its most eager stage.</p>
 <h2 id="5-backpressure-early-termination-and-cleanup">5. Backpressure, early termination and cleanup</h2>
 <p>Synchronous pull-based iteration naturally advances upstream only when downstream requests another item. It does <strong>not</strong> provide distributed queue backpressure, retries, delivery guarantees or checkpointing. Real Kafka consumers require explicit offset/commit semantics and replay strategy.</p>
 <p>File handles should be owned by a <code>with</code> block. Closing a suspended generator raises <code>GeneratorExit</code> at its yield point so active <code>finally</code> blocks can run. Closing a generator before its first iteration never enters its body. A loop that breaks early does not automatically call <code>close()</code>, but do not rely on garbage collection timing. If a consumer exits early, close generators that own resources or keep resources scoped to the outer context.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/expressions.html">1</a>, <a href="https://docs.python.org/3.12/library/contextlib.html">10</a></p>
+<p>The closing context manager calls close on exit. (<a href="https://docs.python.org/3.12/library/contextlib.html">8</a>)</p>
 <h2 id="6-validation-and-security-boundaries">6. Validation and security boundaries</h2>
 <p>The telemetry contract in this lab requires the reader to reject malformed JSON, oversized lines, unknown fields, invalid units, negative metrics, NaN/infinity and booleans. Treat incoming records as untrusted. Do not evaluate expressions from input or dynamically import arbitrary handlers. Include line numbers in sanitized errors without echoing secrets.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/json.html">11</a>, <a href="https://docs.python.org/3.12/library/io.html">5</a></p>
+<p>Invalid JSON can raise JSONDecodeError. (<a href="https://docs.python.org/3.12/library/json.html">9</a>)</p>
 <h2 id="7-architecture">7. Architecture</h2>
 <pre tabindex="0"><code class="language-text">synthetic .jsonl fixture
        |
@@ -122,7 +125,6 @@ assert list(pipeline) == ["api"]
   deterministic JSON report
 </code></pre>
 <p>The executable lab uses only the standard library and never contacts live services.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/itertools.html">9</a>, <a href="https://docs.python.org/3.12/library/collections.html">12</a></p>
 <h2 id="8-production-sre-dbre-applications">8. Production SRE/DBRE applications</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -161,7 +163,8 @@ assert list(pipeline) == ["api"]
 </tbody>
 </table>
 </div><p>Synthetic thresholds in the lab are examples, not universal SLOs. Production integrations need reviewed alert policies, read-only identities, bounded timeouts and retention limits.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/io.html">5</a> · Product documentation <a href="https://www.elastic.co/docs/reference/elasticsearch/index-settings/slow-log">13</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">14</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">15</a>, <a href="https://docs.snowflake.com/en/sql-reference/account-usage/query_history">16</a>, <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">17</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">10</a>) Slow log thresholds select slow operations for logging. (<a href="https://www.elastic.co/docs/reference/elasticsearch/index-settings/slow-log">11</a>)</p>
+<p>PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">12</a>) Snowflake query history identifies individual executions by query ID. (<a href="https://docs.snowflake.com/en/sql-reference/account-usage/query_history">13</a>)</p>
 <h2 id="9-common-mistakes">9. Common mistakes</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -219,41 +222,39 @@ assert list(pipeline) == ["api"]
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">18</a>, <a href="https://peps.python.org/pep-0479/">8</a></p>
+</div><p>Exception is the base class for most application errors. (<a href="https://docs.python.org/3.12/library/exceptions.html">14</a>)</p>
 <h2 id="10-production-runbooks">10. Production runbooks</h2>
 <p><strong>Malformed telemetry:</strong> stop report publication, record line number and safe error category, preserve sanitized fixture, correct upstream schema, replay through tests.</p>
 <p><strong>Memory growth:</strong> inspect eager transforms, retained references, preview limits and line-size caps; benchmark with synthetic high-volume fixtures.</p>
 <p><strong>Truncated stream:</strong> compare expected and observed counts, verify source completeness, avoid silent partial success and implement checkpointing for live adapters.</p>
 <p><strong>Release:</strong> run unit tests and performance checks, verify no live connections in CI, stage on synthetic data and preserve rollback.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/io.html">5</a>, <a href="https://docs.python.org/3.12/library/json.html">11</a></p>
 <h2 id="11-hands-on-lab">11. Hands-on lab</h2>
 <p><a href="labs/038-streaming-sre-dbre-telemetry-pipeline-lab.html">Chapter 038 — Streaming SRE/DBRE Telemetry Pipeline Lab</a> includes executable source, synthetic JSONL fixture, <strong>32 unit tests</strong>, failure injection and runbooks.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">19</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/classes.html">Classes</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/datamodel.html">Data model</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/io.html">io — Core tools for working with streams</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/collections.abc.html">collections.abc — Abstract Base Classes for Containers</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
 <li>Python PEPs — <a href="https://peps.python.org/pep-0479/">PEP 479 – Change StopIteration handling inside generators</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/itertools.html">itertools — Functions creating iterators for efficient looping</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/contextlib.html">contextlib — Utilities for with-statement contexts</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/collections.html">collections — Container datatypes</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
 <li>Elastic — <a href="https://www.elastic.co/docs/reference/elasticsearch/index-settings/slow-log">Slow log settings</a></li>
 <li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
-<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
 <li>Snowflake — <a href="https://docs.snowflake.com/en/sql-reference/account-usage/query_history">QUERY_HISTORY view</a></li>
-<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod Lifecycle</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="20">
+<ol start="15">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/classes.html">Classes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/itertools.html">itertools — Functions creating iterators for efficient looping</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/collections.html">collections — Container datatypes</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod Lifecycle</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>JSON Lines — <a href="https://jsonlines.org/">JSON Lines</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
@@ -264,4 +265,4 @@ assert list(pipeline) == ["api"]
 <hr>
 <p><a href="037-magic-methods-dunder-protocols-operator-overloading.html">Previous · 037</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="039-context-managers-resource-management-exception-safe-operations.html">Next · 039</a></p>
 </article></main><aside aria-label="Page navigation"><a href="038-iterators-generators-lazy-object-oriented-pipelines.html">Chapter overview</a><a href="labs/038-streaming-sre-dbre-telemetry-pipeline-lab.html">Open the lab</a><a href="037-magic-methods-dunder-protocols-operator-overloading.html">← Chapter 037</a><a href="039-context-managers-resource-management-exception-safe-operations.html">Chapter 039 →</a><details open><summary>On this page</summary><a href="#repeat-an-iteration">Repeat an iteration</a><a href="#visit-available-titles-one-at-a-time">Visit available titles one at a time</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-why-streaming-matters-to-sre-and-dbre">1. Why streaming matters to SRE and DBRE</a><a href="#2-iterator-protocol">2. Iterator protocol</a><a href="#3-generator-functions">3. Generator functions</a><a href="#4-lazy-composition">4. Lazy composition</a><a href="#5-backpressure-early-termination-and-cleanup">5. Backpressure, early termination and cleanup</a><a href="#6-validation-and-security-boundaries">6. Validation and security boundaries</a><a href="#7-architecture">7. Architecture</a><a href="#8-production-sre-dbre-applications">8. Production SRE/DBRE applications</a><a href="#9-common-mistakes">9. Common mistakes</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/04-object-oriented-programming/038-iterators-generators-lazy-object-oriented-pipelines.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/04-object-oriented-programming/038-iterators-generators-lazy-object-oriented-pipelines.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

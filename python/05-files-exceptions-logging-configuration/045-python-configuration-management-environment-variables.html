@@ -8,7 +8,8 @@ options = ChainMap({"font": 14}, {"font": 10, "theme": "dark"})
 print(options["font"], options["theme"])
 </code></pre>
 <p>Expected output is <code>14 dark</code>.</p>
-<p>The first matching setting wins. Reverse the mappings. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>, <a href="https://docs.python.org/3.12/library/collections.html">2</a>)</p>
+<p>The first matching setting wins. Reverse the mappings.</p>
+<p>ChainMap searches the supplied mappings in sequence. (<a href="https://docs.python.org/3.12/library/collections.html">1</a>)</p>
 <h2 id="choose-a-default">Choose a default</h2>
 <p>Environment variables arrive as strings. Pass a dictionary into the function so you can test each setting without changing your computer.</p>
 <pre tabindex="0"><code class="language-python">import os
@@ -26,13 +27,12 @@ False
 <p>The program can call <code>verbose(os.environ)</code>. Try <code>bool("0")</code>. It returns True because the string contains a character, which is why we compare the text explicitly.</p>
 <p><a href="https://docs.python.org/3.12/library/os.html">Python reference · os</a> · <a href="loan-report/index.html">Loan report project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="046-python-command-line-arguments-argparse-operations.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/library/os.html">3</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours</strong></p>
 <h2 id="learning-outcomes">Learning outcomes</h2>
 <p>Build an immutable validated configuration model, merge default/file/environment/CLI layers predictably, validate types and operational bounds, avoid leaking secrets, detect configuration drift, test precedence and failures, and prepare safe deployment/rollback runbooks.</p>
 <h2 id="1-configuration-as-an-operational-contract">1. Configuration as an operational contract</h2>
-<p>Configuration is part of the production system, not an unvalidated dictionary. A single incorrect timeout, retry budget or datastore endpoint can cause a reliability incident. Explicit schemas and allowlisted values reduce accidental behavior. (<a href="https://docs.python.org/3.12/library/os.html">3</a>)</p>
+<p>Configuration is part of the production system, not an unvalidated dictionary. A single incorrect timeout, retry budget or datastore endpoint can cause a reliability incident. Explicit schemas and allowlisted values reduce accidental behavior.</p>
 <h2 id="2-precedence">2. Precedence</h2>
 <p>The lab applies <strong>defaults → JSON file → environment variables → explicit CLI overrides</strong>. Each later layer replaces an earlier value for the same key. Record the <em>source</em> of each setting without recording secret values.</p>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -66,18 +66,21 @@ False
 </tr>
 </tbody>
 </table>
-</div><p>This order is an intentional application contract, not a universal rule. Document precedence and make it consistent across deployments. (<a href="https://docs.python.org/3.12/library/os.html">3</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>)</p>
+</div><p>This order is an intentional application contract, not a universal rule. Document precedence and make it consistent across deployments.</p>
 <h2 id="3-environment-variables">3. Environment variables</h2>
-<p>Use <code>os.environ</code> with a specific allowlist, not a dump of all environment variables. Variables arrive as strings; convert explicitly. Reject <code>True</code> as an integer, negative values, out-of-range timeouts, invalid service names, and unexpected keys. Environment variables can be visible to processes and diagnostics; avoid using them as a general-purpose secret store. (<a href="https://docs.python.org/3.12/library/os.html">3</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>)</p>
+<p>Use <code>os.environ</code> with a specific allowlist, not a dump of all environment variables. Variables arrive as strings; convert explicitly. Reject <code>True</code> as an integer, negative values, out-of-range timeouts, invalid service names, and unexpected keys. Environment variables can be visible to processes and diagnostics; avoid using them as a general-purpose secret store.</p>
 <p>Only <code>None</code> means a file or override layer was omitted. An empty dictionary is a valid layer, while an empty list is an input error. The example checks each layer for unknown keys, then validates the winning values. A CLI override can therefore replace an invalid file value. The baseline is resolved with defaults and the baseline file alone.</p>
+<p>os.environ maps environment variable names to values. (<a href="https://docs.python.org/3.12/library/os.html">2</a>) A positive-step range excludes its stop value. (<a href="https://docs.python.org/3.12/library/stdtypes.html">3</a>)</p>
 <h2 id="4-immutable-configuration">4. Immutable configuration</h2>
-<p>Use <code>@dataclass(frozen=True, slots=True)</code> to represent validated effective settings. Immutable objects prevent accidental in-process mutation but do not prevent external configuration changes or eliminate the need for rollout coordination. (<a href="https://docs.python.org/3.12/library/dataclasses.html">4</a>)</p>
+<p>Use <code>@dataclass(frozen=True, slots=True)</code> to represent validated effective settings. Immutable objects prevent accidental in-process mutation but do not prevent external configuration changes or eliminate the need for rollout coordination.</p>
+<p>The dataclass decorator identifies fields through variable annotations. (<a href="https://docs.python.org/3.12/library/dataclasses.html">4</a>)</p>
 <h2 id="5-secrets">5. Secrets</h2>
 <p>The lab stores <strong>secret references</strong>, not credentials. Supported synthetic reference schemes are <code>vault:</code>, <code>aws-sm:</code>, and <code>azure-kv:</code>. It never resolves those references or contacts a secret manager. In production, use managed identity, least-privilege secret retrieval, rotation, audited access, short-lived credentials and redacted diagnostics. A reference string may itself reveal sensitive resource naming; keep it out of reports.</p>
-<p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">5</a></p>
+<p>OWASP recommends keeping access tokens out of logs. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">5</a>)</p>
 <h2 id="6-configuration-drift">6. Configuration drift</h2>
 <p>Compare a desired baseline to the effective configuration. Emit a sorted list of changed <em>public</em> fields. The lab reports only whether a secret reference is configured, never its value; it intentionally cannot detect changes between two nonempty secret references. Production secret-version drift requires a separate authorized check.</p>
-<p>A SHA-256 fingerprint of sanitized public settings supports change detection; it is <strong>not a security signature</strong>, and it does not prove integrity of secret values. (<a href="https://docs.python.org/3.12/library/hashlib.html">6</a>, <a href="https://docs.python.org/3.12/library/json.html">7</a>)</p>
+<p>A SHA-256 fingerprint of sanitized public settings supports change detection; it is <strong>not a security signature</strong>, and it does not prove integrity of secret values.</p>
+<p>hashlib provides SHA-256 digests. (<a href="https://docs.python.org/3.12/library/hashlib.html">6</a>)</p>
 <h2 id="7-architecture">7. Architecture</h2>
 <pre tabindex="0"><code class="language-text">defaults -----+
 JSON file ----+--&gt; merge --&gt; schema validation --&gt; immutable Config
@@ -86,7 +89,6 @@ CLI overrides -+                            safe report + provenance
                                                   |
                                           baseline drift analysis
 </code></pre>
-<p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">4</a>, <a href="https://docs.python.org/3.12/library/os.html">3</a></p>
 <h2 id="8-sre-dbre-use-cases">8. SRE/DBRE use cases</h2>
 <ul>
 <li>PostgreSQL: validate synthetic replication-check timeout and retry budget.</li>
@@ -96,7 +98,7 @@ CLI overrides -+                            safe report + provenance
 <li>Kubernetes: map approved ConfigMap settings and secret references to an application schema.</li>
 </ul>
 <p>All labs are offline; there are no real cloud or database connections.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/os.html">3</a> · Product documentation <a href="https://kubernetes.io/docs/concepts/configuration/configmap/">8</a>, <a href="https://kubernetes.io/docs/concepts/configuration/secret/">9</a></p>
+<p>A ConfigMap holds non-confidential configuration. (<a href="https://kubernetes.io/docs/concepts/configuration/configmap/">7</a>) Kubernetes Secrets store sensitive data and require access controls. (<a href="https://kubernetes.io/docs/concepts/configuration/secret/">8</a>)</p>
 <h2 id="9-troubleshooting-matrix">9. Troubleshooting matrix</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -159,34 +161,32 @@ CLI overrides -+                            safe report + provenance
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">10</a>, <a href="https://docs.python.org/3.12/library/json.html">7</a></p>
+</div><p>Setting allow_nan to false rejects non-finite floats during serialization. (<a href="https://docs.python.org/3.12/library/json.html">9</a>)</p>
 <h2 id="10-production-runbooks">10. Production runbooks</h2>
 <p><strong>Misconfiguration incident:</strong> freeze rollout, inspect sanitized effective values and source provenance, restore approved baseline, validate and redeploy incrementally.</p>
 <p><strong>Secret exposure:</strong> restrict log/config artifact access, rotate affected credentials, audit retrieval, and remove unsafe serialization paths.</p>
 <p><strong>Drift alert:</strong> compare desired and effective public settings, identify owner and deployment revision, confirm whether change is approved; do not automatically overwrite production configuration.</p>
 <p><strong>Configuration rollback:</strong> retain last known-good version, validate in staging, roll back through GitOps or deployment controls, verify metrics and error budgets.</p>
 <p><strong>Schema migration:</strong> introduce new keys compatibly, test old and new configuration formats, enforce deprecation windows and coordinate with service owners.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/os.html">3</a>, <a href="https://docs.python.org/3.12/library/hashlib.html">6</a></p>
 <h2 id="11-hands-on-lab-and-acceptance">11. Hands-on lab and acceptance</h2>
 <p><a href="labs/045-configuration-precedence-secrets-drift-sre-dbre-lab.html">Chapter 045 — Configuration Precedence, Secrets and Drift SRE/DBRE Lab</a> includes a complete executable project, CLI, synthetic fixtures, <strong>50 automated tests</strong>, failure injection and operational runbooks. The 50 tests passed in the Linux authoring sandbox.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">11</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/collections.html">collections — Container datatypes</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/os.html">os — Miscellaneous operating system interfaces</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
 <li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging - OWASP Cheat Sheet Series</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/configuration/configmap/">ConfigMaps</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/configuration/secret/">Secrets</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="12">
+<ol start="10">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sys.html">sys — System-specific parameters and functions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
@@ -195,4 +195,4 @@ CLI overrides -+                            safe report + provenance
 <hr>
 <p><a href="044-python-logging-structured-logs-operational-observability.html">Previous · 044</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="046-python-command-line-arguments-argparse-operations.html">Next · 046</a></p>
 </article></main><aside aria-label="Page navigation"><a href="045-python-configuration-management-environment-variables.html">Chapter overview</a><a href="labs/045-configuration-precedence-secrets-drift-sre-dbre-lab.html">Open the lab</a><a href="044-python-logging-structured-logs-operational-observability.html">← Chapter 044</a><a href="046-python-command-line-arguments-argparse-operations.html">Chapter 046 →</a><details open><summary>On this page</summary><a href="#layer-preferences">Layer preferences</a><a href="#choose-a-default">Choose a default</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-configuration-as-an-operational-contract">1. Configuration as an operational contract</a><a href="#2-precedence">2. Precedence</a><a href="#3-environment-variables">3. Environment variables</a><a href="#4-immutable-configuration">4. Immutable configuration</a><a href="#5-secrets">5. Secrets</a><a href="#6-configuration-drift">6. Configuration drift</a><a href="#7-architecture">7. Architecture</a><a href="#8-sre-dbre-use-cases">8. SRE/DBRE use cases</a><a href="#9-troubleshooting-matrix">9. Troubleshooting matrix</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab-and-acceptance">11. Hands-on lab and acceptance</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/05-files-exceptions-logging-configuration/045-python-configuration-management-environment-variables.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/05-files-exceptions-logging-configuration/045-python-configuration-management-environment-variables.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

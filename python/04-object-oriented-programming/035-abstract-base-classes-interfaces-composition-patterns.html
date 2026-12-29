@@ -10,7 +10,8 @@
 print(Report(str.upper).formatter("draft"))
 </code></pre>
 <p>Expected output is <code>DRAFT</code>.</p>
-<p>Swap in str.title without changing Report. (<a href="https://docs.python.org/3.12/tutorial/classes.html">1</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
+<p>Swap in str.title without changing Report.</p>
+<p>The upper method returns an uppercase copy of the string. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>)</p>
 <h2 id="give-a-library-a-loan-policy">Give a library a loan policy</h2>
 <p>Abstraction lets the library ask for a loan length without knowing how it is chosen. Composition lets us supply a separate object that chooses the length. The library needs a duration. It can leave the choice of duration to a policy object.</p>
 <pre tabindex="0"><code class="language-python">from abc import ABC, abstractmethod
@@ -41,7 +42,7 @@ print(Library(Short()).loan_days())
 <pre tabindex="0"><code class="language-text">14
 3
 </code></pre>
-<p>Standard is a kind of LoanPolicy. Library has a policy. Keeping these relationships separate avoids creating one library subclass for every lending rule. Try constructing LoanPolicy() directly. Python raises TypeError because days is abstract. (<a href="https://docs.python.org/3.12/library/abc.html">3</a>)</p>
+<p>Standard is a kind of LoanPolicy. Library has a policy. Keeping these relationships separate avoids creating one library subclass for every lending rule. Try constructing LoanPolicy() directly. Python raises TypeError because days is abstract.</p>
 <p>A subclass can still implement days incorrectly. In the final project the shared due-date calculation also checks the returned value.</p>
 <p><a href="https://docs.python.org/3.12/library/abc.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="036-dataclasses-properties-python-object-models.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -50,7 +51,7 @@ print(Library(Short()).loan_days())
 <p>Design explicit interfaces with <code>abc.ABC</code> and <code>@abstractmethod</code>; distinguish abstract contracts from <code>typing.Protocol</code>; apply composition over inheritance; inject metrics sources, policies and sinks; implement an allowlisted plugin registry; validate read-only behavior and stable JSON output; build unit and contract tests.</p>
 <h2 id="1-why-interfaces-matter-in-sre-and-dbre">1. Why interfaces matter in SRE and DBRE</h2>
 <p>A health checker should not need to know whether its metric originates from PostgreSQL, Elasticsearch, Kafka or a synthetic fixture. Separating collection, classification and output prevents a large inheritance hierarchy from accumulating network calls, policy rules, secrets and presentation logic.</p>
-<p>An abstract base class (ABC) is useful when an explicit implementation contract and nominal registration are desirable. Python prevents instantiation while abstract methods remain unimplemented, but it does not enforce the semantic correctness of overrides. (<a href="https://docs.python.org/3.12/library/abc.html">3</a>)</p>
+<p>An abstract base class (ABC) is useful when an explicit implementation contract and nominal registration are desirable. Python prevents instantiation while abstract methods remain unimplemented, but it does not enforce the semantic correctness of overrides.</p>
 <pre tabindex="0"><code class="language-python">from abc import ABC, abstractmethod
 
 class MetricSource(ABC):
@@ -59,6 +60,7 @@ class MetricSource(ABC):
         """Return a finite, nonnegative metric."""
 </code></pre>
 <p>A subclass can remain abstract. To instantiate it, supply a concrete implementation of <code>read</code> directly or inherit one. The base class can also provide shared concrete methods. This ABC uses explicit inheritance. An ABC can also recognize virtual subclasses through registration or a custom subclass hook. Registration alone does not install methods or enforce the abstract method checks.</p>
+<p>A class with unresolved abstract methods cannot be instantiated under ABCMeta. (<a href="https://docs.python.org/3.12/library/abc.html">2</a>)</p>
 <h2 id="2-interfaces-versus-structural-protocols">2. Interfaces versus structural protocols</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -101,9 +103,10 @@ class MetricSource(ABC):
 </tr>
 </tbody>
 </table>
-</div><p>Choose a Protocol for independently implemented third-party readers; choose an ABC when you own a controlled hierarchy and need runtime abstract-method enforcement. (<a href="https://docs.python.org/3.12/library/abc.html">3</a>, <a href="https://typing.python.org/en/latest/spec/protocol.html">4</a>)</p>
+</div><p>Choose a Protocol for independently implemented third-party readers; choose an ABC when you own a controlled hierarchy and need runtime abstract-method enforcement.</p>
+<p>A compatible object can satisfy a protocol without explicit inheritance. (<a href="https://typing.python.org/en/latest/spec/protocol.html">3</a>)</p>
 <h2 id="3-composition-over-inheritance">3. Composition over inheritance</h2>
-<p>Prefer a <code>HealthService</code> that <strong>has a</strong> metric source, policy and sink to a single base class that both fetches metrics, classifies them and writes files. (<a href="https://docs.python.org/3.12/library/abc.html">3</a>)</p>
+<p>Prefer a <code>HealthService</code> that <strong>has a</strong> metric source, policy and sink to a single base class that both fetches metrics, classifies them and writes files.</p>
 <pre tabindex="0"><code class="language-text">             HealthService
            /       |       \
      MetricSource  Policy  ResultSink
@@ -113,9 +116,9 @@ class MetricSource(ABC):
 </code></pre>
 <p>Each component has one responsibility and can be replaced independently. Constructor injection makes tests deterministic, prevents implicit production connections, and clarifies resource ownership.</p>
 <p>The lab checks <code>isinstance(source, MetricSource)</code>. A plain object with a matching <code>read</code> method alone fails this check. Chapter 034 demonstrates structural typing instead. The library example uses composition to change loan rules without changing how the library stores books.</p>
-<p>Sources <a href="https://docs.python.org/3.12/tutorial/classes.html">1</a></p>
+<p>A subclass can override an inherited method. (<a href="https://docs.python.org/3.12/tutorial/classes.html">4</a>)</p>
 <h2 id="4-strategy-and-adapter-patterns">4. Strategy and adapter patterns</h2>
-<p>A <strong>strategy</strong> encapsulates interchangeable policy behavior (threshold classification). An <strong>adapter</strong> maps a domain-specific data source to the common <code>MetricSource.read()</code> contract. A <strong>sink</strong> accepts a validated report and stores or emits it. The orchestration service coordinates these without implementing their internals. (<a href="https://docs.python.org/3.12/library/abc.html">3</a>)</p>
+<p>A <strong>strategy</strong> encapsulates interchangeable policy behavior (threshold classification). An <strong>adapter</strong> maps a domain-specific data source to the common <code>MetricSource.read()</code> contract. A <strong>sink</strong> accepts a validated report and stores or emits it. The orchestration service coordinates these without implementing their internals.</p>
 <p>Keep plugins on an explicit allowlist. Never import arbitrary user-provided module names or execute dynamic code based on a configuration file. The lab's plugin registry maps reviewed names to synthetic classes only.</p>
 <h2 id="5-safety-contracts">5. Safety contracts</h2>
 <ul>
@@ -127,9 +130,8 @@ class MetricSource(ABC):
 <li>A failing reader must not produce a false <code>healthy</code> result.</li>
 <li>The synthetic lab uses no network, secrets or infrastructure changes.</li>
 </ul>
-<p>Sources <a href="https://docs.python.org/3.12/library/typing.html">5</a>, <a href="https://docs.python.org/3.12/library/abc.html">3</a></p>
 <h2 id="6-resource-ownership-and-failure-behavior">6. Resource ownership and failure behavior</h2>
-<p>Production readers need bounded timeouts, cancellation, retry budgets and explicit connection ownership. Keep construction side-effect free where possible. Do not retry destructive operations. A failing source should surface a typed error and preserve the incident context without leaking connection strings. (<a href="https://docs.python.org/3.12/library/contextlib.html">6</a>, <a href="https://docs.python.org/3.12/tutorial/errors.html">7</a>)</p>
+<p>Production readers need bounded timeouts, cancellation, retry budgets and explicit connection ownership. Keep construction side-effect free where possible. Do not retry destructive operations. A failing source should surface a typed error and preserve the incident context without leaking connection strings.</p>
 <h2 id="7-sre-dbre-architecture-examples">7. SRE/DBRE architecture examples</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -174,7 +176,8 @@ class MetricSource(ABC):
 </tbody>
 </table>
 </div><p>Thresholds in this lab are illustrative; production SLOs require workload-specific baselines and service-owner approval.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/abc.html">3</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">8</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">9</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">10</a>, <a href="https://redis.io/docs/latest/commands/info/">11</a>, <a href="https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/">12</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">5</a>) Readiness probes control whether Pods receive regular Service traffic. (<a href="https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/">6</a>)</p>
+<p>PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">7</a>) Redis INFO can report memory and replication statistics. (<a href="https://redis.io/docs/latest/commands/info/">8</a>)</p>
 <h2 id="8-troubleshooting">8. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -227,36 +230,34 @@ class MetricSource(ABC):
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/abc.html">3</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">13</a></p>
+</div><p>Exception is the base class for most application errors. (<a href="https://docs.python.org/3.12/library/exceptions.html">9</a>)</p>
 <h2 id="9-production-runbooks">9. Production runbooks</h2>
 <p><strong>Plugin incident:</strong> disable unreviewed adapter, capture sanitized error, verify registry and package provenance, restore approved implementation.</p>
 <p><strong>Misclassification:</strong> verify units, thresholds, metric freshness and boundary conditions; reproduce with synthetic tests before change.</p>
 <p><strong>Partial report risk:</strong> validate all entries and construct the complete result before calling a sink. For real sinks, use transactional or atomic publication where available.</p>
 <p><strong>Release and rollback:</strong> test contract and integration behavior, review least privilege, pin versions, stage deployment, monitor error rates and retain rollback artifact.</p>
-<p>Sources <a href="https://docs.python.org/3.12/tutorial/errors.html">7</a></p>
 <h2 id="10-hands-on-lab-and-acceptance">10. Hands-on lab and acceptance</h2>
 <p><a href="labs/035-composable-sre-dbre-health-service-lab.html">Chapter 035 — Composable SRE/DBRE Health Service Lab</a> contains complete source, CLI, synthetic fixtures, <strong>32 unit tests</strong>, failure injection and acceptance criteria.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">14</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/classes.html">Classes</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/abc.html">abc — Abstract Base Classes</a></li>
 <li>Python typing — <a href="https://typing.python.org/en/latest/spec/protocol.html">Protocols</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/classes.html">Classes</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/">Liveness, Readiness, and Startup Probes</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Redis — <a href="https://redis.io/docs/latest/commands/info/">INFO</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="10">
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/typing.html">typing — Support for type hints</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/contextlib.html">contextlib — Utilities for with-statement contexts</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/errors.html">Errors and Exceptions</a></li>
 <li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
-<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
-<li>Redis — <a href="https://redis.io/docs/latest/commands/info/">INFO</a></li>
-<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/">Liveness, Readiness, and Startup Probes</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="15">
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/copy.html">copy — Shallow and deep copy operations</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
@@ -269,4 +270,4 @@ class MetricSource(ABC):
 <hr>
 <p><a href="034-polymorphism-duck-typing-protocol-based-design.html">Previous · 034</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="036-dataclasses-properties-python-object-models.html">Next · 036</a></p>
 </article></main><aside aria-label="Page navigation"><a href="035-abstract-base-classes-interfaces-composition-patterns.html">Chapter overview</a><a href="labs/035-composable-sre-dbre-health-service-lab.html">Open the lab</a><a href="034-polymorphism-duck-typing-protocol-based-design.html">← Chapter 034</a><a href="036-dataclasses-properties-python-object-models.html">Chapter 036 →</a><details open><summary>On this page</summary><a href="#compose-a-report">Compose a report</a><a href="#give-a-library-a-loan-policy">Give a library a loan policy</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-interfaces-matter-in-sre-and-dbre">1. Why interfaces matter in SRE and DBRE</a><a href="#2-interfaces-versus-structural-protocols">2. Interfaces versus structural protocols</a><a href="#3-composition-over-inheritance">3. Composition over inheritance</a><a href="#4-strategy-and-adapter-patterns">4. Strategy and adapter patterns</a><a href="#5-safety-contracts">5. Safety contracts</a><a href="#6-resource-ownership-and-failure-behavior">6. Resource ownership and failure behavior</a><a href="#7-sre-dbre-architecture-examples">7. SRE/DBRE architecture examples</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-hands-on-lab-and-acceptance">10. Hands-on lab and acceptance</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/04-object-oriented-programming/035-abstract-base-classes-interfaces-composition-patterns.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/04-object-oriented-programming/035-abstract-base-classes-interfaces-composition-patterns.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

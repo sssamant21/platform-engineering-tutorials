@@ -9,10 +9,11 @@ with unittest.TestCase().assertLogs("reader", level="WARNING") as captured:
 print(captured.records[0].getMessage())
 </code></pre>
 <p>Expected output is <code>empty book</code>.</p>
-<p>Check the severity as well as the message. (<a href="https://docs.python.org/3.12/library/unittest.html">1</a>, <a href="https://docs.python.org/3.12/library/logging.html">2</a>)</p>
+<p>Check the severity as well as the message.</p>
+<p>The assertLogs context captures matching log records at or above its configured level. (<a href="https://docs.python.org/3.12/library/unittest.html">1</a>) Repeated getLogger calls with the same name return the same logger. (<a href="https://docs.python.org/3.12/library/logging.html">2</a>)</p>
 <h2 id="test-a-useful-log-message">Test a useful log message</h2>
 <p>A warning should explain an empty list without including the reader’s name or titles. Capture the record and check its level and wording.</p>
-<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>. (<a href="https://docs.pytest.org/en/stable/how-to/logging.html">3</a>)</p>
+<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>.</p>
 <pre tabindex="0"><code class="language-python">import logging
 
 def check(books):
@@ -25,6 +26,7 @@ def test_empty_list(caplog):
     assert ("club", logging.WARNING, "No titles") in caplog.record_tuples
 </code></pre>
 <p>Expect one pass. Replace the empty list with a title. The warning disappears. Write a separate test for that case using <code>assert not caplog.records</code> in an isolated test. Avoid matching timestamps or console colors.</p>
+<p>The caplog fixture captures log records. (<a href="https://docs.pytest.org/en/stable/how-to/logging.html">3</a>)</p>
 <p><a href="https://docs.pytest.org/en/stable/how-to/logging.html">Reference for this lesson</a> · <a href="reading-goal/index.html">Reading goal project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="068-python-static-analysis-linting-code-quality-automation.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -32,24 +34,22 @@ def test_empty_list(caplog):
 <h2 id="learning-objectives">Learning objectives</h2>
 <p>Design secure structured JSON logs, logging handlers and propagation policies; carry correlation and trace context across async tasks and threads; prevent sensitive-data leaks; validate metric label cardinality and span semantics; and test SRE/DBRE observability end to end.</p>
 <h2 id="1-the-three-observability-signals">1. The three observability signals</h2>
-<p>Logs are discrete events; metrics are aggregated measurements and alert inputs; traces represent a request's operation sequence and duration. They complement each other: a critical Kafka consumer-lag alert should link to a request correlation ID, an error log, and a trace when available. This chapter implements <strong>local test doubles</strong>, not an OpenTelemetry exporter or production telemetry backend. (<a href="https://docs.python.org/3.12/library/logging.html">2</a>, <a href="https://opentelemetry.io/docs/specs/otel/trace/api/">4</a>)</p>
+<p>Logs are discrete events; metrics are aggregated measurements and alert inputs; traces represent a request's operation sequence and duration. They complement each other: a critical Kafka consumer-lag alert should link to a request correlation ID, an error log, and a trace when available. This chapter implements <strong>local test doubles</strong>, not an OpenTelemetry exporter or production telemetry backend.</p>
 <h2 id="2-structured-json-logging">2. Structured JSON logging</h2>
 <p>Python's <code>logging</code> provides loggers, levels, filters, formatters and handlers. Use a single JSON object per line, consistent event names, UTC timestamps, stable severity and a small set of validated fields. Emit event codes rather than arbitrary exception text or untrusted payloads. The lab deliberately does <strong>not</strong> call <code>record.getMessage()</code>, because interpolated arguments can leak secrets.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">2</a>, <a href="https://docs.python.org/3.12/library/json.html">5</a></p>
 <h3>Logger propagation and handlers</h3>
 <p>A named logger normally propagates to its ancestors. Adding handlers to both the child and root can duplicate events. The lab creates a fresh non-propagating logger with one <code>StreamHandler</code>. In production, configure handlers centrally, prevent double emission, and use a <code>QueueHandler</code>/<code>QueueListener</code> for high-volume or latency-sensitive logging. Never share mutable handler state across tests.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">2</a>, <a href="https://docs.python.org/3.12/library/logging.handlers.html">6</a></p>
+<p>QueueHandler sends log records to a queue. (<a href="https://docs.python.org/3.12/library/logging.handlers.html">4</a>) A stream handler writes log records to a stream. (<a href="https://docs.python.org/3.12/library/logging.html">2</a>)</p>
 <h2 id="3-redaction-and-data-minimization">3. Redaction and data minimization</h2>
-<p>Do not log credentials, bearer tokens, cookies, SQL bind values, customer payloads or arbitrary exception messages. A key-name scrubber is defense-in-depth, <strong>not</strong> a complete secret detector. The safe approach is an allowlist of fields and event codes. Avoid logging raw request headers or free text; verify redaction with known canary secrets. Limit record sizes and retain logs only according to approved policies. (<a href="https://docs.python.org/3.12/library/logging.html">2</a>, <a href="https://docs.python.org/3.12/library/json.html">5</a>)</p>
+<p>Do not log credentials, bearer tokens, cookies, SQL bind values, customer payloads or arbitrary exception messages. A key-name scrubber is defense-in-depth, <strong>not</strong> a complete secret detector. The safe approach is an allowlist of fields and event codes. Avoid logging raw request headers or free text; verify redaction with known canary secrets. Limit record sizes and retain logs only according to approved policies.</p>
 <h2 id="4-correlation-ids-and-context-propagation">4. Correlation IDs and context propagation</h2>
 <p><code>contextvars.ContextVar</code> supports request-scoped state across asynchronous tasks. Use <code>set()</code> tokens and <code>reset()</code> in <code>finally</code> to prevent context leaks. Context propagates to tasks created with <code>asyncio.create_task</code>, but <strong>does not automatically propagate to arbitrary executor threads</strong>: use <code>contextvars.copy_context().run</code> explicitly. <code>asyncio.to_thread</code> copies the current context for you. Trace IDs are 32 lowercase hex digits and span IDs 16 lowercase hex digits in the synthetic lab. Both must be nonzero. Use synthetic IDs only. A valid format cannot guarantee that an identifier contains no confidential data.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/contextvars.html">7</a>, <a href="https://docs.python.org/3.12/library/asyncio-task.html">8</a>, <a href="https://opentelemetry.io/docs/specs/otel/trace/api/">4</a></p>
+<p>The create_task function schedules a coroutine to run as a task. (<a href="https://docs.python.org/3.12/library/asyncio-task.html">5</a>) ContextVar stores a value for the current context. (<a href="https://docs.python.org/3.12/library/contextvars.html">6</a>)</p>
 <h2 id="5-metrics-engineering">5. Metrics engineering</h2>
 <p>The lab's in-memory <code>Metrics</code> records event counts and processing duration in nanoseconds. Production metrics should use counters, histograms and bounded label sets. Never label metrics with request IDs, user IDs or unbounded paths: this causes time-series cardinality explosions. Define stable units, exemplars where supported, recording rules and SLO-aligned alert thresholds.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/time.html">9</a>, <a href="https://opentelemetry.io/docs/specs/otel/trace/api/">4</a></p>
 <h2 id="6-trace-and-span-testing">6. Trace and span testing</h2>
 <p>A trace identifies a request; a span represents an operation. Tests should check trace/span identity, parent-child semantics when modeled, status and nonnegative duration. The lab emits a single synthetic <code>telemetry.process</code> span per request with a deterministic injected clock. This is not a full distributed tracing implementation. Production instrumentation should use an approved OpenTelemetry SDK and secure exporters, including sampling and collector backpressure controls.</p>
-<p>Sources <a href="https://opentelemetry.io/docs/specs/otel/trace/api/">4</a> · Product documentation <a href="https://opentelemetry.io/docs/collector/">10</a></p>
+<p>An OpenTelemetry Collector pipeline receives, processes and exports telemetry. (<a href="https://opentelemetry.io/docs/collector/">7</a>) The tracing API defines how to create and end spans. (<a href="https://opentelemetry.io/docs/specs/otel/trace/api/">8</a>)</p>
 <h2 id="7-sre-dbre-architecture">7. SRE/DBRE architecture</h2>
 <pre tabindex="0"><code class="language-text">synthetic PostgreSQL / Elasticsearch / Kafka readings
    -&gt; strict validation -&gt; severity classification
@@ -90,9 +90,10 @@ def test_empty_list(caplog):
 </tbody>
 </table>
 </div><p>Thresholds are synthetic and must not be mistaken for production SLOs.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">2</a>, <a href="https://opentelemetry.io/docs/specs/otel/trace/api/">4</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">11</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">12</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">13</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">9</a>) PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">10</a>)</p>
+<p>Additional replicas may increase search throughput depending on available resources. (<a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">11</a>)</p>
 <h2 id="8-production-reliability-and-failure-modes">8. Production reliability and failure modes</h2>
-<p>Logging must not block critical operations indefinitely; design queue bounds, drop accounting and failure handling. Ensure instrumentation errors do not silently corrupt business outcomes. Use UTC timestamps and monotonic clocks for elapsed time. Sample verbose events; keep audit logs reliable and appropriately access-controlled. Track dropped telemetry, collector saturation, exporter errors and log ingestion lag. (<a href="https://docs.python.org/3.12/library/logging.handlers.html">6</a>, <a href="https://docs.python.org/3.12/library/logging.html#logging.Handler.handleError">14</a>)</p>
+<p>Logging must not block critical operations indefinitely; design queue bounds, drop accounting and failure handling. Ensure instrumentation errors do not silently corrupt business outcomes. Use UTC timestamps and monotonic clocks for elapsed time. Sample verbose events; keep audit logs reliable and appropriately access-controlled. Track dropped telemetry, collector saturation, exporter errors and log ingestion lag.</p>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr>
@@ -144,41 +145,40 @@ def test_empty_list(caplog):
 </tr>
 </tbody>
 </table>
-</div><h2 id="9-production-runbooks">9. Production runbooks</h2>
+</div><p>RotatingFileHandler can rotate log files based on size. (<a href="https://docs.python.org/3.12/library/logging.handlers.html">4</a>)</p>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
 <p><strong>Log duplication incident:</strong> compare handler trees and propagation, apply centralized configuration, validate counts.</p>
 <p><strong>Sensitive log exposure:</strong> restrict access immediately, identify affected sinks, rotate exposed credentials, apply retention policy and audit disclosure.</p>
 <p><strong>Missing correlation:</strong> inspect context boundaries, executor transitions and middleware, add propagation tests.</p>
 <p><strong>Metric cardinality spike:</strong> identify new labels, block unbounded dimensions, apply recording/retention remediation and verify dashboard costs.</p>
 <p><strong>Trace loss:</strong> inspect sampling, queue saturation, collector health and exporter credentials, restore last stable config.</p>
 <p><strong>Rollback:</strong> restore known-good instrumentation, rerun tests, verify alerts and record change approval.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">2</a>, <a href="https://opentelemetry.io/docs/specs/otel/trace/api/">4</a></p>
 <h2 id="10-lab-and-assessment">10. Lab and assessment</h2>
 <p><a href="labs/067-structured-logging-observability-sre-dbre-lab.html">Chapter 067 — Structured Logging and Observability SRE/DBRE Lab</a> includes complete Python code, automated tests, failure injection, production runbooks and a 100-point assessment.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">1</a>, <a href="https://docs.python.org/3.12/library/logging.html">2</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
 <li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/logging.html">How to manage logging</a></li>
-<li>OpenTelemetry — <a href="https://opentelemetry.io/docs/specs/otel/trace/api/">Tracing API</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.handlers.html">logging.handlers — Logging handlers</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/contextvars.html">contextvars — Context Variables</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-task.html">Coroutines and Tasks</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/contextvars.html">contextvars — Context Variables</a></li>
 <li>OpenTelemetry — <a href="https://opentelemetry.io/docs/collector/">Collector</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>OpenTelemetry — <a href="https://opentelemetry.io/docs/specs/otel/trace/api/">Tracing API</a></li>
 <li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html#logging.Handler.handleError">logging — Logging facility for Python · logging.Handler.handleError</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="15">
+<ol start="12">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html#logging.Handler.handleError">logging — Logging facility for Python · logging.Handler.handleError</a></li>
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
 </ol>
 <hr>
 <p><a href="066-python-debugging-profiling-diagnostics.html">Previous · 066</a> · <a href="../index.html#part-7">Part 7 directory</a> · <a href="068-python-static-analysis-linting-code-quality-automation.html">Next · 068</a></p>
 </article></main><aside aria-label="Page navigation"><a href="067-python-logging-structured-diagnostics-observability-testing.html">Chapter overview</a><a href="labs/067-structured-logging-observability-sre-dbre-lab.html">Open the lab</a><a href="066-python-debugging-profiling-diagnostics.html">← Chapter 066</a><a href="068-python-static-analysis-linting-code-quality-automation.html">Chapter 068 →</a><details open><summary>On this page</summary><a href="#inspect-diagnostics">Inspect diagnostics</a><a href="#test-a-useful-log-message">Test a useful log message</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-the-three-observability-signals">1. The three observability signals</a><a href="#2-structured-json-logging">2. Structured JSON logging</a><a href="#3-redaction-and-data-minimization">3. Redaction and data minimization</a><a href="#4-correlation-ids-and-context-propagation">4. Correlation IDs and context propagation</a><a href="#5-metrics-engineering">5. Metrics engineering</a><a href="#6-trace-and-span-testing">6. Trace and span testing</a><a href="#7-sre-dbre-architecture">7. SRE/DBRE architecture</a><a href="#8-production-reliability-and-failure-modes">8. Production reliability and failure modes</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-lab-and-assessment">10. Lab and assessment</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/07-testing-debugging-code-quality/067-python-logging-structured-diagnostics-observability-testing.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/07-testing-debugging-code-quality/067-python-logging-structured-diagnostics-observability-testing.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

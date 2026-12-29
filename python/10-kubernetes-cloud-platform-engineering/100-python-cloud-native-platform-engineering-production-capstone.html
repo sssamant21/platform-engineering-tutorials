@@ -26,14 +26,14 @@ False
 <p><a href="https://docs.python.org/3.12/library/exceptions.html#TimeoutError">Python reference · TimeoutError</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="labs/100-cloud-native-platform-engineering-production-capstone-lab.html">Extended lab</a> · <a href="../11-production-security-performance/101-python-production-security-architecture-secure-coding.html">Next example</a></p>
 <p>For the optional lab, distinguish meeting a target from having budget left. Nine successes in ten meet a 90% target exactly. The remaining error budget is zero.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">1</a>, <a href="https://docs.python.org/3.12/library/functions.html">2</a></p>
+<p>TimeoutError represents an operation that exceeded a time limit. (<a href="https://docs.python.org/3.12/library/exceptions.html">1</a>) The default line ending for print is a newline. (<a href="https://docs.python.org/3.12/library/functions.html">2</a>)</p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 10 final chapter | Chapter 100/120 | Python 3.11+</strong></p>
 <p><a href="labs/100-cloud-native-platform-engineering-production-capstone-lab.html">Complete hands-on lab</a> · <a href="labs/100/index.html">Executable capstone project</a></p>
 <h2 id="learning-outcomes-and-scope">Learning outcomes and scope</h2>
-<p>Integrate Chapters 091–099 into an enterprise SRE/DevOps/DBRE operating model spanning Kubernetes, AWS, Azure and GCP. Design reliable read-only cloud inventory, GitOps reconciliation, OpenTelemetry and cloud monitoring, SLO/error-budget analysis, IAM and secrets governance, capacity/FinOps, incident correlation, approval-gated remediation and reproducible runbooks. (<a href="https://sre.google/workbook/implementing-slos/">4</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">5</a>)</p>
+<p>Integrate Chapters 091–099 into an enterprise SRE/DevOps/DBRE operating model spanning Kubernetes, AWS, Azure and GCP. Design reliable read-only cloud inventory, GitOps reconciliation, OpenTelemetry and cloud monitoring, SLO/error-budget analysis, IAM and secrets governance, capacity/FinOps, incident correlation, approval-gated remediation and reproducible runbooks.</p>
 <p><strong>Execution boundary:</strong> The runnable capstone is an <strong>offline, deterministic simulation</strong>, not a live production controller. It contains no provider SDK integrations, Kubernetes API writes, secret value retrieval or cloud mutation functions. Real production adapters are an explicitly separate engineering phase.</p>
-<p>Sources <a href="https://opengitops.dev/">3</a></p>
+<p>Limit access to secrets to the identities that need them. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">3</a>) An SLO leaves an error budget for events that miss the target. (<a href="https://sre.google/workbook/implementing-slos/">4</a>)</p>
 <h2 id="architecture">Architecture</h2>
 <pre tabindex="0"><code class="language-text">AWS STS / EC2 / EKS / RDS / CloudWatch ──┐
 Azure Entra / AKS / PostgreSQL / Monitor ├─&gt; scoped collectors (design)
@@ -55,36 +55,40 @@ Kubernetes API / Argo CD / Flux ─────────┘             v
                                                |
                         immutable report; ZERO writes in published lab
 </code></pre>
-<p>Sources <a href="https://opentelemetry.io/docs/specs/semconv/resource/cloud/">6</a>, <a href="https://opengitops.dev/">3</a>, <a href="https://www.finops.org/framework/capabilities/cost-allocation/">7</a> · Product documentation <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">8</a></p>
+<p>PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">5</a>)</p>
 <h2 id="1-inventory-and-cloud-identity">1. Inventory and cloud identity</h2>
 <p>AWS boto3 STS <code>GetCallerIdentity</code>, EC2/RDS/EKS read-only paginators; Azure <code>azure-identity</code> and management clients scoped by tenant/subscription/resource group; GCP ADC and Compute/GKE/Cloud SQL read-only SDKs scoped by project/zone. Kubernetes Python client lists workloads with explicit cluster context and namespace. <strong>These SDK integrations are architectural exercises, not executable code in the published simulator.</strong></p>
-<p>Use a composite identity of provider, scope and native ID; preserve original resource IDs, audit provenance and collection completeness. A partial inventory must never imply a resource was deleted. Bound pages/items, deadlines and retries; retry transient 429/5xx with jitter and respect Retry-After, not authorization failures. (<a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html">9</a>, <a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/manage-resources-rest">10</a>, <a href="https://cloud.google.com/apis/design/resource_names">11</a>)</p>
-<p>Sources <a href="https://opentelemetry.io/docs/specs/semconv/resource/cloud/">6</a> · Product documentation <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html">12</a></p>
+<p>Use a composite identity of provider, scope and native ID; preserve original resource IDs, audit provenance and collection completeness. A partial inventory must never imply a resource was deleted. Bound pages/items, deadlines and retries; retry transient 429/5xx with jitter and respect Retry-After, not authorization failures.</p>
+<p>The cloud.provider attribute names the cloud provider. (<a href="https://opentelemetry.io/docs/specs/semconv/resource/cloud/">6</a>)</p>
 <h2 id="2-kubernetes-and-gitops-reconciliation">2. Kubernetes and GitOps reconciliation</h2>
-<p>Represent desired Git revision and observed workload revision. Argo CD can detect differences without automatically applying them. Review automated sync and self-heal settings. Flux Kustomizations reconcile on their configured interval unless suspended. Detect drift, health degradation, failed syncs, unhealthy Pods, readiness failures, insufficient PDBs and rollback constraints. Use immutable image digests, change ownership, promotion gates and staged canaries. (<a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">14</a>)</p>
+<p>Represent desired Git revision and observed workload revision. Argo CD can detect differences without automatically applying them. Review automated sync and self-heal settings. Flux Kustomizations reconcile on their configured interval unless suspended. Detect drift, health degradation, failed syncs, unhealthy Pods, readiness failures, insufficient PDBs and rollback constraints. Use immutable image digests, change ownership, promotion gates and staged canaries.</p>
 <p><strong>Do not blindly auto-revert drift:</strong> production emergencies and uncommitted hotfixes require human reconciliation. The offline lab compares two revision strings and raises a finding; it does not connect to Argo CD, Flux or Kubernetes.</p>
-<p>Sources <a href="https://kubernetes.io/docs/concepts/architecture/controller/">13</a>, <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">15</a>, <a href="https://fluxcd.io/flux/components/helm/helmreleases/">16</a></p>
+<p>Kubernetes controllers reconcile observed state with desired state. (<a href="https://kubernetes.io/docs/concepts/architecture/controller/">7</a>) Automated sync can prune resources removed from Git when pruning is enabled. (<a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">8</a>)</p>
+<p>Flux Kustomization objects specify resources to reconcile. (<a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">9</a>) Flux reconciles a HelmRelease with its desired release state. (<a href="https://fluxcd.io/flux/components/helm/helmreleases/">10</a>)</p>
 <h2 id="3-observability-opentelemetry-and-slos">3. Observability, OpenTelemetry and SLOs</h2>
-<p>AWS CloudWatch, Azure Monitor and Google Cloud Monitoring expose different dimensions, time grains and quotas. Normalize metric semantics, validate freshness and preserve source evidence. Use OpenTelemetry traces to correlate dependencies; a shared timestamp or service name is <strong>not proof of causality</strong>. (<a href="https://opentelemetry.io/docs/specs/otel/trace/api/">18</a>)</p>
+<p>AWS CloudWatch, Azure Monitor and Google Cloud Monitoring expose different dimensions, time grains and quotas. Normalize metric semantics, validate freshness and preserve source evidence. Use OpenTelemetry traces to correlate dependencies; a shared timestamp or service name is <strong>not proof of causality</strong>.</p>
 <p>For request availability, <code>SLI = (total−bad)/total</code>. For target <code>T</code>, budget events <code>= total × (1−T)</code>. A measured-window consumption ratio <code>= bad/budget</code>. Production SLO paging should use multi-window burn-rate thresholds and appropriate minimum traffic, not only a single-window consumption ratio. Treat missing data as unknown, not zero or healthy.</p>
 <p>For this exercise, use disjoint traffic for one service and one objective. Supply one aggregate per provider, scope, service and interval end. Identical replays count once and contradictory counts are rejected. The three sample feeds have 26 failures in 30,000 requests. At 99.9% that allows 30 failures and consumes about 86.7% of this window’s budget. A positive failure count creates an investigation candidate even when the SLO passes. Real paging needs a separate policy.</p>
-<p>Sources <a href="https://sre.google/workbook/implementing-slos/">4</a>, <a href="https://sre.google/workbook/alerting-on-slos/">17</a>, <a href="https://docs.python.org/3.12/library/decimal.html">19</a> · Product documentation <a href="https://opentelemetry.io/docs/concepts/signals/traces/">20</a></p>
+<p>Multiple alert windows can help detect both fast and slow budget consumption. (<a href="https://sre.google/workbook/alerting-on-slos/">11</a>)</p>
 <h2 id="4-incident-automation-and-deduplication">4. Incident automation and deduplication</h2>
-<p>Normalize provider, scope, service and time. Deduplicate exact repeated signals and group service/time buckets to propose incident clusters. Preserve tenant/environment, trace IDs and source alerts in production. Correlate with deployment timeline, database latency, storage throughput and application SLIs before attributing root cause. (<a href="https://sre.google/sre-book/managing-incidents/">21</a>)</p>
+<p>Normalize provider, scope, service and time. Deduplicate exact repeated signals and group service/time buckets to propose incident clusters. Preserve tenant/environment, trace IDs and source alerts in production. Correlate with deployment timeline, database latency, storage throughput and application SLIs before attributing root cause.</p>
 <p>Examples: RDS PostgreSQL connection exhaustion; Azure AKS Pod scheduling failure; GCP Cloud SQL disk saturation; Elasticsearch shard/merge pressure; cross-cloud API latency and Kafka backlog. Always establish impact and blast radius before action. ()</p>
-<p>Sources <a href="https://prometheus.io/docs/alerting/latest/alertmanager/">22</a> · Product documentation <a href="https://kafka.apache.org/41/design/design/">23</a></p>
+<p>An incident commander coordinates the response. (<a href="https://sre.google/sre-book/managing-incidents/">12</a>)</p>
 <h2 id="5-iam-secrets-and-compliance">5. IAM, secrets and compliance</h2>
-<p>Prefer AWS IAM roles, Azure managed identities, GCP Workload Identity Federation and Kubernetes workload identities over static keys. Review RBAC and policy scopes. Never log credentials or fetch secret payloads merely to assess compliance. Enforce production ownership, audit logging, credential age and reviewed rotation policy. Kubernetes Secret base64 encoding is not encryption. (<a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">24</a>, <a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">25</a>, <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">26</a>)</p>
+<p>Prefer AWS IAM roles, Azure managed identities, GCP Workload Identity Federation and Kubernetes workload identities over static keys. Review RBAC and policy scopes. Never log credentials or fetch secret payloads merely to assess compliance. Enforce production ownership, audit logging, credential age and reviewed rotation policy. Kubernetes Secret base64 encoding is not encryption.</p>
 <p>A real rotation requires staged issuance, consumer validation, overlapping credentials when supported, version-aware rollback, application connection pool refresh and post-rotation monitoring. The simulator reports metadata-only policy findings.</p>
-<p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">5</a>, <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">27</a> · Product documentation <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">28</a></p>
+<p>AKS workload identity uses federation to access Azure resources. (<a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">13</a>) Workload Identity Federation lets GKE workloads access Google Cloud services. (<a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">14</a>)</p>
+<p>Kubernetes recommends encryption at rest for Secrets. (<a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">15</a>) Secret management includes rotation and access control. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">3</a>)</p>
+<p>AWS recommends temporary credentials and least privilege. (<a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">16</a>) IRSA associates an IAM role with a Kubernetes service account. (<a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">17</a>)</p>
 <h2 id="6-capacity-and-finops">6. Capacity and FinOps</h2>
 <p>Review CPU, memory, storage headroom, IOPS, throughput, quota, HA/replica headroom, backup retention and workload growth. For DBRE, differentiate query latency from storage saturation and account for large Elasticsearch shards, PostgreSQL WAL/replication lag and MongoDB cache behavior. ()</p>
 <p>The lab sums <strong>synthetic</strong> monthly cost estimates; it does not query AWS CUR/Cost Explorer, Azure Cost Management or GCP Billing Export. Production rightsizing requires billing reconciliation, reserved/committed discounts, egress, backups, observability charges and SLO evidence.</p>
-<p>Sources <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/ce-what-is.html">29</a>, <a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/quick-acm-cost-analysis">30</a>, <a href="https://cloud.google.com/billing/docs/how-to/export-data-bigquery">31</a>, <a href="https://www.finops.org/framework/capabilities/cost-allocation/">7</a> · Product documentation <a href="https://www.mongodb.com/docs/manual/reference/command/serverStatus/">32</a></p>
+<p>Cost Explorer reports cost and usage over time. (<a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/ce-what-is.html">18</a>) Cloud Billing can export billing data to BigQuery. (<a href="https://cloud.google.com/billing/docs/how-to/export-data-bigquery">19</a>)</p>
+<p>Cost Analysis can group and filter Azure spending. (<a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/quick-acm-cost-analysis">20</a>)</p>
 <h2 id="7-approval-idempotency-safety-and-audit">7. Approval, idempotency, safety and audit</h2>
 <p>Separate <code>observe → propose → approve → execute → verify → rollback</code>. The published simulator implements <strong>observe/propose</strong> and a simulated approval gate only. A SHA-256 plan fingerprint binds provider, scope, resource, action, ticket and expected revision; it is not an authenticated signature. Require independent approver, expiry, reviewed rollback and blast-radius constraints. Even if <code>dry_run=False</code> and simulated approval succeeds, the lab returns zero writes.</p>
 <p>Production integration must add authenticated approvals, scoped write adapters, leader election/leases, conflict detection, audit retention, bounded retry, idempotency keys, verification, rollback and security review.</p>
-<p>Sources <a href="https://sre.google/sre-book/managing-incidents/">21</a>, <a href="https://sre.google/sre-book/automation-at-google/">33</a>, <a href="https://docs.python.org/3.12/library/hashlib.html">34</a></p>
+<p>hashlib provides SHA-256 digests. (<a href="https://docs.python.org/3.12/library/hashlib.html">21</a>)</p>
 <h2 id="8-production-incident-scenarios">8. Production incident scenarios</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -160,63 +164,61 @@ Kubernetes API / Argo CD / Flux ─────────┘             v
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://sre.google/sre-book/managing-incidents/">21</a>, <a href="https://sre.google/workbook/incident-response/">35</a>, <a href="https://sre.google/workbook/alerting-on-slos/">17</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/size-shards">36</a>, <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">37</a></p>
-<h2 id="9-operational-runbooks">9. Operational runbooks</h2>
+</div><h2 id="9-operational-runbooks">9. Operational runbooks</h2>
 <p><strong>Collector outage:</strong> validate scope, IAM/RBAC, quota, API latency, clock skew, pagination and completeness. Keep last good snapshot with freshness metadata.</p>
 <p><strong>GitOps deployment failure:</strong> check desired revision, controller sync, rollout health, probes, PDBs, canary SLO and rollback feasibility.</p>
-<p><strong>SLO/incident response:</strong> establish customer impact, telemetry completeness, trace/deployment context and escalation. Document uncertain causality. (<a href="https://sre.google/sre-book/managing-incidents/">21</a>)</p>
+<p><strong>SLO/incident response:</strong> establish customer impact, telemetry completeness, trace/deployment context and escalation. Document uncertain causality.</p>
 <p><strong>DBRE saturation:</strong> review disk latency, IOPS, connections, locks, replica lag, shard pressure, backups and RPO/RTO before failover or scaling.</p>
-<p><strong>Secrets incident:</strong> contain, audit, identify consumers, rotate with staged validation and rollback; never print values. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">5</a>)</p>
+<p><strong>Secrets incident:</strong> contain, audit, identify consumers, rotate with staged validation and rollback; never print values.</p>
 <p><strong>Cost/capacity:</strong> compare provider billing exports, demand, headroom, discounts and service SLO before rightsizing.</p>
 <p><strong>Approval failure:</strong> check plan digest, exact resource, ticket, expected revision, approver independence, expiry and rollback; no writes.</p>
-<p>Sources <a href="https://www.finops.org/framework/capabilities/cost-allocation/">7</a></p>
 <h2 id="10-capstone-deliverables-and-acceptance">10. Capstone deliverables and acceptance</h2>
 <p>The <a href="labs/100-cloud-native-platform-engineering-production-capstone-lab.html">hands-on lab</a> and <a href="labs/100/index.html">executable project</a> include a deterministic offline multi-cloud inventory, drift, SLO, incident, IAM/secrets and FinOps pipeline, <strong>55 automated tests</strong>, production simulations, runbooks and a 100-point assessment.</p>
-<p>See the <a href="../STATUS.html">validation record</a> for local test results and pending integrations. (<a href="https://docs.python.org/3.12/library/unittest.html">38</a>, <a href="https://sre.google/sre-book/automation-at-google/">33</a>)</p>
+<p>See the <a href="../STATUS.html">validation record</a> for local test results and pending integrations.</p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
-<li>OpenGitOps — <a href="https://opengitops.dev/">OpenGitOps principles</a></li>
-<li>Google SRE — <a href="https://sre.google/workbook/implementing-slos/">Google SRE - Continuous Improvement To Get Reliability</a></li>
 <li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">Secrets Management - OWASP Cheat Sheet Series</a></li>
-<li>OpenTelemetry — <a href="https://opentelemetry.io/docs/specs/semconv/resource/cloud/">Cloud</a></li>
-<li>FinOps Foundation — <a href="https://www.finops.org/framework/capabilities/cost-allocation/">Allocation FinOps Framework Capability</a></li>
+<li>Google SRE — <a href="https://sre.google/workbook/implementing-slos/">Google SRE - Continuous Improvement To Get Reliability</a></li>
 <li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html">Identify AWS resources with Amazon Resource Names (ARNs) - AWS Identity and Access Management</a></li>
-<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/manage-resources-rest">Manage resources - REST - Azure Resource Manager</a></li>
-<li>Google Cloud — <a href="https://cloud.google.com/apis/design/resource_names">AIP-122: Resource names</a></li>
-<li>AWS Boto3 — <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html">Credentials</a></li>
+<li>OpenTelemetry — <a href="https://opentelemetry.io/docs/specs/semconv/resource/cloud/">Cloud</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/architecture/controller/">Controllers</a></li>
 <li>Argo CD — <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Automated Sync Policy - Argo CD - Declarative GitOps CD for Kubernetes</a></li>
 <li>Flux — <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">Kustomization</a></li>
 <li>Flux — <a href="https://fluxcd.io/flux/components/helm/helmreleases/">Helm Releases</a></li>
 <li>Google SRE — <a href="https://sre.google/workbook/alerting-on-slos/">Google SRE - Prometheus Alerting: Turn SLOs into Alerts</a></li>
+<li>Google SRE — <a href="https://sre.google/sre-book/managing-incidents/">Google SRE - Incident Management: Key to Restore Operations</a></li>
+<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">Use a Microsoft Entra Workload ID on Azure Kubernetes Service (AKS) - Azure Kubernetes Service</a></li>
+<li>Google Cloud — <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">About Workload Identity Federation for GKE | GKE security | Google Cloud Documentation</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">Good practices for Kubernetes Secrets</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">Security best practices in IAM - AWS Identity and Access Management</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">IAM roles for service accounts - Amazon EKS</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/ce-what-is.html">Analyzing your costs and usage with AWS Cost Explorer - AWS Cost Management</a></li>
+<li>Google Cloud — <a href="https://cloud.google.com/billing/docs/how-to/export-data-bigquery">Export Cloud Billing data to BigQuery | Google Cloud Documentation</a></li>
+<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/quick-acm-cost-analysis">Quickstart - Start using Cost Analysis - Microsoft Cost Management</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="22">
+<li>OpenGitOps — <a href="https://opengitops.dev/">OpenGitOps principles</a></li>
+<li>FinOps Foundation — <a href="https://www.finops.org/framework/capabilities/cost-allocation/">Allocation FinOps Framework Capability</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html">Identify AWS resources with Amazon Resource Names (ARNs) - AWS Identity and Access Management</a></li>
+<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/manage-resources-rest">Manage resources - REST - Azure Resource Manager</a></li>
+<li>Google Cloud — <a href="https://cloud.google.com/apis/design/resource_names">AIP-122: Resource names</a></li>
+<li>AWS Boto3 — <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html">Credentials</a></li>
 <li>OpenTelemetry — <a href="https://opentelemetry.io/docs/specs/otel/trace/api/">Tracing API</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/decimal.html">decimal — Decimal fixed-point and floating-point arithmetic</a></li>
 <li>OpenTelemetry — <a href="https://opentelemetry.io/docs/concepts/signals/traces/">Traces</a></li>
-<li>Google SRE — <a href="https://sre.google/sre-book/managing-incidents/">Google SRE - Incident Management: Key to Restore Operations</a></li>
 <li>Prometheus — <a href="https://prometheus.io/docs/alerting/latest/alertmanager/">Alertmanager</a></li>
 <li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
-<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">Good practices for Kubernetes Secrets</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">IAM roles for service accounts - Amazon EKS</a></li>
-<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">Use a Microsoft Entra Workload ID on Azure Kubernetes Service (AKS) - Azure Kubernetes Service</a></li>
-<li>Google Cloud — <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">About Workload Identity Federation for GKE | GKE security | Google Cloud Documentation</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">Security best practices in IAM - AWS Identity and Access Management</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/ce-what-is.html">Analyzing your costs and usage with AWS Cost Explorer - AWS Cost Management</a></li>
-<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/quick-acm-cost-analysis">Quickstart - Start using Cost Analysis - Microsoft Cost Management</a></li>
-<li>Google Cloud — <a href="https://cloud.google.com/billing/docs/how-to/export-data-bigquery">Export Cloud Billing data to BigQuery | Google Cloud Documentation</a></li>
 <li>MongoDB — <a href="https://www.mongodb.com/docs/manual/reference/command/serverStatus/">serverStatus (database command) - Database Manual - MongoDB Docs</a></li>
 <li>Google SRE — <a href="https://sre.google/sre-book/automation-at-google/">Google SRE - Google Automation For Reliability</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
 <li>Google SRE — <a href="https://sre.google/workbook/incident-response/">Google SRE - Root Cause Analysis for Probing Incident</a></li>
 <li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/size-shards">Size your Elasticsearch shards</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Using RBAC Authorization</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="39">
 <li>Google SRE — <a href="https://sre.google/sre-book/service-level-objectives/">Google SRE - Defining slo: service level objective meaning</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/executionmodel.html">Execution model</a></li>
 <li>OpenTelemetry — <a href="https://opentelemetry.io/docs/concepts/signals/">Signals</a></li>
@@ -232,4 +234,4 @@ Kubernetes API / Argo CD / Flux ─────────┘             v
 <hr>
 <p><a href="099-python-cloud-platform-security-secrets-compliance-automation.html">Previous · 099</a> · <a href="../index.html#part-10">Part 10 directory</a> · <a href="../11-production-security-performance/101-python-production-security-architecture-secure-coding.html">Next · 101</a></p>
 </article></main><aside aria-label="Page navigation"><a href="100-python-cloud-native-platform-engineering-production-capstone.html">Chapter overview</a><a href="labs/100-cloud-native-platform-engineering-production-capstone-lab.html">Open the lab</a><a href="099-python-cloud-platform-security-secrets-compliance-automation.html">← Chapter 099</a><a href="../11-production-security-performance/101-python-production-security-architecture-secure-coding.html">Chapter 101 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#report-missing-stock">Report missing stock</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes-and-scope">Learning outcomes and scope</a><a href="#architecture">Architecture</a><a href="#1-inventory-and-cloud-identity">1. Inventory and cloud identity</a><a href="#2-kubernetes-and-gitops-reconciliation">2. Kubernetes and GitOps reconciliation</a><a href="#3-observability-opentelemetry-and-slos">3. Observability, OpenTelemetry and SLOs</a><a href="#4-incident-automation-and-deduplication">4. Incident automation and deduplication</a><a href="#5-iam-secrets-and-compliance">5. IAM, secrets and compliance</a><a href="#6-capacity-and-finops">6. Capacity and FinOps</a><a href="#7-approval-idempotency-safety-and-audit">7. Approval, idempotency, safety and audit</a><a href="#8-production-incident-scenarios">8. Production incident scenarios</a><a href="#9-operational-runbooks">9. Operational runbooks</a><a href="#10-capstone-deliverables-and-acceptance">10. Capstone deliverables and acceptance</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/10-kubernetes-cloud-platform-engineering/100-python-cloud-native-platform-engineering-production-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/10-kubernetes-cloud-platform-engineering/100-python-cloud-native-platform-engineering-production-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -18,7 +18,8 @@ print(propose(["a.jpg", "b.jpg"]))
 <p>Expected output</p>
 <pre tabindex="0"><code class="language-text">['trip-a.jpg', 'trip-b.jpg']
 </code></pre>
-<p><code>PurePath</code> manipulates names without reading files. Try <code>["lake/a.jpg", "park/a.jpg"]</code>. Removing both directory names creates a collision. A real rename would also need to check existing files. (<a href="https://docs.python.org/3.12/library/pathlib.html">1</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
+<p><code>PurePath</code> manipulates names without reading files. Try <code>["lake/a.jpg", "park/a.jpg"]</code>. Removing both directory names creates a collision. A real rename would also need to check existing files.</p>
+<p>Pure paths manipulate path components without accessing the filesystem. (<a href="https://docs.python.org/3.12/library/pathlib.html">1</a>) A set holds distinct hashable objects and supports membership tests. (<a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/pathlib.html">Reference for this lesson</a> · <a href="photo-plan/index.html">Photo planner</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.html">Extended lab</a> · <a href="082-python-operating-system-process-service-automation.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -30,23 +31,28 @@ print(propose(["a.jpg", "b.jpg"]))
  -&gt; policy gate / dry-run -&gt; bounded subprocess or file action
  -&gt; verify postcondition -&gt; JSON audit event -&gt; exit status
 </code></pre>
-<p>A production automation tool should expose a clear desired state, preconditions, execution budget, idempotency guarantee and rollback strategy. Prefer declarative reconciliation to ad hoc command sequences. Never silently run destructive commands. (<a href="https://sre.google/sre-book/automation-at-google/">3</a>, <a href="https://docs.github.com/en/actions/reference/security/secure-use">4</a>)</p>
+<p>A production automation tool should expose a clear desired state, preconditions, execution budget, idempotency guarantee and rollback strategy. Prefer declarative reconciliation to ad hoc command sequences. Never silently run destructive commands.</p>
+<p>Automation can make routine operations more consistent. (<a href="https://sre.google/sre-book/automation-at-google/">3</a>)</p>
 <h2 id="2-argparse-and-cli-contracts">2. argparse and CLI contracts</h2>
-<p>Use <code>ArgumentParser</code> with subcommands such as <code>plan</code>, <code>apply</code> and <code>status</code>. Document exit codes: 0 success, 2 usage/configuration error, 3 policy violation, 4 transient dependency failure, 5 operation failed. Prefer explicit <code>--apply</code> for mutation; default to dry-run. Keep stdout machine-readable and diagnostics on stderr where appropriate. Support <code>--json</code>, <code>--timeout</code>, <code>--max-attempts</code> and scoped targets; validate bounds. (<a href="https://docs.python.org/3.12/library/argparse.html">5</a>, <a href="https://docs.python.org/3.12/library/sys.html">6</a>)</p>
+<p>Use <code>ArgumentParser</code> with subcommands such as <code>plan</code>, <code>apply</code> and <code>status</code>. Document exit codes: 0 success, 2 usage/configuration error, 3 policy violation, 4 transient dependency failure, 5 operation failed. Prefer explicit <code>--apply</code> for mutation; default to dry-run. Keep stdout machine-readable and diagnostics on stderr where appropriate. Support <code>--json</code>, <code>--timeout</code>, <code>--max-attempts</code> and scoped targets; validate bounds.</p>
 <p>The lab accepts only the full <code>--apply</code> flag. By default, argparse accepts unambiguous long-option prefixes, so disable abbreviation on the parser that owns an approval flag. Exit status 3 for a missing approval is a convention of this CLI. Use a private, single-writer workspace.</p>
+<p>By default, invalid command-line arguments cause the parser to exit with status 2. (<a href="https://docs.python.org/3.12/library/argparse.html">4</a>)</p>
 <h2 id="3-subprocess-safety">3. subprocess safety</h2>
-<p>Use <code>subprocess.run(["program", "arg", ...], shell=False, check=True, timeout=...)</code> with an explicit allowlist and a controlled environment. Do not pass user input into shell strings, <code>shell=True</code>, <code>eval</code>, or <code>os.system</code>. Avoid executing untrusted binaries via <code>PATH</code>; in production use a reviewed absolute executable path. Limit stdout/stderr capture and redact secrets. <code>timeout</code> terminates the direct child; process groups and descendants may need separate platform-specific cleanup. A subprocess can partially mutate state before timing out: reconcile postconditions before retry. (<a href="https://docs.python.org/3.12/library/subprocess.html">7</a>, <a href="https://docs.python.org/3.12/library/os.html">8</a>)</p>
+<p>Use <code>subprocess.run(["program", "arg", ...], shell=False, check=True, timeout=...)</code> with an explicit allowlist and a controlled environment. Do not pass user input into shell strings, <code>shell=True</code>, <code>eval</code>, or <code>os.system</code>. Avoid executing untrusted binaries via <code>PATH</code>; in production use a reviewed absolute executable path. Limit stdout/stderr capture and redact secrets. <code>timeout</code> terminates the direct child; process groups and descendants may need separate platform-specific cleanup. A subprocess can partially mutate state before timing out: reconcile postconditions before retry.</p>
+<p>The default subprocess invocation avoids an implicit shell. (<a href="https://docs.python.org/3.12/library/subprocess.html">5</a>)</p>
 <h2 id="4-configuration-and-secrets">4. Configuration and secrets</h2>
-<p>Use defaults, a validated configuration file and explicit CLI overrides. Do not assume environment variables are safe: they may leak through diagnostics or process inspection. Use secret providers for credentials, least privilege and approved token rotation. Treat JSON/YAML input as untrusted and enforce schema, path constraints, maximum file size and no implicit code execution. (<a href="https://docs.python.org/3.12/library/json.html">9</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">10</a>)</p>
+<p>Use defaults, a validated configuration file and explicit CLI overrides. Do not assume environment variables are safe: they may leak through diagnostics or process inspection. Use secret providers for credentials, least privilege and approved token rotation. Treat JSON/YAML input as untrusted and enforce schema, path constraints, maximum file size and no implicit code execution.</p>
+<p>Secret management includes rotation and access control. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">6</a>)</p>
 <h2 id="5-idempotency-and-change-control">5. Idempotency and change control</h2>
 <p>A safe automation function computes a desired state, compares current state, generates a plan, and applies only necessary changes. The lab creates a marker file using atomic replace and a content hash; repeated apply is a no-op. File-level idempotency does not imply concurrent-writer safety: use locks, version checks or distributed coordination when multiple runners may operate on the same resource. Plan/apply drift should be checked immediately before mutation.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/os.html">8</a>, <a href="https://docs.python.org/3.12/library/tempfile.html">11</a>, <a href="https://docs.python.org/3.12/library/hashlib.html">12</a></p>
+<p>A successful replace operation is atomic, but crossing filesystems can fail. (<a href="https://docs.python.org/3.12/library/os.html">7</a>)</p>
 <h2 id="6-dry-run-semantics">6. Dry-run semantics</h2>
-<p>Dry-run must not modify managed state. It may perform bounded read-only checks and produce a deterministic plan. Separate a preview from a real write path; do not call mutating APIs in plan mode. Explicit approval and a confirmation token may be required for production resources. (<a href="https://docs.python.org/3.12/library/argparse.html">5</a>, <a href="https://sre.google/sre-book/automation-at-google/">3</a>)</p>
+<p>Dry-run must not modify managed state. It may perform bounded read-only checks and produce a deterministic plan. Separate a preview from a real write path; do not call mutating APIs in plan mode. Explicit approval and a confirmation token may be required for production resources.</p>
 <h2 id="7-structured-logging-and-observability">7. Structured logging and observability</h2>
-<p>Emit JSON events with timestamp, operation, target alias, outcome, duration, attempt count and correlation ID. Redact tokens, credentials, PII and command arguments. Metrics: success/error counts, p95 duration, retries, drift count, skipped/no-op count, and dependency latency. Propagate trace IDs across CI, API and infrastructure calls. (<a href="https://docs.python.org/3.12/library/logging.html">13</a>, <a href="https://prometheus.io/docs/practices/instrumentation/">14</a>)</p>
+<p>Emit JSON events with timestamp, operation, target alias, outcome, duration, attempt count and correlation ID. Redact tokens, credentials, PII and command arguments. Metrics: success/error counts, p95 duration, retries, drift count, skipped/no-op count, and dependency latency. Propagate trace IDs across CI, API and infrastructure calls.</p>
+<p>Log propagation can deliver records to handlers on ancestor loggers. (<a href="https://docs.python.org/3.12/library/logging.html">8</a>)</p>
 <h2 id="8-retry-and-timeout-policies">8. Retry and timeout policies</h2>
-<p>Retry only known transient conditions, using capped exponential backoff, jitter and a total deadline. A failed command can leave partial state; retry only after checking idempotency and the actual resource state. Do not retry permission failures, invalid arguments or destructive operations with ambiguous outcomes. Respect API rate limits and upstream circuit breakers. (<a href="https://docs.python.org/3.12/library/time.html">15</a>, <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html">16</a>)</p>
+<p>Retry only known transient conditions, using capped exponential backoff, jitter and a total deadline. A failed command can leave partial state; retry only after checking idempotency and the actual resource state. Do not retry permission failures, invalid arguments or destructive operations with ambiguous outcomes. Respect API rate limits and upstream circuit breakers.</p>
 <h2 id="9-production-use-cases">9. Production use cases</h2>
 <ul>
 <li>Kubernetes: verify deployment rollout and compare desired image digest; apply through reviewed GitOps changes.</li>
@@ -56,7 +62,7 @@ print(propose(["a.jpg", "b.jpg"]))
 <li>AWS/Azure: perform read-only inventory and scoped resource reconciliation with least privilege.</li>
 <li>CI/CD: publish deterministic JSON plans as approval artifacts and attach audit IDs.</li>
 </ul>
-<p>Sources <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">17</a>, <a href="https://sre.google/sre-book/automation-at-google/">3</a> · Product documentation <a href="https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html">18</a>, <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/size-shards">19</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">20</a>, <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">21</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">9</a>) Amazon MSK provides managed Apache Kafka clusters. (<a href="https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html">10</a>)</p>
 <h2 id="10-incident-simulations">10. Incident simulations</h2>
 <ol>
 <li>Shell injection payload supplied as target.</li>
@@ -80,7 +86,7 @@ print(propose(["a.jpg", "b.jpg"]))
 <li>Disk full during atomic replace.</li>
 <li>Retry storm causes downstream outage.</li>
 </ol>
-<p>Sources <a href="https://docs.python.org/3.12/library/subprocess.html">7</a>, <a href="https://docs.python.org/3.12/library/os.html">8</a>, <a href="https://sre.google/sre-book/managing-incidents/">22</a></p>
+<p>An incident commander coordinates the response. (<a href="https://sre.google/sre-book/managing-incidents/">11</a>)</p>
 <h2 id="11-troubleshooting-matrix">11. Troubleshooting matrix</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -133,49 +139,47 @@ print(propose(["a.jpg", "b.jpg"]))
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">5</a>, <a href="https://docs.python.org/3.12/library/subprocess.html">7</a>, <a href="https://docs.python.org/3.12/library/logging.html">13</a></p>
+</div><p>With check enabled, subprocess.run raises CalledProcessError for a nonzero exit. (<a href="https://docs.python.org/3.12/library/subprocess.html">5</a>)</p>
 <h2 id="12-runbooks">12. Runbooks</h2>
 <p><strong>Preflight:</strong> verify target/environment, approved scope, least-privilege identity, dry-run plan, backup and rollback path.</p>
 <p><strong>Subprocess failure:</strong> record exit code and sanitized stderr, inspect postcondition, classify transient/permanent failure and avoid blind replay.</p>
 <p><strong>Drift:</strong> compare actual/desired state, refresh plan, require new approval when scope changes.</p>
 <p><strong>Credential exposure:</strong> revoke/rotate, restrict logs and artifacts, audit access, rerun approved canary.</p>
-<p><strong>Rollback:</strong> restore previous managed state from verified backup or reapply prior desired configuration; confirm SLO and document change. (<a href="https://sre.google/sre-book/managing-incidents/">22</a>)</p>
-<p>Sources <a href="https://sre.google/sre-book/automation-at-google/">3</a></p>
+<p><strong>Rollback:</strong> restore previous managed state from verified backup or reapply prior desired configuration; confirm SLO and document change.</p>
 <h2 id="13-lab-and-assessment">13. Lab and assessment</h2>
 <p><a href="labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.html">Chapter 081 — Safe Infrastructure CLI Automation SRE/DevOps/DBRE Lab</a> includes executable <code>argparse</code> CLI, JSON config, safe subprocess execution, atomic file reconciliation, dry-run, structured logging, bounded retry, automated tests, incident drills and a 100-point assessment. No cloud or production access is required.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">5</a>, <a href="https://docs.python.org/3.12/library/unittest.html">23</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
 <li>Google SRE — <a href="https://sre.google/sre-book/automation-at-google/">Google SRE - Google Automation For Reliability</a></li>
-<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sys.html">sys — System-specific parameters and functions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/subprocess.html">subprocess — Subprocess management</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/os.html">os — Miscellaneous operating system interfaces</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 <li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">Secrets Management - OWASP Cheat Sheet Series</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/os.html">os — Miscellaneous operating system interfaces</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html">Welcome to the Amazon MSK Developer Guide - Amazon Managed Streaming for Apache Kafka</a></li>
+<li>Google SRE — <a href="https://sre.google/sre-book/managing-incidents/">Google SRE - Incident Management: Key to Restore Operations</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="12">
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sys.html">sys — System-specific parameters and functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/tempfile.html">tempfile — Generate temporary files and directories</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
 <li>Prometheus — <a href="https://prometheus.io/docs/practices/instrumentation/">Instrumentation</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
 <li>AWS Boto3 — <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html">Retries</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a></li>
-<li>AWS — <a href="https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html">Welcome to the Amazon MSK Developer Guide - Amazon Managed Streaming for Apache Kafka</a></li>
 <li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/size-shards">Size your Elasticsearch shards</a></li>
-<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
 <li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">Continuous Archiving and Point-in-Time Recovery (PITR)</a></li>
-<li>Google SRE — <a href="https://sre.google/sre-book/managing-incidents/">Google SRE - Incident Management: Key to Restore Operations</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="24">
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
 </ol>
 <hr>
 <p><a href="../08-apis-networking-databases/080-python-apis-networking-databases-production-integration-capstone.html">Previous · 080</a> · <a href="../index.html#part-9">Part 9 directory</a> · <a href="082-python-operating-system-process-service-automation.html">Next · 082</a></p>
 </article></main><aside aria-label="Page navigation"><a href="081-python-infrastructure-automation-cli-design-operational-workflows.html">Chapter overview</a><a href="labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.html">Open the lab</a><a href="../08-apis-networking-databases/080-python-apis-networking-databases-production-integration-capstone.html">← Chapter 080</a><a href="082-python-operating-system-process-service-automation.html">Chapter 082 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#preview-a-rename">Preview a rename</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-operational-architecture">1. Operational architecture</a><a href="#2-argparse-and-cli-contracts">2. argparse and CLI contracts</a><a href="#3-subprocess-safety">3. subprocess safety</a><a href="#4-configuration-and-secrets">4. Configuration and secrets</a><a href="#5-idempotency-and-change-control">5. Idempotency and change control</a><a href="#6-dry-run-semantics">6. Dry-run semantics</a><a href="#7-structured-logging-and-observability">7. Structured logging and observability</a><a href="#8-retry-and-timeout-policies">8. Retry and timeout policies</a><a href="#9-production-use-cases">9. Production use cases</a><a href="#10-incident-simulations">10. Incident simulations</a><a href="#11-troubleshooting-matrix">11. Troubleshooting matrix</a><a href="#12-runbooks">12. Runbooks</a><a href="#13-lab-and-assessment">13. Lab and assessment</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/09-devops-sre-automation/081-python-infrastructure-automation-cli-design-operational-workflows.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/09-devops-sre-automation/081-python-infrastructure-automation-cli-design-operational-workflows.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -17,7 +17,8 @@ print(diagnose("essay.odt", "unsupported"))
 <p>Expected output</p>
 <pre tabindex="0"><code class="language-text">('.odt', 'unsupported', 'Choose a different converter')
 </code></pre>
-<p>Only the extension and category appear alongside the suggested action. The function opens no file. Try an unknown category and check the fallback before considering any automatic action. (<a href="https://docs.python.org/3.12/library/pathlib.html">1</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
+<p>Only the extension and category appear alongside the suggested action. The function opens no file. Try an unknown category and check the fallback before considering any automatic action.</p>
+<p>The suffix property gives the final file extension. (<a href="https://docs.python.org/3.12/library/pathlib.html">1</a>) The get method can return a fallback for an absent dictionary key. (<a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/pathlib.html">Reference for this lesson</a> · <a href="photo-plan/index.html">Photo planner</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.html">Extended lab</a> · <a href="089-python-reliability-engineering-slo-automation-operational-readiness.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -25,7 +26,7 @@ print(diagnose("essay.odt", "unsupported"))
 <h2 id="mission-and-learning-objectives">Mission and learning objectives</h2>
 <p>Build a safety-first incident-response pipeline that collects redacted diagnostics, correlates signals, proposes a remediation, requires explicit approval, verifies preconditions, applies a narrowly allowlisted <strong>lab-only</strong> action, records a durable audit trail, and supports idempotent retries and recovery. The project uses standard-library Python and synthetic incident fixtures. No production services are changed.</p>
 <p><a href="labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.html">Hands-on lab</a> · <a href="labs/088/index.html">Standalone executable project</a>.</p>
-<p>Sources <a href="https://sre.google/sre-book/managing-incidents/">3</a>, <a href="https://sre.google/sre-book/automation-at-google/">4</a></p>
+<p>An explicit handoff keeps responsibility clear when incident command changes. (<a href="https://sre.google/sre-book/managing-incidents/">3</a>)</p>
 <h2 id="1-incident-automation-architecture">1. Incident automation architecture</h2>
 <pre tabindex="0"><code class="language-text">Alert / ticket / operator
   -&gt; validated incident ID, service, scope, severity
@@ -39,7 +40,7 @@ print(diagnose("essay.odt", "unsupported"))
   -&gt; append-only audit events + rollback/escalation
 </code></pre>
 <p><strong>Safety invariant:</strong> a diagnostic signal is never sufficient authorization to change a production system. The chapter lab's only automated action writes a marker into a sandbox directory, demonstrating the control plane without touching external systems.</p>
-<p>Sources <a href="https://sre.google/sre-book/managing-incidents/">3</a>, <a href="https://sre.google/workbook/incident-response/">5</a>, <a href="https://sre.google/sre-book/automation-at-google/">4</a></p>
+<p>Automation can make routine operations more consistent. (<a href="https://sre.google/sre-book/automation-at-google/">4</a>)</p>
 <h2 id="2-diagnostic-collection">2. Diagnostic collection</h2>
 <p>Collect the minimum evidence needed to distinguish symptom from cause: service status, time window, deployment version, saturation, error rate, dependencies, database health, and recent changes. Use timeouts and record budgets. Preserve UTC timestamps, provenance, trace/incident IDs and explicit gaps in evidence. Redact tokens, authorization headers, DSNs, private keys and sensitive patient/customer data. A redaction regex is a teaching control, not a substitute for structured allowlisting and data classification.</p>
 <p>Python tooling:</p>
@@ -49,11 +50,11 @@ print(diagnose("essay.odt", "unsupported"))
 <li><code>logging</code> or JSONL audit events for traceability; never log secret-bearing environment variables.</li>
 <li><code>psutil</code> and cloud SDKs can supply metrics, but permissions and resource budgets still apply.</li>
 </ul>
-<p>Sources <a href="https://psutil.readthedocs.io/en/latest/">6</a>, <a href="https://sre.google/sre-book/monitoring-distributed-systems/">7</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">8</a></p>
+<p>Limit access to secrets to the identities that need them. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">5</a>)</p>
 <h2 id="3-correlation-and-causality">3. Correlation and causality</h2>
-<p>Correlate by service, incident ID, time window and dependency. A spike in disk usage alongside query latency is a <strong>hypothesis</strong>, not proof of storage root cause. Compare baseline and post-change data, check whether the signal precedes the symptom, and inspect confounders. For example, Elasticsearch search latency and queue depth may rise together due to storage IOPS pressure; a separate load change may drive both. Do not automate an index deletion from that correlation. (<a href="https://sre.google/sre-book/managing-incidents/">3</a>)</p>
+<p>Correlate by service, incident ID, time window and dependency. A spike in disk usage alongside query latency is a <strong>hypothesis</strong>, not proof of storage root cause. Compare baseline and post-change data, check whether the signal precedes the symptom, and inspect confounders. For example, Elasticsearch search latency and queue depth may rise together due to storage IOPS pressure; a separate load change may drive both. Do not automate an index deletion from that correlation.</p>
 <p>A deterministic scoring function can rank candidate diagnoses. Scores are advisory; explain supporting evidence and missing data. Distinguish event correlation, root-cause hypothesis, approved remediation and verified recovery.</p>
-<p>Sources <a href="https://sre.google/sre-book/monitoring-distributed-systems/">7</a></p>
+<p>An incident commander coordinates the response. (<a href="https://sre.google/sre-book/managing-incidents/">3</a>)</p>
 <h2 id="4-policy-and-approval-gates">4. Policy and approval gates</h2>
 <p>Each candidate action requires:</p>
 <ol>
@@ -67,14 +68,12 @@ print(diagnose("essay.odt", "unsupported"))
 </ol>
 <p>Never treat an approval flag supplied by an untrusted client as authentication. The lab's <code>--approval</code> string is a <strong>simulation</strong>; production requires independently authenticated identity, separation of duties, a signed/recorded approval and an authorization service.</p>
 <p>Use an existing private sandbox with trusted parent directories and one writer. Approval must still be valid at the check, with at most one hour left. A matching digest binds the plan fields only. Anyone can supply the simulated approver name. A crash can leave an incomplete marker or a missing audit record. Stop and reconcile both before any retry.</p>
-<p>Sources <a href="https://sre.google/sre-book/managing-incidents/">3</a>, <a href="https://sre.google/sre-book/automation-at-google/">4</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">8</a></p>
 <h2 id="5-idempotency-and-durable-state">5. Idempotency and durable state</h2>
 <p>An idempotency key identifies a logical operation across retries. Persist the key and plan digest before executing; distinguish <code>planned</code>, <code>approved</code>, <code>running</code>, <code>succeeded</code>, <code>failed</code> and <code>unknown</code>. If a worker crashes after an external side effect but before recording success, a retry can duplicate the action unless the downstream system supports conditional writes or reconciliation. The lab uses exclusive marker-file creation as a local idempotent side effect; it is <strong>not</strong> a distributed exactly-once guarantee.</p>
 <p>Use SQLite/PostgreSQL with unique keys and transactional claims for a real coordinator; distributed workers need leases, fencing tokens and recovery of unknown outcomes. ()</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/os.html">9</a>, <a href="https://docs.python.org/3.12/library/hashlib.html">10</a>, <a href="https://sre.google/sre-book/automation-at-google/">4</a> · Product documentation <a href="https://docs.python.org/3.12/library/sqlite3.html">11</a></p>
 <h2 id="6-dry-run-and-change-safety">6. Dry-run and change safety</h2>
 <p>Dry-run is the default. It validates the plan and emits a redacted JSON proposal without performing remediation. An explicit <code>--apply</code> must pass an approved plan digest and a scoped approval. All actions are allowlisted; arbitrary shell commands, Kubernetes deletion, database restart, cloud mutation and credential rotation are excluded from the lab. Enforce a hard execution budget and an emergency stop.</p>
-<p>Sources <a href="https://sre.google/sre-book/managing-incidents/">3</a>, <a href="https://sre.google/sre-book/automation-at-google/">4</a></p>
+<p>OWASP recommends keeping access tokens out of logs. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">6</a>)</p>
 <h2 id="7-sre-dbre-production-scenarios">7. SRE/DBRE production scenarios</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -117,56 +116,52 @@ print(diagnose("essay.odt", "unsupported"))
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://sre.google/sre-book/monitoring-distributed-systems/">7</a>, <a href="https://sre.google/sre-book/managing-incidents/">3</a> · Product documentation <a href="https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings">12</a>, <a href="https://docs.opensearch.org/latest/api-reference/cluster-api/cluster-health/">13</a>, <a href="https://www.postgresql.org/docs/current/explicit-locking.html">14</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">15</a>, <a href="https://www.mongodb.com/docs/manual/reference/command/replSetGetStatus/">16</a>, <a href="https://docs.snowflake.com/en/sql-reference/functions/warehouse_load_history">17</a>, <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">18</a></p>
+</div><p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">7</a>) Google’s four golden signals are latency, traffic, errors and saturation. (<a href="https://sre.google/sre-book/monitoring-distributed-systems/">8</a>)</p>
 <h2 id="8-retry-and-failure-classification">8. Retry and failure classification</h2>
-<p>Retry only transient, idempotent reads or actions with verified downstream idempotency. Use capped exponential backoff with jitter and total deadlines; honor Retry-After. Do <strong>not</strong> retry authorization errors, invalid scopes, schema failures or ambiguous external side effects blindly. A timeout during apply produces <code>unknown</code> until reconciliation proves whether the action occurred. (<a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html">19</a>, <a href="https://sre.google/sre-book/managing-incidents/">3</a>)</p>
+<p>Retry only transient, idempotent reads or actions with verified downstream idempotency. Use capped exponential backoff with jitter and total deadlines; honor Retry-After. Do <strong>not</strong> retry authorization errors, invalid scopes, schema failures or ambiguous external side effects blindly. A timeout during apply produces <code>unknown</code> until reconciliation proves whether the action occurred.</p>
 <h2 id="9-audit-logging-and-security">9. Audit logging and security</h2>
-<p>Audit each state transition with UTC time, incident ID, service, action, plan digest, actor reference, result and evidence checksum. Use append-only protected storage with restricted access and retention. JSONL on a local filesystem is educational; a production audit store needs tamper evidence, durable writes, access control, central retention and reconciliation. Never include raw secrets, kubeconfigs, DSNs, patient records or token contents. (<a href="https://sre.google/sre-book/managing-incidents/">3</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">8</a>)</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">20</a></p>
+<p>Audit each state transition with UTC time, incident ID, service, action, plan digest, actor reference, result and evidence checksum. Use append-only protected storage with restricted access and retention. JSONL on a local filesystem is educational; a production audit store needs tamper evidence, durable writes, access control, central retention and reconciliation. Never include raw secrets, kubeconfigs, DSNs, patient records or token contents.</p>
 <h2 id="10-incident-simulations">10. Incident simulations</h2>
 <ol>
 <li>Invalid incident ID; 2. invalid service; 3. unauthorized action; 4. stale diagnostic; 5. conflicting evidence; 6. missing diagnostic; 7. secret-bearing evidence; 8. dry-run side-effect check; 9. missing approval; 10. approval-plan mismatch; 11. expired approval; 12. precondition drift; 13. duplicate apply; 14. concurrent apply race; 15. process crash before marker; 16. process crash after marker; 17. audit-write failure; 18. disk full; 19. path traversal; 20. tampered marker; 21. false-positive correlation; 22. dependency outage; 23. rollback failure; 24. alert storm; 25. API 429; 26. PostgreSQL failover risk; 27. Elasticsearch index-deletion risk; 28. MongoDB quorum risk; 29. Kubernetes rollout regression; 30. Snowflake cost spike.</li>
 </ol>
-<p>Sources <a href="https://sre.google/sre-book/managing-incidents/">3</a>, <a href="https://sre.google/workbook/incident-response/">5</a></p>
 <h2 id="11-troubleshooting-and-runbooks">11. Troubleshooting and runbooks</h2>
-<p><strong>Triage:</strong> establish incident commander, impact and start time; collect sanitized evidence and verify alert freshness. (<a href="https://sre.google/sre-book/managing-incidents/">3</a>)</p>
+<p><strong>Triage:</strong> establish incident commander, impact and start time; collect sanitized evidence and verify alert freshness.</p>
 <p><strong>Approval failure:</strong> stop; confirm authenticated approver, exact plan digest, scope, expiry and separation of duties. Never bypass.</p>
 <p><strong>Duplicate action:</strong> inspect idempotency record and downstream state; do not blindly re-execute.</p>
 <p><strong>Ambiguous outcome:</strong> mark unknown, reconcile state, inspect durable audit and require human escalation before retry.</p>
 <p><strong>Unexpected side effect:</strong> stop automation, isolate credentials, invoke approved rollback, verify service SLO and document RCA.</p>
 <p><strong>Database incident:</strong> preserve backups and quorum; never automate destructive cleanup or primary restart from a single metric.</p>
-<p>Sources <a href="https://sre.google/sre-book/monitoring-distributed-systems/">7</a></p>
 <h2 id="12-assessment">12. Assessment</h2>
 <p>The <a href="labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.html">lab</a> provides real Python files, a JSONL audit trail, simulated approvals, a sandbox-only idempotent action, offline tests, incident drills and a 100-point final assessment. <strong>Publication is not runtime or production certification.</strong></p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">21</a>, <a href="https://sre.google/sre-book/managing-incidents/">3</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
 <li>Google SRE — <a href="https://sre.google/sre-book/managing-incidents/">Google SRE - Incident Management: Key to Restore Operations</a></li>
 <li>Google SRE — <a href="https://sre.google/sre-book/automation-at-google/">Google SRE - Google Automation For Reliability</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">Secrets Management - OWASP Cheat Sheet Series</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging - OWASP Cheat Sheet Series</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>Google SRE — <a href="https://sre.google/sre-book/monitoring-distributed-systems/">Google SRE: SRE Responsibilities and Management Frameworks</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="9">
 <li>Google SRE — <a href="https://sre.google/workbook/incident-response/">Google SRE - Root Cause Analysis for Probing Incident</a></li>
 <li>psutil — <a href="https://psutil.readthedocs.io/en/latest/">psutil: Process and System Utilities for Python</a></li>
-<li>Google SRE — <a href="https://sre.google/sre-book/monitoring-distributed-systems/">Google SRE: SRE Responsibilities and Management Frameworks</a></li>
-<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">Secrets Management - OWASP Cheat Sheet Series</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/os.html">os — Miscellaneous operating system interfaces</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sqlite3.html">sqlite3 — DB-API 2.0 interface for SQLite databases</a></li>
 <li>Elastic — <a href="https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings">Thread pool settings</a></li>
 <li>OpenSearch — <a href="https://docs.opensearch.org/latest/api-reference/cluster-api/cluster-health/">Cluster Health API</a></li>
 <li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/explicit-locking.html">Explicit Locking</a></li>
-<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
 <li>MongoDB — <a href="https://www.mongodb.com/docs/manual/reference/command/replSetGetStatus/">replSetGetStatus (database command) - Database Manual - MongoDB Docs</a></li>
 <li>Snowflake — <a href="https://docs.snowflake.com/en/sql-reference/functions/warehouse_load_history">WAREHOUSE_LOAD_HISTORY</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a></li>
 <li>AWS Boto3 — <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html">Retries</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="22">
-<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging - OWASP Cheat Sheet Series</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
@@ -175,4 +170,4 @@ print(diagnose("essay.odt", "unsupported"))
 <hr>
 <p><a href="087-python-infrastructure-monitoring-metrics-alert-automation.html">Previous · 087</a> · <a href="../index.html#part-9">Part 9 directory</a> · <a href="089-python-reliability-engineering-slo-automation-operational-readiness.html">Next · 089</a></p>
 </article></main><aside aria-label="Page navigation"><a href="088-python-incident-response-diagnostics-automated-remediation.html">Chapter overview</a><a href="labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.html">Open the lab</a><a href="087-python-infrastructure-monitoring-metrics-alert-automation.html">← Chapter 087</a><a href="089-python-reliability-engineering-slo-automation-operational-readiness.html">Chapter 089 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#suggest-a-recovery-step">Suggest a recovery step</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#mission-and-learning-objectives">Mission and learning objectives</a><a href="#1-incident-automation-architecture">1. Incident automation architecture</a><a href="#2-diagnostic-collection">2. Diagnostic collection</a><a href="#3-correlation-and-causality">3. Correlation and causality</a><a href="#4-policy-and-approval-gates">4. Policy and approval gates</a><a href="#5-idempotency-and-durable-state">5. Idempotency and durable state</a><a href="#6-dry-run-and-change-safety">6. Dry-run and change safety</a><a href="#7-sre-dbre-production-scenarios">7. SRE/DBRE production scenarios</a><a href="#8-retry-and-failure-classification">8. Retry and failure classification</a><a href="#9-audit-logging-and-security">9. Audit logging and security</a><a href="#10-incident-simulations">10. Incident simulations</a><a href="#11-troubleshooting-and-runbooks">11. Troubleshooting and runbooks</a><a href="#12-assessment">12. Assessment</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/09-devops-sre-automation/088-python-incident-response-diagnostics-automated-remediation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/09-devops-sre-automation/088-python-incident-response-diagnostics-automated-remediation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

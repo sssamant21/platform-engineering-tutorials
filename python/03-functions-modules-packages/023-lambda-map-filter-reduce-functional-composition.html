@@ -6,7 +6,8 @@
 <pre tabindex="0"><code class="language-python">print(list(map(lambda name: name.strip(), [" Ada ", " Bo"])))
 </code></pre>
 <p>Expected output is <code>['Ada', 'Bo']</code>.</p>
-<p>map produces an iterator. Compare a list comprehension. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>)</p>
+<p>map produces an iterator. Compare a list comprehension.</p>
+<p>The map function returns an iterator that applies a callable to input items. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>)</p>
 <h2 id="clean-titles-before-counting-words">Clean titles before counting words</h2>
 <p>First remove surrounding spaces. Next drop blank titles. Finally count the words in each remaining title. A lambda is a small function written as a single expression.</p>
 <pre tabindex="0"><code class="language-python">from functools import reduce
@@ -25,8 +26,8 @@ print(sum(len(t.split()) for t in titles if t.strip()))
 </code></pre>
 <p>The list consumes the two lazy iterators so you can inspect the intermediate result. The reduction starts at zero, adds three and then one. The last line expresses the same total with sum. Try an empty list. Both totals are zero because the reduction has a starting value.</p>
 <p>For a longer sequence of transformations, give individual steps names and test them separately.</p>
+<p>The default line ending for print is a newline. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>)</p>
 <p><a href="https://docs.python.org/3.12/howto/functional.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="024-decorators-functools-reusable-operational-instrumentation.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/library/functions.html">1</a>, <a href="https://docs.python.org/3.12/howto/functional.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 03 — Functions, Modules and Packages | Python 3.10+ | 90–120 minutes</strong></p>
 <h2 id="learning-objectives">Learning objectives</h2>
@@ -40,26 +41,26 @@ converter = milliseconds_to_seconds
 assert converter(250) == 0.25
 </code></pre>
 <p>This enables separation of policy decisions from file reading, network I/O and incident response.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/expressions.html">3</a></p>
 <h2 id="2-lambda-expressions">2. Lambda expressions</h2>
 <p>A lambda creates an anonymous function limited to <strong>one expression</strong>:</p>
 <pre tabindex="0"><code class="language-python">severity_rank = lambda severity: {"info": 0, "warning": 1, "critical": 2}[severity]
 assert severity_rank("critical") == 2
 </code></pre>
 <p>Prefer <code>def</code> for reusable functions needing validation, annotations, documentation, multiple branches or debugging. Lambda closures follow the same lexical scope and late-binding rules as named functions.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/expressions.html">3</a>, <a href="https://docs.python.org/3.12/reference/executionmodel.html">4</a></p>
+<p>A lambda expression creates an anonymous function. (<a href="https://docs.python.org/3.12/reference/expressions.html">2</a>) Binding a name inside a function normally makes it local to that block. (<a href="https://docs.python.org/3.12/reference/executionmodel.html">3</a>)</p>
 <h2 id="3-map-transform-each-item">3. map: transform each item</h2>
 <pre tabindex="0"><code class="language-python">samples_ms = [100, 250, 500]
 seconds = map(lambda ms: ms / 1000, samples_ms)
 assert list(seconds) == [0.1, 0.25, 0.5]
 </code></pre>
-<p><code>map</code> is lazy in Python 3. Transformations occur during iteration, so errors may arise long after pipeline construction. Do not mistake <code>map</code> for parallel execution. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>)</p>
+<p><code>map</code> is lazy in Python 3. Transformations occur during iteration, so errors may arise long after pipeline construction. Do not mistake <code>map</code> for parallel execution.</p>
 <h2 id="4-filter-retain-matching-items">4. filter: retain matching items</h2>
 <pre tabindex="0"><code class="language-python">events = [{"latency_ms": 80}, {"latency_ms": 420}]
 slow = filter(lambda event: event["latency_ms"] &gt;= 250, events)
 assert list(slow) == [{"latency_ms": 420}]
 </code></pre>
-<p><code>filter</code> returns an iterator and does not copy the entire source. Validate events <strong>before</strong> evaluating predicates on untrusted fields. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>)</p>
+<p><code>filter</code> returns an iterator and does not copy the entire source. Validate events <strong>before</strong> evaluating predicates on untrusted fields.</p>
+<p>The filter function returns an iterator over selected items. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>)</p>
 <h2 id="5-reduce-fold-into-one-result">5. reduce: fold into one result</h2>
 <pre tabindex="0"><code class="language-python">from functools import reduce
 
@@ -68,13 +69,13 @@ assert total == 15
 </code></pre>
 <p>Always consider an explicit initializer: <code>reduce</code> without one fails on empty inputs. For sums use <code>sum()</code>, for counts use <code>Counter</code>, and for maximum use <code>max(..., default=...)</code> when clearer. Use <code>reduce</code> for genuinely custom associative or sequential accumulation, not as a readability contest.</p>
 <p>Try <code>list(map(pow, [2, 3], [4]))</code>. The result is <code>[16]</code> because processing stops at the shortest iterable. To detect unequal lengths on Python 3.12, iterate over <code>zip(bases, powers, strict=True)</code> and consume it fully. With <code>filter(None, values)</code>, every false value disappears, including zero. To keep zero, test <code>value is not None</code> explicitly. In Python 3.12 pass the starting value to <code>reduce</code> as the third positional argument. It becomes the result for empty input. Without it an empty input raises <code>TypeError</code>.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/functools.html">5</a>, <a href="https://docs.python.org/3.12/library/functions.html">1</a></p>
+<p>The default zip iterator stops at the shortest input. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>) The reduce function accumulates a result by applying a two-argument function. (<a href="https://docs.python.org/3.12/library/functools.html">4</a>)</p>
 <h2 id="6-comprehensions-versus-functional-operators">6. Comprehensions versus functional operators</h2>
 <pre tabindex="0"><code class="language-python">latencies = [100, 500, 800]
 slow_seconds = [ms / 1000 for ms in latencies if ms &gt;= 250]
 lazy_slow_seconds = (ms / 1000 for ms in latencies if ms &gt;= 250)
 </code></pre>
-<p>A list comprehension eagerly materializes results; a generator expression remains lazy. For ordinary Python transformations, comprehensions are often more readable than nested <code>map(filter(...))</code> calls. (<a href="https://docs.python.org/3.12/howto/functional.html">2</a>)</p>
+<p>A list comprehension eagerly materializes results; a generator expression remains lazy. For ordinary Python transformations, comprehensions are often more readable than nested <code>map(filter(...))</code> calls.</p>
 <h2 id="7-composition-and-ordering">7. Composition and ordering</h2>
 <p>A safe pipeline is <strong>read → parse → validate → normalize → filter → aggregate → report</strong>. The order matters: filtering malformed records before validation can silently conceal data-quality incidents.</p>
 <pre tabindex="0"><code class="language-python">def compose(*functions):
@@ -88,18 +89,17 @@ double_then_increment = compose(lambda x: x + 1, lambda x: x * 2)
 assert double_then_increment(3) == 7
 </code></pre>
 <p>This <code>compose</code> applies right-to-left, as in mathematical function composition. In operational code, an explicit sequence of named transformations is often easier to troubleshoot.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/expressions.html">3</a>, <a href="https://docs.python.org/3.12/howto/functional.html">2</a></p>
 <h2 id="8-iterator-lifetime-and-exhaustion">8. Iterator lifetime and exhaustion</h2>
 <pre tabindex="0"><code class="language-python">source = map(str, range(3))
 assert list(source) == ["0", "1", "2"]
 assert list(source) == []  # already consumed
 </code></pre>
-<p>Create a new pipeline for another pass. If a generator holds an open file, consume it within the file context. Do not use <code>itertools.tee</code> on an unbounded stream without considering its internal buffering. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>, <a href="https://docs.python.org/3.12/howto/functional.html">2</a>)</p>
+<p>Create a new pipeline for another pass. If a generator holds an open file, consume it within the file context. Do not use <code>itertools.tee</code> on an unbounded stream without considering its internal buffering.</p>
 <h2 id="9-complexity-and-memory">9. Complexity and memory</h2>
-<p>For n events, one map/filter pipeline is O(n) time with O(1) per-item auxiliary memory, excluding source buffering and aggregation. A dictionary of k services adds O(k) memory. Building a list of all events costs O(n) memory. Nested scans and repeated sorting can dominate performance. (<a href="https://docs.python.org/3.12/howto/functional.html">2</a>)</p>
+<p>For n events, one map/filter pipeline is O(n) time with O(1) per-item auxiliary memory, excluding source buffering and aggregation. A dictionary of k services adds O(k) memory. Building a list of all events costs O(n) memory. Nested scans and repeated sorting can dominate performance.</p>
 <h2 id="10-correctness-and-numerical-stability">10. Correctness and numerical stability</h2>
 <p>Reject <code>bool</code> for numeric latency even though <code>bool</code> subclasses <code>int</code>. Reject <code>NaN</code> and infinities using <code>math.isfinite</code>. Floating-point sums can accumulate error; <code>math.fsum</code> improves precision but needs iterable inputs, while incremental O(1) memory accumulation trades precision for bounded state. This lab reports counts and maximum latency, avoiding floating-point sum ambiguity.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/functions.html">1</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">6</a></p>
+<p>The int constructor converts a valid integer string to a number. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>) Empty containers and numeric zero are false in a Boolean context. (<a href="https://docs.python.org/3.12/library/stdtypes.html">5</a>)</p>
 <h2 id="11-sre-dbre-use-cases">11. SRE/DBRE use cases</h2>
 <ul>
 <li>Filter sanitized Elasticsearch slow-query events.</li>
@@ -109,7 +109,7 @@ assert list(source) == []  # already consumed
 <li>Aggregate synthetic Redis memory-pressure warnings.</li>
 <li>Prepare deterministic dry-run reports for incident analysis.</li>
 </ul>
-<p>Sources <a href="https://docs.python.org/3.12/howto/functional.html">2</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">7</a>, <a href="https://www.postgresql.org/docs/current/pgstatstatements.html">8</a>, <a href="https://kafka.apache.org/41/design/design/">9</a>, <a href="https://redis.io/docs/latest/commands/info/">10</a>, <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">11</a></p>
+<p>Redis INFO can report memory and replication statistics. (<a href="https://redis.io/docs/latest/commands/info/">6</a>) Additional replicas may increase search throughput depending on available resources. (<a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">7</a>)</p>
 <h2 id="12-troubleshooting">12. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -162,9 +162,9 @@ assert list(source) == []  # already consumed
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">12</a></p>
+</div><p>TypeError can indicate an operation on an inappropriate type. (<a href="https://docs.python.org/3.12/library/exceptions.html">8</a>)</p>
 <h2 id="13-hands-on-lab">13. Hands-on lab</h2>
-<p>Complete <a href="labs/023-functional-sre-telemetry-pipeline-lab.html">Chapter 023 — Functional SRE Telemetry Pipeline Lab</a>. It implements a read-only JSONL pipeline with <code>map</code>, <code>filter</code>, <code>reduce</code>, generator iteration, CLI configuration, unit tests and failure injection. (<a href="https://docs.python.org/3.12/library/unittest.html">13</a>)</p>
+<p>Complete <a href="labs/023-functional-sre-telemetry-pipeline-lab.html">Chapter 023 — Functional SRE Telemetry Pipeline Lab</a>. It implements a read-only JSONL pipeline with <code>map</code>, <code>filter</code>, <code>reduce</code>, generator iteration, CLI configuration, unit tests and failure injection.</p>
 <h2 id="14-acceptance-and-review">14. Acceptance and review</h2>
 <ul>
 <li>Explain eager versus lazy evaluation.</li>
@@ -174,26 +174,25 @@ assert list(source) == []  # already consumed
 <li>Produce deterministic, bounded-memory aggregation.</li>
 <li>Run all lab tests locally before operational use.</li>
 </ul>
-<p>Sources <a href="https://docs.python.org/3.12/howto/functional.html">2</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/howto/functional.html">Functional Programming HOWTO</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/executionmodel.html">Execution model</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functools.html">functools — Higher-order functions and operations on callable objects</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/pgstatstatements.html">PostgreSQL: Documentation: 19: F.34. pg_stat_statements — track statistics of SQL planning and execution</a></li>
-<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
 <li>Redis — <a href="https://redis.io/docs/latest/commands/info/">INFO</a></li>
-<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod Lifecycle</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="14">
+<ol start="9">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/howto/functional.html">Functional Programming HOWTO</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/pgstatstatements.html">PostgreSQL: Documentation: 19: F.34. pg_stat_statements — track statistics of SQL planning and execution</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod Lifecycle</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
 <li>pip — <a href="https://pip.pypa.io/en/stable/cli/pip_install/">pip install - pip documentation v26.3.1</a></li>
@@ -201,4 +200,4 @@ assert list(source) == []  # already consumed
 <hr>
 <p><a href="022-function-scope-closures-higher-order-functions.html">Previous · 022</a> · <a href="../index.html#part-3">Part 3 directory</a> · <a href="024-decorators-functools-reusable-operational-instrumentation.html">Next · 024</a></p>
 </article></main><aside aria-label="Page navigation"><a href="023-lambda-map-filter-reduce-functional-composition.html">Chapter overview</a><a href="labs/023-functional-sre-telemetry-pipeline-lab.html">Open the lab</a><a href="022-function-scope-closures-higher-order-functions.html">← Chapter 022</a><a href="024-decorators-functools-reusable-operational-instrumentation.html">Chapter 024 →</a><details open><summary>On this page</summary><a href="#transform-names">Transform names</a><a href="#clean-titles-before-counting-words">Clean titles before counting words</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-functions-as-values">1. Functions as values</a><a href="#2-lambda-expressions">2. Lambda expressions</a><a href="#3-map-transform-each-item">3. map: transform each item</a><a href="#4-filter-retain-matching-items">4. filter: retain matching items</a><a href="#5-reduce-fold-into-one-result">5. reduce: fold into one result</a><a href="#6-comprehensions-versus-functional-operators">6. Comprehensions versus functional operators</a><a href="#7-composition-and-ordering">7. Composition and ordering</a><a href="#8-iterator-lifetime-and-exhaustion">8. Iterator lifetime and exhaustion</a><a href="#9-complexity-and-memory">9. Complexity and memory</a><a href="#10-correctness-and-numerical-stability">10. Correctness and numerical stability</a><a href="#11-sre-dbre-use-cases">11. SRE/DBRE use cases</a><a href="#12-troubleshooting">12. Troubleshooting</a><a href="#13-hands-on-lab">13. Hands-on lab</a><a href="#14-acceptance-and-review">14. Acceptance and review</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/03-functions-modules-packages/023-lambda-map-filter-reduce-functional-composition.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/03-functions-modules-packages/023-lambda-map-filter-reduce-functional-composition.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

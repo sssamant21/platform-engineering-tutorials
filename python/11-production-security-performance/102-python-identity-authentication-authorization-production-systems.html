@@ -17,7 +17,8 @@ print(allowed("unknown", "read"))
 <pre tabindex="0"><code class="language-text">True False
 False
 </code></pre>
-<p>An unknown role gets an empty set. A real application must establish the user’s role from a trusted source. Try checking an unknown action for the author. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">2</a>)</p>
+<p>An unknown role gets an empty set. A real application must establish the user’s role from a trusted source. Try checking an unknown action for the author.</p>
+<p>The in operator checks whether an element belongs to a set. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/stdtypes.html">Python reference · stdtypes</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="labs/102-identity-authentication-authorization-sre-dbre-lab.html">Extended lab</a> · <a href="103-python-secrets-management-encryption-key-lifecycle-automation.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -43,32 +44,36 @@ Scoped service / database action
 Structured audit -&gt; SIEM, SLO, incident investigation
 </code></pre>
 <p>The runnable lab models the <strong>post-verification authorization decision</strong>. It does not issue or cryptographically verify JWTs, contact an identity provider, mint cloud credentials, or access production resources.</p>
-<p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html">3</a>, <a href="https://www.rfc-editor.org/rfc/rfc9068.html">4</a></p>
 <h2 id="1-authentication-versus-authorization">1. Authentication versus authorization</h2>
-<p>Authentication establishes who a principal is; authorization determines what that principal may do on a specific object. Identity proof is not permission. Enforce authorization at every service boundary and every object access (including object-level and tenant-level checks); do not rely only on API gateway filtering or a UI role. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">2</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html">5</a>)</p>
+<p>Authentication establishes who a principal is; authorization determines what that principal may do on a specific object. Identity proof is not permission. Enforce authorization at every service boundary and every object access (including object-level and tenant-level checks); do not rely only on API gateway filtering or a UI role.</p>
 <p>A production principal should carry a stable subject, trusted tenant identifier, role assignments, approved scopes, authentication strength, expiry and token identifier. Never trust user-controlled HTTP headers to establish tenant or roles.</p>
+<p>Authentication establishes identity. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html">2</a>) OWASP recommends checking authorization on every request. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">3</a>)</p>
 <h2 id="2-oauth-2-0">2. OAuth 2.0</h2>
-<p>OAuth 2.0 delegates access to resources using scoped access tokens. For interactive browser/mobile applications, prefer authorization code flow with PKCE and a properly validated redirect URI. Confidential backend clients use appropriate client authentication. Machine-to-machine workflows can use client credentials where supported. Avoid implicit grant and resource owner password credentials. Distinguish authorization server, client, resource server and resource owner. (<a href="https://www.rfc-editor.org/rfc/rfc9700.html">9</a>)</p>
+<p>OAuth 2.0 delegates access to resources using scoped access tokens. For interactive browser/mobile applications, prefer authorization code flow with PKCE and a properly validated redirect URI. Confidential backend clients use appropriate client authentication. Machine-to-machine workflows can use client credentials where supported. Avoid implicit grant and resource owner password credentials. Distinguish authorization server, client, resource server and resource owner.</p>
 <p>Use narrowly scoped tokens, least privilege, short lifetimes, refresh-token rotation/reuse detection where applicable, and TLS. OAuth access tokens are not necessarily JWTs: they can be opaque and require introspection.</p>
-<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc6749.html">6</a>, <a href="https://www.rfc-editor.org/rfc/rfc6750.html">7</a>, <a href="https://www.rfc-editor.org/rfc/rfc7636.html">8</a>, <a href="https://www.rfc-editor.org/rfc/rfc8252.html">10</a></p>
+<p>OAuth 2.0 defines an authorization code grant. (<a href="https://www.rfc-editor.org/rfc/rfc6749.html">4</a>) OAuth security guidance restricts redirect URI matching. (<a href="https://www.rfc-editor.org/rfc/rfc9700.html">5</a>)</p>
+<p>A bearer token can be sent in the Authorization header. (<a href="https://www.rfc-editor.org/rfc/rfc6750.html">6</a>)</p>
 <h2 id="3-openid-connect">3. OpenID Connect</h2>
-<p>OIDC adds an identity layer, including an ID token intended for the client. Verify issuer, audience, nonce when required, expiration and cryptographic signature. <strong>Do not send ID tokens as API access tokens</strong> unless an explicitly designed protocol requires it. Fetch issuer metadata and signing keys from trusted endpoints; pin the issuer and allowed algorithms. (<a href="https://openid.net/specs/openid-connect-core-1_0.html">11</a>, <a href="https://www.rfc-editor.org/rfc/rfc9700.html">9</a>)</p>
+<p>OIDC adds an identity layer, including an ID token intended for the client. Verify issuer, audience, nonce when required, expiration and cryptographic signature. <strong>Do not send ID tokens as API access tokens</strong> unless an explicitly designed protocol requires it. Fetch issuer metadata and signing keys from trusted endpoints; pin the issuer and allowed algorithms.</p>
+<p>OpenID Connect conveys authentication information in an ID token. (<a href="https://openid.net/specs/openid-connect-core-1_0.html">7</a>)</p>
 <h2 id="4-jwt-validation">4. JWT validation</h2>
-<p>Production JWT verification must use a maintained library and trusted verification keys from a configured source such as a JWKS endpoint, never a home-grown cryptographic parser. For this service profile, require an approved asymmetric signing algorithm, signature verification, exact issuer, the intended audience, <code>exp</code> and the expected token type. Check <code>nbf</code> when supplied and require it if the profile mandates it. Use <code>kid</code> only to select from trusted keys. These fields vary across JWT profiles. Do not accept <code>alg=none</code>, algorithm confusion, untrusted <code>jku</code> URLs, unsigned payloads or tokens for another service. Handle clock skew narrowly, rotate keys and cache JWKS with bounded TTL. Validate revocation/session state where required; signature validity alone does not prove authorization. (<a href="https://datatracker.ietf.org/doc/html/rfc8725">13</a>, <a href="https://www.rfc-editor.org/rfc/rfc9068.html">4</a>)</p>
+<p>Production JWT verification must use a maintained library and trusted verification keys from a configured source such as a JWKS endpoint, never a home-grown cryptographic parser. For this service profile, require an approved asymmetric signing algorithm, signature verification, exact issuer, the intended audience, <code>exp</code> and the expected token type. Check <code>nbf</code> when supplied and require it if the profile mandates it. Use <code>kid</code> only to select from trusted keys. These fields vary across JWT profiles. Do not accept <code>alg=none</code>, algorithm confusion, untrusted <code>jku</code> URLs, unsigned payloads or tokens for another service. Handle clock skew narrowly, rotate keys and cache JWKS with bounded TTL. Validate revocation/session state where required; signature validity alone does not prove authorization.</p>
 <p><strong>Offline exercise:</strong> the simulator consumes a synthetic <code>VerifiedPrincipal</code> object that represents claims already verified by an upstream trusted verifier. It is <strong>not</strong> a JWT verification implementation.</p>
 <p>Choose verification rules for the expected token type. Configure allowed algorithms and the trusted issuer independently of token contents. Require claims mandated by your profile. For example, PyJWT can validate an expiry when present while a missing expiry needs an explicit requirement. The lab consumes a verified identity with one audience. Production token formats can represent several audiences. A trusted key can also be provisioned locally.</p>
-<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc7519.html">12</a>, <a href="https://pyjwt.readthedocs.io/en/stable/api.html">14</a></p>
+<p>The JWT access token profile requires validation of the intended audience. (<a href="https://www.rfc-editor.org/rfc/rfc9068.html">8</a>) JWT verifiers must restrict the algorithms they accept. (<a href="https://datatracker.ietf.org/doc/html/rfc8725">9</a>)</p>
+<p>PyJWT accepts a configured list of permitted algorithms. (<a href="https://pyjwt.readthedocs.io/en/stable/api.html">10</a>) The JWT exp claim specifies expiration time. (<a href="https://www.rfc-editor.org/rfc/rfc7519.html">11</a>)</p>
 <h2 id="5-rbac-and-abac">5. RBAC and ABAC</h2>
 <p>RBAC maps roles to actions; ABAC adds trusted context such as tenant, environment, resource ownership, sensitivity and change-ticket state. Combine both for sensitive operations: role permission AND tenant match AND scope AND environmental policy. Separate operator from approver. Default deny on missing attributes. Keep permission checks centralized, versioned and tested against privilege escalation.</p>
 <p>For DBRE, read-only observability can be broadly delegated while credential rotation, PostgreSQL failover, Elasticsearch index deletion and Kubernetes deployment changes require additional approvals and blast-radius constraints. ()</p>
 <p>Only <code>dev</code>, <code>staging</code> and <code>prod</code> are valid lab environment labels. An unknown label stops evaluation. Case folding is a rule for simulated approval names only. Preserve the issuer’s exact subject identifier in production. The optional in-memory replay set models one use per issuer and token ID for sensitive operations. It cannot coordinate multiple processes, and ordinary access tokens can be reusable.</p>
-<p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">2</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html">3</a>, <a href="https://www.rfc-editor.org/rfc/rfc7519.html">12</a> · Product documentation <a href="https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats">15</a>, <a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">16</a></p>
 <h2 id="6-aws-azure-gcp-and-kubernetes-workload-identity">6. AWS, Azure, GCP and Kubernetes workload identity</h2>
-<p><strong>AWS:</strong> IAM roles and STS temporary credentials, EKS Pod Identity or IAM Roles for Service Accounts. Validate trust policies, OIDC audience/subject constraints, cross-account roles and CloudTrail attribution. Avoid permanent access keys. (<a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">17</a>, <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">18</a>)</p>
-<p><strong>Azure:</strong> Microsoft Entra ID managed identities and federated workload credentials. Restrict federated subject/issuer/audience, subscription and Azure RBAC scope. Verify that a token is intended for the requested resource, not merely issued by a trusted tenant. (<a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">19</a>)</p>
-<p><strong>GCP:</strong> Workload Identity Federation / Workload Identity for GKE, service-account impersonation only where necessary, IAM Conditions and audit logs. Avoid service-account JSON keys. (<a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">20</a>)</p>
-<p><strong>Kubernetes:</strong> namespace-scoped service accounts, projected bounded-audience tokens, explicit RBAC, workload isolation and admission policy. Do not mount service-account tokens unnecessarily. A Kubernetes token is not a cloud token without a properly configured federation exchange. (<a href="https://kubernetes.io/docs/concepts/security/service-accounts/">21</a>)</p>
-<p>Product documentation <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">22</a>, <a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/overview">23</a></p>
+<p><strong>AWS:</strong> IAM roles and STS temporary credentials, EKS Pod Identity or IAM Roles for Service Accounts. Validate trust policies, OIDC audience/subject constraints, cross-account roles and CloudTrail attribution. Avoid permanent access keys.</p>
+<p><strong>Azure:</strong> Microsoft Entra ID managed identities and federated workload credentials. Restrict federated subject/issuer/audience, subscription and Azure RBAC scope. Verify that a token is intended for the requested resource, not merely issued by a trusted tenant.</p>
+<p><strong>GCP:</strong> Workload Identity Federation / Workload Identity for GKE, service-account impersonation only where necessary, IAM Conditions and audit logs. Avoid service-account JSON keys.</p>
+<p><strong>Kubernetes:</strong> namespace-scoped service accounts, projected bounded-audience tokens, explicit RBAC, workload isolation and admission policy. Do not mount service-account tokens unnecessarily. A Kubernetes token is not a cloud token without a properly configured federation exchange.</p>
+<p>Workload Identity Federation lets GKE workloads access Google Cloud services. (<a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">12</a>) AKS workload identity uses federation to access Azure resources. (<a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">13</a>)</p>
+<p>IRSA associates an IAM role with a Kubernetes service account. (<a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">14</a>) EKS Pod Identity associates a service account with an IAM role. (<a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">15</a>)</p>
+<p>Service accounts provide identities for workloads. (<a href="https://kubernetes.io/docs/concepts/security/service-accounts/">16</a>) Azure role assignments apply at a specified scope. (<a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/overview">17</a>)</p>
 <h2 id="7-threat-model">7. Threat model</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -120,57 +125,55 @@ Structured audit -&gt; SIEM, SLO, incident investigation
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html">24</a>, <a href="https://datatracker.ietf.org/doc/html/rfc8725">13</a>, <a href="https://www.rfc-editor.org/rfc/rfc9700.html">9</a></p>
-<h2 id="8-audit-retries-and-incident-response">8. Audit, retries and incident response</h2>
+</div><h2 id="8-audit-retries-and-incident-response">8. Audit, retries and incident response</h2>
 <p>Log decision, subject pseudonym, tenant, action, resource, policy version, trace ID and reason code; <strong>never log bearer tokens, secrets or full sensitive claims</strong>. Distinguish authentication failure (401) from authorization denial (403). Do not blindly retry 401/403. Monitor token verification latency, failed authorizations, denied privileged operations and identity-provider availability. Preserve forensic evidence under retention and privacy policy.</p>
-<p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">25</a>, <a href="https://www.rfc-editor.org/rfc/rfc7009.html">26</a>, <a href="https://www.rfc-editor.org/rfc/rfc7662.html">27</a>, <a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">28</a></p>
+<p>An introspection response indicates whether a token is active. (<a href="https://www.rfc-editor.org/rfc/rfc7662.html">18</a>)</p>
 <h2 id="9-production-security-runbooks">9. Production security runbooks</h2>
 <p><strong>Token verification failure:</strong> inspect issuer, audience, allowed algorithm, JWKS rotation, clock skew and expected token type; do not disable signature validation.</p>
 <p><strong>Cross-tenant access attempt:</strong> deny, preserve audit evidence, assess scope and check all object-level access paths.</p>
 <p><strong>Compromised workload identity:</strong> contain, revoke sessions where supported, rotate trust/credentials, audit API actions and re-establish least privilege.</p>
 <p><strong>Authorization outage:</strong> validate policy deployment, attribute completeness, identity provider and entitlement sync; fail closed for privileged actions.</p>
-<p><strong>DBRE break-glass:</strong> use a time-limited, separately approved, audited process with post-incident review; never embed permanent admin credentials. (<a href="https://sre.google/sre-book/managing-incidents/">29</a>)</p>
-<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc7009.html">26</a>, <a href="https://www.rfc-editor.org/rfc/rfc9700.html">9</a></p>
+<p><strong>DBRE break-glass:</strong> use a time-limited, separately approved, audited process with post-incident review; never embed permanent admin credentials.</p>
+<p>An incident commander coordinates the response. (<a href="https://sre.google/sre-book/managing-incidents/">19</a>)</p>
 <h2 id="10-hands-on-lab">10. Hands-on lab</h2>
 <p>The <a href="labs/102-identity-authentication-authorization-sre-dbre-lab.html">complete lab</a> and <a href="labs/102/index.html">Python project</a> implement synthetic principal expiry, issuer/audience expectations, tenant isolation, RBAC/ABAC, scoped resources, sensitive-action approvals, replay checks and redacted audit decisions. The project includes automated tests, incident drills and a 100-point assessment.</p>
 <p><strong>Validation boundary:</strong> This is an offline policy simulator, <strong>not</strong> a JWT cryptographic verifier or cloud IAM integration. GitHub CI, live identity-provider tests and production security review remain pending.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">30</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">2</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
-<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">Authorization - OWASP Cheat Sheet Series</a></li>
-<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html">REST Security - OWASP Cheat Sheet Series</a></li>
-<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9068.html">RFC 9068: JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens</a></li>
 <li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html">Authentication - OWASP Cheat Sheet Series</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">Authorization - OWASP Cheat Sheet Series</a></li>
 <li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc6749.html">RFC 6749 · OAuth 2.0 authorization framework</a></li>
-<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc6750.html">RFC 6750 · Bearer token usage</a></li>
-<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc7636.html">RFC 7636 · Proof Key for Code Exchange</a></li>
 <li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9700.html">RFC 9700: Best Current Practice for OAuth 2.0 Security</a></li>
-<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc8252.html">RFC 8252 · OAuth 2.0 for native apps</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc6750.html">RFC 6750 · Bearer token usage</a></li>
 <li>OpenID Foundation — <a href="https://openid.net/specs/openid-connect-core-1_0.html">Final: OpenID Connect Core 1.0 incorporating errata set 2</a></li>
-<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc7519.html">RFC 7519 · JSON Web Token</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9068.html">RFC 9068: JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens</a></li>
 <li>IETF — <a href="https://datatracker.ietf.org/doc/html/rfc8725">RFC 8725 · JSON Web Token Best Current Practices</a></li>
 <li>PyJWT — <a href="https://pyjwt.readthedocs.io/en/stable/api.html">API Reference</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats">Get cluster statistics</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">Failover</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc7519.html">RFC 7519 · JSON Web Token</a></li>
+<li>Google Cloud — <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">About Workload Identity Federation for GKE | GKE security | Google Cloud Documentation</a></li>
+<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">Use a Microsoft Entra Workload ID on Azure Kubernetes Service (AKS) - Azure Kubernetes Service</a></li>
 <li>AWS — <a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">IAM roles for service accounts - Amazon EKS</a></li>
 <li>AWS — <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">Learn how EKS Pod Identity grants pods access to AWS services - Amazon EKS</a></li>
-<li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">Use a Microsoft Entra Workload ID on Azure Kubernetes Service (AKS) - Azure Kubernetes Service</a></li>
-<li>Google Cloud — <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">About Workload Identity Federation for GKE | GKE security | Google Cloud Documentation</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/security/service-accounts/">Service Accounts</a></li>
-<li>Kubernetes — <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Using RBAC Authorization</a></li>
 <li>Microsoft Learn — <a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/overview">What is Azure role-based access control (Azure RBAC)?</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc7662.html">RFC 7662 · OAuth token introspection</a></li>
+<li>Google SRE — <a href="https://sre.google/sre-book/managing-incidents/">Google SRE - Incident Management: Key to Restore Operations</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="20">
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html">REST Security - OWASP Cheat Sheet Series</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc7636.html">RFC 7636 · Proof Key for Code Exchange</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc8252.html">RFC 8252 · OAuth 2.0 for native apps</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats">Get cluster statistics</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">Failover</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Using RBAC Authorization</a></li>
 <li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html">OAuth2 - OWASP Cheat Sheet Series</a></li>
 <li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging - OWASP Cheat Sheet Series</a></li>
 <li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc7009.html">RFC 7009 · OAuth token revocation</a></li>
-<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc7662.html">RFC 7662 · OAuth token introspection</a></li>
 <li>AWS Builders’ Library — <a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Timeouts, retries, and backoff with jitter</a></li>
-<li>Google SRE — <a href="https://sre.google/sre-book/managing-incidents/">Google SRE - Incident Management: Key to Restore Operations</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="31">
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
 <li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
@@ -178,4 +181,4 @@ Structured audit -&gt; SIEM, SLO, incident investigation
 <hr>
 <p><a href="101-python-production-security-architecture-secure-coding.html">Previous · 101</a> · <a href="../index.html#part-11">Part 11 directory</a> · <a href="103-python-secrets-management-encryption-key-lifecycle-automation.html">Next · 103</a></p>
 </article></main><aside aria-label="Page navigation"><a href="102-python-identity-authentication-authorization-production-systems.html">Chapter overview</a><a href="labs/102-identity-authentication-authorization-sre-dbre-lab.html">Open the lab</a><a href="101-python-production-security-architecture-secure-coding.html">← Chapter 101</a><a href="103-python-secrets-management-encryption-key-lifecycle-automation.html">Chapter 103 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#decide-who-may-edit">Decide who may edit</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-authentication-versus-authorization">1. Authentication versus authorization</a><a href="#2-oauth-2-0">2. OAuth 2.0</a><a href="#3-openid-connect">3. OpenID Connect</a><a href="#4-jwt-validation">4. JWT validation</a><a href="#5-rbac-and-abac">5. RBAC and ABAC</a><a href="#6-aws-azure-gcp-and-kubernetes-workload-identity">6. AWS, Azure, GCP and Kubernetes workload identity</a><a href="#7-threat-model">7. Threat model</a><a href="#8-audit-retries-and-incident-response">8. Audit, retries and incident response</a><a href="#9-production-security-runbooks">9. Production security runbooks</a><a href="#10-hands-on-lab">10. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/11-production-security-performance/102-python-identity-authentication-authorization-production-systems.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/11-production-security-performance/102-python-identity-authentication-authorization-production-systems.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

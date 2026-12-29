@@ -8,9 +8,10 @@ path = Path("notes") / "draft.txt"
 print(path.with_suffix(".md").as_posix())
 </code></pre>
 <p>Expected output is <code>notes/draft.md</code>.</p>
-<p>The new path is a value. Check that the original path still ends in .txt. (<a href="https://docs.python.org/3.12/library/pathlib.html">1</a>)</p>
+<p>The new path is a value. Check that the original path still ends in .txt.</p>
+<p>The with_suffix method returns a new path without renaming a file. (<a href="https://docs.python.org/3.12/library/pathlib.html">1</a>)</p>
 <h2 id="write-and-read-a-small-file">Write and read a small file</h2>
-<p>A path describes a location. Writing creates the file. Use a temporary folder so you can repeat this experiment without replacing your own notes. (<a href="https://docs.python.org/3.12/library/tempfile.html">2</a>)</p>
+<p>A path describes a location. Writing creates the file. Use a temporary folder so you can repeat this experiment without replacing your own notes.</p>
 <pre tabindex="0"><code class="language-python">from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -25,23 +26,24 @@ print(path.exists())
 False
 </code></pre>
 <p>The folder and file disappear when the block ends. Move the last line inside the block and predict the second result.</p>
+<p>The read_text method opens a file, reads its text and closes it. (<a href="https://docs.python.org/3.12/library/pathlib.html">1</a>) TemporaryDirectory removes its contents on normal context exit. (<a href="https://docs.python.org/3.12/library/tempfile.html">2</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/pathlib.html">Python reference · pathlib</a> · <a href="loan-report/index.html">Loan report project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="042-file-formats-csv-json-structured-data-processing.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/library/pathlib.html">1</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+</strong></p>
 <h2 id="outcomes">Outcomes</h2>
 <p>Use <code>pathlib.Path</code>, safe file reading/writing, <code>os.stat</code> and permissions, bounded JSON parsing, temporary files, <code>os.replace</code>, explicit ownership and exception-safe cleanup to implement a <strong>sandbox-only SRE/DBRE report store</strong>. Understand limitations of atomic replacement and race conditions.</p>
 <h2 id="1-file-and-path-foundations">1. File and path foundations</h2>
-<p><code>Path</code> provides platform-aware path composition, existence checks, file metadata and directory iteration. (<a href="https://docs.python.org/3.12/library/pathlib.html">1</a>)</p>
+<p><code>Path</code> provides platform-aware path composition, existence checks, file metadata and directory iteration.</p>
 <pre tabindex="0"><code class="language-python">from pathlib import Path
 root = Path("reports")
 path = root / "replication.json"
 print(path.name, path.suffix, path.parent)
 </code></pre>
 <p>Use <code>Path.resolve()</code> to normalize a trusted directory, but <strong>do not</strong> assume a resolved path or a string prefix check alone prevents traversal, symlink races or hostile filesystem attacks. The lab accepts only single-component <code>.json</code> names and rejects symlinks.</p>
+<p>Path objects represent filesystem paths. (<a href="https://docs.python.org/3.12/library/pathlib.html">1</a>)</p>
 <h2 id="2-read-write-safely">2. Read/write safely</h2>
-<p>Prefer <code>with</code> for owned handles, explicit <code>encoding="utf-8"</code>, bounded input sizes and validated JSON types. For untrusted JSON, reject non-finite constants using <code>parse_constant</code>; Python's default decoder otherwise accepts NaN and Infinity. Validate the report schema after parsing. (<a href="https://docs.python.org/3.12/library/json.html">4</a>)</p>
+<p>Prefer <code>with</code> for owned handles, explicit <code>encoding="utf-8"</code>, bounded input sizes and validated JSON types. For untrusted JSON, reject non-finite constants using <code>parse_constant</code>; Python's default decoder otherwise accepts NaN and Infinity. Validate the report schema after parsing.</p>
 <pre tabindex="0"><code class="language-python">from pathlib import Path
 
 # Use the small fixture from the lab.
@@ -50,10 +52,10 @@ with Path("fixture.json").open("r", encoding="utf-8") as handle:
 </code></pre>
 <p>Do not read unbounded files into memory. The lab caps payloads at <strong>1 MiB</strong> and uses binary reading to enforce the byte limit.</p>
 <p>A text stream counts decoded characters, while a binary stream counts bytes. For a 1 MiB file limit, read at most 1,048,577 bytes and reject the extra byte before decoding. The lab applies this rule to both the source fixture and stored reports. A short JSON number such as <code>1e500</code> can decode to infinity even with <code>parse_constant</code> set. The lab also checks the decoded object with <code>allow_nan=False</code>.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/io.html">3</a>, <a href="https://docs.python.org/3.12/library/functions.html">5</a></p>
+<p>Setting allow_nan to false rejects non-finite floats during serialization. (<a href="https://docs.python.org/3.12/library/json.html">3</a>) The open function can select text mode and a character encoding. (<a href="https://docs.python.org/3.12/library/functions.html">4</a>)</p>
+<p>StringIO provides an in-memory text stream. (<a href="https://docs.python.org/3.12/library/io.html">5</a>)</p>
 <h2 id="3-permissions-and-least-privilege">3. Permissions and least privilege</h2>
 <p>POSIX permissions distinguish owner, group and others. A new private report should normally use <code>0600</code> where supported. The lab creates a temporary file and calls <code>os.fchmod(fd, 0o600)</code> on POSIX. On Windows, file permissions are governed by ACLs; do not claim POSIX modes enforce confidentiality there. Restrict access to the parent directory and avoid writing secrets into reports.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/os.html">6</a>, <a href="https://docs.python.org/3.12/library/stat.html">7</a>, <a href="https://docs.python.org/3.12/library/tempfile.html">2</a></p>
 <h2 id="4-atomic-file-replacement">4. Atomic file replacement</h2>
 <p>Never overwrite a critical report in place if partial writes are unacceptable.</p>
 <pre tabindex="0"><code class="language-text">validate payload -&gt; mkstemp in target directory
@@ -62,12 +64,12 @@ with Path("fixture.json").open("r", encoding="utf-8") as handle:
  -&gt; fsync(parent directory on POSIX)
 </code></pre>
 <p><code>os.replace</code> gives an atomic name replacement when the underlying filesystem supports it, <strong>not</strong> a distributed transaction, cross-filesystem atomicity, or unconditional crash durability. The directory fsync improves local durability on supported POSIX filesystems. A failure after replacement may mean the new file is already visible; retry policies must account for this.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/os.html">6</a>, <a href="https://docs.python.org/3.12/library/tempfile.html">2</a></p>
+<p>A successful replace operation is atomic, but crossing filesystems can fail. (<a href="https://docs.python.org/3.12/library/os.html">6</a>)</p>
 <h2 id="5-symlinks-traversal-and-toctou">5. Symlinks, traversal and TOCTOU</h2>
 <p>Reject <code>../</code>, absolute paths, subdirectories, backslashes and symlink targets. For reads, <code>O_NOFOLLOW</code> where available and <code>fstat</code> help reject symlink and non-regular file targets. <strong>Important:</strong> this lab assumes a trusted, private sandbox directory. It is not hardened for a hostile multiuser directory, where attackers can race filesystem entries between checks and replacement. Production designs should use platform-specific dirfd/openat-style operations, ownership checks, appropriate ACLs and security review.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/pathlib.html">1</a>, <a href="https://docs.python.org/3.12/library/os.html">6</a></p>
 <h2 id="6-exceptions-and-resource-cleanup">6. Exceptions and resource cleanup</h2>
-<p>Use <code>try/finally</code> around temporary files. Do not publish partial reports if JSON serialization, writing or replacement fails. Propagate I/O errors; avoid broad exception handlers that claim success. Do not log raw sensitive payloads. (<a href="https://docs.python.org/3.12/tutorial/errors.html">8</a>, <a href="https://docs.python.org/3.12/reference/compound_stmts.html">9</a>)</p>
+<p>Use <code>try/finally</code> around temporary files. Do not publish partial reports if JSON serialization, writing or replacement fails. Propagate I/O errors; avoid broad exception handlers that claim success. Do not log raw sensitive payloads.</p>
+<p>A finally clause runs when control leaves the try statement. (<a href="https://docs.python.org/3.12/tutorial/errors.html">7</a>) An if statement runs the first suite whose condition is true. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">8</a>)</p>
 <h2 id="7-sre-dbre-architecture">7. SRE/DBRE architecture</h2>
 <pre tabindex="0"><code class="language-text">synthetic health report -&gt; strict JSON validation
        -&gt; sandbox ReportStore
@@ -76,7 +78,7 @@ with Path("fixture.json").open("r", encoding="utf-8") as handle:
        -&gt; stable JSON read/list
 </code></pre>
 <p>Examples: PostgreSQL backup validation reports, Elasticsearch index-maintenance inventory, Kafka consumer-lag snapshots, Kubernetes preflight evidence. The lab <strong>never deletes data or modifies live services</strong>.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/pathlib.html">1</a>, <a href="https://docs.python.org/3.12/library/json.html">4</a> · Product documentation <a href="https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats">10</a>, <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">11</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">12</a>, <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">13</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">9</a>)</p>
 <h2 id="8-troubleshooting">8. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -139,38 +141,36 @@ with Path("fixture.json").open("r", encoding="utf-8") as handle:
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">14</a>, <a href="https://docs.python.org/3.12/library/os.html">6</a></p>
+</div><p>After flushing a buffered file, fsync asks the operating system to synchronize the descriptor. (<a href="https://docs.python.org/3.12/library/os.html">6</a>)</p>
 <h2 id="9-production-runbooks">9. Production runbooks</h2>
 <p><strong>Permission incident:</strong> identify effective process identity, inspect file/directory permissions and ACLs, avoid blanket <code>chmod 777</code>, repair ownership through approved change.</p>
 <p><strong>Report corruption:</strong> quarantine sanitized artifact, validate source JSON and size, reproduce with fixtures, verify atomic replacement path, restore last known-good report.</p>
 <p><strong>Symlink/path injection:</strong> stop ingestion, inspect directory ownership and unexpected entries, reject path traversal, require security review before resuming.</p>
-<p><strong>Disk full:</strong> stop writes, preserve existing report, inspect filesystem capacity/inodes and cleanup policy; never automatically delete unrelated files. (<a href="https://docs.python.org/3.12/library/tempfile.html">2</a>)</p>
+<p><strong>Disk full:</strong> stop writes, preserve existing report, inspect filesystem capacity/inodes and cleanup policy; never automatically delete unrelated files.</p>
 <p><strong>Rollback:</strong> pin known-good script, preserve original report, test in a private sandbox, verify new report schema before production adoption.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/os.html">6</a></p>
 <h2 id="10-lab-and-acceptance">10. Lab and acceptance</h2>
 <p><a href="labs/041-safe-filesystem-atomic-sre-report-lab.html">Chapter 041 — Safe Filesystem and Atomic SRE Report Lab</a> includes complete Python code, CLI, synthetic fixtures, <strong>35 automated unit tests</strong>, failure injection and runbooks. The test suite was executed in a Linux sandbox (35 passed); learners should rerun on their own platform.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">15</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/tempfile.html">tempfile — Generate temporary files and directories</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/io.html">io — Core tools for working with streams</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/io.html">io — Core tools for working with streams</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/os.html">os — Miscellaneous operating system interfaces</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stat.html">stat — Interpreting stat() results</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/errors.html">Errors and Exceptions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="10">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stat.html">stat — Interpreting stat() results</a></li>
 <li>Elastic — <a href="https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats">Get cluster statistics</a></li>
 <li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">Continuous Archiving and Point-in-Time Recovery (PITR)</a></li>
-<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">The Kubernetes API</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="16">
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sys.html">sys — System-specific parameters and functions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
@@ -179,4 +179,4 @@ with Path("fixture.json").open("r", encoding="utf-8") as handle:
 <hr>
 <p><a href="../04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.html">Previous · 040</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="042-file-formats-csv-json-structured-data-processing.html">Next · 042</a></p>
 </article></main><aside aria-label="Page navigation"><a href="041-files-paths-filesystem-operations.html">Chapter overview</a><a href="labs/041-safe-filesystem-atomic-sre-report-lab.html">Open the lab</a><a href="../04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.html">← Chapter 040</a><a href="042-file-formats-csv-json-structured-data-processing.html">Chapter 042 →</a><details open><summary>On this page</summary><a href="#rename-a-draft-on-paper">Rename a draft on paper</a><a href="#write-and-read-a-small-file">Write and read a small file</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#1-file-and-path-foundations">1. File and path foundations</a><a href="#2-read-write-safely">2. Read/write safely</a><a href="#3-permissions-and-least-privilege">3. Permissions and least privilege</a><a href="#4-atomic-file-replacement">4. Atomic file replacement</a><a href="#5-symlinks-traversal-and-toctou">5. Symlinks, traversal and TOCTOU</a><a href="#6-exceptions-and-resource-cleanup">6. Exceptions and resource cleanup</a><a href="#7-sre-dbre-architecture">7. SRE/DBRE architecture</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-lab-and-acceptance">10. Lab and acceptance</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

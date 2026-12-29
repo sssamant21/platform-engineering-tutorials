@@ -13,7 +13,8 @@ square(3)
 print(square(3), square.cache_info().hits)
 </code></pre>
 <p>Expected output is <code>9 1</code>.</p>
-<p>The second call reuses the first result. Change one argument. (<a href="https://docs.python.org/3.12/library/functools.html">1</a>)</p>
+<p>The second call reuses the first result. Change one argument.</p>
+<p>An LRU cache can reuse earlier function results. (<a href="https://docs.python.org/3.12/library/functools.html">1</a>)</p>
 <h2 id="remember-a-label-with-a-closure">Remember a label with a closure</h2>
 <p>A decorator can add a label while leaving the original counting function focused on one job.</p>
 <pre tabindex="0"><code class="language-python">from functools import wraps
@@ -40,7 +41,6 @@ count
 <p>Read the decoration as <code>count = label("Ada")(count)</code>. The wrapper remembers the name and the original function. Remove <code>@wraps(function)</code> and check which name prints.</p>
 <p><a href="https://docs.python.org/3.12/library/functools.html">Python reference · functools</a> · <a href="reading-lists/index.html">Reading club project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="054-python-context-managers-resource-lifecycle-management.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/executionmodel.html">2</a>, <a href="https://docs.python.org/3.12/reference/compound_stmts.html">3</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p>For the examples below, copy <code>decorator_ops.py</code> from the linked lab into the directory where you run the scripts.</p>
 <p><strong>Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours</strong></p>
@@ -57,7 +57,7 @@ critical_lag = threshold_checker(120.0)
 assert critical_lag(125.0)
 </code></pre>
 <p>The captured <code>limit</code> persists without global state. Avoid accidentally capturing mutable state in loops; use default arguments or a factory when binding the current iteration value.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/executionmodel.html">2</a></p>
+<p>Binding a name inside a function normally makes it local to that block. (<a href="https://docs.python.org/3.12/reference/executionmodel.html">2</a>)</p>
 <h2 id="2-basic-decorators">2. Basic decorators</h2>
 <pre tabindex="0"><code class="language-python">from functools import wraps
 
@@ -72,7 +72,7 @@ def read_status():
     """Read-only status operation."""
     return "ok"
 </code></pre>
-<p><code>@announce</code> is equivalent to <code>read_status = announce(read_status)</code>. The wrapper can add behavior before and after the call. <code>@wraps</code> preserves <code>__name__</code>, <code>__doc__</code>, <code>__wrapped__</code> and other metadata used by introspection and tooling. (<a href="https://docs.python.org/3.12/library/functools.html">1</a>, <a href="https://docs.python.org/3.12/reference/compound_stmts.html">3</a>)</p>
+<p><code>@announce</code> is equivalent to <code>read_status = announce(read_status)</code>. The wrapper can add behavior before and after the call. <code>@wraps</code> preserves <code>__name__</code>, <code>__doc__</code>, <code>__wrapped__</code> and other metadata used by introspection and tooling.</p>
 <h2 id="3-decorator-factories-and-lexical-configuration">3. Decorator factories and lexical configuration</h2>
 <pre tabindex="0"><code class="language-python">from functools import wraps
 
@@ -85,9 +85,9 @@ def tagged(name):
         return wrapper
     return decorate
 </code></pre>
-<p>A decorator factory captures a validated operation name and dependency references such as a metrics recorder or monotonic clock. This makes instrumentation testable without changing production logic. (<a href="https://docs.python.org/3.12/reference/executionmodel.html">2</a>, <a href="https://docs.python.org/3.12/reference/compound_stmts.html">3</a>)</p>
+<p>A decorator factory captures a validated operation name and dependency references such as a metrics recorder or monotonic clock. This makes instrumentation testable without changing production logic.</p>
 <h2 id="4-type-preserving-wrappers">4. Type-preserving wrappers</h2>
-<p>Use <code>ParamSpec</code> to preserve positional and keyword parameter types, and <code>TypeVar</code> for the return type: (<a href="https://docs.python.org/3.12/library/typing.html">4</a>)</p>
+<p>Use <code>ParamSpec</code> to preserve positional and keyword parameter types, and <code>TypeVar</code> for the return type:</p>
 <pre tabindex="0"><code class="language-python">from functools import wraps
 from typing import Callable, ParamSpec, TypeVar
 P = ParamSpec("P")
@@ -99,13 +99,15 @@ def identity(fn: Callable[P, R]) -&gt; Callable[P, R]:
         return fn(*args, **kwargs)
     return wrapper
 </code></pre>
-<p>This is preferable to returning <code>Callable[..., Any]</code>, which loses type information. For asynchronous functions, a synchronous wrapper is not sufficient: use an async-aware decorator that awaits the wrapped coroutine. (<a href="https://docs.python.org/3.12/library/functools.html">1</a>)</p>
+<p>This is preferable to returning <code>Callable[..., Any]</code>, which loses type information. For asynchronous functions, a synchronous wrapper is not sufficient: use an async-aware decorator that awaits the wrapped coroutine.</p>
+<p>The wraps decorator copies metadata from the wrapped callable. (<a href="https://docs.python.org/3.12/library/functools.html">1</a>) A type variable can express a relationship between parameter and result types. (<a href="https://docs.python.org/3.12/library/typing.html">3</a>)</p>
 <h2 id="5-timing-and-metrics">5. Timing and metrics</h2>
-<p>Use <code>time.perf_counter()</code> or another monotonic clock for durations; do not subtract wall-clock timestamps to measure latency. Record one logical invocation, its failure status, and elapsed milliseconds in a <code>finally</code> block so exceptions are included. (<a href="https://docs.python.org/3.12/library/time.html">5</a>)</p>
+<p>Use <code>time.perf_counter()</code> or another monotonic clock for durations; do not subtract wall-clock timestamps to measure latency. Record one logical invocation, its failure status, and elapsed milliseconds in a <code>finally</code> block so exceptions are included.</p>
 <p>Never record raw function arguments, return values, connection strings or credentials as metric labels. Cardinality must be bounded: an operation name should be a fixed allowlisted label, not a user ID, SQL statement or URL with parameters. Histograms or fixed-size aggregates are preferable to keeping every duration in memory. The lab stores duration samples for demonstration; production should replace this with bounded histograms or a metrics backend.</p>
+<p>A monotonic clock cannot go backwards. (<a href="https://docs.python.org/3.12/library/time.html">4</a>)</p>
 <h2 id="6-retry-decorators-and-operational-safety">6. Retry decorators and operational safety</h2>
 <p>Retries can amplify an outage or repeat side effects. The lab retries only a dedicated <code>TransientReadError</code> from explicitly <strong>read-only</strong> operations. Permanent and unexpected exceptions are propagated immediately. It validates a 1–4 attempt budget, applies capped exponential delays, and injects <code>sleep</code> for deterministic tests.</p>
-<p>Production adapters should additionally enforce network timeouts, overall deadlines, jitter, retry budgets and cancellation. Never apply the teaching retry decorator to destructive actions, writes, payments, failovers or remediation without a separate idempotency and authorization design. (<a href="https://docs.python.org/3.12/library/time.html">5</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">6</a>)</p>
+<p>Production adapters should additionally enforce network timeouts, overall deadlines, jitter, retry budgets and cancellation. Never apply the teaching retry decorator to destructive actions, writes, payments, failovers or remediation without a separate idempotency and authorization design.</p>
 <h2 id="7-decorator-ordering">7. Decorator ordering</h2>
 <pre tabindex="0"><code class="language-python">from decorator_ops import Metrics, TransientReadError, instrument, read_only_retry
 
@@ -127,7 +129,7 @@ assert delays == [0.01, 0.02]
 </code></pre>
 <p>Decorators apply bottom-up. Here retry wraps the underlying function, while timing wraps the entire logical operation. Thus three attempts count as <strong>one logical call</strong> and <strong>three attempts</strong>. Reversing them records timing for each attempt instead.</p>
 <p>The list records the two proposed waits without sleeping. The outer timer measures the whole call, including any time actually spent waiting. This example retains one duration per call. For a long-running program, aggregate the measurements and bound the number of operation names.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/compound_stmts.html">3</a>, <a href="https://docs.python.org/3.12/library/functools.html">1</a></p>
+<p>A decorator is applied when the function is defined. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">5</a>)</p>
 <h2 id="8-sre-dbre-architecture">8. SRE/DBRE architecture</h2>
 <pre tabindex="0"><code class="language-text">synthetic PostgreSQL / Elasticsearch / Kafka telemetry
    -&gt; validated operation name
@@ -168,7 +170,8 @@ assert delays == [0.01, 0.02]
 </tbody>
 </table>
 </div><p>These are synthetic thresholds, not production alert policy.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/functools.html">1</a>, <a href="https://docs.python.org/3.12/library/time.html">5</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">7</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">8</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">9</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">6</a>) PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">7</a>)</p>
+<p>Additional replicas may increase search throughput depending on available resources. (<a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">8</a>)</p>
 <h2 id="9-failure-modes-and-troubleshooting">9. Failure modes and troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -221,38 +224,36 @@ assert delays == [0.01, 0.02]
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">6</a>, <a href="https://docs.python.org/3.12/library/functools.html">1</a></p>
+</div><p>Exception is the base class for most application errors. (<a href="https://docs.python.org/3.12/library/exceptions.html">9</a>)</p>
 <h2 id="10-production-runbooks">10. Production runbooks</h2>
 <p><strong>Latency regression:</strong> check per-operation duration distribution and retry amplification, compare baseline, isolate downstream dependency, roll back instrumentation if overhead is material.</p>
 <p><strong>Retry storm:</strong> disable retry policy, check upstream rate limits and timeouts, restore a safe attempt budget and verify read-only semantics.</p>
 <p><strong>Metric cardinality incident:</strong> remove dynamic labels, apply allowlisted operation names, inspect metrics backend series growth and enforce limits.</p>
-<p><strong>Secret exposure:</strong> restrict affected telemetry, rotate compromised credentials and remove unsafe argument logging. (<a href="https://docs.python.org/3.12/library/logging.html">10</a>)</p>
+<p><strong>Secret exposure:</strong> restrict affected telemetry, rotate compromised credentials and remove unsafe argument logging.</p>
 <p><strong>Rollback:</strong> revert decorator configuration, replay offline fixtures, confirm metadata and operational outputs, then resume deployment.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/time.html">5</a></p>
 <h2 id="11-hands-on-lab">11. Hands-on lab</h2>
 <p><a href="labs/053-decorators-closures-instrumentation-sre-dbre-lab.html">Chapter 053 — Decorators and Instrumentation SRE/DBRE Lab</a> includes complete Python source, an automated test suite, retry incident simulations, troubleshooting, runbooks and a 100-point assessment.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">11</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functools.html">functools — Higher-order functions and operations on callable objects</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/executionmodel.html">Execution model</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/typing.html">typing — Support for type hints</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
 <li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="12">
+<ol start="10">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
 </ol>
 <hr>
 <p><a href="052-python-iterators-generators-streaming-data-pipelines.html">Previous · 052</a> · <a href="../index.html#part-6">Part 6 directory</a> · <a href="054-python-context-managers-resource-lifecycle-management.html">Next · 054</a></p>
 </article></main><aside aria-label="Page navigation"><a href="053-python-decorators-closures-operational-instrumentation.html">Chapter overview</a><a href="labs/053-decorators-closures-instrumentation-sre-dbre-lab.html">Open the lab</a><a href="052-python-iterators-generators-streaming-data-pipelines.html">← Chapter 052</a><a href="054-python-context-managers-resource-lifecycle-management.html">Chapter 054 →</a><details open><summary>On this page</summary><a href="#reuse-calculated-values">Reuse calculated values</a><a href="#remember-a-label-with-a-closure">Remember a label with a closure</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-first-class-functions-and-closures">1. First-class functions and closures</a><a href="#2-basic-decorators">2. Basic decorators</a><a href="#3-decorator-factories-and-lexical-configuration">3. Decorator factories and lexical configuration</a><a href="#4-type-preserving-wrappers">4. Type-preserving wrappers</a><a href="#5-timing-and-metrics">5. Timing and metrics</a><a href="#6-retry-decorators-and-operational-safety">6. Retry decorators and operational safety</a><a href="#7-decorator-ordering">7. Decorator ordering</a><a href="#8-sre-dbre-architecture">8. SRE/DBRE architecture</a><a href="#9-failure-modes-and-troubleshooting">9. Failure modes and troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/06-advanced-python-typing-concurrency/053-python-decorators-closures-operational-instrumentation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/06-advanced-python-typing-concurrency/053-python-decorators-closures-operational-instrumentation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

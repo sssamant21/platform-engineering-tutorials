@@ -9,7 +9,8 @@
 print(area(4, height=3))
 </code></pre>
 <p>Expected output is <code>12</code>.</p>
-<p>Omit height to use the default. Decide how to handle negative lengths. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">1</a>, <a href="https://docs.python.org/3.12/tutorial/controlflow.html">2</a>)</p>
+<p>Omit height to use the default. Decide how to handle negative lengths.</p>
+<p>A default argument supplies a value when the caller omits that argument. (<a href="https://docs.python.org/3.12/tutorial/controlflow.html">1</a>)</p>
 <h2 id="plan-a-week-of-reading">Plan a week of reading</h2>
 <p>A function gives a calculation a name. The names in its definition are parameters. The values supplied when calling it are arguments. Keep the calculation separate from printing so another part of the program can reuse the result.</p>
 <pre tabindex="0"><code class="language-python">def daily_goal(pages, *, days=7):
@@ -26,15 +27,14 @@ print(daily_goal(31, days=5))
 7
 </code></pre>
 <p>Reading four pages for seven days covers only 28 pages. The formula rounds the daily target up using integer arithmetic. The star requires you to name days. Try daily_goal(31, 5) to see why that matters. A call with zero pages returns zero. A call with zero days raises ValueError before division.</p>
-<p>The exact type checks deliberately reject True and False, which Python otherwise accepts as integers. The project uses plain whole numbers throughout. (<a href="https://docs.python.org/3.12/library/typing.html">3</a>)</p>
+<p>The exact type checks deliberately reject True and False, which Python otherwise accepts as integers. The project uses plain whole numbers throughout.</p>
 <p><a href="https://docs.python.org/3.12/tutorial/controlflow.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="022-function-scope-closures-higher-order-functions.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/tutorial/controlflow.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 03 — Functions, Modules and Packages | Python 3.10+ | 90–120 minutes</strong></p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <p>Design reusable functions with explicit contracts, choose positional and keyword parameters, understand positional-only and keyword-only arguments, avoid mutable defaults, use type hints and return values consistently, separate pure logic from I/O, and build a testable SRE alert-classification library.</p>
 <h2 id="1-why-functions-matter-to-sres">1. Why functions matter to SREs</h2>
-<p>Operational scripts often begin as command sequences. As workflows grow, unstructured code increases risk: validation gets duplicated, threshold definitions drift, and testing requires production access. Functions establish a stable boundary between data, decision logic and side effects. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">1</a>)</p>
+<p>Operational scripts often begin as command sequences. As workflows grow, unstructured code increases risk: validation gets duplicated, threshold definitions drift, and testing requires production access. Functions establish a stable boundary between data, decision logic and side effects.</p>
 <p>A reliable function answers:</p>
 <ul>
 <li>What inputs are accepted?</li>
@@ -49,7 +49,8 @@ print(daily_goal(31, days=5))
     """Return whether a sample meets or exceeds a latency threshold."""
     return latency_ms &gt;= threshold_ms
 </code></pre>
-<p>The function name describes intent, parameters carry inputs, and <code>return</code> produces a value. The annotation <code>-&gt; bool</code> documents expected output; Python does <strong>not</strong> enforce annotations at runtime. Validation remains necessary for untrusted data. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">1</a>, <a href="https://docs.python.org/3.12/library/typing.html">3</a>)</p>
+<p>The function name describes intent, parameters carry inputs, and <code>return</code> produces a value. The annotation <code>-&gt; bool</code> documents expected output; Python does <strong>not</strong> enforce annotations at runtime. Validation remains necessary for untrusted data.</p>
+<p>Type annotations alone do not enforce argument types at runtime. (<a href="https://docs.python.org/3.12/library/typing.html">2</a>)</p>
 <h2 id="3-parameters-and-arguments">3. Parameters and arguments</h2>
 <pre tabindex="0"><code class="language-python">def classify_latency(latency_ms: float, *, warning_ms: float, critical_ms: float) -&gt; str:
     # This short example assumes validated measurements and ordered thresholds.
@@ -68,9 +69,9 @@ assert classify_latency(300, warning_ms=200, critical_ms=500) == "warning"
     return numerator / denominator
 </code></pre>
 <p>Read a function signature from left to right. Parameters between <code>/</code> and <code>*</code> accept either style. A bare <code>*</code> collects nothing. In contrast, <code>*args</code> collects extra positional arguments in a tuple and <code>**kwargs</code> collects unmatched keyword arguments in a dictionary. Passing the same ordinary parameter twice, once by position and once by name, raises <code>TypeError</code>.</p>
-<p>Sources <a href="https://docs.python.org/3.12/tutorial/controlflow.html">2</a>, <a href="https://docs.python.org/3.12/reference/expressions.html">4</a></p>
+<p>Python evaluates expressions from left to right, subject to the rules of each expression. (<a href="https://docs.python.org/3.12/reference/expressions.html">3</a>)</p>
 <h2 id="4-return-values-and-error-signaling">4. Return values and error signaling</h2>
-<p>Prefer explicit return types and a single predictable output shape. For invalid input, raise <code>ValueError</code> or <code>TypeError</code> rather than returning a misleading default such as <code>0</code> or <code>"healthy"</code>. Catch exceptions at application boundaries, where a CLI can print an actionable error without masking the underlying problem. (<a href="https://docs.python.org/3.12/reference/simple_stmts.html">5</a>, <a href="https://docs.python.org/3.12/tutorial/errors.html">6</a>)</p>
+<p>Prefer explicit return types and a single predictable output shape. For invalid input, raise <code>ValueError</code> or <code>TypeError</code> rather than returning a misleading default such as <code>0</code> or <code>"healthy"</code>. Catch exceptions at application boundaries, where a CLI can print an actionable error without masking the underlying problem.</p>
 <pre tabindex="0"><code class="language-python">def error_rate(errors: int, total: int) -&gt; float:
     if isinstance(errors, bool) or isinstance(total, bool):
         raise TypeError("counts must be integers")
@@ -80,6 +81,7 @@ assert classify_latency(300, warning_ms=200, critical_ms=500) == "warning"
         raise ValueError("invalid counts")
     return errors / total
 </code></pre>
+<p>A bare raise inside an exception handler re-raises the active exception. (<a href="https://docs.python.org/3.12/tutorial/errors.html">4</a>)</p>
 <h2 id="5-function-contracts-preconditions-and-postconditions">5. Function contracts: preconditions and postconditions</h2>
 <p>A <strong>precondition</strong> specifies valid inputs. A <strong>postcondition</strong> describes guarantees after success. For <code>error_rate</code>:</p>
 <ul>
@@ -87,8 +89,7 @@ assert classify_latency(300, warning_ms=200, critical_ms=500) == "warning"
 <li>Postcondition: result is a finite float between 0 and 1.</li>
 <li>Side effects: none.</li>
 </ul>
-<p>Avoid using <code>assert</code> to validate untrusted inputs: assertions can be disabled with <code>python -O</code>. Use explicit exceptions. (<a href="https://docs.python.org/3.12/library/exceptions.html">7</a>)</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/typing.html">3</a></p>
+<p>Avoid using <code>assert</code> to validate untrusted inputs: assertions can be disabled with <code>python -O</code>. Use explicit exceptions.</p>
 <h2 id="6-mutable-default-arguments">6. Mutable default arguments</h2>
 <pre tabindex="0"><code class="language-python"># Wrong: one list is shared across calls.
 def append_bad(item, items=[]):
@@ -102,16 +103,16 @@ def append_good(item, items=None):
     items.append(item)
     return items
 </code></pre>
-<p>Default expressions are evaluated once when a function is defined, not once per call. (<a href="https://docs.python.org/3.12/tutorial/controlflow.html">2</a>, <a href="https://docs.python.org/3.12/reference/compound_stmts.html">1</a>)</p>
+<p>Default expressions are evaluated once when a function is defined, not once per call.</p>
+<p>A mutable default can be shared across calls because defaults are evaluated once at definition time. (<a href="https://docs.python.org/3.12/tutorial/controlflow.html">1</a>) An if statement runs the first suite whose condition is true. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">5</a>)</p>
 <h2 id="7-scope-purity-and-dependency-boundaries">7. Scope, purity and dependency boundaries</h2>
 <p>Local variables belong to a function invocation. Avoid global mutable counters and hidden configuration. A <strong>pure</strong> decision function returns the same result for the same inputs and does not perform external I/O. Keep reading JSON, printing, sending notifications and writing databases in separate adapters.</p>
 <pre tabindex="0"><code class="language-python">def should_escalate(error_rate_value: float, *, minimum_rate: float = 0.05) -&gt; bool:
     return error_rate_value &gt;= minimum_rate
 </code></pre>
 <p>In production, escalation requires traffic floors, freshness, error budgets and multiwindow checks. This example illustrates a reusable predicate, not a complete paging policy.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/executionmodel.html">8</a>, <a href="https://docs.python.org/3.12/reference/expressions.html">4</a></p>
 <h2 id="8-type-hints-and-documentation">8. Type hints and documentation</h2>
-<p>Use Python 3.10+ unions (<code>float | int</code>), typed dictionaries or dataclasses when a contract grows. Write docstrings that describe units, inclusivity, error conditions and side effects. Static type checking can detect many interface mismatches but cannot replace runtime validation or unit tests. (<a href="https://docs.python.org/3.12/library/typing.html">3</a>)</p>
+<p>Use Python 3.10+ unions (<code>float | int</code>), typed dictionaries or dataclasses when a contract grows. Write docstrings that describe units, inclusivity, error conditions and side effects. Static type checking can detect many interface mismatches but cannot replace runtime validation or unit tests.</p>
 <h2 id="9-composition">9. Composition</h2>
 <p>Small functions are easier to reason about:</p>
 <pre tabindex="0"><code class="language-python"># Run the classify_latency definition above first.
@@ -124,9 +125,8 @@ def describe_latency(latency_ms: float, warning_ms: float, critical_ms: float) -
     }
 </code></pre>
 <p>Prefer explicit composition over deeply nested branches.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/expressions.html">4</a></p>
 <h2 id="10-complexity-and-performance">10. Complexity and performance</h2>
-<p>A scalar threshold function is O(1) time and space. Applying it to n events is O(n). Avoid repeatedly parsing configuration or making network calls inside pure classification functions. Benchmark only when there is a demonstrated performance problem. (<a href="https://docs.python.org/3.12/reference/expressions.html">4</a>, <a href="https://docs.python.org/3.12/library/functions.html">9</a>)</p>
+<p>A scalar threshold function is O(1) time and space. Applying it to n events is O(n). Avoid repeatedly parsing configuration or making network calls inside pure classification functions. Benchmark only when there is a demonstrated performance problem.</p>
 <h2 id="11-operational-use-cases">11. Operational use cases</h2>
 <ul>
 <li>Elasticsearch query-latency classification.</li>
@@ -137,7 +137,8 @@ def describe_latency(latency_ms: float, warning_ms: float, critical_ms: float) -
 <li>Snowflake warehouse credit-usage categorization.</li>
 </ul>
 <p>Units and policy thresholds vary by system. Keep them configurable, versioned and reviewed by the owning team. ()</p>
-<p>Sources <a href="https://docs.python.org/3.12/tutorial/errors.html">6</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">10</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">11</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">12</a>, <a href="https://redis.io/docs/latest/develop/reference/eviction/">13</a>, <a href="https://docs.snowflake.com/en/user-guide/cost-understanding-overall">14</a>, <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">15</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">6</a>) PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">7</a>)</p>
+<p>The eviction policy controls how Redis handles its memory limit. (<a href="https://redis.io/docs/latest/develop/reference/eviction/">8</a>) Additional replicas may increase search throughput depending on available resources. (<a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">9</a>)</p>
 <h2 id="12-troubleshooting">12. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -185,10 +186,9 @@ def describe_latency(latency_ms: float, warning_ms: float, critical_ms: float) -
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">7</a></p>
+</div><p>TypeError can indicate an operation on an inappropriate type. (<a href="https://docs.python.org/3.12/library/exceptions.html">10</a>)</p>
 <h2 id="13-hands-on-lab">13. Hands-on lab</h2>
 <p><a href="labs/021-sre-alert-classification-functions-lab.html">Chapter 021 — SRE Alert Classification Functions Lab</a> implements a reusable, validated library and CLI for latency/error-rate classification, with deterministic JSON reports, strict function contracts, unit tests and failure injection.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">16</a></p>
 <h2 id="14-exercises">14. Exercises</h2>
 <ol>
 <li>Refactor a script that reads JSON and prints decisions into pure functions plus CLI.</li>
@@ -198,27 +198,27 @@ def describe_latency(latency_ms: float, warning_ms: float, critical_ms: float) -
 <li>Explain why runtime validation is required even with type hints.</li>
 </ol>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/controlflow.html">More Control Flow Tools</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/typing.html">typing — Support for type hints</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/simple_stmts.html">Simple statements</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/errors.html">Errors and Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Redis — <a href="https://redis.io/docs/latest/develop/reference/eviction/">Key eviction</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="11">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/simple_stmts.html">Simple statements</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/executionmodel.html">Execution model</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
-<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
-<li>Redis — <a href="https://redis.io/docs/latest/develop/reference/eviction/">Key eviction</a></li>
 <li>Snowflake — <a href="https://docs.snowflake.com/en/user-guide/cost-understanding-overall">Understanding overall cost</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod Lifecycle</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
-</ol>
-<h3>Additional reading for the chapter and lab</h3>
-<ol start="17">
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
@@ -227,4 +227,4 @@ def describe_latency(latency_ms: float, warning_ms: float, critical_ms: float) -
 <hr>
 <p><a href="../02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.html">Previous · 020</a> · <a href="../index.html#part-3">Part 3 directory</a> · <a href="022-function-scope-closures-higher-order-functions.html">Next · 022</a></p>
 </article></main><aside aria-label="Page navigation"><a href="021-functions-reusable-interfaces-parameters-returns-contracts.html">Chapter overview</a><a href="labs/021-sre-alert-classification-functions-lab.html">Open the lab</a><a href="../02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.html">← Chapter 020</a><a href="022-function-scope-closures-higher-order-functions.html">Chapter 022 →</a><details open><summary>On this page</summary><a href="#define-a-contract">Define a contract</a><a href="#plan-a-week-of-reading">Plan a week of reading</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-functions-matter-to-sres">1. Why functions matter to SREs</a><a href="#2-function-anatomy">2. Function anatomy</a><a href="#3-parameters-and-arguments">3. Parameters and arguments</a><a href="#4-return-values-and-error-signaling">4. Return values and error signaling</a><a href="#5-function-contracts-preconditions-and-postconditions">5. Function contracts: preconditions and postconditions</a><a href="#6-mutable-default-arguments">6. Mutable default arguments</a><a href="#7-scope-purity-and-dependency-boundaries">7. Scope, purity and dependency boundaries</a><a href="#8-type-hints-and-documentation">8. Type hints and documentation</a><a href="#9-composition">9. Composition</a><a href="#10-complexity-and-performance">10. Complexity and performance</a><a href="#11-operational-use-cases">11. Operational use cases</a><a href="#12-troubleshooting">12. Troubleshooting</a><a href="#13-hands-on-lab">13. Hands-on lab</a><a href="#14-exercises">14. Exercises</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

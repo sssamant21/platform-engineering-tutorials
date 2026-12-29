@@ -6,7 +6,8 @@
 <pre tabindex="0"><code class="language-python">print(list(dict.fromkeys(["a", "b", "a"])))
 </code></pre>
 <p>Expected output is <code>['a', 'b']</code>.</p>
-<p>Dictionary keys are unique and preserve insertion order. Try a repeated tuple. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>)</p>
+<p>Dictionary keys are unique and preserve insertion order. Try a repeated tuple.</p>
+<p>Dictionaries retain key insertion order. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>)</p>
 <h2 id="tell-a-repeated-request-from-a-new-one">Tell a repeated request from a new one</h2>
 <p>The same book can be requested by two readers. Choose the pair of reader and title as the identity for this batch. A set answers whether the pair has appeared. A list preserves the order of the first requests.</p>
 <pre tabindex="0"><code class="language-python"># Reading club
@@ -24,14 +25,14 @@ print(len(requests) - len(accepted))
 1
 </code></pre>
 <p>The pair is a tuple of hashable strings. Python uses hashes to narrow the search and equality to distinguish keys. A shared hash alone cannot establish that two requests are equal. With bounded key lengths the loop takes O(n) expected time and O(u) extra space for u unique requests. Add another title for Ana and predict the new list.</p>
+<p>A tuple can serve as a dictionary key if all its elements are hashable. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>)</p>
 <p><a href="https://docs.python.org/3.12/glossary.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="018-iterators-generators-lazy-data-processing.html">Next example</a></p>
-<p>Sources <a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>, <a href="https://docs.python.org/3.12/reference/datamodel.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes</strong></p>
 <h2 id="outcomes">Outcomes</h2>
 <p>Explain hashing, equality and collision handling; use sets and dictionaries for efficient lookups; distinguish Python's process-dependent <code>hash()</code> from stable cryptographic digests; choose deduplication keys and retention windows; and build a safe, deterministic SRE event deduplication tool.</p>
 <h2 id="1-what-hashing-does">1. What hashing does</h2>
-<p>A hash function maps a key to an integer used by hash tables. Python dictionaries and sets provide average-case O(1) insertion, membership and lookup, with possible worst-case degradation under adversarial collisions. Equal keys must have equal hashes; unequal keys may share a hash. (<a href="https://docs.python.org/3.12/library/functions.html">3</a>, <a href="https://docs.python.org/3.12/reference/datamodel.html">2</a>)</p>
+<p>A hash function maps a key to an integer used by hash tables. Python dictionaries and sets provide average-case O(1) insertion, membership and lookup, with possible worst-case degradation under adversarial collisions. Equal keys must have equal hashes; unequal keys may share a hash.</p>
 <pre tabindex="0"><code class="language-python">owners = {"api": "platform", "db": "data"}
 assert owners["api"] == "platform"
 assert "cache" not in owners
@@ -44,9 +45,9 @@ assert "INC-001" in seen
 index = {key: {"replicas": 3}}
 </code></pre>
 <p>With default equality and frozen=True, the generated hash requires hashable values for all fields included in that hash. Do not mutate fields that participate in equality or hashing while objects are used as keys.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/datamodel.html">2</a>, <a href="https://docs.python.org/3.12/library/dataclasses.html">4</a></p>
 <h2 id="3-collisions-and-complexity">3. Collisions and complexity</h2>
-<p>Python manages collisions internally; do not assume unique hashes. Lookup is generally O(1) average but can degrade toward O(n) in pathological cases. Hash-table indexes consume additional O(n) memory. (<a href="https://github.com/python/cpython/blob/3.12/Objects/dictobject.c">5</a>, <a href="https://github.com/python/cpython/blob/3.12/Objects/setobject.c">6</a>)</p>
+<p>Python manages collisions internally; do not assume unique hashes. Lookup is generally O(1) average but can degrade toward O(n) in pathological cases. Hash-table indexes consume additional O(n) memory.</p>
+<p>CPython 3.12 implements dictionaries with a hash table. (<a href="https://github.com/python/cpython/blob/3.12/Objects/dictobject.c">2</a>) CPython 3.12 uses hash-based lookup for sets. (<a href="https://github.com/python/cpython/blob/3.12/Objects/setobject.c">3</a>)</p>
 <h2 id="4-why-hash-is-not-a-durable-id">4. Why <code>hash()</code> is not a durable ID</h2>
 <p><code>hash("example")</code> is not stable across all interpreter runs or machines due to randomized hashing and implementation differences. Do not store it as an event fingerprint. Use an explicit canonical identity or, when needed, a digest such as SHA-256 of canonical serialized data.</p>
 <pre tabindex="0"><code class="language-python">import hashlib
@@ -55,12 +56,11 @@ payload = {"service": "api", "event": "timeout"}
 canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 </code></pre>
-<p>A digest is not a substitute for deciding which fields define event identity. Cryptographic hashes have theoretical collisions, and a digest alone does not establish authenticity. (<a href="https://docs.python.org/3.12/library/hashlib.html">7</a>)</p>
-<p>The serialization example makes string-key order predictable for this simple payload. It does not define a universal canonical JSON format. Agree on field types, text normalization, numeric representation and encoding when independent systems need matching identifiers. (<a href="https://docs.python.org/3.12/library/json.html">8</a>)</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/functions.html">3</a></p>
+<p>A digest is not a substitute for deciding which fields define event identity. Cryptographic hashes have theoretical collisions, and a digest alone does not establish authenticity.</p>
+<p>The serialization example makes string-key order predictable for this simple payload. It does not define a universal canonical JSON format. Agree on field types, text normalization, numeric representation and encoding when independent systems need matching identifiers.</p>
+<p>The sort_keys option sorts dictionary keys in JSON output. (<a href="https://docs.python.org/3.12/library/json.html">4</a>) hashlib provides SHA-256 digests. (<a href="https://docs.python.org/3.12/library/hashlib.html">5</a>)</p>
 <h2 id="5-event-identity-versus-occurrence">5. Event identity versus occurrence</h2>
 <p>Two alerts may have the same service and signature but represent separate occurrences. Deduplication policy must define scope and window. For this lab, identity is the tuple <code>(environment, service, signature)</code> and duplicates are collapsed <strong>within one input batch</strong>. This is not temporal suppression, persistent deduplication or delivery assurance.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/stdtypes.html">1</a></p>
 <h2 id="6-first-seen-versus-last-seen-policy">6. First-seen versus last-seen policy</h2>
 <pre tabindex="0"><code class="language-python">events = [("api", "timeout"), ("db", "slow"), ("api", "timeout")]
 seen = set()
@@ -70,7 +70,8 @@ for event in events:
         seen.add(event)
         unique.append(event)
 </code></pre>
-<p>This preserves first occurrence order. For counts, use a dictionary indexed by the same key. Always document whether the first, last or most severe occurrence wins. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>, <a href="https://docs.python.org/3.12/howto/sorting.html">9</a>)</p>
+<p>This preserves first occurrence order. For counts, use a dictionary indexed by the same key. Always document whether the first, last or most severe occurrence wins.</p>
+<p>The append method adds one item at the end of a list. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>)</p>
 <h2 id="7-common-mistakes">7. Common mistakes</h2>
 <ul>
 <li>Deduplicating on message text alone may merge unrelated incidents.</li>
@@ -81,16 +82,12 @@ for event in events:
 <li>Normalization (case folding, trimming) must follow a documented identifier policy.</li>
 <li>Deduplication must not silently acknowledge or delete production alerts.</li>
 </ul>
-<p>Sources <a href="https://docs.python.org/3.12/library/stdtypes.html">1</a></p>
 <h2 id="8-production-sre-considerations">8. Production SRE considerations</h2>
 <p>For event streams, define a time window, key schema/version, eviction policy, durable storage, concurrency semantics, replay handling, auditability and metrics for suppressed occurrences. For Kafka or other brokers, deduplication is distinct from exactly-once processing guarantees and must account for retries and replays. ()</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>, <a href="https://docs.python.org/3.12/library/json.html">8</a> · Product documentation <a href="https://kafka.apache.org/41/design/design/">10</a></p>
 <h2 id="9-complexity">9. Complexity</h2>
 <p>Counting n events by u unique identities takes O(n) expected time and O(u) space for bounded-size keys. Sorting the keys adds O(u log u). The lab also validates all IDs and retains each occurrence. Sorting IDs within groups adds up to O(n log n) time in the worst case. The lab uses O(n) space even when every event falls into one group.</p>
-<p>Sources <a href="https://docs.python.org/3.12/howto/sorting.html">9</a>, <a href="https://github.com/python/cpython/blob/3.12/Objects/dictobject.c">5</a></p>
 <h2 id="10-lab">10. Lab</h2>
 <p><a href="labs/017-sre-event-deduplication-lab.html">Chapter 017 — SRE Event Deduplication Lab</a> provides a full JSON CLI, strict validation, composite-key deduplication, counts, deterministic reports, 16 unit tests and failure injection.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">11</a></p>
 <h2 id="11-troubleshooting">11. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -133,7 +130,7 @@ for event in events:
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">12</a></p>
+</div><p>A tuple is an immutable sequence that can still refer to mutable objects. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>) TypeError can indicate an operation on an inappropriate type. (<a href="https://docs.python.org/3.12/library/exceptions.html">6</a>)</p>
 <h2 id="exercises">Exercises</h2>
 <ol>
 <li>Compare first-seen and last-seen policies.</li>
@@ -143,23 +140,23 @@ for event in events:
 <li>Describe safe Kafka replay and idempotency behavior.</li>
 </ol>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/datamodel.html">Data model</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
 <li>python/cpython — <a href="https://github.com/python/cpython/blob/3.12/Objects/dictobject.c">3.12 · Objects/dictobject.c</a></li>
 <li>python/cpython — <a href="https://github.com/python/cpython/blob/3.12/Objects/setobject.c">3.12 · Objects/setobject.c</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/howto/sorting.html">Sorting Techniques</a></li>
-<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="13">
+<ol start="7">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/datamodel.html">Data model</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/howto/sorting.html">Sorting Techniques</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
@@ -168,4 +165,4 @@ for event in events:
 <hr>
 <p><a href="016-recursion-iteration-recursive-data-structures.html">Previous · 016</a> · <a href="../index.html#part-2">Part 2 directory</a> · <a href="018-iterators-generators-lazy-data-processing.html">Next · 018</a></p>
 </article></main><aside aria-label="Page navigation"><a href="017-hashing-lookup-tables-deduplication.html">Chapter overview</a><a href="labs/017-sre-event-deduplication-lab.html">Open the lab</a><a href="016-recursion-iteration-recursive-data-structures.html">← Chapter 016</a><a href="018-iterators-generators-lazy-data-processing.html">Chapter 018 →</a><details open><summary>On this page</summary><a href="#remove-repeats-in-order">Remove repeats in order</a><a href="#tell-a-repeated-request-from-a-new-one">Tell a repeated request from a new one</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#1-what-hashing-does">1. What hashing does</a><a href="#2-hashable-keys-and-equality">2. Hashable keys and equality</a><a href="#3-collisions-and-complexity">3. Collisions and complexity</a><a href="#4-why-hash-is-not-a-durable-id">4. Why hash() is not a durable ID</a><a href="#5-event-identity-versus-occurrence">5. Event identity versus occurrence</a><a href="#6-first-seen-versus-last-seen-policy">6. First-seen versus last-seen policy</a><a href="#7-common-mistakes">7. Common mistakes</a><a href="#8-production-sre-considerations">8. Production SRE considerations</a><a href="#9-complexity">9. Complexity</a><a href="#10-lab">10. Lab</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#exercises">Exercises</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/02-data-types-algorithms/017-hashing-lookup-tables-deduplication.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/02-data-types-algorithms/017-hashing-lookup-tables-deduplication.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -9,7 +9,8 @@
 print(size("cat"), size([1, 2]))
 </code></pre>
 <p>Expected output is <code>3 2</code>.</p>
-<p>Both objects support len. Try an integer and explain the exception. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>)</p>
+<p>Both objects support len. Try an integer and explain the exception.</p>
+<p>The len function returns the number of items in an object that supports it. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>)</p>
 <h2 id="send-the-same-request-to-different-objects">Send the same request to different objects</h2>
 <p>Polymorphism lets the same function work with different objects. Here the caller asks for a label. Each object decides how to produce it.</p>
 <pre tabindex="0"><code class="language-python">from typing import Protocol
@@ -34,7 +35,7 @@ for place in (Shelf(), Desk()):
 <pre tabindex="0"><code class="language-text">Shelf A
 Returns desk
 </code></pre>
-<p>Neither class inherits from Label. They both provide the required method. Calling the method directly relies on duck typing. The protocol documents the required shape for readers and static type checkers. Python does not automatically check the annotation at the call. (<a href="https://docs.python.org/3.12/library/typing.html">2</a>, <a href="https://typing.python.org/en/latest/spec/protocol.html">3</a>)</p>
+<p>Neither class inherits from Label. They both provide the required method. Calling the method directly relies on duck typing. The protocol documents the required shape for readers and static type checkers. Python does not automatically check the annotation at the call.</p>
 <p>Add a ReadingRoom class that returns "Quiet area". You can use it without changing display.</p>
 <p><a href="https://docs.python.org/3.12/library/typing.html#typing.Protocol">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="035-abstract-base-classes-interfaces-composition-patterns.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -55,7 +56,7 @@ class ElasticsearchAdapter:
         return 180.0
 </code></pre>
 <p>The consumer does not need <code>isinstance(adapter, BaseAdapter)</code>. Unlike inheritance-based designs, this approach permits independent adapters to implement the same contract.</p>
-<p>Sources <a href="https://docs.python.org/3.12/tutorial/classes.html">4</a>, <a href="https://docs.python.org/3.12/library/collections.abc.html">5</a></p>
+<p>A subclass can override an inherited method. (<a href="https://docs.python.org/3.12/tutorial/classes.html">2</a>)</p>
 <h2 id="2-structural-typing-with-protocol">2. Structural typing with Protocol</h2>
 <pre tabindex="0"><code class="language-python">from typing import Protocol
 
@@ -65,8 +66,9 @@ class MetricReader(Protocol):
 def collect(reader: MetricReader) -&gt; float:
     return reader.read_metric()
 </code></pre>
-<p>Static type checkers can verify structural conformance without explicit subclassing. Python does <strong>not</strong> enforce Protocol annotations at runtime. <code>@runtime_checkable</code> supports limited presence-based <code>isinstance</code> checks but does <strong>not</strong> validate method signatures, return types, exception safety, read-only permissions, or semantic behavior. Explicit input validation and contract tests remain essential. (<a href="https://docs.python.org/3.12/library/typing.html">2</a>, <a href="https://peps.python.org/pep-0544/">6</a>, <a href="https://typing.python.org/en/latest/spec/protocol.html">3</a>)</p>
+<p>Static type checkers can verify structural conformance without explicit subclassing. Python does <strong>not</strong> enforce Protocol annotations at runtime. <code>@runtime_checkable</code> supports limited presence-based <code>isinstance</code> checks but does <strong>not</strong> validate method signatures, return types, exception safety, read-only permissions, or semantic behavior. Explicit input validation and contract tests remain essential.</p>
 <p>For example, a reader with <code>read_metric(self, path)</code> can pass a runtime presence check for a method named <code>read_metric</code>, yet <code>reader.read_metric()</code> raises <code>TypeError</code>. On Python 3.12 runtime protocol checks use static attribute lookup and freeze the set of required members when the protocol class is created. Use <code>@runtime_checkable</code> before trying <code>isinstance</code> with a protocol.</p>
+<p>A runtime-checkable protocol checks attribute presence without enforcing method signatures. (<a href="https://docs.python.org/3.12/library/typing.html">3</a>) Protocols support structural subtyping. (<a href="https://peps.python.org/pep-0544/">4</a>)</p>
 <h2 id="3-dependency-injection">3. Dependency injection</h2>
 <p>Instead of constructing a database client inside a reporter, inject a reader:</p>
 <pre tabindex="0"><code class="language-python">from typing import Protocol
@@ -82,7 +84,6 @@ class Reporter:
         return self._reader.read_metric()
 </code></pre>
 <p>The production adapter could later use approved read-only APIs, while a test passes an in-memory fake. Constructor injection is simple, explicit, and avoids global state. Factories can select adapters from an <strong>allowlist</strong>, not arbitrary module names from untrusted input.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/typing.html">2</a>, <a href="https://typing.python.org/en/latest/spec/protocol.html">3</a></p>
 <h2 id="4-architecture">4. Architecture</h2>
 <pre tabindex="0"><code class="language-text">            synthetic JSON fixture
                      |
@@ -103,11 +104,10 @@ class Reporter:
            deterministic JSON output
 </code></pre>
 <p>The reader contract returns a finite nonnegative numeric metric. A reporter applies threshold policy; adapters never perform remediation. This lab makes <strong>no network calls</strong>.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/typing.html">2</a></p>
 <h2 id="5-contracts-and-operational-safety">5. Contracts and operational safety</h2>
-<p>A protocol documents the shape of an interface, but production correctness requires semantic constraints: unit identity, timeout budget, freshness, authentication scope, retries, and failure handling. Distinguish “reader exists” from “reader is safe.” Never pass untrusted configuration directly to a dynamic import or unrestricted plugin loader. (<a href="https://docs.python.org/3.12/library/unittest.html">7</a>)</p>
+<p>A protocol documents the shape of an interface, but production correctness requires semantic constraints: unit identity, timeout budget, freshness, authentication scope, retries, and failure handling. Distinguish “reader exists” from “reader is safe.” Never pass untrusted configuration directly to a dynamic import or unrestricted plugin loader.</p>
 <p>Use strict threshold validation: <code>0 &lt; warning &lt; critical</code>; warning/critical comparisons are inclusive. Reject <code>bool</code>, NaN, infinity and negative values. Report a stable JSON schema with service, adapter kind, unit, value and status.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/typing.html">2</a></p>
+<p>A protocol can describe a structural interface. (<a href="https://docs.python.org/3.12/library/typing.html">3</a>)</p>
 <h2 id="6-choosing-an-abstraction">6. Choosing an abstraction</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -145,7 +145,8 @@ class Reporter:
 </tr>
 </tbody>
 </table>
-</div><p>Use a Protocol for the reader boundary, composition for the reporter, and a factory for reviewed adapter selection. (<a href="https://docs.python.org/3.12/library/abc.html">8</a>, <a href="https://typing.python.org/en/latest/spec/protocol.html">3</a>)</p>
+</div><p>Use a Protocol for the reader boundary, composition for the reporter, and a factory for reviewed adapter selection.</p>
+<p>A compatible object can satisfy a protocol without explicit inheritance. (<a href="https://typing.python.org/en/latest/spec/protocol.html">5</a>)</p>
 <h2 id="7-production-sre-dbre-applications">7. Production SRE/DBRE applications</h2>
 <ul>
 <li>PostgreSQL: read-only replication-lag query adapter with statement timeout and scoped identity.</li>
@@ -155,7 +156,8 @@ class Reporter:
 <li>Snowflake: query-duration metrics adapter with minimum required role and query tagging.</li>
 </ul>
 <p>These are future integration patterns; the executable lab intentionally uses synthetic fixtures rather than real infrastructure.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/typing.html">2</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">9</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">10</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">11</a>, <a href="https://docs.snowflake.com/en/sql-reference/account-usage/query_history">12</a>, <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">13</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">6</a>) A RoleBinding grants permissions within a namespace. (<a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">7</a>)</p>
+<p>PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">8</a>) Additional replicas may increase search throughput depending on available resources. (<a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">9</a>)</p>
 <h2 id="8-troubleshooting">8. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -213,35 +215,34 @@ class Reporter:
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">14</a>, <a href="https://docs.python.org/3.12/library/typing.html">2</a></p>
+</div><p>Type annotations alone do not enforce argument types at runtime. (<a href="https://docs.python.org/3.12/library/typing.html">3</a>)</p>
 <h2 id="9-operational-runbooks">9. Operational runbooks</h2>
 <p><strong>Adapter contract failure:</strong> halt report generation, record sanitized adapter kind and exception, compare with protocol and contract tests, revert incompatible adapter.</p>
 <p><strong>Wrong classification:</strong> confirm unit, metric freshness and threshold policy; reproduce with synthetic boundary fixtures and review SLOs.</p>
 <p><strong>Unexpected network activity:</strong> stop execution, inspect dependency construction and import-time side effects, replace with offline fake for tests, require explicit authorization for live adapters.</p>
-<p><strong>Release:</strong> run unit and integration tests, static type checking in CI if available, scan dependencies, pin artifacts, review least privilege and preserve rollback. (<a href="https://docs.python.org/3.12/library/unittest.html">7</a>)</p>
+<p><strong>Release:</strong> run unit and integration tests, static type checking in CI if available, scan dependencies, pin artifacts, review least privilege and preserve rollback.</p>
 <h2 id="10-lab-and-acceptance">10. Lab and acceptance</h2>
 <p><a href="labs/034-protocol-based-sre-dbre-adapters-lab.html">Chapter 034 — Protocol-Based SRE/DBRE Adapter Lab</a> includes full runnable source, a synthetic fixture, 32 unit tests, failure injection, runbooks and acceptance checklist.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">7</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/typing.html">typing — Support for type hints</a></li>
-<li>Python typing — <a href="https://typing.python.org/en/latest/spec/protocol.html">Protocols</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/classes.html">Classes</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/collections.abc.html">collections.abc — Abstract Base Classes for Containers</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/typing.html">typing — Support for type hints</a></li>
 <li>Python PEPs — <a href="https://peps.python.org/pep-0544/">PEP 544 – Protocols: Structural subtyping (static duck typing)</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/abc.html">abc — Abstract Base Classes</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Python typing — <a href="https://typing.python.org/en/latest/spec/protocol.html">Protocols</a></li>
 <li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
-<li>Snowflake — <a href="https://docs.snowflake.com/en/sql-reference/account-usage/query_history">QUERY_HISTORY view</a></li>
 <li>Kubernetes — <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Using RBAC Authorization</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="15">
+<ol start="10">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/collections.abc.html">collections.abc — Abstract Base Classes for Containers</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/abc.html">abc — Abstract Base Classes</a></li>
+<li>Snowflake — <a href="https://docs.snowflake.com/en/sql-reference/account-usage/query_history">QUERY_HISTORY view</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
@@ -254,4 +255,4 @@ class Reporter:
 <hr>
 <p><a href="033-inheritance-method-overriding-super.html">Previous · 033</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="035-abstract-base-classes-interfaces-composition-patterns.html">Next · 035</a></p>
 </article></main><aside aria-label="Page navigation"><a href="034-polymorphism-duck-typing-protocol-based-design.html">Chapter overview</a><a href="labs/034-protocol-based-sre-dbre-adapters-lab.html">Open the lab</a><a href="033-inheritance-method-overriding-super.html">← Chapter 033</a><a href="035-abstract-base-classes-interfaces-composition-patterns.html">Chapter 035 →</a><details open><summary>On this page</summary><a href="#use-a-shared-behavior">Use a shared behavior</a><a href="#send-the-same-request-to-different-objects">Send the same request to different objects</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-what-is-polymorphism">1. What is polymorphism?</a><a href="#2-structural-typing-with-protocol">2. Structural typing with Protocol</a><a href="#3-dependency-injection">3. Dependency injection</a><a href="#4-architecture">4. Architecture</a><a href="#5-contracts-and-operational-safety">5. Contracts and operational safety</a><a href="#6-choosing-an-abstraction">6. Choosing an abstraction</a><a href="#7-production-sre-dbre-applications">7. Production SRE/DBRE applications</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-operational-runbooks">9. Operational runbooks</a><a href="#10-lab-and-acceptance">10. Lab and acceptance</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/04-object-oriented-programming/034-polymorphism-duck-typing-protocol-based-design.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/04-object-oriented-programming/034-polymorphism-duck-typing-protocol-based-design.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

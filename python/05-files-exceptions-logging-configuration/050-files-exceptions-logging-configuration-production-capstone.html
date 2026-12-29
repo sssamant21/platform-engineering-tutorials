@@ -8,9 +8,10 @@ rows = csv.DictReader(["book,pages", "Atlas,20", "Poems,15"])
 print(json.dumps({row["book"]: int(row["pages"]) for row in rows}))
 </code></pre>
 <p>Expected output is <code>{"Atlas": 20, "Poems": 15}</code>.</p>
-<p>Duplicate titles overwrite an earlier count. Detect duplicates and report the row before exporting. (<a href="https://docs.python.org/3.12/library/json.html">1</a>, <a href="https://docs.python.org/3.12/library/csv.html">2</a>)</p>
+<p>Duplicate titles overwrite an earlier count. Detect duplicates and report the row before exporting.</p>
+<p>DictReader uses the first row for field names when none are supplied. (<a href="https://docs.python.org/3.12/library/csv.html">1</a>) The dumps function serializes a Python object to JSON text. (<a href="https://docs.python.org/3.12/library/json.html">2</a>)</p>
 <h2 id="build-an-overdue-report">Build an overdue report</h2>
-<p>Start with one decision. A book becomes overdue the day after its due date. Subtracting two dates gives a duration. (<a href="https://docs.python.org/3.12/library/datetime.html">3</a>)</p>
+<p>Start with one decision. A book becomes overdue the day after its due date. Subtracting two dates gives a duration.</p>
 <pre tabindex="0"><code class="language-python">from datetime import date
 
 today = date(2024, 3, 1)
@@ -23,13 +24,13 @@ for title, text in [("Birds", "2024-02-28"), ("Poems", "2024-03-01")]:
 <pre tabindex="0"><code class="language-text">Birds 2
 </code></pre>
 <p>Change the report date to March 2. Both books should appear. Now <a href="loan-report/index.html">run the complete project</a> with a real CSV file. It tracks copies by ID so two books can share a title.</p>
+<p>The date.fromisoformat method parses supported ISO calendar dates. (<a href="https://docs.python.org/3.12/library/datetime.html">3</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/datetime.html">Python reference · datetime</a> · <a href="loan-report/index.html">Loan report project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="../06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 05 final capstone | Python 3.10+ | 8–12 hours</strong></p>
 <h2 id="mission-and-acceptance-criteria">Mission and acceptance criteria</h2>
 <p>Build an <strong>offline</strong> SRE/DBRE pipeline that reads synthetic inputs and writes a local report using lessons from Chapters 041–049: safe filesystem access, strict JSON serialization, exception classification and chaining, bounded retries, structured JSON logs, configuration validation, CLI contracts, and deterministic operational reporting. Complete the linked lab, run automated tests and demonstrate incident simulations. No live infrastructure or destructive operations.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/json.html">1</a>, <a href="https://docs.python.org/3.12/library/os.html">4</a></p>
 <h2 id="architecture">Architecture</h2>
 <pre tabindex="0"><code class="language-text">CLI arguments
    -&gt; config.json -&gt; bounded UTF-8 JSON parser -&gt; strict configuration contract
@@ -39,10 +40,10 @@ for title, text in [("Birds", "2024-02-28"), ("Poems", "2024-03-01")]:
    -&gt; temporary file + fsync + atomic os.replace -&gt; report.json
    -&gt; sanitized structured logging / error exit code
 </code></pre>
-<p>Sources <a href="https://docs.python.org/3.12/library/json.html">1</a>, <a href="https://docs.python.org/3.12/library/logging.html">5</a>, <a href="https://docs.python.org/3.12/library/os.html">4</a></p>
+<p>A successful replace operation is atomic, but crossing filesystems can fail. (<a href="https://docs.python.org/3.12/library/os.html">4</a>)</p>
 <h2 id="1-operational-data-contract">1. Operational data contract</h2>
 <p>Config v1 requires <code>schema_version</code>, <code>environment</code>, <code>max_attempts</code>, and <code>secret_ref</code>. Secret references are validated but <strong>never included in the report</strong>; only <code>secret_configured</code> is exposed. No secrets are resolved.</p>
-<p>Each event requires <code>service</code>, <code>engine</code>, <code>metric</code>, <code>unit</code>, <code>value</code>, and a UTC timestamp. Unknown fields, wrong units, NaN/Infinity, negative metrics, invalid calendar dates, duplicate JSON keys and symlinks are rejected. (<a href="https://docs.python.org/3.12/library/json.html">1</a>)</p>
+<p>Each event requires <code>service</code>, <code>engine</code>, <code>metric</code>, <code>unit</code>, <code>value</code>, and a UTC timestamp. Unknown fields, wrong units, NaN/Infinity, negative metrics, invalid calendar dates, duplicate JSON keys and symlinks are rejected.</p>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr>
@@ -78,21 +79,22 @@ for title, text in [("Birds", "2024-02-28"), ("Poems", "2024-03-01")]:
 </tbody>
 </table>
 </div><p>Thresholds are synthetic teaching examples, not approved production alert rules.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/datetime.html">3</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">6</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">7</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">8</a></p>
+<p>Kafka exposes consumer lag metrics for monitoring. (<a href="https://kafka.apache.org/41/operations/monitoring/">5</a>) PostgreSQL reports backend state and waits through pg_stat_activity. (<a href="https://www.postgresql.org/docs/current/monitoring-stats.html">6</a>)</p>
+<p>Invalid JSON can raise JSONDecodeError. (<a href="https://docs.python.org/3.12/library/json.html">2</a>) Additional replicas may increase search throughput depending on available resources. (<a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">7</a>)</p>
 <h2 id="2-safe-filesystem-boundaries">2. Safe filesystem boundaries</h2>
 <p>The input reader caps each file at 64 KiB and accepts UTF-8 with or without an initial byte order mark. Use separate input and output paths. The lab refuses to replace an existing <code>report.json</code> that is also an input. Output is restricted to <code>report.json</code> in a trusted, existing directory. The writer creates a temporary file in the same directory, flushes and <code>fsync</code>s it, then calls <code>os.replace</code> for atomic replacement on a supported local filesystem.</p>
-<p><strong>Security limitations:</strong> This is an educational implementation for a private, trusted directory. It is not hardened against hostile multiuser path races, symlink swaps between validation and open, or cross-filesystem behavior. Directory fsync, cross-platform ACL hardening and durability guarantees beyond the file fsync are not implemented. Production code should use hardened dirfd/openat patterns where available and platform-specific ACLs. (<a href="https://docs.python.org/3.12/library/pathlib.html">9</a>)</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/os.html">4</a>, <a href="https://docs.python.org/3.12/library/tempfile.html">10</a></p>
+<p><strong>Security limitations:</strong> This is an educational implementation for a private, trusted directory. It is not hardened against hostile multiuser path races, symlink swaps between validation and open, or cross-filesystem behavior. Directory fsync, cross-platform ACL hardening and durability guarantees beyond the file fsync are not implemented. Production code should use hardened dirfd/openat patterns where available and platform-specific ACLs.</p>
+<p>Path objects represent filesystem paths. (<a href="https://docs.python.org/3.12/library/pathlib.html">8</a>)</p>
 <h2 id="3-exceptions-and-resilience">3. Exceptions and resilience</h2>
-<p>Use a small hierarchy: <code>OpsError</code>, <code>InputFailure</code>, <code>TransientFailure</code>, <code>PermanentFailure</code>. Only explicitly transient, <strong>read-only</strong> operations may be retried. The retry helper calculates capped exponential delays and stops after at most four attempts. Its default sleeper does nothing. Inject a recording function to check the delays without waiting. The current file reader does not translate ordinary filesystem failures into transient exceptions; it therefore <strong>does not retry arbitrary I/O errors</strong>. Real HTTP/DB clients need connect/read timeouts, overall deadlines, jitter, Retry-After support and retry budgets. A synchronous Python loop cannot forcibly interrupt a blocked network call. (<a href="https://docs.python.org/3.12/library/exceptions.html">11</a>)</p>
+<p>Use a small hierarchy: <code>OpsError</code>, <code>InputFailure</code>, <code>TransientFailure</code>, <code>PermanentFailure</code>. Only explicitly transient, <strong>read-only</strong> operations may be retried. The retry helper calculates capped exponential delays and stops after at most four attempts. Its default sleeper does nothing. Inject a recording function to check the delays without waiting. The current file reader does not translate ordinary filesystem failures into transient exceptions; it therefore <strong>does not retry arbitrary I/O errors</strong>. Real HTTP/DB clients need connect/read timeouts, overall deadlines, jitter, Retry-After support and retry budgets. A synchronous Python loop cannot forcibly interrupt a blocked network call.</p>
 <p>Preserve exception causes with <code>raise ... from exc</code>, but return sanitized public error messages. Never emit secret-bearing config or raw rejected records in logs.</p>
-<p>Sources <a href="https://docs.python.org/3.12/reference/simple_stmts.html">12</a>, <a href="https://docs.python.org/3.12/library/time.html">13</a></p>
+<p>Exception is the base class for most application errors. (<a href="https://docs.python.org/3.12/library/exceptions.html">9</a>)</p>
 <h2 id="4-structured-logging">4. Structured logging</h2>
 <p>Use <code>logging</code> and <code>JsonFormatter</code> with a fixed event vocabulary. The optional <code>RotatingFileHandler</code> uses a 32 KiB rollover threshold and two backups. Reconfiguration removes and closes the previous handlers owned by this lab. This capstone uses a <code>NullHandler</code> by default to avoid unexpected log writes. For production, supply a managed sink, correlation IDs, trace context, rotation retention, access controls and central ingestion.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">5</a>, <a href="https://docs.python.org/3.12/library/logging.handlers.html">14</a></p>
+<p>RotatingFileHandler can rotate log files based on size. (<a href="https://docs.python.org/3.12/library/logging.handlers.html">10</a>)</p>
 <h2 id="5-deterministic-reports">5. Deterministic reports</h2>
 <p>Canonical JSON uses sorted keys and compact separators. A SHA-256 digest supports change detection; it does <strong>not</strong> prove authenticity or replace a digital signature. Output status is in the report's <code>counts</code> object. CLI exit code 0 means processing succeeded, <strong>not</strong> that the synthetic datastores are healthy. Exit code 3 indicates a handled execution failure; <code>argparse</code> uses code 2 for invalid CLI syntax.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/json.html">1</a>, <a href="https://docs.python.org/3.12/library/hashlib.html">15</a>, <a href="https://www.rfc-editor.org/rfc/rfc8785">16</a></p>
+<p>JSON canonicalization produces a deterministic representation. (<a href="https://www.rfc-editor.org/rfc/rfc8785">11</a>) hashlib provides SHA-256 digests. (<a href="https://docs.python.org/3.12/library/hashlib.html">12</a>)</p>
 <h2 id="6-sre-dbre-use-cases">6. SRE/DBRE use cases</h2>
 <ul>
 <li>PostgreSQL replica lag pre-maintenance assessment.</li>
@@ -101,7 +103,6 @@ for title, text in [("Birds", "2024-02-28"), ("Poems", "2024-03-01")]:
 <li>Read-only change-control evidence collection.</li>
 <li>CI schema validation and operational reporting.</li>
 </ul>
-<p>Sources <a href="https://docs.python.org/3.12/library/json.html">1</a></p>
 <h2 id="7-troubleshooting">7. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -154,41 +155,38 @@ for title, text in [("Birds", "2024-02-28"), ("Poems", "2024-03-01")]:
 </tr>
 </tbody>
 </table>
-</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">11</a>, <a href="https://docs.python.org/3.12/library/os.html">4</a></p>
-<h2 id="8-production-incident-runbooks">8. Production incident runbooks</h2>
+</div><h2 id="8-production-incident-runbooks">8. Production incident runbooks</h2>
 <p><strong>Schema drift:</strong> stop scheduled ingestion, retain sanitized error category, pin compatible producer/consumer versions, replay synthetic and real approved fixtures.</p>
 <p><strong>Transient service outage:</strong> check timeout/deadline policy, reduce concurrency, use jitter and error budgets, avoid retries of mutations.</p>
 <p><strong>Output integrity incident:</strong> compare report fingerprints and source snapshots; do not assume a hash alone proves authenticity.</p>
-<p><strong>Secret exposure:</strong> revoke affected access, rotate exposed credentials and audit logging/reporting paths. (<a href="https://docs.python.org/3.12/library/logging.html">5</a>)</p>
+<p><strong>Secret exposure:</strong> revoke affected access, rotate exposed credentials and audit logging/reporting paths.</p>
 <p><strong>Rollback:</strong> disable scheduled invocation, restore known-good CLI and schema, rerun acceptance tests, verify output schema before resuming.</p>
 <p><strong>Change approval:</strong> the capstone is strictly read-only with respect to infrastructure; adding remediation requires separate explicit authorization and rollback design.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/os.html">4</a></p>
 <h2 id="9-capstone-lab">9. Capstone lab</h2>
 <p><a href="labs/050-integrated-files-exceptions-logging-configuration-sre-dbre-capstone-lab.html">Chapter 050 — Integrated Production Operations SRE/DBRE Lab</a> contains complete runnable code, synthetic fixtures, <strong>65 unit tests</strong>, incident simulations and a 100-point assessment. Test execution is a separate validation step; publication alone is not proof of a passing suite.</p>
-<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">17</a></p>
 <h2 id="official-references-and-further-reading">Official references and further reading</h2>
-<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<p>Each number links to the source for the sentence immediately before it. The examples, simulated results and operating limits are teaching choices unless explicitly attributed.</p>
 <ol>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/csv.html">csv — CSV File Reading and Writing</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/datetime.html">datetime — Basic date and time types</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/os.html">os — Miscellaneous operating system interfaces</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
-<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
-<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
 <li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/tempfile.html">tempfile — Generate temporary files and directories</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/simple_stmts.html">Simple statements</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.handlers.html">logging.handlers — Logging handlers</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
 <li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc8785">RFC 8785: JSON Canonicalization Scheme (JCS)</a></li>
-<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
 </ol>
 <h3>Additional reading for the chapter and lab</h3>
-<ol start="18">
+<ol start="13">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/tempfile.html">tempfile — Generate temporary files and directories</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/simple_stmts.html">Simple statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
 <li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
@@ -197,4 +195,4 @@ for title, text in [("Birds", "2024-02-28"), ("Poems", "2024-03-01")]:
 <hr>
 <p><a href="049-python-serialization-data-validation-configuration-integration.html">Previous · 049</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="../06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.html">Next · 051</a></p>
 </article></main><aside aria-label="Page navigation"><a href="050-files-exceptions-logging-configuration-production-capstone.html">Chapter overview</a><a href="labs/050-integrated-files-exceptions-logging-configuration-sre-dbre-capstone-lab.html">Open the lab</a><a href="049-python-serialization-data-validation-configuration-integration.html">← Chapter 049</a><a href="../06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.html">Chapter 051 →</a><details open><summary>On this page</summary><a href="#convert-a-reading-list">Convert a reading list</a><a href="#build-an-overdue-report">Build an overdue report</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#mission-and-acceptance-criteria">Mission and acceptance criteria</a><a href="#architecture">Architecture</a><a href="#1-operational-data-contract">1. Operational data contract</a><a href="#2-safe-filesystem-boundaries">2. Safe filesystem boundaries</a><a href="#3-exceptions-and-resilience">3. Exceptions and resilience</a><a href="#4-structured-logging">4. Structured logging</a><a href="#5-deterministic-reports">5. Deterministic reports</a><a href="#6-sre-dbre-use-cases">6. SRE/DBRE use cases</a><a href="#7-troubleshooting">7. Troubleshooting</a><a href="#8-production-incident-runbooks">8. Production incident runbooks</a><a href="#9-capstone-lab">9. Capstone lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/72c1c2ff0d22ab37e761db4d792c5f0801669a98/python/05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
