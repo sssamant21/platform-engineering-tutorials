@@ -209,6 +209,8 @@ kubectl --context $labContext create -f .\ch053-app.yaml
 if ($LASTEXITCODE -ne 0) { throw "Inspect partial setup before continuing" }
 kubectl --context $labContext -n ch053 rollout status deployment/graceful-web --timeout=180s
 if ($LASTEXITCODE -ne 0) { throw "Inspect rollout and scheduling before continuing" }
+$demoUid = kubectl --context $labContext --request-timeout=10s -n ch053 get deployment graceful-web -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$demoUid) { throw 'Cannot pin the lab Deployment' }
 kubectl --context $labContext -n ch053 get pods -o wide
 kubectl --context $labContext -n ch053 get pdb graceful-web -o wide
 if ($LASTEXITCODE -ne 0) { throw "Cannot verify disruption budget" }
@@ -245,10 +247,30 @@ Percentages round **up**. With three desired replicas, `minAvailable: "67%"` req
 Run this block in the setup terminal. The first three output lines give the client Pod name, target IPv4 address and target Pod name in order. Use an IPv4 lab network that permits Pod-to-Pod HTTP. The isolated namespace must contain only this demo. Inspect the selected Pod and confirm its ReplicaSet belongs to graceful-web.
 
 ```powershell
+function Test-Ch053Owners($items) {
+    $raw = kubectl --context $labContext --request-timeout=10s -n ch053 get deployment graceful-web -o json
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read Deployment' }
+    $dep = $raw | ConvertFrom-Json
+    if (!$demoUid -or $dep.metadata.uid -cne $demoUid -or $dep.metadata.deletionTimestamp -or
+        $dep.spec.replicas -ne 3) { throw 'Deployment replaced, terminating or scaled' }
+    $raw = kubectl --context $labContext --request-timeout=10s -n ch053 get replicasets -l app=graceful-web -o json
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read ReplicaSets' }
+    $owners = @(($raw | ConvertFrom-Json).items | Where-Object {
+        $ref = @($_.metadata.ownerReferences | Where-Object controller -eq $true)
+        !$_.metadata.deletionTimestamp -and $_.metadata.uid -and $ref.Count -eq 1 -and
+            $ref[0].kind -ceq 'Deployment' -and $ref[0].uid -ceq $demoUid
+    } | ForEach-Object { $_.metadata.uid })
+    foreach ($item in $items) {
+        $ref = @($item.metadata.ownerReferences | Where-Object controller -eq $true)
+        if ($item.metadata.namespace -cne 'ch053' -or !$item.metadata.uid -or $ref.Count -ne 1 -or
+            $ref[0].kind -cne 'ReplicaSet' -or $ref[0].uid -cnotin $owners) { throw 'Unverified Pod owner' }
+    }
+}
 function Get-Ch053Target {
     $raw = kubectl --context $labContext -n ch053 get pods -l app=graceful-web -o json
     if ($LASTEXITCODE -ne 0) { throw "Cannot read Pods" }
     $all = @(($raw | ConvertFrom-Json).items)
+    Test-Ch053Owners $all
     if ($all.Count -ne 3) { throw "Wait for exactly three matching Pods" }
     $ready = @($all | Where-Object {
         !$_.metadata.deletionTimestamp -and
@@ -261,6 +283,8 @@ function Get-Ch053Target {
     }
     $ready
 }
+$budgetUid = kubectl --context $labContext -n ch053 get pdb graceful-web -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$budgetUid) { throw 'Cannot identify the PDB' }
 $readyPods = @(Get-Ch053Target)
 $target = $readyPods[0]
 $readyPods[1].metadata.name
@@ -287,13 +311,14 @@ if (Compare-Object $readyPods.metadata.uid $fresh.metadata.uid) { throw "Pod set
 $raw = kubectl --context $labContext -n ch053 get pdb graceful-web -o json
 if ($LASTEXITCODE -ne 0) { throw "Cannot read PDB" }
 $pdb = $raw | ConvertFrom-Json
-if (!$pdb.metadata.uid -or $pdb.metadata.deletionTimestamp -or !$pdb.metadata.generation -or
+if (!$budgetUid -or $pdb.metadata.uid -cne $budgetUid -or $pdb.metadata.deletionTimestamp -or !$pdb.metadata.generation -or
     $pdb.spec.minAvailable -ne 2 -or $pdb.spec.selector.matchLabels.app -cne 'graceful-web' -or
     @($pdb.spec.selector.matchLabels.PSObject.Properties.Name).Count -ne 1 -or
     $pdb.spec.selector.matchExpressions) {
     throw "Inspect the lab budget and selector before proceeding"
 }
-if ($pdb.metadata.generation -ne $pdb.status.observedGeneration -or
+if (($pdb.status.disruptedPods -and @($pdb.status.disruptedPods.PSObject.Properties).Count) -or
+    $pdb.metadata.generation -ne $pdb.status.observedGeneration -or
     $pdb.status.expectedPods -ne 3 -or $pdb.status.currentHealthy -ne 3 -or $pdb.status.desiredHealthy -ne 2 -or
     $pdb.status.disruptionsAllowed -ne 1) { throw "Budget is not ready" }
 $file = [IO.Path]::GetTempFileName()
@@ -361,7 +386,7 @@ kubectl --context $labContext get pdb -A
 kubectl --context $labContext -n ch053 get pods -o wide
 ```
 
-Verify the worker hosts a demo Pod, has enough replacement capacity elsewhere, and does not host unapproved workloads or irreplaceable local storage. Record its original schedulability. Stop if the selector matches any unrelated Pod or the API lacks eviction support.
+Verify the worker hosts a demo Pod, has enough replacement capacity elsewhere, and does not host unapproved workloads or irreplaceable local storage. Record its original schedulability. Keep the original setup session for the Deployment UID and owner checks. Discovery is a point-in-time test. Stop if eviction becomes unavailable because drain can fall back to direct deletion. Stop if the selector matches any unrelated Pod or the API lacks eviction support.
 
 ```powershell
 $before = kubectl --context $labContext get node $node -o json
@@ -373,6 +398,17 @@ if (!$worker.metadata.uid -or $worker.metadata.deletionTimestamp -or
     throw "Confirm a healthy disposable worker"
 }
 if ($worker.spec.unschedulable) { throw "Already cordoned" }
+$discovery = kubectl --context $labContext get --raw /api/v1
+if ($LASTEXITCODE -ne 0) { throw 'Eviction discovery failed' }
+$evict = @(($discovery | ConvertFrom-Json).resources | Where-Object {
+    $_.name -ceq 'pods/eviction' -and $_.group -ceq 'policy' -and $_.version -ceq 'v1' -and 'create' -in $_.verbs
+})
+if ($evict.Count -ne 1) { throw 'Cannot confirm policy/v1 eviction support' }
+$raw = kubectl --context $labContext get pods -A -l app=graceful-web --field-selector "spec.nodeName=$node" -o json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot determine drain scope' }
+$targets = @(($raw | ConvertFrom-Json).items)
+if (!$targets.Count) { throw 'No matching Pod on this worker' }
+Test-Ch053Owners $targets
 kubectl --context $labContext drain $node --ignore-daemonsets --pod-selector=app=graceful-web --timeout=5m
 if ($LASTEXITCODE -ne 0) { throw "Check partial eviction and cordon state" }
 ```
@@ -397,6 +433,10 @@ foreach ($kindName in 'MemoryPressure','DiskPressure','PIDPressure') {
     $states = @($current.status.conditions | Where-Object type -eq $kindName)
     if ($states.Count -ne 1 -or $states[0].status -ne 'False') { throw "Review $kindName before uncordon" }
 }
+$extra = @($current.spec.taints | Where-Object {
+    $null -ne $_ -and ($_.key -cne 'node.kubernetes.io/unschedulable' -or $_.effect -cne 'NoSchedule')
+})
+if ($extra.Count) { throw 'Review additional isolation before reopening the worker' }
 kubectl --context $labContext uncordon $node
 if ($LASTEXITCODE -ne 0) { throw "Verify actual scheduling state" }
 kubectl --context $labContext get node $node -o wide

@@ -226,8 +226,17 @@ kubectl --context $ctx create -f .\ch059-collector.yaml
 if ($LASTEXITCODE -ne 0) { throw "Inspect partial setup" }
 kubectl --context $ctx -n ch059 rollout status deployment/otel-collector --timeout=180s
 if ($LASTEXITCODE -ne 0) { throw "Inspect Collector startup logs" }
-kubectl --context $ctx -n ch059 logs deployment/otel-collector --tail=40
-kubectl --context $ctx -n ch059 port-forward --address 127.0.0.1 deployment/otel-collector 14318:4318
+$raw = kubectl --context $ctx -n ch059 get pods -l app=otel-collector -o json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Collector' }
+$pods = @(($raw | ConvertFrom-Json).items)
+if ($pods.Count -ne 1 -or $pods[0].metadata.deletionTimestamp) { throw 'Expected one stable Collector Pod' }
+$collector = $pods[0].metadata.name
+$collectorUid = $pods[0].metadata.uid
+$runtime = $pods[0].status.containerStatuses | Where-Object name -eq collector
+if (!$collectorUid -or !$runtime.ready -or !$runtime.containerID) { throw 'Collector not ready' }
+kubectl --context $ctx -n ch059 logs $collector -c collector --tail=40
+if ($LASTEXITCODE -ne 0) { throw 'Cannot read startup logs' }
+kubectl --context $ctx -n ch059 port-forward --address 127.0.0.1 "pod/$collector" 14318:4318
 ```
 
 Keep this terminal open. Verify the forward started successfully. A successful rollout does not verify ingestion. The memory limiter runs first and can refuse data under pressure. The batch processor delays small exports for up to its configured timeout. Inspect the receiver and exporter evidence after Lab 4.
@@ -373,7 +382,16 @@ if ($LASTEXITCODE -ne 0) { throw "Dropped-header check failed" }
 **Optional export.** While the Lab 3 forward is running, execute `& $py .\trace_demo.py --export`. Wait at least five seconds. Stop the forward with Ctrl+C in the original terminal and read the Collector output there.
 
 ```powershell
-kubectl --context $ctx -n ch059 logs deployment/otel-collector --since=5m --tail=200
+kubectl --context $ctx -n ch059 logs $collector -c collector --since=5m --tail=200
+if ($LASTEXITCODE -ne 0) { throw 'Collector log request failed' }
+$raw = kubectl --context $ctx -n ch059 get pod $collector -o json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot recheck Collector identity' }
+$observed = $raw | ConvertFrom-Json
+$latest = $observed.status.containerStatuses | Where-Object name -eq collector
+if (!$collectorUid -or $observed.metadata.uid -cne $collectorUid -or $observed.metadata.deletionTimestamp -or
+    !$latest.ready -or $latest.containerID -cne $runtime.containerID -or $latest.restartCount -ne $runtime.restartCount) {
+    throw 'Collector runtime changed. Repeat the test.'
+}
 ```
 
 Find the exact printed trace ID, three distinct span IDs, both service names and the two parent relationships. Exports can arrive out of order. SDK export failures may only appear in diagnostics, so the local PASS message cannot establish delivery.

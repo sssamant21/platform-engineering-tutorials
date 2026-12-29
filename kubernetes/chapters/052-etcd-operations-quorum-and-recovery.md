@@ -83,11 +83,12 @@ tls=(--cacert=/etc/kubernetes/pki/etcd/ca.crt
 local_client=(etcdctl --endpoints=https://127.0.0.1:2379 "${tls[@]}" --dial-timeout=3s --command-timeout=8s)
 "${local_client[@]}" member list --write-out=table
 "${local_client[@]}" endpoint status --write-out=table
+"${local_client[@]}" endpoint status --write-out=json
 "${local_client[@]}" endpoint health
 "${local_client[@]}" alarm list
 ```
 
-Match member IDs to the inventory and exclude learners. Repeat status and health for each approved voter using its certificate-valid URL. Compare the leader, term and applied index over time. A member list describes configuration. A healthy endpoint can still be a follower. Compare endpoint status with the expected cluster and member IDs before relying on the result. A successful health probe indicates a working consensus path at that instant. Neither proves all voters can communicate or normal writes can proceed under quota. A TLS error may affect only this client.
+Match member IDs to the inventory and exclude learners. Repeat status and health for each approved voter using its certificate-valid URL. Compare the leader, term and applied index over time. A member list describes configuration. A healthy endpoint can still be a follower. Compare endpoint status with the expected cluster and member IDs before relying on the result. Use the JSON header for cluster_id and member_id. Compare like representations because the table prints hexadecimal member IDs and JSON uses decimal integers. Preserve 64-bit precision when parsing these identifiers. A successful health probe indicates a working consensus path at that instant. Neither proves all voters can communicate or normal writes can proceed under quota. A TLS error may affect only this client.
 
 ### Interpret evidence
 
@@ -148,6 +149,10 @@ Predict which value will survive. The script writes a second value after the sna
 
 ```bash
 set -euo pipefail
+if compgen -e | grep -E '^ETCD(CTL|UTL)?_' >/dev/null; then
+  echo 'Remove inherited etcd settings and restart in a clean training shell' >&2
+  exit 1
+fi
 umask 077
 lab=$(mktemp -d /tmp/ch052.XXXXXXXX)
 echo "Lab directory $lab"
@@ -211,11 +216,14 @@ etcdutl snapshot restore "$lab/snapshot.db" --name restored \
   --initial-advertise-peer-urls http://127.0.0.1:22380
 start_member restored 22379 22380
 expect_value before
+# The restored key has the older value. A new write must also commit.
+"${client[@]}" put "$key" recovered
+expect_value recovered
 stop_member
 echo "PASS restored before and excluded after"
 ```
 
-A pass demonstrates point-in-time rollback for one synthetic key. A failed check stops the script. Inspect the logs and process state before retrying in a fresh VM. This exercise has no Kubernetes watchers, TLS, multiple voters or application data. Section 13 covers the additional controls for Kubernetes.
+A pass demonstrates point-in-time rollback for one synthetic key and a successful subsequent write to the restored member. A failed check stops the script. Inspect the logs and process state before retrying in a fresh VM. This exercise has no Kubernetes watchers, TLS, multiple voters or application data. Section 13 covers the additional controls for Kubernetes.
 
 ## 9. Lab 6 — Compaction, defragmentation and quota tabletop
 
