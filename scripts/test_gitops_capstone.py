@@ -206,7 +206,31 @@ def helm():
     )
 
 
+def check_yaml_inputs():
+    for n in [96, 97]:
+        loader = lesson(n)["FixtureLoader"]
+        assert yaml.load("spec: {replicas: 2}", Loader=loader) == {"spec": {"replicas": 2}}
+        for raw in ["spec: {replicas: 0, replicas: 2}", "spec: {}\nspec: {}",
+                    "spec: {<<: {replicas: 2}}", "spec: {true: 1}"]:
+            reject(yaml.load, raw, Loader=loader)
+    digest = "sha256:" + "a" * 64
+    dep = yaml.safe_load(code(98, "yaml").replace("sha256:REPLACE_WITH_VERIFIED_DIGEST", digest))
+    service = yaml.safe_load(code(97, "yaml", 3).split("---\n")[-1].replace(
+        "{{ .Release.Namespace }}", "enterprise-gitops-lab"))
+    verify = lesson(97)["verify"]
+    verify([dep, service], digest)
+    pod = dep["spec"]["template"]["spec"]
+    for owner, key in [(pod, "runAsNonRoot"), (pod["containers"][0], "allowPrivilegeEscalation"),
+                       (pod["containers"][0], "readOnlyRootFilesystem")]:
+        flags = owner["securityContext"]
+        old = flags[key]
+        flags[key] = int(old)
+        reject(verify, [dep, service], digest)
+        flags[key] = old
+
+
 def decisions():
+    check_yaml_inputs()
     from itertools import product
 
     screen = lesson(91)["zone_screen"]
@@ -261,6 +285,11 @@ def decisions():
     assert fn(later, proof, uncertainty=1)[2]
     assert not fn(later, proof, rpo=120, uncertainty=1)[2]
     assert not fn(later, proof, rto=1141, uncertainty=1)[2]
+    for field, near in [("impact", "fence"), ("checkpoint", "fence"),
+                        ("first_ok", "promotion")]:
+        tied = dict(later, **{field: events[near]})
+        assert fn(tied, proof)[2]
+        assert not fn(tied, proof, uncertainty=1)[2]
     reject(fn, events, proof, uncertainty=-1)
     reject(fn, events, proof, uncertainty=True)
     assert fn(events, proof, rto=1140, rpo=120)[2]
@@ -527,6 +556,9 @@ if declare -p k 2>/dev/null; then exit 1; fi
         for change in [
             dict(PHASE="PartiallyFailed"),
             dict(WARN="1"),
+            dict(WARN="false"),
+            dict(WARN="null"),
+            dict(WARN='"0"'),
             dict(EXPECTED_BACKUP_UID="other", EXPECTED_RESTORE_OBJECT_UID="other"),
             dict(UID_RESULT="recreated"),
         ]:

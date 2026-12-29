@@ -58,7 +58,7 @@ Check A1–A4 before each experiment. For the regional exercise verify A5 and A7
 
 Use whole UTC seconds in this fixture. The client loses service at noon. The old database can accept writes until the 12:04 fence. Replay advances the verified checkpoint from 11:57 to 12:02. A successful transaction at 12:14 starts a required five-minute period of healthy checks. Assume independent evidence confirms continuous health, a single writer and a reconciled ledger with no missing acknowledgements. A timestamp alone proves none of those conditions.
 
-Use zero uncertainty only for exact fixture times. For measured timestamps supply a conservative whole-second upper bound on the error of each time difference, including both clocks and rounding. Check event order independently. Unknown bounds or ambiguous ordering block acceptance. The function reports nominal times and applies the bound to the decision.
+Use zero uncertainty only for exact fixture times. For measured timestamps supply a conservative whole-second upper bound on the error of each time difference, including both clocks and rounding. Check event order independently. Unknown bounds or ambiguous ordering block acceptance. The function reports nominal times. Subtract the error bound from each observed separation to test order. Fencing must strictly precede promotion. The checkpoint and impact may coincide with fencing, and the first successful probe may coincide with promotion, only if the lower bounds remain nonnegative.
 
 ```python
 from datetime import datetime, timezone
@@ -91,7 +91,10 @@ def assess(events, proof, rto=1200, rpo=300, stability=300, *, uncertainty=0):
         and all(value is True for value in proof.values())
     )
     passed = (complete and duration + uncertainty <= rto and gap + uncertainty <= rpo
+              and (fence - impact).total_seconds() >= uncertainty
+              and gap >= uncertainty
               and (promotion - fence).total_seconds() > uncertainty
+              and (first - promotion).total_seconds() >= uncertainty
               and (stable - first).total_seconds() >= stability + uncertainty)
     return duration, gap, passed
 

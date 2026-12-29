@@ -211,13 +211,23 @@ spec:
     - {name: http, port: 80, targetPort: http}
 ```
 
-Save this focused render test as scripts/verify.py. It checks the two expected resources, replica count, resource budget, image, selector and port contract. The raw chart output must have no extra annotations. For example, a hook annotation can change when Argo CD creates a resource. These two lab replicas do not establish the capacity calculated in Chapter 096. Use schema validation, admission and independent policy checks as additional gates.
+Save this focused render test as scripts/verify.py. It checks the two expected resources, replica count, resource budget, image, selector and port contract. Require actual Boolean security flags. Python equality alone accepts 1 for True and 0 for False. The raw chart output must have no extra annotations. For example, a hook annotation can change when Argo CD creates a resource. These two lab replicas do not establish the capacity calculated in Chapter 096. Use schema validation, admission and independent policy checks as additional gates.
 
 ```python
 import re
 import sys
 from pathlib import Path
 import yaml
+
+class FixtureLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key, _ in node.value:
+            if key.tag != "tag:yaml.org,2002:str" or key.value in seen:
+                raise ValueError("expected unique string keys without YAML merges")
+            seen.add(key.value)
+        return super().construct_mapping(node, deep=deep)
+
 
 
 def require(ok, reason):
@@ -251,13 +261,16 @@ def verify(docs, digest):
             and pod["automountServiceAccountToken"] is False, "identity")
     require(set(pod) == {"serviceAccountName", "automountServiceAccountToken",
                          "securityContext", "containers"}, "unexpected Pod fields")
-    require(pod["securityContext"] == {"runAsNonRoot": True,
+    require(pod["securityContext"]["runAsNonRoot"] is True
+            and pod["securityContext"] == {"runAsNonRoot": True,
             "seccompProfile": {"type": "RuntimeDefault"}}, "Pod security")
     require(set(svc) == {"type", "selector", "ports"}, "unexpected Service fields")
     api, = pod["containers"]
     require(set(api) == {"name", "image", "ports", "readinessProbe", "livenessProbe",
                          "securityContext", "resources"} and api["name"] == "api", "container")
-    require(api["securityContext"] == {"allowPrivilegeEscalation": False,
+    require(api["securityContext"]["allowPrivilegeEscalation"] is False
+            and api["securityContext"]["readOnlyRootFilesystem"] is True
+            and api["securityContext"] == {"allowPrivilegeEscalation": False,
             "readOnlyRootFilesystem": True, "capabilities": {"drop": ["ALL"]}}, "container security")
     for key, path in (("readinessProbe", "/ready"), ("livenessProbe", "/live")):
         require(api[key] == {"httpGet": {"path": path, "port": "http"}}, "probe mismatch")
@@ -273,7 +286,7 @@ def verify(docs, digest):
 
 if __name__ == "__main__":
     raw = Path(sys.argv[1]).read_text(encoding="utf-8")
-    verify([x for x in yaml.safe_load_all(raw) if x is not None], sys.argv[2])
+    verify([x for x in yaml.load_all(raw, Loader=FixtureLoader) if x is not None], sys.argv[2])
 ```
 
 ## 8. Argo CD project and application

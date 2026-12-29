@@ -304,13 +304,14 @@ check_ns "$RESTORE_NS" "${EXPECTED_RESTORE_UID:?}"
   jq -se --arg uid "${EXPECTED_BACKUP_UID:?}" 'if length != 1 then error("expected one response") else .[0] end |
     .metadata.uid == $uid and .metadata.deletionTimestamp == null and
     .spec.storageLocation == "default" and .status.phase == "Completed" and
-    (.status.errors // 0) == 0 and (.status.warnings // 0) == 0' >/dev/null
+    (.status | (has("errors") | not) or .errors == 0) and
+    (.status | (has("warnings") | not) or .warnings == 0)' >/dev/null
 prior=$("${k[@]}" -n "$RESTORE_NS" get configmap dr-marker --ignore-not-found -o name)
 [[ -z "$prior" ]]
 "${k[@]}" -n velero create -f restore.yaml -o jsonpath='{.metadata.uid}{"\n"}'
 ~~~
 
-After the controller finishes, run the following separately.
+For this fixture an omitted counter means zero. Reject a present counter unless it equals numeric zero. Avoid the jq fallback operator here because it also replaces false. After the controller finishes, run the following separately.
 
 ~~~bash
 source ./dr-context.sh || exit 1
@@ -320,7 +321,8 @@ check_ns "$RESTORE_NS" "${EXPECTED_RESTORE_UID:?}"
   jq -se --arg uid "${EXPECTED_RESTORE_OBJECT_UID:?}" 'if length != 1 then error("expected one response") else .[0] end |
     .metadata.uid == $uid and .metadata.deletionTimestamp == null and
     .spec.backupName == "lab092" and .status.phase == "Completed" and
-    (.status.errors // 0) == 0 and (.status.warnings // 0) == 0' >/dev/null
+    (.status | (has("errors") | not) or .errors == 0) and
+    (.status | (has("warnings") | not) or .warnings == 0)' >/dev/null
 value=$("${k[@]}" -n "$RESTORE_NS" get configmap dr-marker -o jsonpath='{.data.marker}')
 [[ "$value" == lab092-v1 ]]
 ~~~
