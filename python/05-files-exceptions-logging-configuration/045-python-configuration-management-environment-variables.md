@@ -12,9 +12,34 @@ Expected output is `14 dark`.
 
 The first matching setting wins. Reverse the mappings.
 
+## Choose a default
+
+Environment variables arrive as strings. Pass a dictionary into the function so you can test each setting without changing your computer.
+
+```python
+import os
+
+def verbose(settings):
+    return settings.get("LOAN_VERBOSE", "0") == "1"
+
+print(verbose({}), verbose({"LOAN_VERBOSE": "1"}))
+print(verbose({"LOAN_VERBOSE": "0"}))
+```
+
+Expected output
+
+```text
+False True
+False
+```
+
+The program can call `verbose(os.environ)`. Try `bool("0")`. It returns True because the string contains a character, which is why we compare the text explicitly.
+
+[Python reference · os](https://docs.python.org/3.12/library/os.html) · [Loan report project](loan-report/README.md)
+
 [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/046-python-command-line-arguments-argparse-operations.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 

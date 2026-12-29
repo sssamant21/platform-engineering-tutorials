@@ -12,9 +12,32 @@ Expected output is `Lee, Ana 5`.
 
 The comma inside quotes belongs to the name. Compare split(",").
 
+## Read a loan by column name
+
+The first line names the columns. A dictionary lets you ask for the title even if its position changes.
+
+```python
+import csv
+import json
+
+lines = ["id,title,due", 'BK-012,"Birds, Volume 1",2024-02-28']
+loan = next(csv.DictReader(lines))
+print(json.dumps(loan))
+```
+
+Expected output
+
+```text
+{"id": "BK-012", "title": "Birds, Volume 1", "due": "2024-02-28"}
+```
+
+The date is still text. Replace the last line with `print(loan["title"])`. Check that the comma survives. For files, open with `newline=""` so the CSV reader handles line endings.
+
+[Python reference · csv](https://docs.python.org/3.12/library/csv.html) · [Loan report project](loan-report/README.md)
+
 [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/043-python-exceptions-custom-errors-resilient-failure-handling.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+**
 

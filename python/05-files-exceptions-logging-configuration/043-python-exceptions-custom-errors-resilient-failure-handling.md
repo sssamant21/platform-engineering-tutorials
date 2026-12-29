@@ -13,9 +13,41 @@ Expected output is `Enter a whole number`.
 
 Catch the specific conversion error. Add an else branch for success.
 
+## Explain a bad date
+
+Give the reader a record number while keeping the original exception available for debugging.
+
+```python
+from datetime import date
+
+class LoanError(ValueError):
+    pass
+
+def read_due(text, number):
+    try:
+        return date.fromisoformat(text)
+    except ValueError as exc:
+        raise LoanError(f"Check the date in record {number}") from exc
+
+try:
+    print(read_due("2023-02-29", 2))
+except LoanError as error:
+    print(error)
+```
+
+Expected output
+
+```text
+Check the date in record 2
+```
+
+The inner function adds context. Its caller decides how to display the error. Change 2023 to 2024 and the date prints successfully.
+
+[Python reference · exceptions](https://docs.python.org/3.12/library/exceptions.html) · [Loan report project](loan-report/README.md)
+
 [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/044-python-logging-structured-logs-operational-observability.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 4–5 hours**
 
@@ -50,10 +82,19 @@ An explicit hierarchy supports stable classification and actionable runbooks. Pr
 ## 3. Exception chaining
 
 ```python
+class OperationalError(Exception):
+    pass
+
+def parse_config(text):
+    try:
+        return int(text)
+    except ValueError as exc:
+        raise OperationalError("invalid operational configuration") from exc
+
 try:
-    parse_config()
-except ValueError as exc:
-    raise OperationalError("invalid operational configuration") from exc
+    parse_config("many")
+except OperationalError as error:
+    print(error)
 ```
 
 Chaining preserves the original traceback for diagnostics. The public error should avoid exposing raw sensitive inputs. Use `raise` (not `raise exc`) when re-raising an unchanged exception.

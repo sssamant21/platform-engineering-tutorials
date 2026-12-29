@@ -15,9 +15,41 @@ Expected output is `Missing page 3`.
 
 Logging can target a stream. Change the minimum level to ERROR.
 
+## Keep progress messages out of the report
+
+Someone may want to load the report as JSON. Use a separate stream for progress. Here a text buffer stands in for that stream so we can inspect it.
+
+```python
+import io
+import logging
+
+progress = io.StringIO()
+logger = logging.getLogger("loan_demo")
+logger.setLevel(logging.INFO)
+logger.propagate = False
+handler = logging.StreamHandler(progress)
+logger.addHandler(handler)
+try:
+    logger.debug("Opening file")
+    logger.info("Read %d loans", 3)
+finally:
+    logger.removeHandler(handler)
+print(progress.getvalue().strip())
+```
+
+Expected output
+
+```text
+Read 3 loans
+```
+
+Change INFO to DEBUG to see both messages. The project sends progress to standard error and the report to standard output.
+
+[Python reference · logging](https://docs.python.org/3.12/library/logging.html) · [Loan report project](loan-report/README.md)
+
 [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/045-python-configuration-management-environment-variables.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 05 | Python 3.10+ | SRE/DBRE | 4–6 hours**
 

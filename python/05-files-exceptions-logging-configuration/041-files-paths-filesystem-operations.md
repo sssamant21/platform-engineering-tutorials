@@ -12,9 +12,35 @@ Expected output is `notes/draft.md`.
 
 The new path is a value. Check that the original path still ends in .txt.
 
+## Write and read a small file
+
+A path describes a location. Writing creates the file. Use a temporary folder so you can repeat this experiment without replacing your own notes.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as folder:
+    path = Path(folder) / "book.txt"
+    path.write_text("Atlas", encoding="utf-8")
+    print(path.read_text(encoding="utf-8"))
+print(path.exists())
+```
+
+Expected output
+
+```text
+Atlas
+False
+```
+
+The folder and file disappear when the block ends. Move the last line inside the block and predict the second result.
+
+[Python reference · pathlib](https://docs.python.org/3.12/library/pathlib.html) · [Loan report project](loan-report/README.md)
+
 [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/042-file-formats-csv-json-structured-data-processing.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+**
 
@@ -40,6 +66,9 @@ Use `Path.resolve()` to normalize a trusted directory, but **do not** assume a r
 Prefer `with` for owned handles, explicit `encoding="utf-8"`, bounded input sizes and validated JSON types. For untrusted JSON, reject non-finite constants using `parse_constant`; Python's default decoder otherwise accepts NaN and Infinity. Validate the report schema after parsing.
 
 ```python
+from pathlib import Path
+
+# Use the small fixture from the lab.
 with Path("fixture.json").open("r", encoding="utf-8") as handle:
     raw = handle.read()
 ```

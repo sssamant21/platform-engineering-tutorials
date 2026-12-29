@@ -13,9 +13,35 @@ Expected output is `True`.
 
 Try true in the JSON. A Boolean is an int subclass but is inappropriate here.
 
+## Save a date as JSON text
+
+JSON has no date type. Agree on a string format and restore the date when reading the record.
+
+```python
+from datetime import date
+import json
+
+due = date(2024, 2, 29)
+text = json.dumps({"due": due.isoformat()})
+record = json.loads(text)
+print(text)
+print(date.fromisoformat(record["due"]) == due)
+```
+
+Expected output
+
+```text
+{"due": "2024-02-29"}
+True
+```
+
+Try replacing the date in the decoded dictionary with `"2024-02-31"` before conversion. The text fits in JSON but the calendar rejects it.
+
+[Python reference · json](https://docs.python.org/3.12/library/json.html) · [Loan report project](loan-report/README.md)
+
 [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 

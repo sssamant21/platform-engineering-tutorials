@@ -12,9 +12,33 @@ Expected output is `{"Atlas": 20, "Poems": 15}`.
 
 Duplicate titles overwrite an earlier count. Detect duplicates and report the row before exporting.
 
+## Build an overdue report
+
+Start with one decision. A book becomes overdue the day after its due date. Subtracting two dates gives a duration.
+
+```python
+from datetime import date
+
+today = date(2024, 3, 1)
+for title, text in [("Birds", "2024-02-28"), ("Poems", "2024-03-01")]:
+    due = date.fromisoformat(text)
+    if due < today:
+        print(title, (today - due).days)
+```
+
+Expected output
+
+```text
+Birds 2
+```
+
+Change the report date to March 2. Both books should appear. Now [run the complete project](loan-report/README.md) with a real CSV file. It tracks copies by ID so two books can share a title.
+
+[Python reference · datetime](https://docs.python.org/3.12/library/datetime.html) · [Loan report project](loan-report/README.md)
+
 [Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 05 final capstone | Python 3.10+ | 8–12 hours**
 

@@ -4,16 +4,40 @@
 
 ```python
 import re
-print(re.findall(r"BK-[0-9]{3}\b", "BK-012 BK-45 BK-1234"))
+print(re.findall(r"\bBK-[0-9]{3}\b", "BK-012 BK-45 BK-1234"))
 ```
 
 Expected output is `['BK-012']`.
 
 The boundary prevents a partial match on four digits. Try a trailing letter.
 
+## Check the whole book ID
+
+Finding an ID inside a sentence and validating a single field are different jobs. A field must match from beginning to end.
+
+```python
+import re
+
+for code in ["BK-012", "oldBK-012", "BK-0123", "BK-１２３"]:
+    print(code, bool(re.fullmatch(r"BK-[0-9]{3}", code)))
+```
+
+Expected output
+
+```text
+BK-012 True
+oldBK-012 False
+BK-0123 False
+BK-１２３ False
+```
+
+The last ID uses full-width digits. Replace `[0-9]` with `\d` and run again. Python accepts Unicode decimal digits with that shorthand on strings by default.
+
+[Python reference · re](https://docs.python.org/3.12/library/re.html) · [Loan report project](loan-report/README.md)
+
 [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/048-python-dates-times-time-zones-scheduling-fundamentals.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 

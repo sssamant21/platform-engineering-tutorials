@@ -36,7 +36,7 @@ class TimeError(ValueError):
 
 def parse_instant(value):
     if not isinstance(value, str) or len(value) > 40 or not re.fullmatch(
-        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|[+-][0-9]{2}:[0-9]{2})", value
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])", value
     ):
         raise TimeError("expected offset-aware ISO timestamp")
     try:
@@ -45,7 +45,10 @@ def parse_instant(value):
         raise TimeError("invalid timestamp") from exc
     if result.utcoffset() is None:
         raise TimeError("naive timestamp")
-    return result.astimezone(UTC)
+    try:
+        return result.astimezone(UTC)
+    except OverflowError as exc:
+        raise TimeError("timestamp outside UTC range") from exc
 
 def zone(name):
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_+./-]{1,80}", name) or ".." in name:
@@ -60,7 +63,7 @@ def local_instant(day, clock, zone_name, fold=None):
         raise TimeError("invalid local date")
     if not isinstance(clock, str) or not re.fullmatch(r"[0-9]{2}:[0-9]{2}", clock):
         raise TimeError("invalid local time")
-    if fold is not None and (isinstance(fold, bool) or fold not in (0, 1)):
+    if fold is not None and (type(fold) is not int or fold not in (0, 1)):
         raise TimeError("fold must be 0 or 1")
     try:
         naive = datetime.combine(date.fromisoformat(day), time.fromisoformat(clock))
@@ -193,7 +196,7 @@ if __name__ == "__main__":
 
 Expected result: 2026-11-01 01:00 EDT to 02:00 EST corresponds to **05:00Z–07:00Z**, a two-hour elapsed window despite one hour of wall-clock labels.
 
-## 3. test_time_lab.py — 50 automated tests
+## 3. test_time_lab.py — 53 automated tests
 
 ```python
 import io
@@ -211,6 +214,15 @@ class TimeTests(unittest.TestCase):
         self.path=Path(self.tmp.name)/"request.json"
         self.write({"operation":"elapsed","start":"2026-10-17T12:00:00Z","end":"2026-10-17T12:00:30Z"})
     def write(self, data): self.path.write_text(json.dumps(data), encoding="utf-8")
+    def test_offset_minutes(self):
+        with self.assertRaises(TimeError):
+            parse_instant("2024-01-01T00:00:00+01:60")
+    def test_float_fold(self):
+        with self.assertRaises(TimeError):
+            local_instant("2024-11-03", "01:30", NY, 1.0)
+    def test_utc_underflow(self):
+        with self.assertRaises(TimeError):
+            parse_instant("0001-01-01T00:00:00+01:00")
     def test_utc(self): self.assertEqual(iso(parse_instant("2026-10-17T12:00:00Z")),"2026-10-17T12:00:00Z")
     def test_offset(self): self.assertEqual(iso(parse_instant("2026-10-17T08:00:00-04:00")),"2026-10-17T12:00:00Z")
     def test_naive(self):
@@ -353,7 +365,7 @@ If `ZoneInfoNotFoundError` occurs on Windows or a minimal container, install the
 
 | Check | Points |
 |---|---:|
-| 50 automated tests pass | 30 |
+| 53 automated tests pass | 30 |
 | UTC and offset correctness | 20 |
 | DST gap/fold handling | 20 |
 | Half-open windows and daily recurrence | 15 |

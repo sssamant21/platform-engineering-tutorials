@@ -104,6 +104,8 @@ Follow a library from its first book to a working lending system. Each chapter b
 
 **Files, errors and configuration**
 
+Turn a CSV of current loans into a JSON report. Run the independent examples in order or [start with the project and its eight tests](05-files-exceptions-logging-configuration/loan-report/README.md). The engineering sections and labs are optional.
+
 | Chapter | Practice | Extended lab |
 |---|---|---|
 | [041 · Files, Paths and Filesystem Operations](05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.md) | Rename a draft on paper | [Lab 041](05-files-exceptions-logging-configuration/labs/041-safe-filesystem-atomic-sre-report-lab.md) |
@@ -115,7 +117,7 @@ Follow a library from its first book to a working lending system. Each chapter b
 | [047 · Regular Expressions and Operational Text Parsing](05-files-exceptions-logging-configuration/047-python-regular-expressions-operational-text-parsing.md) | Extract references | [Lab 047](05-files-exceptions-logging-configuration/labs/047-regex-operational-log-parser-sre-dbre-lab.md) |
 | [048 · Dates, Times, Time Zones and Scheduling Fundamentals](05-files-exceptions-logging-configuration/048-python-dates-times-time-zones-scheduling-fundamentals.md) | Calculate a return date | [Lab 048](05-files-exceptions-logging-configuration/labs/048-dst-safe-maintenance-windows-scheduling-sre-dbre-lab.md) |
 | [049 · Serialization, Data Validation and Configuration Integration](05-files-exceptions-logging-configuration/049-python-serialization-data-validation-configuration-integration.md) | Check a record | [Lab 049](05-files-exceptions-logging-configuration/labs/049-safe-serialization-configuration-contract-sre-dbre-lab.md) |
-| [050 · Files, Exceptions, Logging and Configuration Production Capstone](05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.md) | Convert a reading list | [Lab 050](05-files-exceptions-logging-configuration/labs/050-integrated-files-exceptions-logging-configuration-sre-dbre-capstone-lab.md) |
+| [050 · File processing project](05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.md) | Report overdue books | [Lab 050](05-files-exceptions-logging-configuration/labs/050-integrated-files-exceptions-logging-configuration-sre-dbre-capstone-lab.md) |
 
 ## Part 6
 

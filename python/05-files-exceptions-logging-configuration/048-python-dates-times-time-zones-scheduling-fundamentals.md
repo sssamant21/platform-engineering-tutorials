@@ -11,9 +11,34 @@ Expected output is `2024-03-01`.
 
 Date arithmetic accounts for leap years. Compare 2025.
 
+## Pick the right calendar day
+
+A library closes its borrowing day at local midnight. Convert the instant to the library’s time zone before taking its date.
+
+```python
+from datetime import date, datetime, timedelta, timezone
+
+instant = datetime(2024, 3, 1, 1, tzinfo=timezone.utc)
+local = instant.astimezone(timezone(timedelta(hours=-5)))
+due = date(2024, 2, 29)
+print(instant.date(), local.date())
+print(due < local.date())
+```
+
+Expected output
+
+```text
+2024-03-01 2024-02-29
+False
+```
+
+At a fixed offset of minus five hours, the clock still reads 8 pm on the due day. Try 06:00 UTC. For a region with seasonal changes use a named `ZoneInfo` zone. The project accepts a local day directly.
+
+[Python reference · datetime](https://docs.python.org/3.12/library/datetime.html) · [Loan report project](loan-report/README.md)
+
 [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/049-python-serialization-data-validation-configuration-integration.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 

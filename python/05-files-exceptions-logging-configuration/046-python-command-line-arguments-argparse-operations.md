@@ -13,9 +13,33 @@ Expected output is `[3, 2, 1]`.
 
 Pass an empty list to see the default ordering.
 
+## Accept a filename and a date
+
+A positional argument identifies the file. A named option makes the meaning of the date visible.
+
+```python
+import argparse
+
+parser = argparse.ArgumentParser()
+parser.add_argument("file")
+parser.add_argument("--as-of", required=True)
+args = parser.parse_args(["loans.csv", "--as-of", "2024-03-01"])
+print(args.file, args.as_of)
+```
+
+Expected output
+
+```text
+loans.csv 2024-03-01
+```
+
+The hyphen becomes an underscore in `args.as_of`. Remove the date option and its value to see the usage error. In a script, `parse_args()` reads the actual command line.
+
+[Python reference · argparse](https://docs.python.org/3.12/library/argparse.html) · [Loan report project](loan-report/README.md)
+
 [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/047-python-regular-expressions-operational-text-parsing.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 

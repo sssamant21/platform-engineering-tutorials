@@ -37,6 +37,12 @@ Chapters 038 and 040 each processed 100,000 synthetic observations with the expe
 
 The original Chapter 040 lab contained 41 tests and one failed because its expected cleanup order omitted the failure event. The revised suite checks the entire sequence and includes five new tests covering sink failures, snapshot isolation, preview bounds, repeated JSON fields and custom adapters. The library project is single-user and in memory. Windows and macOS execution, static type checking and real service integration remain unverified.
 
+### Files, errors and configuration review · Chapters 041–050
+
+Ran all 29 lesson blocks, using the supplied fixtures for Chapters 041 and 042. All 20 introductory outputs matched. The loan report passed eight tests, including a leap day, duplicate IDs, quoted titles and invalid input. The ten lab suites passed 481 tests on CPython 3.12.16 on Linux. Chapter 048 adds three regression tests for invalid offset minutes, a floating-point fold and UTC conversion outside the supported date range.
+
+Ran 19 lab CLI commands with the documented directories and fixtures. Chapter 046 returned 1 for the warning-only selection and 2 for critical findings. Chapter 047 returned 2 for critical findings. Chapter 050 successfully wrote a report with one warning and two critical findings. These checks used local synthetic data. Windows, macOS and live integrations remain untested.
+
 The local exercises in Chapters 081–120 are independent practice prompts. The remaining embedded lab procedures, external services, platform-specific setup, live deployments and production acceptance still need separate verification.
 
 ## Original publication record · October 19, 2026
