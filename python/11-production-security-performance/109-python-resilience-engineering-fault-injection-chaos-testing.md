@@ -37,7 +37,7 @@ The fake reader times out on every call in the second case. Only a temporary tim
 
 [Python reference · unittest.mock](https://docs.python.org/3.12/library/unittest.mock.html)
 
-[Course directory](../README.md) · [Extended lab](labs/109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.md) · [Next example](110-python-production-security-performance-reliability-capstone.md)
 
 ## Optional engineering extension
 

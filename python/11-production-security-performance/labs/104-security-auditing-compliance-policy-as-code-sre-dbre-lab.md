@@ -1,5 +1,7 @@
 # Chapter 104 — Security Auditing, Compliance Automation and Policy-as-Code SRE/DBRE Lab
 
+[Return to Chapter 104](../104-python-security-auditing-compliance-automation-policy-as-code.md) · [Course directory](../../README.md)
+
 [Python engine](104/audit_lab.py) · [Automated tests](104/test_audit_lab.py) · [Project guide](104/README.md)
 
 ## Mission

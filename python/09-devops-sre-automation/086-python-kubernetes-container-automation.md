@@ -25,7 +25,7 @@ The difference is never negative. If two copies are still printing, counting com
 
 [Reference for this lesson](https://docs.python.org/3.12/library/functions.html#max) · [Photo planner](photo-plan/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/086-kubernetes-container-automation-sre-devops-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/086-kubernetes-container-automation-sre-devops-dbre-lab.md) · [Next example](087-python-infrastructure-monitoring-metrics-alert-automation.md)
 
 ## Optional engineering extension
 

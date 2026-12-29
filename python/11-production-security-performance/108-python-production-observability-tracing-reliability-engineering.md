@@ -25,9 +25,9 @@ Expected output
 
 Each finish removes the matching start. This model assumes ordered events and unique starts. Missing evidence could mean a delayed event or an unfinished checkout. Add a finish for order 2.
 
-[Python reference · collections](https://docs.python.org/3.12/library/collections.html)
+[Python reference · sets](https://docs.python.org/3.12/library/stdtypes.html#set-types-set-frozenset)
 
-[Course directory](../README.md) · [Extended lab](labs/108-production-observability-tracing-reliability-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/108-production-observability-tracing-reliability-sre-dbre-lab.md) · [Next example](109-python-resilience-engineering-fault-injection-chaos-testing.md)
 
 ## Optional engineering extension
 

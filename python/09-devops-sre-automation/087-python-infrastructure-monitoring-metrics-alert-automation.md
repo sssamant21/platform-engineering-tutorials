@@ -27,7 +27,7 @@ Tuesday is the boundary case. Change `>=` to `>` and observe which row changes. 
 
 [Reference for this lesson](https://docs.python.org/3.12/library/collections.html) · [Photo planner](photo-plan/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.md) · [Next example](088-python-incident-response-diagnostics-automated-remediation.md)
 
 ## Optional engineering extension
 

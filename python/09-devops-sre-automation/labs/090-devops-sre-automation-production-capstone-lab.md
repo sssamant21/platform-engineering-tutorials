@@ -1,5 +1,7 @@
 # Chapter 090 — DevOps/SRE Automation Production Capstone Lab
 
+[Return to Chapter 090](../090-python-devops-sre-automation-production-capstone.md) · [Course directory](../../README.md)
+
 [Standalone executable project](090/README.md) · [Python capstone engine](090/capstone.py) · [Offline unit tests](090/test_capstone.py)
 
 ## Mission

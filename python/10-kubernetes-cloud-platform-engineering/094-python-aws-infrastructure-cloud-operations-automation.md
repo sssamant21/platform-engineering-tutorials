@@ -29,9 +29,9 @@ Expected output
 
 The initial request has no token. Each response tells you how to continue. Replace the final None with `"more"` to see the loop check. Real clients also need a page limit to stop an endless sequence of new tokens.
 
-[Python reference · itertools](https://docs.python.org/3.12/library/itertools.html)
+[Python reference · tracking visited tokens with sets](https://docs.python.org/3.12/library/stdtypes.html#set-types-set-frozenset)
 
-[Course directory](../README.md) · [Extended lab](labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.md) · [Next example](095-python-azure-infrastructure-cloud-operations-automation.md)
 
 ## Optional engineering extension
 

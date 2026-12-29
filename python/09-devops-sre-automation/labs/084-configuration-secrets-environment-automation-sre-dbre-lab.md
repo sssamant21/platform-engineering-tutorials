@@ -1,5 +1,7 @@
 # Chapter 084 — Configuration, Secrets and Environment Automation SRE/DBRE Lab
 
+[Return to Chapter 084](../084-python-configuration-management-secrets-environment-automation.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Pydantic v2 | pydantic-settings v2 | PyYAML | TOML | unittest**
 
 ## Safety and execution

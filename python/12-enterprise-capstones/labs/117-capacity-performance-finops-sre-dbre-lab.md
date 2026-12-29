@@ -1,5 +1,7 @@
 # Chapter 117 — Capacity Planning, Performance Engineering and FinOps SRE/DBRE Lab
 
+[Return to Chapter 117](../117-enterprise-python-capacity-planning-performance-finops-capstone.md) · [Course directory](../../README.md)
+
 [Offline simulator](117/capacity_lab.py) · [Automated tests](117/test_capacity_lab.py) · [Project guide](117/README.md)
 
 ## Mission

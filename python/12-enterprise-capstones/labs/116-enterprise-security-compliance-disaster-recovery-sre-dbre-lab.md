@@ -1,5 +1,7 @@
 # Chapter 116 — Enterprise Security, Compliance and Disaster Recovery SRE/DBRE Lab
 
+[Return to Chapter 116](../116-enterprise-python-security-compliance-disaster-recovery-operations.md) · [Course directory](../../README.md)
+
 [Offline simulator](116/security_dr_lab.py) · [Tests](116/test_security_dr_lab.py) · [Project guide](116/README.md)
 
 ## Scenario

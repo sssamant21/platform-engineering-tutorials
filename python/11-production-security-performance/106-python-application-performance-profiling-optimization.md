@@ -35,7 +35,7 @@ Each timing covers 100 calls. The printed number counts the trials. Print `min(t
 
 [Python reference · timeit](https://docs.python.org/3.12/library/timeit.html)
 
-[Course directory](../README.md) · [Extended lab](labs/106-application-performance-profiling-optimization-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/106-application-performance-profiling-optimization-sre-dbre-lab.md) · [Next example](107-python-high-performance-concurrency-async-parallel-processing.md)
 
 ## Optional engineering extension
 

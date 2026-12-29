@@ -1,5 +1,7 @@
 # Chapter 053 — Decorators, Closures and Instrumentation SRE/DBRE Lab
 
+[Return to Chapter 053](../053-python-decorators-closures-operational-instrumentation.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline and read-only**
 
 ## Architecture and file layout

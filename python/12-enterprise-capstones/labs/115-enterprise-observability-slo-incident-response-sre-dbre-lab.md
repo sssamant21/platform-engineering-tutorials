@@ -1,5 +1,7 @@
 # Chapter 115 — Enterprise Observability, SLO and Incident Response Lab
 
+[Return to Chapter 115](../115-enterprise-python-observability-slos-incident-response-reliability-operations.md) · [Course directory](../../README.md)
+
 [Offline simulator](115/observability_lab.py) · [Automated tests](115/test_observability_lab.py) · [Project guide](115/README.md)
 
 ## Scenario

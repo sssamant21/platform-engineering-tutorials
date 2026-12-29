@@ -1,5 +1,7 @@
 # Chapter 061 — Testing Foundations with unittest and pytest SRE/DBRE Lab
 
+[Return to Chapter 061](../061-python-testing-foundations-unittest-pytest.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Standard library + pytest | Offline, read-only**
 
 ## Layout

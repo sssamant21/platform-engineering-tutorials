@@ -1,5 +1,7 @@
 # Chapter 045 — Configuration Precedence, Secrets and Drift SRE/DBRE Lab
 
+[Return to Chapter 045](../045-python-configuration-management-environment-variables.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, synthetic, read-only**
 
 Create `config_lab.py`, `cli.py`, `sample.json`, `baseline.json`, and `test_config_lab.py` as below. The CLI never retrieves secret values or accesses infrastructure.

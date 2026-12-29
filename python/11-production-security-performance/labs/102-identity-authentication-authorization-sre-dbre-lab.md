@@ -1,5 +1,7 @@
 # Chapter 102 — Identity, Authentication and Authorization SRE/DBRE Lab
 
+[Return to Chapter 102](../102-python-identity-authentication-authorization-production-systems.md) · [Course directory](../../README.md)
+
 [Executable project](102/README.md) · [Python source](102/identity_lab.py) · [Automated tests](102/test_identity_lab.py)
 
 ## Mission

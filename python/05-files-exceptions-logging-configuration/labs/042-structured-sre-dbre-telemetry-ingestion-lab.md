@@ -1,5 +1,7 @@
 # Chapter 042 — Structured SRE/DBRE Telemetry Ingestion Lab
 
+[Return to Chapter 042](../042-file-formats-csv-json-structured-data-processing.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, synthetic, read-only**
 
 ## Goal

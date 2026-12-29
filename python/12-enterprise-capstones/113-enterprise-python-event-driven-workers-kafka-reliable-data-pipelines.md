@@ -29,7 +29,7 @@ The second message describes the same return. Change only its title to trigger t
 
 [Python reference · stdtypes](https://docs.python.org/3.12/library/stdtypes.html) · [Community library](community-library/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.md) · [Next example](114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.md)
 
 ## Optional engineering extension
 

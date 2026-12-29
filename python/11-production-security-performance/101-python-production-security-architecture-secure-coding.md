@@ -31,9 +31,9 @@ rejected
 
 The function validates input before any file operation. Try uppercase CSV and decide whether the contract should allow it. When adding a command line, argparse can check a list of choices too.
 
-[Python reference · argparse](https://docs.python.org/3.12/library/argparse.html)
+[Python reference · ValueError](https://docs.python.org/3.12/library/exceptions.html#ValueError)
 
-[Course directory](../README.md) · [Extended lab](labs/101-production-security-secure-coding-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/101-production-security-secure-coding-sre-dbre-lab.md) · [Next example](102-python-identity-authentication-authorization-production-systems.md)
 
 ## Optional engineering extension
 

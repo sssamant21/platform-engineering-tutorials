@@ -1,5 +1,7 @@
 # Chapter 078 — PostgreSQL Query Performance, Batching and Streaming SRE/DBRE Lab
 
+[Return to Chapter 078](../078-python-database-query-performance-batching-streaming-results.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | psycopg 3 | PostgreSQL 15+ | Explicitly approved disposable database**
 
 ## 1. Safety and topology

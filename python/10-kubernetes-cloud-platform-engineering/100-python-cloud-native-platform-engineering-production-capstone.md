@@ -30,9 +30,9 @@ False
 
 Zero is a known quantity. None signals a missing response. [Run the stock report](stock-report/README.md) to combine both suppliers and keep their item numbers distinct.
 
-[Python reference · collections](https://docs.python.org/3.12/library/collections.html)
+[Python reference · TimeoutError](https://docs.python.org/3.12/library/exceptions.html#TimeoutError)
 
-[Course directory](../README.md) · [Extended lab](labs/100-cloud-native-platform-engineering-production-capstone-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/100-cloud-native-platform-engineering-production-capstone-lab.md) · [Next example](../11-production-security-performance/101-python-production-security-architecture-secure-coding.md)
 
 For the optional lab, distinguish meeting a target from having budget left. Nine successes in ten meet a 90% target exactly. The remaining error budget is zero.
 

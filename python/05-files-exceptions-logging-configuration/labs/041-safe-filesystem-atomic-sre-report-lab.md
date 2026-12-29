@@ -1,5 +1,7 @@
 # Chapter 041 — Safe Filesystem and Atomic SRE Report Lab
 
+[Return to Chapter 041](../041-files-paths-filesystem-operations.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Private local sandbox only**
 
 ## Objectives

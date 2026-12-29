@@ -28,7 +28,7 @@ The second page has no photos but still points to page three. Stopping at an emp
 
 [Python reference · collections](https://docs.python.org/3.12/library/collections.html)
 
-[Course directory](../README.md) · [Extended lab](labs/096-gcp-infrastructure-operations-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/096-gcp-infrastructure-operations-sre-dbre-lab.md) · [Next example](097-python-multi-cloud-infrastructure-inventory-governance.md)
 
 ## Optional engineering extension
 

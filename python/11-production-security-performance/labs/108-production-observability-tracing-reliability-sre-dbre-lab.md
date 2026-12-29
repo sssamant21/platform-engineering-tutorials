@@ -1,5 +1,7 @@
 # Chapter 108 — Production Observability, Tracing and Reliability Engineering SRE/DBRE Lab
 
+[Return to Chapter 108](../108-python-production-observability-tracing-reliability-engineering.md) · [Course directory](../../README.md)
+
 [Python engine](108/observability_lab.py) · [Automated tests](108/test_observability_lab.py) · [Project README](108/README.md)
 
 ## Mission

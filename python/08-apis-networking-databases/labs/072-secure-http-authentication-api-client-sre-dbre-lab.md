@@ -1,5 +1,7 @@
 # Chapter 072 — Secure HTTP Authentication and API Client SRE/DBRE Lab
 
+[Return to Chapter 072](../072-python-http-authentication-api-security-production-client-patterns.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Standard library | Loopback integration tests | Synthetic credentials only**
 
 ## Architecture and safety

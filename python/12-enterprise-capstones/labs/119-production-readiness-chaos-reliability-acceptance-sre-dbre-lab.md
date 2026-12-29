@@ -1,5 +1,7 @@
 # Chapter 119 — Production Readiness, Chaos Engineering and Reliability Acceptance SRE/DBRE Lab
 
+[Return to Chapter 119](../119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.md) · [Course directory](../../README.md)
+
 [Offline simulator](119/readiness_lab.py) · [Automated tests](119/test_readiness_lab.py) · [Project guide](119/README.md)
 
 ## Mission

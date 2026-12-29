@@ -1,5 +1,7 @@
 # Chapter 086 — Kubernetes and Container Automation SRE/DevOps/DBRE Lab
 
+[Return to Chapter 086](../086-python-kubernetes-container-automation.md) · [Course directory](../../README.md)
+
 [Standalone executable project](086/README.md) · [Python inventory](086/inventory.py) · [20 unit tests](086/test_inventory.py) · [Optional live SDK adapter](086/live_inventory.py)
 
 ## Mission

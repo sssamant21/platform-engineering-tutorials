@@ -1,5 +1,7 @@
 # Chapter 065 — Integration Testing and Testcontainers SRE/DBRE Lab
 
+[Return to Chapter 065](../065-python-integration-testing-testcontainers.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | pytest + Docker + PostgreSQL + Redis | Disposable resources only**
 
 ## File layout

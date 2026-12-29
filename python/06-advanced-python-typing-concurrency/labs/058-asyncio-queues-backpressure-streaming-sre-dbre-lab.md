@@ -1,5 +1,7 @@
 # Chapter 058 — AsyncIO Queues, Backpressure and Streaming SRE/DBRE Lab
 
+[Return to Chapter 058](../058-python-asyncio-queues-backpressure-streaming-pipelines.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Standard library | Offline synthetic telemetry**
 
 ## Lab layout

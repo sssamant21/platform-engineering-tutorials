@@ -31,7 +31,7 @@ Both the revision and the data must match. Set only the version to 2 and try aga
 
 [Python reference · copy](https://docs.python.org/3.12/library/copy.html) · [Community library](community-library/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.md) · [Next example](119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.md)
 
 ## Optional engineering extension
 

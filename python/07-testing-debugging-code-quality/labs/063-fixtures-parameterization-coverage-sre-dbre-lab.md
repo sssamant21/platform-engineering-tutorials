@@ -1,5 +1,7 @@
 # Chapter 063 — Test Fixtures, Parameterization and Coverage Engineering SRE/DBRE Lab
 
+[Return to Chapter 063](../063-python-test-fixtures-parameterization-coverage-engineering.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | pytest + pytest-cov | Offline and non-destructive**
 
 ## Layout

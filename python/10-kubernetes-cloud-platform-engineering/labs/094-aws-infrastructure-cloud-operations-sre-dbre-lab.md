@@ -1,5 +1,7 @@
 # Chapter 094 — Python AWS Infrastructure and Cloud Operations SRE/DBRE Lab
 
+[Return to Chapter 094](../094-python-aws-infrastructure-cloud-operations-automation.md) · [Course directory](../../README.md)
+
 [Standalone project](094/README.md) · [Offline Python](094/aws_lab.py) · [Read-only boto3 adapter](094/live_inventory.py) · [Automated tests](094/test_aws_lab.py)
 
 ## Mission and architecture

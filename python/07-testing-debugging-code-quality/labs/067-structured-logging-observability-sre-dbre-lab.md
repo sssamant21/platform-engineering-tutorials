@@ -1,5 +1,7 @@
 # Chapter 067 — Structured Logging, Diagnostics and Observability SRE/DBRE Lab
 
+[Return to Chapter 067](../067-python-logging-structured-diagnostics-observability-testing.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Standard library | Offline and non-destructive**
 
 ## Layout

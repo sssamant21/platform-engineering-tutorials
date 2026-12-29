@@ -1,5 +1,7 @@
 # Chapter 111 — Enterprise Python Architecture and Project Foundations SRE/DBRE Lab
 
+[Return to Chapter 111](../111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.md) · [Course directory](../../README.md)
+
 [Offline evaluator](111/enterprise_lab.py) · [Automated tests](111/test_enterprise_lab.py) · [Project guide](111/README.md)
 
 ## Scenario

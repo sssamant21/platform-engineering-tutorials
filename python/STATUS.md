@@ -330,10 +330,6 @@ Published: **10/10** (Chapters 091–100; Part 10 complete). Chapter 091 — [Ku
 
 - Chapter 120 — [Enterprise Python Final SRE/DevOps/DBRE Capstone, Operational Assessment and Curriculum Completion](12-enterprise-capstones/120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.md) · [SRE/DBRE lab](12-enterprise-capstones/labs/120-enterprise-final-platform-sre-dbre-assessment-lab.md) · [Executable project](12-enterprise-capstones/labs/120/README.md). End-to-end offline API/event/CDC/Kafka-like simulator, PostgreSQL/MongoDB source architecture, Elasticsearch/Snowflake reconciliation, Redis/Kubernetes design, security, SLOs, capacity, DR, 40 incidents, automated tests, runbooks and final 100-point acceptance. Exact committed execution, CI, staging integration and production acceptance pending.
 
-## Curriculum publication completion and audit status
+## Current review
 
-- **Publication:** 120/120 planned chapters (100%); Part 12 10/10; 0 planned chapters remaining.
-- **Current-turn spot-check:** Chapter 120 tutorial, lab, project README, simulator and automated test source were committed; master README chapter-number reference scan showed 101 distinct numbered chapter references before the Chapter 120 index update, with 002–019 not explicitly enumerated. This is a README index coverage gap, **not proof that files are missing**.
-- **Full repository audit:** NOT VERIFIED. Enumerate the actual GitHub tree, check 120 chapter files, all lab links, duplicates, file naming, Markdown link targets, code imports, safety caveats and status consistency.
-- **Runtime validation:** PENDING. Execute exact committed source/tests locally, capture outputs, configure CI, review security, run authorized staging integrations, load/soak/chaos tests, restore/DR drills and get owner acceptance.
-- **Completion definition:** The chapter **publication** milestone is complete. Technical validation and production readiness are **not** certified.
+See the [quality report](QUALITY.md) for the latest checks and remaining limits. The milestones above record authoring history. They do not establish deployment or production acceptance.

@@ -31,7 +31,7 @@ The string stands in for a small local file. Math has zero seats. Music has no c
 
 [Python reference · json](https://docs.python.org/3.12/library/json.html)
 
-[Course directory](../README.md) · [Extended lab](labs/091-kubernetes-api-cloud-native-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/091-kubernetes-api-cloud-native-sre-dbre-lab.md) · [Next example](092-python-kubernetes-controllers-operators-reconciliation-automation.md)
 
 ## Optional engineering extension
 

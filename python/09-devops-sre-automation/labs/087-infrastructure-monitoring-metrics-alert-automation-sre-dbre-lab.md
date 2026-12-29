@@ -1,5 +1,7 @@
 # Chapter 087 — Infrastructure Monitoring, Metrics and Alert Automation SRE/DBRE Lab
 
+[Return to Chapter 087](../087-python-infrastructure-monitoring-metrics-alert-automation.md) · [Course directory](../../README.md)
+
 **Standalone executable project:** [labs/087/README.md](087/README.md). Includes [monitor.py](087/monitor.py), [24 offline tests](087/test_monitor.py), [Prometheus exporter](087/exporter.py) and [OpenTelemetry SDK demonstration](087/otel_demo.py).
 
 ## Mission

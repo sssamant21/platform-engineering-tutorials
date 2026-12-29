@@ -1,5 +1,7 @@
 # Chapter 107 — High-Performance Concurrency, Async and Parallel Processing SRE/DBRE Lab
 
+[Return to Chapter 107](../107-python-high-performance-concurrency-async-parallel-processing.md) · [Course directory](../../README.md)
+
 [Python engine](107/concurrency_lab.py) · [Automated tests](107/test_concurrency_lab.py) · [Project README](107/README.md)
 
 ## Mission

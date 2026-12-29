@@ -1,5 +1,7 @@
 # Chapter 118 — Multi-Region HA, Failover and Recovery SRE/DBRE Lab
 
+[Return to Chapter 118](../118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.md) · [Course directory](../../README.md)
+
 [Offline simulator](118/failover_lab.py) · [Tests](118/test_failover_lab.py) · [Project guide](118/README.md)
 
 ## Mission

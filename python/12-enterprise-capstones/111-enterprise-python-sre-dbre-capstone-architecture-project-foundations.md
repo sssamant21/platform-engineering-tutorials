@@ -32,7 +32,7 @@ The rule needs a function that returns a count. The dictionary supplies it here.
 
 [Python reference · typing](https://docs.python.org/3.12/library/typing.html) · [Community library](community-library/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/111-enterprise-python-architecture-project-foundations-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/111-enterprise-python-architecture-project-foundations-sre-dbre-lab.md) · [Next example](112-enterprise-python-api-services-contracts-data-access-integration.md)
 
 ## Optional engineering extension
 

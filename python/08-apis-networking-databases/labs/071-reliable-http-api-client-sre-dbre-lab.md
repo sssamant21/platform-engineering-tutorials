@@ -1,5 +1,7 @@
 # Chapter 071 — Reliable HTTP API Client SRE/DBRE Lab
 
+[Return to Chapter 071](../071-python-http-fundamentals-rest-apis-reliable-api-clients.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Standard library only | Local loopback integration tests | No cloud credentials**
 
 ## 1. Lab topology

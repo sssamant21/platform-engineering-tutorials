@@ -1,5 +1,7 @@
 # Chapter 049 — Safe Serialization and Configuration Contract SRE/DBRE Lab
 
+[Return to Chapter 049](../049-python-serialization-data-validation-configuration-integration.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, read-only**
 
 This is a complete executable lab for versioned JSON contracts, safe parsing, deterministic serialization, sanitized configuration, PostgreSQL/Elasticsearch/Kafka synthetic telemetry, and SHA-256 content fingerprints. No cloud, Kubernetes or database operations are performed.

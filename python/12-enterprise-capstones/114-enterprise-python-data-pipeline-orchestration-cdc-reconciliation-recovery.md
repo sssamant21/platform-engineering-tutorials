@@ -35,7 +35,7 @@ The checkpoint is the next index to read. After two edits the next index is 2. T
 
 [Python reference · functions](https://docs.python.org/3.12/library/functions.html) · [Community library](community-library/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/114-data-pipeline-orchestration-cdc-reconciliation-recovery-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/114-data-pipeline-orchestration-cdc-reconciliation-recovery-sre-dbre-lab.md) · [Next example](115-enterprise-python-observability-slos-incident-response-reliability-operations.md)
 
 ## Optional engineering extension
 

@@ -1,5 +1,7 @@
 # Chapter 051 — Typed SRE/DBRE Telemetry Analyzer Lab
 
+[Return to Chapter 051](../051-advanced-python-type-hints-protocols-static-analysis.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library runtime | Offline and read-only**
 
 ## Layout

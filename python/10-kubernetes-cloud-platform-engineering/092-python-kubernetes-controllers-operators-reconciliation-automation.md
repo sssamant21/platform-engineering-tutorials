@@ -29,7 +29,7 @@ The first difference finds missing people. The second finds extra people. Repeat
 
 [Python reference · stdtypes](https://docs.python.org/3.12/library/stdtypes.html)
 
-[Course directory](../README.md) · [Extended lab](labs/092-kubernetes-controllers-operators-reconciliation-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/092-kubernetes-controllers-operators-reconciliation-sre-dbre-lab.md) · [Next example](093-python-kubernetes-deployment-gitops-release-automation.md)
 
 ## Optional engineering extension
 

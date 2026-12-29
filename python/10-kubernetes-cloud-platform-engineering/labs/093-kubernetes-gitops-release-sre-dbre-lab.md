@@ -1,5 +1,7 @@
 # Chapter 093 — Kubernetes Deployment, GitOps and Release Automation SRE/DBRE Lab
 
+[Return to Chapter 093](../093-python-kubernetes-deployment-gitops-release-automation.md) · [Course directory](../../README.md)
+
 [Standalone project](093/README.md) · [Executable Python](093/release.py) · [33 automated tests](093/test_release.py)
 
 ## Mission

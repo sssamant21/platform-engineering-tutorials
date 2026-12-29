@@ -1,5 +1,7 @@
 # Chapter 047 — Regex-Based Operational Log Parser and SRE/DBRE Lab
 
+[Return to Chapter 047](../047-python-regular-expressions-operational-text-parsing.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline and read-only**
 
 ## Goal

@@ -1,5 +1,7 @@
 # Chapter 052 — Streaming SRE/DBRE Telemetry Pipeline Lab
 
+[Return to Chapter 052](../052-python-iterators-generators-streaming-data-pipelines.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, read-only**
 
 ## Project layout

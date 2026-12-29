@@ -1,5 +1,7 @@
 # Chapter 076 — Database Connectivity, Pooling and Transactions SRE/DBRE Lab
 
+[Return to Chapter 076](../076-python-database-connectivity-connection-pooling-fundamentals.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | SQLAlchemy 2.x | SQLite default | Optional PostgreSQL/psycopg 3**
 
 ## Architecture and safety

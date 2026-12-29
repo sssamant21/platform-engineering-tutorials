@@ -27,7 +27,7 @@ Only the extension and category appear alongside the suggested action. The funct
 
 [Reference for this lesson](https://docs.python.org/3.12/library/pathlib.html) · [Photo planner](photo-plan/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.md) · [Next example](089-python-reliability-engineering-slo-automation-operational-readiness.md)
 
 ## Optional engineering extension
 

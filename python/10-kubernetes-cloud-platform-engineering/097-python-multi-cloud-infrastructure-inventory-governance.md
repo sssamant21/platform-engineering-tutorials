@@ -26,7 +26,7 @@ A tuple lets the store and item number identify a record together. Using only 42
 
 [Python reference · stdtypes](https://docs.python.org/3.12/library/stdtypes.html)
 
-[Course directory](../README.md) · [Extended lab](labs/097-multi-cloud-inventory-governance-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/097-multi-cloud-inventory-governance-sre-dbre-lab.md) · [Next example](098-python-multi-cloud-observability-incident-automation.md)
 
 ## Optional engineering extension
 

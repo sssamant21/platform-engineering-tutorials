@@ -1,5 +1,7 @@
 # Chapter 066 — Python Debugging, Profiling and Diagnostics SRE/DBRE Lab
 
+[Return to Chapter 066](../066-python-debugging-profiling-diagnostics.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Standard library | Offline and non-destructive**
 
 ## Layout

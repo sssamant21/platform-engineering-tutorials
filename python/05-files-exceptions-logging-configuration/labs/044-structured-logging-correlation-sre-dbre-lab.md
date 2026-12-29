@@ -1,5 +1,7 @@
 # Chapter 044 — Structured Logging and Correlation SRE/DBRE Lab
 
+[Return to Chapter 044](../044-python-logging-structured-logs-operational-observability.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, synthetic, read-only**
 
 Create `observability.py`, `cli.py`, and `test_observability.py` using the complete source below. Create a private `logs/` directory for output.

@@ -28,7 +28,7 @@ Expected output
 
 [Reference for this lesson](https://docs.python.org/3.12/library/pathlib.html) · [Photo planner](photo-plan/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.md) · [Next example](082-python-operating-system-process-service-automation.md)
 
 ## Optional engineering extension
 

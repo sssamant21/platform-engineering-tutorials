@@ -34,7 +34,7 @@ The assignment runs only after the function returns. Replace the mock with `Mock
 
 [Python reference · unittest.mock](https://docs.python.org/3.12/library/unittest.mock.html) · [Community library](community-library/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.md) · [Next example](120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.md)
 
 ## Optional engineering extension
 

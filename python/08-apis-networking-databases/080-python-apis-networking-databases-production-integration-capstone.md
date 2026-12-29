@@ -40,7 +40,7 @@ Change only the second title to Poems. The same ID now has conflicting data. [Tr
 
 [Reference for this lesson](https://docs.python.org/3.12/library/sqlite3.html) · [Catalog project](catalog/README.md)
 
-[Course directory](../README.md) · [Choose a specialization](../README.md#part-9)
+[Course directory](../README.md) · [Choose a specialization](../README.md#part-9) · [Next example](../09-devops-sre-automation/081-python-infrastructure-automation-cli-design-operational-workflows.md)
 
 ## Optional engineering extension
 

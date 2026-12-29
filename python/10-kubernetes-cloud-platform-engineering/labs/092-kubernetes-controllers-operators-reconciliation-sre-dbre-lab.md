@@ -1,5 +1,7 @@
 # Chapter 092 — Kubernetes Controllers, Operators and Reconciliation SRE/DBRE Lab
 
+[Return to Chapter 092](../092-python-kubernetes-controllers-operators-reconciliation-automation.md) · [Course directory](../../README.md)
+
 [Executable project](092/README.md) · [Python controller](092/controller.py) · [Offline unit tests](092/test_controller.py)
 
 ## Objective

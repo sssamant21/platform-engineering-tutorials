@@ -1,5 +1,7 @@
 # Chapter 068 — Static Analysis, Linting and Code Quality SRE/DBRE Lab
 
+[Return to Chapter 068](../068-python-static-analysis-linting-code-quality-automation.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Ruff, mypy, unittest | No external service calls**
 
 ## File layout

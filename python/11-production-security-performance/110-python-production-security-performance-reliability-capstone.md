@@ -33,7 +33,7 @@ The clock measures decoding and splitting. The printed flag checks that elapsed 
 
 [Python reference · time](https://docs.python.org/3.12/library/time.html)
 
-[Course directory](../README.md) · [Extended lab](labs/110-production-security-performance-reliability-capstone-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/110-production-security-performance-reliability-capstone-sre-dbre-lab.md) · [Next example](../12-enterprise-capstones/111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.md)
 
 ## Optional engineering extension
 

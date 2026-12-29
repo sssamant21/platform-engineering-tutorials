@@ -1,5 +1,7 @@
 # Chapter 085 — Multicloud Inventory Automation SRE/DevOps/DBRE Lab
 
+[Return to Chapter 085](../085-python-cloud-infrastructure-automation-aws-azure-gcp.md) · [Course directory](../../README.md)
+
 **Executable project:** [labs/085/README.md](085/README.md) · [inventory.py](085/inventory.py) · [live_inventory.py](085/live_inventory.py) · [test_inventory.py](085/test_inventory.py) · [requirements.txt](085/requirements.txt)
 
 ## Lab goals

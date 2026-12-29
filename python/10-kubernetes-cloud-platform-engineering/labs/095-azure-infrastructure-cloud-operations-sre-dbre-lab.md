@@ -1,5 +1,7 @@
 # Chapter 095 — Azure Infrastructure and Cloud Operations SRE/DBRE Lab
 
+[Return to Chapter 095](../095-python-azure-infrastructure-cloud-operations-automation.md) · [Course directory](../../README.md)
+
 [Executable project](095/README.md) · [Offline Python](095/azure_lab.py) · [Automated tests](095/test_azure_lab.py) · [Optional Azure SDK inventory](095/live_inventory.py)
 
 ## Mission and architecture

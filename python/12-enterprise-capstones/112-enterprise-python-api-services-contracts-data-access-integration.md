@@ -35,7 +35,7 @@ The ID changes each time. Check its presence and length instead of predicting th
 
 [Python reference · uuid](https://docs.python.org/3.12/library/uuid.html) · [Community library](community-library/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md) · [Next example](113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.md)
 
 ## Optional engineering extension
 

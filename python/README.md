@@ -9,7 +9,9 @@ Learn Python by building small programs, predicting their output and testing cha
 - **Applied practice** · Each chapter links to an optional extended lab. Many use site reliability engineering (SRE), database reliability engineering (DBRE) or software delivery (DevOps) scenarios. A health check classifies a measurement, telemetry means recorded observations, and a threshold is a boundary for a decision.
 - **Specializations** · Chapters 081–120 start with local exercises. Pick a topic or build the library project in Part 12. The longer labs have separate prerequisites. Use isolated environments for any real service, paid resource or operation that changes data.
 
-On Windows use `py -3` and on macOS or Linux use `python3` if needed outside a virtual environment. Within one, use its interpreter. Run examples as scripts with assertions enabled. See the [Python tutorial](https://docs.python.org/3/tutorial/) and [virtual environments guide](https://docs.python.org/3/library/venv.html).
+Part 1 also works with Python 3.10. Use Python 3.12 for the full course. Chapter 057 uses `asyncio.TaskGroup`, introduced in Python 3.11.
+
+On Windows use `py -3` and on macOS or Linux use `python3` if needed outside a virtual environment. Within one, use its interpreter. Run examples as scripts with assertions enabled. See the [Python tutorial](https://docs.python.org/3.12/tutorial/) and [virtual environments guide](https://docs.python.org/3.12/library/venv.html).
 
 ## Course directory
 
@@ -252,4 +254,4 @@ Build a [community library](12-enterprise-capstones/community-library/README.md)
 | [119 · Enterprise Python Production Readiness, Chaos Engineering and Reliability Acceptance Capstone](12-enterprise-capstones/119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.md) | Keep the reservation on failure | [Lab 119](12-enterprise-capstones/labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.md) |
 | [120 · Enterprise Python Final SRE/DevOps/DBRE Capstone, Operational Assessment and Curriculum Completion](12-enterprise-capstones/120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.md) | Recover a return history | [Lab 120](12-enterprise-capstones/labs/120-enterprise-final-platform-sre-dbre-assessment-lab.md) |
 
-See the [publication history](STATUS.md) for the original milestones. Publication and live integration testing are separate.
+See the [quality report](QUALITY.md) for the checks and limitations of this edition and the [publication history](STATUS.md) for the original milestones. Publication and live integration testing are separate.

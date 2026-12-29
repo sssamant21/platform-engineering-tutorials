@@ -28,9 +28,9 @@ writer missing
 
 The union of keys catches missing and unexpected names. This is a comparison of invented names and exact strings. It does not install packages or establish whether a dependency is safe.
 
-[Python reference · collections](https://docs.python.org/3.12/library/collections.html)
+[Python reference · dictionaries](https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict)
 
-[Course directory](../README.md) · [Extended lab](labs/105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.md) · [Next example](106-python-application-performance-profiling-optimization.md)
 
 ## Optional engineering extension
 

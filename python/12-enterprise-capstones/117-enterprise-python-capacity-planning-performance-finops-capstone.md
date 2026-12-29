@@ -27,7 +27,7 @@ One decimal GB equals 1,000 MB. At 1,000 new photos per month, six months adds 1
 
 [Python reference · decimal](https://docs.python.org/3.12/library/decimal.html) · [Community library](community-library/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/117-capacity-performance-finops-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/117-capacity-performance-finops-sre-dbre-lab.md) · [Next example](118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.md)
 
 ## Optional engineering extension
 

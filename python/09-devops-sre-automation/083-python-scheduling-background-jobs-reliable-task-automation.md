@@ -31,7 +31,7 @@ A set keeps only one copy of each date and recipient pair. Try a second day. Thi
 
 [Reference for this lesson](https://docs.python.org/3.12/library/datetime.html) · [Photo planner](photo-plan/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/083-scheduling-background-jobs-reliable-task-automation-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/083-scheduling-background-jobs-reliable-task-automation-sre-dbre-lab.md) · [Next example](084-python-configuration-management-secrets-environment-automation.md)
 
 ## Optional engineering extension
 

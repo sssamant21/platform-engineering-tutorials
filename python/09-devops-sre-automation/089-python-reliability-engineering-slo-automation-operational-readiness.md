@@ -31,7 +31,7 @@ For this list, True contributes one and False contributes zero. The mean is 19 d
 
 [Reference for this lesson](https://docs.python.org/3.12/library/statistics.html) · [Photo planner](photo-plan/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md) · [Next example](090-python-devops-sre-automation-production-capstone.md)
 
 ## Optional engineering extension
 

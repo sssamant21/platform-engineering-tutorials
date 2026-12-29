@@ -1,5 +1,7 @@
 # Chapter 056 — Multiprocessing and Process Pools SRE/DBRE Lab
 
+[Return to Chapter 056](../056-python-multiprocessing-process-pools.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline and read-only**
 
 ## Project layout

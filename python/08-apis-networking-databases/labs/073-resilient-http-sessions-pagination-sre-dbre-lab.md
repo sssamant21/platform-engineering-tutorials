@@ -1,5 +1,7 @@
 # Chapter 073 — Resilient HTTP Sessions, Pagination and Circuit Breaker SRE/DBRE Lab
 
+[Return to Chapter 073](../073-python-http-requests-sessions-pagination-resilient-api-integrations.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | requests 2.x | Local HTTP integration tests | Synthetic data only**
 
 ## Architecture

@@ -1,5 +1,7 @@
 # Chapter 088 — Incident Response, Diagnostics and Automated Remediation SRE/DBRE Lab
 
+[Return to Chapter 088](../088-python-incident-response-diagnostics-automated-remediation.md) · [Course directory](../../README.md)
+
 **Executable source:** [Project README](088/README.md) · [incident.py](088/incident.py) · [test_incident.py](088/test_incident.py)
 
 ## Objective and architecture

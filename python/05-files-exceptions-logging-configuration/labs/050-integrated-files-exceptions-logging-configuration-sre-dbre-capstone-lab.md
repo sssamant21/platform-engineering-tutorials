@@ -1,5 +1,7 @@
 # Chapter 050 — Integrated Files, Exceptions, Logging and Configuration SRE/DBRE Capstone Lab
 
+[Return to Chapter 050](../050-files-exceptions-logging-configuration-production-capstone.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, no infrastructure mutation**
 
 ## Layout

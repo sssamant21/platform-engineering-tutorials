@@ -1,5 +1,7 @@
 # Chapter 105 — Secure Software Supply Chain and Dependency Risk SRE/DBRE Lab
 
+[Return to Chapter 105](../105-python-secure-software-supply-chain-dependency-risk-automation.md) · [Course directory](../../README.md)
+
 [Python simulator](105/supply_chain_lab.py) · [Automated tests](105/test_supply_chain_lab.py) · [Project README](105/README.md)
 
 ## Mission

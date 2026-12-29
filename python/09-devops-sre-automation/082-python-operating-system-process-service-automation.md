@@ -27,7 +27,7 @@ The list separates the executable from its argument. `check=True` raises an exce
 
 [Reference for this lesson](https://docs.python.org/3.12/library/subprocess.html) · [Photo planner](photo-plan/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/082-os-process-service-automation-sre-devops-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/082-os-process-service-automation-sre-devops-dbre-lab.md) · [Next example](083-python-scheduling-background-jobs-reliable-task-automation.md)
 
 ## Optional engineering extension
 

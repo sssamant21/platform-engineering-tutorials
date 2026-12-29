@@ -1,5 +1,7 @@
 # Chapter 055 — Threading, Locks and Concurrent I/O SRE/DBRE Lab
 
+[Return to Chapter 055](../055-python-threading-locks-concurrent-io.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline and read-only**
 
 ## Project layout

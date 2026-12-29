@@ -1,5 +1,7 @@
 # Chapter 074 — Async HTTP Clients and Concurrent API Operations SRE/DBRE Lab
 
+[Return to Chapter 074](../074-python-async-http-clients-concurrent-api-operations.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | httpx | asyncio | Local synthetic HTTP integration tests**
 
 ## 1. File tree

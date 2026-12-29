@@ -1,5 +1,7 @@
 # Chapter 106 — Python Application Performance Profiling and Optimization SRE/DBRE Lab
 
+[Return to Chapter 106](../106-python-application-performance-profiling-optimization.md) · [Course directory](../../README.md)
+
 [Python source](106/performance_lab.py) · [Automated tests](106/test_performance_lab.py) · [Project guide](106/README.md)
 
 ## Mission

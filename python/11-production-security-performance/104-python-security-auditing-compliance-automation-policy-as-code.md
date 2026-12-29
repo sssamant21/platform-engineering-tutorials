@@ -28,7 +28,7 @@ A single truthiness check would merge missing and refused. Add a fourth row with
 
 [Python reference · functions](https://docs.python.org/3.12/library/functions.html)
 
-[Course directory](../README.md) · [Extended lab](labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.md) · [Next example](105-python-secure-software-supply-chain-dependency-risk-automation.md)
 
 ## Optional engineering extension
 

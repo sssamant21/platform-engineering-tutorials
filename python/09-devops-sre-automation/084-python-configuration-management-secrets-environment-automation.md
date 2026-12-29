@@ -24,9 +24,9 @@ en es
 
 An absent value gets the default. Try an empty string to trigger the error. Passing the settings in makes the example easy to test. An application could pass `os.environ` without printing the other settings.
 
-[Reference for this lesson](https://docs.python.org/3.12/library/os.html) · [Photo planner](photo-plan/README.md)
+[Python reference · dictionary lookups](https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict) · [Photo planner](photo-plan/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/084-configuration-secrets-environment-automation-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/084-configuration-secrets-environment-automation-sre-dbre-lab.md) · [Next example](085-python-cloud-infrastructure-automation-aws-azure-gcp.md)
 
 ## Optional engineering extension
 

@@ -27,7 +27,7 @@ The mock stands in for a signed-in user. Only listed actions pass. Add edit perm
 
 [Python reference · unittest.mock](https://docs.python.org/3.12/library/unittest.mock.html)
 
-[Course directory](../README.md) · [Extended lab](labs/095-azure-infrastructure-cloud-operations-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/095-azure-infrastructure-cloud-operations-sre-dbre-lab.md) · [Next example](096-python-google-cloud-infrastructure-operations-automation.md)
 
 ## Optional engineering extension
 

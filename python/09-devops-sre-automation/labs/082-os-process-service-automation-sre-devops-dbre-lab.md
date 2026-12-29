@@ -1,5 +1,7 @@
 # Chapter 082 — OS, Process and Service Automation SRE/DevOps/DBRE Lab
 
+[Return to Chapter 082](../082-python-operating-system-process-service-automation.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | psutil | Standard library | Disposable local workspace**
 
 ## Project and safety

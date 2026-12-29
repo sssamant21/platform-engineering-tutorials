@@ -1,5 +1,7 @@
 # Chapter 109 — Resilience Engineering and Chaos Testing: SRE/DBRE Lab
 
+[Return to Chapter 109](../109-python-resilience-engineering-fault-injection-chaos-testing.md) · [Course directory](../../README.md)
+
 [Python simulator](109/resilience_lab.py) · [Automated tests](109/test_resilience_lab.py) · [Project guide](109/README.md)
 
 ## Scope and safety

@@ -35,7 +35,7 @@ Check the visibility first so an unknown value never slips through for a publish
 
 [Python reference · enum](https://docs.python.org/3.12/library/enum.html)
 
-[Course directory](../README.md) · [Extended lab](labs/099-cloud-security-secrets-compliance-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/099-cloud-security-secrets-compliance-sre-dbre-lab.md) · [Next example](100-python-cloud-native-platform-engineering-production-capstone.md)
 
 ## Optional engineering extension
 

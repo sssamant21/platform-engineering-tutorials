@@ -1,5 +1,7 @@
 # Chapter 060 — Advanced Python Concurrency Production Capstone Lab
 
+[Return to Chapter 060](../060-advanced-python-concurrency-capstone.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Standard library | Offline, synthetic and non-destructive**
 
 ## Repository layout

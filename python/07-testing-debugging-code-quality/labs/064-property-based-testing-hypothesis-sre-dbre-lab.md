@@ -1,5 +1,7 @@
 # Chapter 064 — Property-Based Testing and Hypothesis SRE/DBRE Lab
 
+[Return to Chapter 064](../064-python-property-based-testing-hypothesis.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | pytest + Hypothesis | Offline, non-destructive**
 
 Save each fenced block in the named file.

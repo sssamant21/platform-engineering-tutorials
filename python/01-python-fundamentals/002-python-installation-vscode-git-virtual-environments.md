@@ -43,7 +43,7 @@ A virtual environment isolates Python packages for one project. It is not a secu
 Use an organization-approved supported Python 3 release. This chapter uses Python 3.10+ syntax. Choose **Python 3.12** for the full route because later lessons require 3.11+; check package compatibility and security support before choosing a release.
 
 ### Windows 11 / PowerShell
-Download Python from https://www.python.org/downloads/ or use an approved Windows package manager. During installation, select the launcher and PATH integration when offered. Reopen PowerShell.
+Download Python from [Python.org](https://www.python.org/downloads/) or use an approved Windows package manager. During installation, select the launcher and PATH integration when offered. Reopen PowerShell.
 
 ```powershell
 py -0p

@@ -1,5 +1,7 @@
 # Chapter 069 — Security Testing and Dependency Auditing SRE/DBRE Lab
 
+[Return to Chapter 069](../069-python-security-testing-dependency-auditing.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Offline synthetic PostgreSQL, Elasticsearch and Kafka telemetry | No live services**
 
 ## 1. Architecture and files

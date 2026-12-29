@@ -1,5 +1,7 @@
 # Chapter 096 — Google Cloud Infrastructure and Operations SRE/DBRE Lab
 
+[Return to Chapter 096](../096-python-google-cloud-infrastructure-operations-automation.md) · [Course directory](../../README.md)
+
 [Executable project](096/README.md) · [Offline simulator](096/gcp_lab.py) · [Automated tests](096/test_gcp_lab.py) · [Optional GCP SDK inventory](096/live_inventory.py)
 
 ## Objective

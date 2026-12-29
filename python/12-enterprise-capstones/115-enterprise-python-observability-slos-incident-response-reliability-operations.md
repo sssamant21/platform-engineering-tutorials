@@ -29,7 +29,7 @@ The denominator includes every attempt. No copies is a valid business outcome an
 
 [Python reference · collections](https://docs.python.org/3.12/library/collections.html) · [Community library](community-library/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.md) · [Next example](116-enterprise-python-security-compliance-disaster-recovery-operations.md)
 
 ## Optional engineering extension
 

@@ -1,5 +1,7 @@
 # Chapter 099 — Cloud Platform Security, Secrets and Compliance SRE/DBRE Lab
 
+[Return to Chapter 099](../099-python-cloud-platform-security-secrets-compliance-automation.md) · [Course directory](../../README.md)
+
 [Executable project](099/README.md) · [Offline simulator](099/security_lab.py) · [37 automated tests](099/test_security_lab.py)
 
 ## Mission

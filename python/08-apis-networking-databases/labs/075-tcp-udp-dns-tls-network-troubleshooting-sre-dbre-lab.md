@@ -1,5 +1,7 @@
 # Chapter 075 — TCP, UDP, DNS and TLS Network Troubleshooting SRE/DBRE Lab
 
+[Return to Chapter 075](../075-python-socket-programming-dns-network-troubleshooting.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Standard library only | Disposable loopback servers | No production access**
 
 ## 1. Topology

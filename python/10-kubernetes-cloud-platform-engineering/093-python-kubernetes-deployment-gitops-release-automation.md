@@ -30,7 +30,7 @@ Validate the draft before changing the active copy. A blank title leaves the sec
 
 [Python reference · copy](https://docs.python.org/3.12/library/copy.html)
 
-[Course directory](../README.md) · [Extended lab](labs/093-kubernetes-gitops-release-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/093-kubernetes-gitops-release-sre-dbre-lab.md) · [Next example](094-python-aws-infrastructure-cloud-operations-automation.md)
 
 ## Optional engineering extension
 

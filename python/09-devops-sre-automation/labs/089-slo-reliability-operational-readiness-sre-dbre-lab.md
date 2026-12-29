@@ -1,5 +1,7 @@
 # Chapter 089 — Reliability Engineering, SLO Automation and Operational Readiness SRE/DBRE Lab
 
+[Return to Chapter 089](../089-python-reliability-engineering-slo-automation-operational-readiness.md) · [Course directory](../../README.md)
+
 **Executable project:** [089/README.md](089/README.md) · [reliability.py](089/reliability.py) · [offline tests](089/test_reliability.py)
 
 ## Mission

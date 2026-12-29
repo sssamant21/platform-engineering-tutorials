@@ -26,7 +26,7 @@ The pool returns results in input order even if tasks finish in a different orde
 
 [Python reference · concurrent.futures](https://docs.python.org/3.12/library/concurrent.futures.html)
 
-[Course directory](../README.md) · [Extended lab](labs/107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.md) · [Next example](108-python-production-observability-tracing-reliability-engineering.md)
 
 ## Optional engineering extension
 

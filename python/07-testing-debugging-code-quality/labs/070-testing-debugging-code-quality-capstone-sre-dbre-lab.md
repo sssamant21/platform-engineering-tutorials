@@ -1,5 +1,7 @@
 # Chapter 070 — Testing, Debugging and Code Quality Enterprise SRE/DBRE Capstone Lab
 
+[Return to Chapter 070](../070-testing-debugging-code-quality-capstone.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Synthetic PostgreSQL, Elasticsearch, Kafka | No live infrastructure**
 
 ## File layout

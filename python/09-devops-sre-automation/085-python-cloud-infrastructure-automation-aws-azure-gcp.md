@@ -31,7 +31,7 @@ Each supplier uses its own column names. The rest of the program now sees one co
 
 [Reference for this lesson](https://docs.python.org/3.12/library/collections.abc.html) · [Photo planner](photo-plan/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.md) · [Next example](086-python-kubernetes-container-automation.md)
 
 ## Optional engineering extension
 

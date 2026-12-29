@@ -1,5 +1,7 @@
 # Chapter 062 — Mocking, Test Doubles and Dependency Injection SRE/DBRE Lab
 
+[Return to Chapter 062](../062-python-mocking-test-doubles-dependency-injection.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Standard library only | Offline, non-destructive**
 
 ## Layout

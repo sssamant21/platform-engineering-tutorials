@@ -1,5 +1,7 @@
 # Chapter 113 — Kafka Workers and Reliable Data Pipelines: SRE/DBRE Lab
 
+[Return to Chapter 113](../113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.md) · [Course directory](../../README.md)
+
 [Simulator](113/event_lab.py) · [Tests](113/test_event_lab.py) · [Project guide](113/README.md)
 
 ## Mission

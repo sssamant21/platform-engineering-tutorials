@@ -1,5 +1,7 @@
 # Chapter 101 — Production Security Architecture and Secure Coding SRE/DBRE Lab
 
+[Return to Chapter 101](../101-python-production-security-architecture-secure-coding.md) · [Course directory](../../README.md)
+
 [Executable project](101/README.md) · [Source](101/secure_ops.py) · [Tests](101/test_secure_ops.py)
 
 ## Mission

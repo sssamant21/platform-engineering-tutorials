@@ -1,5 +1,7 @@
 # Chapter 046 — Production-Style SRE/DBRE argparse CLI Lab
 
+[Return to Chapter 046](../046-python-command-line-arguments-argparse-operations.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, read-only**
 
 ## Objectives

@@ -26,7 +26,7 @@ Start with a single bare filename. Try an impossible date. Then [run the photo p
 
 [Reference for this lesson](https://docs.python.org/3.12/library/datetime.html) · [Photo planner](photo-plan/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/090-devops-sre-automation-production-capstone-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/090-devops-sre-automation-production-capstone-lab.md) · [Next example](../10-kubernetes-cloud-platform-engineering/091-python-kubernetes-api-cloud-native-platform-engineering.md)
 
 In this lab the release check blocks when no error budget remains. One failure in 100 requests meets a 99% target exactly and consumes the entire budget. The lab treats zero remaining budget as a reason to pause changes. This is a policy choice.
 

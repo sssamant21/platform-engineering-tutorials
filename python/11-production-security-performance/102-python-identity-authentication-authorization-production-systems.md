@@ -27,7 +27,7 @@ An unknown role gets an empty set. A real application must establish the user’
 
 [Python reference · stdtypes](https://docs.python.org/3.12/library/stdtypes.html)
 
-[Course directory](../README.md) · [Extended lab](labs/102-identity-authentication-authorization-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/102-identity-authentication-authorization-sre-dbre-lab.md) · [Next example](103-python-secrets-management-encryption-key-lifecycle-automation.md)
 
 ## Optional engineering extension
 

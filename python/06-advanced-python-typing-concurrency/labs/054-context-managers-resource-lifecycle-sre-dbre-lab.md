@@ -1,5 +1,7 @@
 # Chapter 054 — Context Managers and Resource Lifecycle SRE/DBRE Lab
 
+[Return to Chapter 054](../054-python-context-managers-resource-lifecycle-management.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, read-only with respect to infrastructure**
 
 ## File layout

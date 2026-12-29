@@ -1,5 +1,7 @@
 # Chapter 079 — Alembic, Expand–Contract and Schema Migration SRE/DBRE Lab
 
+[Return to Chapter 079](../079-python-database-migrations-schema-evolution-operational-automation.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | SQLAlchemy 2.x | Alembic | SQLite smoke tests | Optional disposable PostgreSQL**
 
 ## Safety and project layout

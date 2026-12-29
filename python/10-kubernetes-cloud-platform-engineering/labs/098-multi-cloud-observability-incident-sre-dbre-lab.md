@@ -1,5 +1,7 @@
 # Chapter 098 — Multi-Cloud Observability and Incident Automation SRE/DBRE Lab
 
+[Return to Chapter 098](../098-python-multi-cloud-observability-incident-automation.md) · [Course directory](../../README.md)
+
 [Standalone project](098/README.md) · [Python source](098/incident_lab.py) · [Automated tests](098/test_incident_lab.py)
 
 ## Mission and architecture

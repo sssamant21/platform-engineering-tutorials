@@ -1,5 +1,7 @@
 # Chapter 100 — Cloud-Native Platform Engineering Production Capstone Lab
 
+[Return to Chapter 100](../100-python-cloud-native-platform-engineering-production-capstone.md) · [Course directory](../../README.md)
+
 [Project README](100/README.md) · [Python engine](100/capstone.py) · [54 automated tests](100/test_capstone.py)
 
 ## Scenario

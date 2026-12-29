@@ -32,7 +32,7 @@ The generated representation omits the field. The attribute is still accessible 
 
 [Python reference · dataclasses](https://docs.python.org/3.12/library/dataclasses.html)
 
-[Course directory](../README.md) · [Extended lab](labs/103-secrets-encryption-key-lifecycle-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/103-secrets-encryption-key-lifecycle-sre-dbre-lab.md) · [Next example](104-python-security-auditing-compliance-automation-policy-as-code.md)
 
 ## Optional engineering extension
 

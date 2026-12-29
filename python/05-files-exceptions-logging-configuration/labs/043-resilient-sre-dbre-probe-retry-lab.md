@@ -1,5 +1,7 @@
 # Chapter 043 — Resilient SRE/DBRE Probe and Retry Lab
 
+[Return to Chapter 043](../043-python-exceptions-custom-errors-resilient-failure-handling.md) · [Course directory](../../README.md)
+
 **Python 3.10+ · standard library · offline synthetic simulation**
 
 ## Objective

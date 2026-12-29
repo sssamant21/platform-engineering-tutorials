@@ -1,5 +1,7 @@
 # Chapter 048 — DST-Safe Maintenance Windows and Scheduling SRE/DBRE Lab
 
+[Return to Chapter 048](../048-python-dates-times-time-zones-scheduling-fundamentals.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, read-only**
 
 ## Goal

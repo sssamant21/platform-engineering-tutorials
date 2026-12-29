@@ -1,5 +1,7 @@
 # Chapter 103 — Secrets Management, Encryption and Key Lifecycle SRE/DBRE Lab
 
+[Return to Chapter 103](../103-python-secrets-management-encryption-key-lifecycle-automation.md) · [Course directory](../../README.md)
+
 [Python simulator](103/secrets_lab.py) · [Automated tests](103/test_secrets_lab.py) · [Project guide](103/README.md)
 
 ## Mission

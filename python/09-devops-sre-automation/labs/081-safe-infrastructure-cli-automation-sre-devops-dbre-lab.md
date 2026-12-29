@@ -1,5 +1,7 @@
 # Chapter 081 — Safe Infrastructure CLI Automation SRE/DevOps/DBRE Lab
 
+[Return to Chapter 081](../081-python-infrastructure-automation-cli-design-operational-workflows.md) · [Course directory](../../README.md)
+
 **Python 3.11+; standard library only; isolated local workspace**
 
 ## Architecture and safety

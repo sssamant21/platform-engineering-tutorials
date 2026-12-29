@@ -1,5 +1,7 @@
 # Chapter 083 — Scheduling, Background Jobs and Reliable Task Automation Lab
 
+[Return to Chapter 083](../083-python-scheduling-background-jobs-reliable-task-automation.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | SQLite | sched | asyncio | APScheduler 3.x**
 
 ## Safety, files and prerequisites

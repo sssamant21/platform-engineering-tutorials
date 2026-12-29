@@ -31,7 +31,7 @@ Compare the dictionaries before the temporary directory closes. Change a recover
 
 [Python reference · tempfile](https://docs.python.org/3.12/library/tempfile.html) · [Community library](community-library/README.md)
 
-[Course directory](../README.md) · [Extended lab](labs/116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.md) · [Next example](117-enterprise-python-capacity-planning-performance-finops-capstone.md)
 
 ## Optional engineering extension
 

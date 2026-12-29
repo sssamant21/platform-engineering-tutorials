@@ -34,7 +34,7 @@ https://example.invalid/books
 
 Remove the header and predict the first line. Constructing a request cannot tell you whether a server will accept it. Use HTTPS, keep credentials out of logs and review where redirects lead.
 
-[Reference for this lesson](https://datatracker.ietf.org/doc/html/rfc6750) · [Catalog project](catalog/README.md)
+[RFC 6750 · Bearer token usage](https://www.rfc-editor.org/rfc/rfc6750.html) · [Catalog project](catalog/README.md)
 
 [Course directory](../README.md) · [Next example](../08-apis-networking-databases/073-python-http-requests-sessions-pagination-resilient-api-integrations.md)
 

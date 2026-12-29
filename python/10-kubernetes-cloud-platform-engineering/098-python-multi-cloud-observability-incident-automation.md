@@ -26,7 +26,7 @@ Convert units before comparing values. An unknown unit raises a KeyError. Try co
 
 [Python reference · decimal](https://docs.python.org/3.12/library/decimal.html)
 
-[Course directory](../README.md) · [Extended lab](labs/098-multi-cloud-observability-incident-sre-dbre-lab.md)
+[Course directory](../README.md) · [Extended lab](labs/098-multi-cloud-observability-incident-sre-dbre-lab.md) · [Next example](099-python-cloud-platform-security-secrets-compliance-automation.md)
 
 ## Optional engineering extension
 
