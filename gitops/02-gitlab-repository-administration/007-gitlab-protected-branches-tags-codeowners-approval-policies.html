@@ -248,7 +248,7 @@ git push -u origin feature/ch007-owner-review</code></pre>
   set -eu
   tag=v0.0.0-training
   ref="refs/tags/$tag"
-  git fetch origin main || exit 2
+  git fetch --no-tags origin main || exit 2
   git tag -a "$tag" FETCH_HEAD -m "Disposable permission test" || exit 2
   trap 'git tag -d "$tag"' EXIT
   before=$(git ls-remote --refs origin "$ref") || exit 2
@@ -266,7 +266,7 @@ git push -u origin feature/ch007-owner-review</code></pre>
   exit 2
 )
 check_training_tag</code></pre>
-<p>This negative probe deliberately returns nonzero. Run it separately. Status 1 flags an unexpected remote change. Status 2 requires inspection of the setup and server response, even when the remote tag is absent. Neither status alone proves enforcement. The push disables automatic following of other annotated tags. An existing local tag stops creation before the cleanup trap is installed. The trap removes only the newly created local tag. Require both an explicit server policy denial and remote tag absence. Authentication, transport or unrelated hook errors are inconclusive. Unexpected creation fails the control. Preserve evidence and have an authorized maintainer review the remote tag before cleanup.</p>
+<p>This negative probe deliberately returns nonzero. Run it separately. Status 1 flags an unexpected remote change. Status 2 requires inspection of the setup and server response, even when the remote tag is absent. Neither status alone proves enforcement. The fetch suppresses automatic tag following. The push disables automatic following of other annotated tags. An existing local tag stops creation before the cleanup trap is installed. The trap removes only the newly created local tag. Require both an explicit server policy denial and remote tag absence. Authentication, transport or unrelated hook errors are inconclusive. Unexpected creation fails the control. Preserve evidence and have an authorized maintainer review the remote tag before cleanup.</p>
 <h3 id="step-8--validate-approval-reset-behavior">Step 8 — Validate approval reset behavior</h3>
 <p>After the initial approvals on the second MR, change the owned file again.</p>
 <pre class="bash" tabindex="0"><code>test "$(git branch --show-current)" = feature/ch007-owner-review &amp;&amp;
@@ -409,6 +409,7 @@ check_training_tag</code></pre>
 <p><strong>Pass:</strong> You have verified protected branches, protected tags, effective CODEOWNERS approvals, pipeline gating, independent review and documented negative access tests in a disposable GitLab project.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
+<li><a href="https://git-scm.com/docs/git-fetch">Git fetch and automatic tag following</a></li>
 <li><a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">GitLab MR pipeline eligibility</a></li>
 <li><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">Protected branches</a></li>
 <li><a href="https://docs.gitlab.com/user/project/protected_tags/">Protected tags</a></li>
@@ -432,4 +433,4 @@ check_training_tag</code></pre>
 <p><a href="006-enterprise-gitlab-groups-projects-access-control.html">← Previous · 006</a> · <a href="../index.html">GitOps index</a> · <a href="008-gitlab-merge-request-workflows-branching-strategies-release-governance.html">Next · 008 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/8ab68f80aa26689bedcbd006718a7d921aac9915/gitops/02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/93100423174ffce8890ddb39766b43bce49a8fd5/gitops/02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md">Markdown source</a></footer></main></div></body></html>

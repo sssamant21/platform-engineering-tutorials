@@ -4,7 +4,7 @@
 <body><header><nav><a href="../index.html">Platform Engineering</a>
 <a href="index.html">GitOps</a><a href="../kubernetes/">Kubernetes</a>
 <a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
+<div class="layout"><aside><b>On this page</b><a href="#additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</a><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
 <main><div class="kicker">GitOps · Enterprise learning path</div>
 <p class="notice">Use isolated labs. Live testing and independent approval remain open.
 <a href="READINESS.html">Review coverage</a></p>
@@ -12,6 +12,60 @@
 <p><strong>2026-12-28 · 100 chapters · 20 modules</strong></p>
 <p><strong>Status — published curriculum with reviewed citations.</strong> The original integration shipped in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/6">PR #6</a>. The <a href="#chapter-source-review">chapter source review</a> documents the corrections merged in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/7">PR #7</a>. Publication and live operational acceptance are separate decisions.</p>
 <p><a href="index.html">Curriculum</a> · <a href="VALIDATION.html">Chapter evidence</a> · <a href="references.csv">Reference inventory</a></p>
+<h2 id="additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</h2>
+<p>Reviewed the examples against <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/8ab68f80aa26689bedcbd006718a7d921aac9915">8ab68f8</a>. These results extend the earlier source review. The tests use temporary files, isolated local Git repositories, synthetic input and a simulated Kubernetes client.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapters</th>
+<th>Claim and correction</th>
+<th>Regression evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>001</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/">Admission</a> can reject an authorized write. Creation stops at the first failed request.</td>
+<td>A simulated second creation failed. No third or fourth attempt occurred.</td>
+</tr>
+<tr class="even">
+<td>002, 008, 010</td>
+<td>A <a href="https://git-scm.com/docs/git-pull">fast-forward-only pull</a> can succeed on local main ahead of the remote. A <a href="https://git-scm.com/docs/git-diff">two-commit diff</a> cannot establish <a href="https://git-scm.com/docs/git-status">worktree cleanliness</a>.</td>
+<td>All three labs stopped on an ahead branch. The recovery push scripts blocked modified, staged and untracked worktrees. Clean restores reached a local bare repository. Chapter 002 also checks branch and parent.</td>
+</tr>
+<tr class="odd">
+<td>003, 004, 005, 008, 010</td>
+<td><a href="https://docs.python.org/3.12/library/unittest.html">Python test results</a> track skips and expected failures separately. <a href="https://docs.gitlab.com/ci/testing/unit_test_reports/">GitLab test reports</a> cannot enforce the exit status. Use the module entry points in the lessons.</td>
+<td>Each job accepted a passing test and rejected a failure, skip, expected failure and missing method. These checks assume trusted test code.</td>
+</tr>
+<tr class="even">
+<td>004</td>
+<td>A <a href="https://docs.gitlab.com/ci/variables/">file variable</a> supplies a path. Matching any one line can admit contradictory settings.</td>
+<td>The one-line fixture passed without a newline, with LF and with CRLF. A second assignment, trailing space and blank extra line failed.</td>
+</tr>
+<tr class="odd">
+<td>005</td>
+<td><a href="https://docs.python.org/3.12/library/json.html">JSON decoding</a> can silently retain the last duplicate key.</td>
+<td>The original package passed. A repeated pipeline ID failed even when the last value matched the expected ID.</td>
+</tr>
+<tr class="even">
+<td>006</td>
+<td>The <a href="https://docs.gitlab.com/api/project_members/">members API</a> can consolidate grants. The helper compares lists and cannot determine whether a snapshot is complete.</td>
+<td>A change in effective access was flagged. An object in place of a list, null row, incomplete record, duplicate ID and Boolean ID were rejected.</td>
+</tr>
+<tr class="odd">
+<td>007</td>
+<td><a href="https://git-scm.com/docs/git-fetch">Git fetch</a> can follow tags independently of push settings. The lab now suppresses automatic following on fetch.</td>
+<td>An unrelated remote tag stayed remote. A rejecting local hook exercised cleanup. It cannot establish GitLab protected-tag behavior.</td>
+</tr>
+<tr class="even">
+<td>009, 010</td>
+<td><a href="https://docs.python.org/3.12/library/functions.html">Exclusive creation</a> prevents replacement of the marker path.</td>
+<td>Both examples created the fixture and preserved existing bytes on a second attempt. These exercises do not test native secret detection.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Run <code>python scripts/test_gitops_required_checks.py</code> in an isolated trusted checkout with the example checker dependencies, Python 3.12, Bash and Git. All ten groups passed. The separate foundations suite passed 85 tests. Live GitLab CI Lint, runner behavior, role enforcement, Kubernetes authorization and admission remain open. This pass does not certify every assertion or the production environment.</p>
 <h2 id="technical-support-for-refreshed-references">Technical support for refreshed references</h2>
 <p><strong>2026-12-28 · Source baseline <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/d3e56f70b2b299c28a6696f090cc4d146c1bc3d5">d3e56f7</a>.</strong> Rechecked the <a href="#chapter-source-review">100 chapter claims</a> against their cited sources and examined the subjects of all 79 refreshed citations in 27 chapters. The 42 destinations below are grouped by subject. Chapter numbers refer to the refreshed citations, excluding earlier uses of the same URL. Treat product introductions as background. Commands, environment-specific grants, thresholds and recovery results need separate evidence.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -875,7 +929,7 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <li>Rechecked all 1,024 final gate combinations. The Chapter 099 timeline passed at a two-minute recovery gap and blocked graduation at seven minutes against a five-minute target.</li>
 </ul>
 <h2 id="reference-coverage">Reference coverage</h2>
-<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
+<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The additional 001–010 checks added seven citations including one new destination, bringing the current total to 1,516 citations and 584 distinct URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr class="header">
@@ -887,7 +941,7 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <tbody>
 <tr class="odd">
 <td>Web reader</td>
-<td style="text-align: right;">567</td>
+<td style="text-align: right;">568</td>
 <td>Retrieved source content, including replacement destinations</td>
 </tr>
 <tr class="even">
@@ -1432,4 +1486,4 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <p>Review the exact revision before publishing updates. After deployment, verify routes on the live site. The chapter tracker retains the open runtime checks, including native tooling, cloud identity, admission, secret rotation, paging, rollback, restore, writer fencing and regional recovery. Documentation review does not certify those operations.</p>
 </div><footer><a href="index.html">All 100 chapters</a> ·
 <a href="VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/8ab68f80aa26689bedcbd006718a7d921aac9915/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/93100423174ffce8890ddb39766b43bce49a8fd5/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>

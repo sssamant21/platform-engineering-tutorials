@@ -147,11 +147,15 @@ applicationName: demo-app</code></pre>
 <p>Within one section only the last matching rule applies. Separate sections retain both production requirements. A single approval can count toward multiple rules, so confirm disjoint eligible membership. Use the actual invited group paths and verify direct membership. With the file already on main, have an authorized GitOps contributor propose a harmless comment in the production values file. Verify platform approval leaves release approval outstanding, then verify a different release reviewer clears it. Close the test MR after collecting evidence.</p>
 <h2 id="6-lab-3--implement-a-security-and-repository-ci-gate">6. Lab 3 — Implement a security and repository CI gate</h2>
 <p>Use the Developer account in a fresh directory. Replace the URL and verify the remote, branch and existing setup files before continuing. Stop on unexpected errors.</p>
+<p>A fast-forward-only pull can succeed when local main is ahead. Check the fetched commit before continuing. A two-commit diff compares committed trees. Use porcelain status separately to detect staged, modified and untracked files. Ignored files remain outside that check. Stop at any failed command before starting another block.</p>
 <pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training-platform/applications/demo-app.git demo-app &amp;&amp;
 cd demo-app &amp;&amp;
 git remote -v &amp;&amp;
 git switch main &amp;&amp;
 git pull --ff-only origin main &amp;&amp;
+main_tip=$(git rev-parse --verify HEAD) &amp;&amp;
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &amp;&amp;
+test "$main_tip" = "$fetched_tip" &amp;&amp;
 git switch -c feature/ch010-governance-capstone &amp;&amp;
 mkdir -p security src tests &amp;&amp;
 touch src/__init__.py tests/__init__.py</code></pre>
@@ -182,7 +186,12 @@ class HealthTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()</code></pre>
+    suite = unittest.defaultTestLoader.loadTestsFromName("test_health", HealthTests)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    passed = (result.testsRun == 1 and result.wasSuccessful()
+              and not result.skipped and not result.expectedFailures)
+    raise SystemExit(0 if passed else 1)</code></pre>
+<p>Run the test module from the project root as shown below. Its entry point requires one successful execution of the named test. A skip or an expected failure also blocks the lab. Generic discovery bypasses this entry point.</p>
 <p>Keep both <code>__init__.py</code> files empty.</p>
 <h3 id="securitycheckpy"><code>security/check.py</code></h3>
 <pre class="python" tabindex="0"><code>import os
@@ -247,7 +256,7 @@ unit_tests:
   needs:
     - repository_policy
   script:
-    - python -B -m unittest -v tests.test_app.HealthTests.test_health</code></pre>
+    - python -B -m tests.test_app</code></pre>
 <h3 id="codeowners-in-the-application-repository"><code>CODEOWNERS</code> in the application repository</h3>
 <pre class="text" tabindex="0"><code>[Platform]
 /.gitlab-ci.yml  @platform-reviewers
@@ -258,7 +267,7 @@ unit_tests:
 <p>Confirm this file already exists on main with eligible training groups. Use separate mandatory sections on the target branch and disjoint eligible reviewer groups. For a change touching both CI and security files, verify that one platform approval leaves Security pending and a different security reviewer clears it. One person eligible for both sections can satisfy both rules. Both workflows admit MR events and default-branch pushes. Pin reviewed image digests outside the lab.</p>
 <h3 id="commit-and-run">Commit and run</h3>
 <pre class="bash" tabindex="0"><code>python security/check.py &amp;&amp;
-python -B -m unittest -v tests.test_app.HealthTests.test_health &amp;&amp;
+python -B -m tests.test_app &amp;&amp;
 git add .gitlab-ci.yml security/check.py src/__init__.py src/app.py tests/__init__.py tests/test_app.py &amp;&amp;
 git diff --cached --check &amp;&amp;
 git diff --cached</code></pre>
@@ -272,7 +281,15 @@ unit_tests         passed</code></pre>
 <h2 id="7-lab-4--negative-security-and-access-tests">7. Lab 4 — Negative security and access tests</h2>
 <h3 id="test-a--synthetic-marker-rejection">Test A — Synthetic marker rejection</h3>
 <p>Create a harmless marker only in the training clone. Stop if the file already exists.</p>
-<pre class="bash" tabindex="0"><code>( set -C; printf '%s\n' DEMO_FORBIDDEN_MARKER_123 &gt; security/lab-marker.txt )</code></pre>
+<pre class="bash" tabindex="0"><code>python - &lt;&lt;'PYTHON'
+from pathlib import Path
+
+folder = Path("security")
+if folder.is_symlink() or not folder.is_dir():
+    raise SystemExit("Expected the regular lab directory")
+with (folder / "lab-marker.txt").open("xb") as marker:
+    marker.write(b"DEMO_FORBIDDEN_MARKER_123\n")
+PYTHON</code></pre>
 <p>Run <code>python security/check.py</code> separately. Require a nonzero result with the synthetic marker message. Commit only the training fixture.</p>
 <pre class="bash" tabindex="0"><code>git add security/lab-marker.txt &amp;&amp;
 git commit -m "test: demonstrate synthetic policy failure" &amp;&amp;
@@ -372,6 +389,9 @@ Follow-up owner/date:</code></pre>
 <p>Revert a separate README change so the policy and CI remain in force. Keep the same Bash session, use the configured merge commit method and pause other merges during this exercise. Start from a clean clone of the integrated application.</p>
 <pre class="bash" tabindex="0"><code>git switch main &amp;&amp;
 git pull --ff-only origin main &amp;&amp;
+main_tip=$(git rev-parse --verify HEAD) &amp;&amp;
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &amp;&amp;
+test "$main_tip" = "$fetched_tip" &amp;&amp;
 lab_state=$(git status --porcelain=v1 --untracked-files=all) &amp;&amp;
 test -z "$lab_state" &amp;&amp;
 baseline=$(git rev-parse HEAD) &amp;&amp;
@@ -387,25 +407,39 @@ git push -u origin docs/ch010-recovery</code></pre>
 <p>Open a documentation MR, obtain review and passing CI, then merge through GitLab. Check that main contains the expected two-parent merge with the baseline first. Stop if the comparison fails.</p>
 <pre class="bash" tabindex="0"><code>git switch main &amp;&amp;
 git pull --ff-only origin main &amp;&amp;
+main_tip=$(git rev-parse --verify HEAD) &amp;&amp;
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &amp;&amp;
+test "$main_tip" = "$fetched_tip" &amp;&amp;
 target=$(git rev-parse HEAD) &amp;&amp;
 test "$(git show -s --format=%P "$target")" = "${baseline:?Resume the verified lab session} ${change:?Resume the verified lab session}"</code></pre>
 <p>The first parent preserves the governance baseline. If the revert conflicts, stop and use <code>git revert --abort</code> to cancel the in-progress operation.</p>
 <pre class="bash" tabindex="0"><code>test "$(git rev-parse HEAD)" = "${target:?Resume the verified lab session}" &amp;&amp;
 test "$(git show -s --format=%P "${target:?Resume the verified lab session}")" = "${baseline:?Resume the verified lab session} ${change:?Resume the verified lab session}" &amp;&amp;
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &amp;&amp;
+test -z "$lab_state" &amp;&amp;
 git switch -c revert/ch010-governance &amp;&amp;
 git revert --no-edit -m 1 "${target:?Resume the verified lab session}" &amp;&amp;
 git diff --exit-code "${baseline:?Resume the verified lab session}" HEAD &amp;&amp;
 python security/check.py &amp;&amp;
-python -B -m unittest -v tests.test_app.HealthTests.test_health</code></pre>
+python -B -m tests.test_app</code></pre>
 <p>Require an empty diff and both checks passing before pushing.</p>
-<pre class="bash" tabindex="0"><code>test "$(git branch --show-current)" = revert/ch010-governance &amp;&amp;
+<pre class="bash" tabindex="0"><code>lab_state=$(git status --porcelain=v1 --untracked-files=all) &amp;&amp;
+test -z "$lab_state" &amp;&amp;
+test "$(git branch --show-current)" = revert/ch010-governance &amp;&amp;
 git diff --exit-code "${baseline:?Resume the verified lab session}" HEAD &amp;&amp;
 python security/check.py &amp;&amp;
-python -B -m unittest -v tests.test_app.HealthTests.test_health &amp;&amp;
+python -B -m tests.test_app &amp;&amp;
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &amp;&amp;
+test -z "$lab_state" &amp;&amp;
 git push -u origin revert/ch010-governance</code></pre>
 <p>Open a revert MR and repeat review and CI. After merging, confirm the main pipeline passes and the tree matches the baseline.</p>
 <pre class="bash" tabindex="0"><code>git switch main &amp;&amp;
 git pull --ff-only origin main &amp;&amp;
+main_tip=$(git rev-parse --verify HEAD) &amp;&amp;
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &amp;&amp;
+test "$main_tip" = "$fetched_tip" &amp;&amp;
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &amp;&amp;
+test -z "$lab_state" &amp;&amp;
 git diff --exit-code "${baseline:?Resume the verified lab session}" HEAD</code></pre>
 <p>Keep sanitized evidence. Remove only disposable branches and grants after confirming ownership and dependencies.</p>
 <p>For a suspected real secret exposure, <strong>revoke and rotate immediately</strong>; deleting a Git commit does not erase clones, mirrors, caches or logs.</p>
@@ -522,6 +556,8 @@ git diff --exit-code "${baseline:?Resume the verified lab session}" HEAD</code><
 <p><strong>Deliverable:</strong> A governed training GitLab hierarchy with validated branch/tag protection, review and pipeline controls, least-privilege membership, security/audit inventory, negative test evidence and a documented recovery process.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
+<li><a href="https://git-scm.com/docs/git-pull">Git pull and fast-forward behavior</a></li>
+<li><a href="https://docs.python.org/3.12/library/functions.html">Python exclusive file creation</a></li>
 <li><a href="https://git-scm.com/docs/git-diff">Git diff exit status</a></li>
 <li><a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">GitLab MR pipeline eligibility</a></li>
 <li><a href="https://docs.gitlab.com/user/project/merge_requests/approvals/">GitLab invalid approval rules</a></li>
@@ -548,4 +584,4 @@ git diff --exit-code "${baseline:?Resume the verified lab session}" HEAD</code><
 <p><a href="009-gitlab-repository-security-audit-compliance-secret-protection.html">← Previous · 009</a> · <a href="../index.html">GitOps index</a> · <a href="../03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.html">Next · 011 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/8ab68f80aa26689bedcbd006718a7d921aac9915/gitops/02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/93100423174ffce8890ddb39766b43bce49a8fd5/gitops/02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md">Markdown source</a></footer></main></div></body></html>

@@ -111,9 +111,10 @@ if __name__ == "__main__":
             result = runner.run(unittest.defaultTestLoader.loadTestsFromName(
                 name, CalculatorTests
             ))
-            if result.testsRun != 1 or not result.wasSuccessful() or result.skipped:
+            if (result.testsRun != 1 or not result.wasSuccessful()
+                    or result.skipped or result.expectedFailures):
                 failures += 1
-                details = result.failures + result.errors + result.skipped
+                details = result.failures + result.errors + result.skipped + result.expectedFailures
                 ET.SubElement(case, "failure").text = (
                     details[0][1] if details else "Required test did not pass"
                 )
@@ -205,7 +206,17 @@ if not expected["source_commit"] or not expected["pipeline_id"]:
     raise SystemExit("Missing build identity")
 if (dist / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
     raise SystemExit("Checksum mismatch")
-if json.loads((dist / "release-manifest.json").read_text(encoding="utf-8")) != expected:
+
+
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise SystemExit("Duplicate manifest field")
+    return fields
+
+
+raw = (dist / "release-manifest.json").read_text(encoding="utf-8")
+if json.loads(raw, object_pairs_hook=unique_fields) != expected:
     raise SystemExit("Manifest mismatch")
 names = ["src/__init__.py", "src/calculator.py"]
 with tarfile.open(archive, "r:gz") as tar:
@@ -522,6 +533,7 @@ verify         passed</code></pre>
 <p>Record the result and evidence for each control. Leave Part 01 open until all eight are demonstrated in the training project. Local tests alone cannot establish GitLab enforcement.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
+<li><a href="https://docs.python.org/3.12/library/json.html">Python JSON repeated names</a></li>
 <li><a href="https://docs.gitlab.com/user/project/repository/branches/protection_rules/">GitLab overlapping protection rules</a></li>
 <li><a href="https://git-scm.com/docs/git-status">Git status and porcelain output</a></li>
 <li><a href="https://docs.gitlab.com/ci/yaml/">GitLab YAML reference</a></li>
@@ -545,4 +557,4 @@ verify         passed</code></pre>
 <p><a href="004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.html">← Previous · 004</a> · <a href="../index.html">GitOps index</a> · <a href="../02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.html">Next · 006 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/8ab68f80aa26689bedcbd006718a7d921aac9915/gitops/01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/93100423174ffce8890ddb39766b43bce49a8fd5/gitops/01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md">Markdown source</a></footer></main></div></body></html>

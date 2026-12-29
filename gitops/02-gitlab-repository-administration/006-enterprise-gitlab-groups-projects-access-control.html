@@ -367,8 +367,12 @@ GET /api/v4/groups/:id/members/all</code></pre>
 </ul>
 <pre class="python" tabindex="0"><code>def compare_members(direct, effective):
     def index(rows):
+        if type(rows) is not list:
+            raise ValueError("Expected a list of membership records")
         result = {}
         for row in rows:
+            if type(row) is not dict or not {"id", "access_level"} &lt;= row.keys():
+                raise ValueError("Incomplete membership record")
             uid, level = row["id"], row["access_level"]
             if (type(uid) is not int or uid &lt;= 0 or type(level) is not int
                     or level &lt; 0 or uid in result):
@@ -393,6 +397,7 @@ if __name__ == "__main__":
     effective = [{"id": 101, "access_level": 30},
                  {"id": 102, "access_level": 20}]
     print(compare_members(direct, effective))</code></pre>
+<p>Two empty lists indicate no differences in the supplied snapshots. They cannot establish that pagination finished or that the caller could see all grants. An empty JSON object is invalid input.</p>
 <p>Expect 102 under <code>only_in_all</code> and 101 under <code>different_level</code>. For 101, investigate which path supplies Developer (30) instead of the direct Reporter (20). For 102, look for an indirect grant.</p>
 <h2 id="9-troubleshooting-runbook">9. Troubleshooting runbook</h2>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -511,4 +516,4 @@ if __name__ == "__main__":
 <p><a href="../01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.html">← Previous · 005</a> · <a href="../index.html">GitOps index</a> · <a href="007-gitlab-protected-branches-tags-codeowners-approval-policies.html">Next · 007 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/8ab68f80aa26689bedcbd006718a7d921aac9915/gitops/02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/93100423174ffce8890ddb39766b43bce49a8fd5/gitops/02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md">Markdown source</a></footer></main></div></body></html>

@@ -164,6 +164,7 @@ validate_docs:
 </ol>
 <h3 id="step-2--clone-and-inspect">Step 2 — Clone and inspect</h3>
 <p>Replace the URL with the disposable project URL. Run each block in order in one Bash session in a fresh directory. Stop at any error or unexpected output. Configure your Git author name and email locally if needed. Never put a token in the URL.</p>
+<p>A fast-forward-only pull can succeed when local main is ahead. Check the fetched commit before continuing. A two-commit diff compares committed trees. Use porcelain status separately to detect staged, modified and untracked files. Ignored files remain outside that check. Stop at any failed command before starting another block.</p>
 <pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git demo-app &amp;&amp;
 cd demo-app &amp;&amp;
 git remote -v &amp;&amp;
@@ -172,6 +173,9 @@ git branch -a &amp;&amp;
 git log --oneline -5 &amp;&amp;
 git switch main &amp;&amp;
 git pull --ff-only origin main &amp;&amp;
+main_tip=$(git rev-parse --verify HEAD) &amp;&amp;
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &amp;&amp;
+test "$main_tip" = "$fetched_tip" &amp;&amp;
 cat docs/health-checks.md</code></pre>
 <p>Confirm the project URL, a clean worktree, the expected baseline and an up-to-date main branch. A failed fast-forward requires investigation.</p>
 <h3 id="step-3--propose-a-documentation-change">Step 3 — Propose a documentation change</h3>
@@ -191,6 +195,9 @@ git push -u origin feature/add-health-documentation</code></pre>
 <p>After review and successful CI, have an authorized maintainer merge. Record the MR URL, pipeline, approvals, resulting commit ID and branch settings. Pause other merges until the recovery exercise ends.</p>
 <pre class="bash" tabindex="0"><code>git switch main &amp;&amp;
 git pull --ff-only origin main &amp;&amp;
+main_tip=$(git rev-parse --verify HEAD) &amp;&amp;
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &amp;&amp;
+test "$main_tip" = "$fetched_tip" &amp;&amp;
 git log --oneline -5 &amp;&amp;
 git show --stat --oneline HEAD &amp;&amp;
 git show -s --format='%H %P' HEAD</code></pre>
@@ -207,13 +214,25 @@ git diff "$target^1" "$target" -- docs/health-checks.md</code></pre>
 <p>For a two-parent merge commit, only after verifying parent 1 was main, use</p>
 <pre class="bash" tabindex="0"><code>git revert --no-edit -m 1 "${target:?Resume the verified lab session}"</code></pre>
 <p>If conflicts occur, stop. Use <code>git revert --abort</code> to cancel an in-progress revert. Reverting a merge affects what later merges can reintroduce. Review the Git documentation before reusing the original branch.</p>
-<pre class="bash" tabindex="0"><code>git diff --exit-code "${target:?Resume the verified lab session}^1" HEAD &amp;&amp;
+<pre class="bash" tabindex="0"><code>lab_state=$(git status --porcelain=v1 --untracked-files=all) &amp;&amp;
+test -z "$lab_state" &amp;&amp;
+test "$(git branch --show-current)" = revert/health-documentation &amp;&amp;
+head_parent=$(git rev-parse --verify HEAD^1) &amp;&amp;
+test "$head_parent" = "${target:?Resume the verified lab session}" &amp;&amp;
+git diff --exit-code "$target^1" HEAD &amp;&amp;
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &amp;&amp;
+test -z "$lab_state" &amp;&amp;
 git push -u origin revert/health-documentation</code></pre>
 <p>The diff must be empty in this isolated exercise. A difference or a command error prevents the push. Stop and inspect the target and worktree if either command fails. Open a new MR to main, obtain the same reviews and passing pipeline, merge and verify the restored file on main. Never force-push shared history.</p>
 <h3 id="step-8--cleanup">Step 8 — Cleanup</h3>
 <p>After both MRs have merged, remove their source branches in GitLab if needed. Refresh local main and check the restored tree.</p>
 <pre class="bash" tabindex="0"><code>git switch main &amp;&amp;
 git pull --ff-only origin main &amp;&amp;
+main_tip=$(git rev-parse --verify HEAD) &amp;&amp;
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &amp;&amp;
+test "$main_tip" = "$fetched_tip" &amp;&amp;
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &amp;&amp;
+test -z "$lab_state" &amp;&amp;
 git diff --exit-code "${target:?Resume the verified lab session}^1" HEAD &amp;&amp;
 git branch --merged main</code></pre>
 <p>Only for branches listed as merged into main, use <code>git branch -d</code> with the individual branch name. Squash merges can leave original commits outside main’s ancestry. Preserve those local branches for inspection. The deletion command can check an upstream other than main, so it is insufficient evidence of integration.</p>
@@ -363,4 +382,4 @@ git diff origin/main...HEAD</code></pre>
 <p><a href="001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.html">← Previous · 001</a> · <a href="../index.html">GitOps index</a> · <a href="003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.html">Next · 003 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/8ab68f80aa26689bedcbd006718a7d921aac9915/gitops/01-foundations/002-git-gitlab-repositories-branching-merge-request-governance.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/93100423174ffce8890ddb39766b43bce49a8fd5/gitops/01-foundations/002-git-gitlab-repositories-branching-merge-request-governance.md">Markdown source</a></footer></main></div></body></html>
