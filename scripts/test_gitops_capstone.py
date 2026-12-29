@@ -272,8 +272,15 @@ def release():
     row = json.loads(code(98, "json"))
     decide = lesson(98)["decide"]
 
-    def result(now=1400, **kw):
-        return decide(dict(row, **kw), row["revision"], row["digest"], now)
+    def result(now=1400, ready_at=995, **kw):
+        return decide(dict(row, **kw), row["revision"], row["digest"], now,
+                      row["stable_digest"], ready_at)
+
+    assert result(ready_at=1000) == "REVIEW"
+    assert result(ready_at=1001) == result(ready_at=True) == "STOP"
+    assert result(stable_digest="sha256:" + "d" * 64) == "STOP"
+    assert decide(dict(row, stable_digest=row["digest"]), row["revision"],
+                  row["digest"], 1400, row["digest"], 995) == "STOP"
 
     assert result() == "REVIEW" and result(1420) == "REVIEW"
     assert result(1421) == result(1299) == "STOP"
@@ -306,6 +313,8 @@ def release():
             raw != data,
             CI_COMMIT_SHA=row["revision"],
             APPROVED_DIGEST=row["digest"],
+            APPROVED_STABLE_DIGEST=row["stable_digest"],
+            ROLLOUT_READY_AT=str(now - 300),
             WINDOW_FILE="window.json",
         )
     rules = obj(98, 2)["groups"][0]["rules"]

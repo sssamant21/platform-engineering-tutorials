@@ -176,18 +176,21 @@ def unique(pairs):
     return obj
 
 
-def decide(report, revision, digest, now):
-    fields = {"revision", "digest", "environment", "start", "end",
+def decide(report, revision, digest, now, stable_digest, ready_at):
+    fields = {"revision", "digest", "stable_digest", "environment", "start", "end",
               "transaction", "telemetry", "stable", "candidate"}
     if (type(report) is not dict or set(report) != fields
             or not re.fullmatch("[0-9a-f]{40}", revision)
             or not re.fullmatch("sha256:[0-9a-f]{64}", digest)
+            or not re.fullmatch("sha256:[0-9a-f]{64}", stable_digest)
+            or digest == stable_digest or report["stable_digest"] != stable_digest
             or report["revision"] != revision or report["digest"] != digest
             or report["environment"] != "staging"
             or report["transaction"] is not True or report["telemetry"] is not True):
         return "STOP"
     start, end = report["start"], report["end"]
-    if (any(type(t) is not int or t < 0 for t in (start, end, now))
+    if (any(type(t) is not int or t < 0 for t in (ready_at, start, end, now))
+            or start < ready_at
             or end - start != 300 or not 0 <= now - end <= 120):
         return "STOP"
     hold = False
@@ -212,18 +215,20 @@ if __name__ == "__main__":
     raw = Path(os.environ["WINDOW_FILE"]).read_text(encoding="utf-8")
     result = decide(json.loads(raw, object_pairs_hook=unique),
                     os.environ["CI_COMMIT_SHA"], os.environ["APPROVED_DIGEST"],
-                    int(time.time()))
+                    int(time.time()), os.environ["APPROVED_STABLE_DIGEST"],
+                    int(os.environ["ROLLOUT_READY_AT"]))
     print(result)
     raise SystemExit(0 if result == "REVIEW" else 1)
 ```
 
-Example offline fixture with Unix seconds. For a deterministic unit test call decide with the matching revision and digest and now equal to 1400. Expect REVIEW. Historical fixture timestamps must fail a current pipeline.
+Example offline fixture with Unix seconds. For a deterministic unit test call decide with the matching revision, candidate digest, now equal to 1400, stable digest and ready_at equal to 995, in that order. Expect REVIEW. Historical fixture timestamps must fail a current pipeline.
 
 ```json
 {
   "environment": "staging",
   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "stable_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
   "start": 1000, "end": 1300,
   "transaction": true, "telemetry": true,
   "stable": {"total": 2000, "bad": 1, "p95_ms": 200},
@@ -233,7 +238,9 @@ Example offline fixture with Unix seconds. For a deterministic unit test call de
 
 ## 6. GitLab protected promotion pattern
 
-Use this separate review pipeline on the approved chart commit after the staging canary has started. The default branch tip must still match the deployed chart commit. In this workflow the platform bootstrap definition lives in a separate protected project. Require [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) build, provenance and policy evidence before starting. Independently authenticate the observer and validate its report against the deployed stable and candidate identities. Supply WINDOW_FILE as a protected GitLab file variable containing that JSON and APPROVED_DIGEST as the protected verified candidate digest. Restrict pipeline and manual variable overrides. Only trusted automation should update the evidence. Never accept a report from the candidate repository itself.
+Use this separate review pipeline on the approved chart commit after the staging canary has started. The default branch tip must still match the deployed chart commit. In this workflow the platform bootstrap definition lives in a separate protected project. Require [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) build, provenance and policy evidence before starting. Independently authenticate the observer and validate its report against the deployed stable and candidate identities. Supply WINDOW_FILE as a protected GitLab file variable containing that JSON and APPROVED_DIGEST as the protected verified candidate digest. Supply APPROVED_STABLE_DIGEST independently from the approved baseline and ROLLOUT_READY_AT as integer Unix seconds from the trusted deployment record. Use the latest time at which both cohorts were ready and routing was confirmed for this rollout. Invalidate evidence on any subsequent revision, identity or routing change. This exercise requires distinct images. A window starting before readiness must stop the review.
+
+Keep these jobs in a dedicated review configuration. When integrating them into Chapter 097, combine workflow rules explicitly and test both push and web pipelines before enabling promotion. Restrict pipeline and manual variable overrides. Only trusted automation should update the evidence. Never accept a report from the candidate repository itself.
 
 ```yaml
 workflow:

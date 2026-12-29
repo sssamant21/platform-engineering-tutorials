@@ -216,7 +216,7 @@ assert capacity(1200, 100, 75, 3) == (8, 24)
 assert capacity(1201, 100, 75, 3) == (9, 27)
 ```
 
-This is a throughput lower bound. Validate spreading and available capacity with a load test. For a monthly estimate sum node-hours by pool times unit price, storage and backup GiB-months, I/O, egress, telemetry, CI minutes and standby costs. Document currency, region, rate date and utilization assumptions. Compare normal, surge and recovery scenarios.
+This is a throughput lower bound. The two-replica example in Chapter 097 uses smaller requests and has no zone placement rule. It cannot demonstrate NFR-05. Measure throughput at the actual resource settings and record ready replicas per zone before and during a controlled zone-loss exercise. Validate spreading and available capacity with a load test. For a monthly estimate sum node-hours by pool times unit price, storage and backup GiB-months, I/O, egress, telemetry, CI minutes and standby costs. Document currency, region, rate date and utilization assumptions. Compare normal, surge and recovery scenarios.
 
 ## 9. Hands-on architecture labs (18)
 

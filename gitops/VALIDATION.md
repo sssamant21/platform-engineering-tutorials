@@ -1,5 +1,9 @@
 # GitOps validation tracker
 
+## Final regression review · 2026-12-28
+
+See the [final cross-chapter audit](READINESS.md#final-cross-chapter-audit) for updated test results and publication limits. Earlier entries describe their named revisions. Chapter 097 passed offline Helm lint and rendering. The latest Chapter 098 tests also enforce a distinct approved baseline and a post-readiness observation window.
+
 ## Initial review · 2026-12-25
 
 All 100 distinct Markdown chapter targets in the main README were retrieved from GitHub. Each first heading matched its expected chapter number and each file had an even count of lines starting with triple backticks. This inventory does not verify nested links, rendering, technical accuracy or lab behavior.
@@ -810,7 +814,7 @@ Passed 19 local release checks using the Chapter 097 Application and synthetic r
 
 Reviewed 15 sections, 18 labs, 20 troubleshooting scenarios and eight runbooks in [060637a](https://github.com/sssamant21/platform-engineering-tutorials/commit/060637a5997f6623af3557e5d74e18f95e571161). Replaced the moving branch with a required reviewed commit placeholder and aligned the AppProject with Chapter 096. Added Deployment and Service templates, shared Helm inputs and a digest and manifest verifier. Separated local Terraform validation from remote planning and manual CI review from deployment.
 
-Passed syntax checks for five Bash blocks and three CI scripts, 22 verifier cases using synthetic manifests, seven Chapter 096 integration cases and three mocked CI cases. YAML parsing and fixture substitution do not validate Helm rendering or installed CRDs. Native Terraform and Helm execution, GitLab CI Lint, application tests, signature verification, live RBAC, admission, reconciliation, secret adoption and rollback remain pending. Supply real lab identifiers, pinned revisions, digests, API fixtures and infrastructure modules before execution.
+Passed syntax checks for five Bash blocks and three CI scripts, 22 verifier cases using synthetic manifests, seven Chapter 096 integration cases and three mocked CI cases. YAML parsing and fixture substitution do not validate Helm rendering or installed CRDs. Helm lint and rendering passed in the later capstone suite. Native Terraform execution, GitLab CI Lint, application tests, signature verification, live RBAC, admission, reconciliation, secret adoption and rollback remain pending. Supply real lab identifiers, pinned revisions, digests, API fixtures and infrastructure modules before execution.
 
 ## Chapter 098 findings · 2026-12-28
 
@@ -938,7 +942,7 @@ The [readiness report](READINESS.md) records the navigation, source retrieval, s
 | [094](19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md) | Reviewed and corrected | Offline checks passed, live recovery automation pending |
 | [095](19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md) | Reviewed and corrected | Offline checks passed, live capstone pending |
 | [096](20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md) | Reviewed and corrected | Offline checks passed, live controls and design signoff pending |
-| [097](20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) | Reviewed and corrected | Offline checks passed, native tools and live implementation pending |
+| [097](20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) | Reviewed and corrected | Helm passed, Terraform and live implementation pending |
 | [098](20-final-enterprise-gitops-capstone/098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md) | Reviewed and corrected | Offline checks passed, live release operations pending |
 | [099](20-final-enterprise-gitops-capstone/099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md) | Reviewed and corrected | Offline checks passed, live resilience drills pending |
 | [100](20-final-enterprise-gitops-capstone/100-enterprise-gitops-final-assessment-production-readiness-review-end-to-end-graduation-capstone.md) | Reviewed and corrected | Offline rubric passed, live assessment and independent signoff pending |

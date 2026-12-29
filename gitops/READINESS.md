@@ -6,6 +6,29 @@
 
 [Curriculum](README.md) · [Chapter evidence](VALIDATION.md) · [Reference inventory](references.csv)
 
+## Final cross-chapter audit
+
+**2026-12-28 · Ready for editorial review and publication with the lab limitations retained.** This pass started at [57cb9ac](https://github.com/sssamant21/platform-engineering-tutorials/commit/57cb9ac68a38bdf8de6c7a806395887996136451). The original public site remains separate. The checks below cover a local candidate. They do not establish production readiness or independent verification of every assertion.
+
+### Cross-chapter findings
+
+- **096–097** · At 75 requests per second per replica the surviving two zones need 16 replicas. Equal placement requires 24 across three zones. The chart requests 200 millicores and 256 MiB across two lab replicas. It cannot substantiate the larger sizing example. Record actual [zone placement](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) and measured load after a loss. A [disruption budget](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/) cannot prevent involuntary failures.
+- **082, 087 and 098** · The final review now checks the approved stable image independently and requires the whole observation window to follow rollout readiness. The exact boundary passes. One second early, an unexpected baseline, identical digests and a Boolean readiness value all stop review. These are course acceptance rules. Verify observer provenance, [variable precedence](https://docs.gitlab.com/ci/variables/) and [manual job controls](https://docs.gitlab.com/ci/jobs/job_control/) on the target instance.
+- **References and navigation** · Reconciled chapter assignments for all 588 URLs and corrected the method counts below. Checked numbering and linked chapter labels. The inventory includes historical retrieval evidence. This pass did not revisit every external destination.
+
+### Regression results
+
+Run lesson code only from a trusted checkout in an isolated environment. Reproduction details for each batch follow below.
+
+| Scope | Evidence from this pass |
+|---|---|
+| 001–030 | Run `python scripts/test_gitops_foundations.py`. All 85 tests across 20 embedded suites passed in temporary directories with a synthetic CI job ID. Chapter 030 used loopback HTTP. These are selected unit examples. |
+| 031–050 | Helm suite passed. Repeated fleet checks including all 164 local Argo CD RBAC decisions and 39 synthetic child, ownership and revision checks. The pinned 10.20.14 archive was unavailable, so the Chapter 047 HA render retains prior evidence only. |
+| 051–100 | Release, EKS security, AKS/GKE, reliability and capstone suites passed offline. Chapter 097 rendered two schema-valid resources. Chapter 098 freshness and baseline cases passed. All 1,024 final gate combinations passed. |
+| Combined site | Built against a cached Pages snapshot of 34bc2f2. The build compared Kubernetes and OpenShift files with that input. All 356 local HTTP files and four directory routes passed. Chromium checked 313 HTML pages at 390 and 1,440 pixels, yielding 626 passes for a single main heading, page width and image loading. External requests were blocked. |
+
+**Still open.** Repeat the pinned HA chart render and run native promtool evaluation. Obtain GitLab lint and protected workflow results, provider plans, live identity and policy decisions, cluster reconciliation, representative load, recovery and rollback evidence before claiming operational acceptance. After an approved release, verify the deployed revision and routes. No deployment was performed in this audit.
+
 ## Detailed verification and outstanding live checks
 
 **2026-12-28 · Baseline [cecce70](https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654).** The previous source table samples one claim per chapter. The expanded review includes course-wide checks with [detailed evidence for Chapters 001–010](#governance-and-recovery-evidence), [Chapters 011–020](#gitlab-ci-and-runner-verification), [Chapters 021–030](#container-supply-chain-and-kubernetes-delivery-verification), [Chapters 031–040](#helm-and-argo-cd-verification), [Chapters 041–050](#applicationsets-and-fleet-verification), [Chapters 051–060](#promotion-and-progressive-delivery-verification), [Chapters 061–070](#security-and-eks-verification), [Chapters 071–080](#aks-and-gke-verification), [Chapters 081–090](#fleet-and-reliability-verification) and [Chapters 091–100](#resilience-and-final-capstone-verification). Live control validation remains open. All 100 chapters have a documented review pass. Coverage varies by example and source. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.
@@ -282,7 +305,7 @@ Reviewed Chapters 091–100 from [8aa8a54](https://github.com/sssamant21/platfor
 
 Reran the rendered track checker and supplemental schema checks after the 091–100 changes. All 100 chapter titles, 20 modules, 298 footer links and 1,503 citation occurrences matched the index and inventory. The template excluded by the generic YAML reader was rendered separately in the capstone suite.
 
-- Enumerated 1,543 fenced blocks and 20,825 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.
+- Enumerated 1,543 fenced blocks and 20,827 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.
 - In addition to the original syntax checks, parsed 17 HCL blocks, 14 PromQL blocks and one TOML block. Checked Bash syntax in 218 script-bearing YAML mappings across 58 chapters. Sixteen needs references in Chapters 012, 016, 018, 019, 020 and 087 point outside the individual example. Resolve them in the assembled pipeline with GitLab CI Lint before accepting the dependency graph.
 - In the earlier baseline scan, ShellCheck 0.12.0 found no error-level findings across 601 standalone Bash blocks. The 16 directory warnings were resolved. Of 313 remaining warnings in Chapters 021–100, 311 concern variable use or assignment across isolated snippets. Review their session prerequisites before execution. Chapter 034 passes arguments to fault_upgrade in a later block. Chapter 071 assigns a literal resource group name.
 - Checked 163 native Kubernetes manifests against strict 1.35 schemas. Checked 84 custom resources against served versions of 25 upstream CRDs using structural JSON Schema checks. These do not evaluate webhook behavior, CEL, controller reconciliation, CRD-specific Kubernetes extensions or admission defaults.
@@ -319,10 +342,10 @@ Run `python gitops/check_gitops.py` from the repository root with Python 3.11 or
 | Chapter navigation | 298 footer destinations, including 100 index returns and 198 adjacent chapter links |
 | Local targets | All Markdown paths and internal fragments resolved in the Pandoc GFM render |
 | Bash | 601 blocks passed syntax checks |
-| Python | 118 parsed, including two Chapter 008 method fragments in class context |
+| Python | 119 parsed, including two Chapter 008 method fragments in class context |
 | JSON | 30 parsed, including the Chapter 033 object member in a wrapper |
 | YAML | 391 parsed, including composition of the Chapter 018 GitLab-specific tag |
-| Helm | Chapter 097’s Go template excluded from raw YAML parsing. Native rendering remains pending |
+| Helm | Chapter 097’s Go template excluded from raw YAML parsing. Helm 3.22.2 rendered both objects in the capstone suite |
 
 These checks do not perform cluster admission, provider validation, GitLab CI Lint, browser testing or semantic validation of every code language. Pandoc output can differ from the deployed site.
 
@@ -339,7 +362,7 @@ The prior inventory counted 1,464 external link occurrences across 581 distinct 
 
 | Method | Distinct URLs | Limitation |
 |---|---:|---|
-| Web reader | 565 | Retrieved source content, including replacement destinations |
+| Web reader | 572 | Retrieved source content, including replacement destinations |
 | GitHub file | 10 | Retrieved the referenced file at its specified ref through GitHub |
 | GitHub directory sample | 2 | Confirmed one representative child file per directory |
 | Provider source | 4 | Registry pages returned a JavaScript shell. Checked corresponding upstream provider documentation instead |

@@ -137,6 +137,8 @@ Set APPROVED_DIGEST from a trusted release record after signature verification. 
 
 ## 7. Helm chart and deployment
 
+The two lab replicas request 200 millicores and 256 MiB in total before surge. For the Chapter 096 capacity exercise, supply a separately reviewed overlay with measured requests, sufficient replicas and zone spreading. Retain placement and load-test evidence for the final assessment.
+
 Use the following files under applications/synthetic-api/chart. The synthetic image must support non-root operation with a read-only filesystem, listen on port 8080 and serve /ready and /live. Pre-create a dedicated synthetic-api ServiceAccount in enterprise-gitops-lab with no unnecessary grants. Platform owners manage network policy, registry access, quotas, secret integration and disruption budgets separately.
 
 ```yaml
