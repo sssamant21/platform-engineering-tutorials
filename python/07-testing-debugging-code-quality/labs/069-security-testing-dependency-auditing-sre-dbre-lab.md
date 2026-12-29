@@ -85,14 +85,14 @@ def run_diagnostic(
     # Fixed executable and fixed argument list. Never accept arbitrary shell fragments.
     if command not in ("version","demo"):
         raise SecurityError("command not allowlisted")
-    if type(timeout) not in (int,float) or not math.isfinite(timeout) or not 0 < timeout <= 10:
+    if type(timeout) not in (int,float) or not 0 < timeout <= 10:
         raise SecurityError("invalid timeout")
     args = [sys.executable, "--version"] if command == "version" else [
         sys.executable, "-c", "print('synthetic-ok')"]
     try:
         completed = runner(args, shell=False, check=True, capture_output=True,
                            text=True, timeout=timeout)
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, UnicodeError):
         # Do not surface raw stderr, stdout, command output or exception details.
         raise CommandError("sanitized subprocess failure") from None
     if not isinstance(completed.stdout,str) or len(completed.stdout)>4096:
@@ -162,9 +162,11 @@ class SecurityTests(unittest.TestCase):
             run_diagnostic("demo; rm -rf /",runner=runner)
         runner.assert_not_called()
     def test_bad_timeout(self):
-        for bad in (0,-1,11,math.nan,math.inf,True):
+        for bad in (0,-1,11,math.nan,math.inf,True,10**400):
             with self.assertRaises(SecurityError):
                 run_diagnostic("demo",timeout=bad,runner=Mock())
+        with self.assertRaises(CommandError):
+            run_diagnostic("demo", runner=Mock(side_effect=UnicodeError("synthetic")))
     def test_timeout_redacted(self):
         runner=Mock(side_effect=subprocess.TimeoutExpired(["secret"],1,output="TOKEN123"))
         with self.assertRaises(CommandError) as cm:
@@ -204,6 +206,8 @@ bandit -r secure_ops.py -ll
 python -m pip_audit -r requirements-security.txt
 ```
 Optional reviewed secrets scan: `gitleaks git --redact --exit-code 1 .` on a disposable or approved repository checkout. Validate flags against the pinned scanner version.
+
+On Windows, create the environment with `py -3 -m venv .venv` and activate it with `.\.venv\Scripts\Activate.ps1` before installing the requirements.
 
 ## 5. CI quality/security gate (template)
 ```yaml

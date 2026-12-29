@@ -312,8 +312,19 @@ class CapstoneTests(unittest.TestCase):
             summarize([PG] * 101)
 
     def test_thresholds(self):
-        self.assertEqual(classify(Reading(Engine.POSTGRESQL, "node", 30)), Severity.WARNING)
-        self.assertEqual(classify(Reading(Engine.POSTGRESQL, "node", 120)), Severity.CRITICAL)
+        for engine, warning, critical in (
+            (Engine.POSTGRESQL, 30, 120),
+            (Engine.ELASTICSEARCH, 200, 500),
+            (Engine.KAFKA, 1000, 10000),
+        ):
+            for value, expected in (
+                (warning - 1, Severity.HEALTHY),
+                (warning, Severity.WARNING),
+                (critical - 1, Severity.WARNING),
+                (critical, Severity.CRITICAL),
+            ):
+                with self.subTest(engine=engine, value=value):
+                    self.assertEqual(classify(Reading(engine, "node", value)), expected)
 
     def test_metrics(self):
         result = run(
@@ -326,6 +337,14 @@ class CapstoneTests(unittest.TestCase):
         self.assertEqual(result["total"], 3)
         self.assertEqual(len(self.metrics.durations), 3)
         self.assertEqual(self.metrics.durations, [25, 25, 25])
+        self.assertEqual(
+            self.metrics.counters,
+            {
+                (Engine.POSTGRESQL, Severity.WARNING): 1,
+                (Engine.ELASTICSEARCH, Severity.CRITICAL): 1,
+                (Engine.KAFKA, Severity.CRITICAL): 1,
+            },
+        )
 
     def test_logging(self):
         run(
@@ -474,7 +493,6 @@ line-length = 120
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "B", "UP", "S"]
-ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "test_*.py" = ["S101"]
@@ -512,9 +530,11 @@ bandit -r capstone.py -ll
 python -m pip_audit -r requirements-dev.txt
 python capstone.py
 ```
-Windows PowerShell: use `py -3` and `.venv\Scripts\Activate.ps1`. Review formatter changes before committing.
+Windows PowerShell: create the environment with `py -3 -m venv .venv` and activate it with `.\.venv\Scripts\Activate.ps1`. Review formatter changes before committing.
 
 ## 7. Debugging and profiling
+
+At the debugger prompt enter `b summarize`, `c` and `p raw` to see the synthetic batch. Use `q` before running the next command.
 ```bash
 python -m pdb capstone.py
 python -m cProfile -s cumulative capstone.py

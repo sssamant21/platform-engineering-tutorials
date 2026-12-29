@@ -50,7 +50,7 @@ developer -> pre-commit -> Ruff check + format --check
 ## Theory
 **Ruff:** Fast linting and formatting. Select `E4,E7,E9,F,I,B,UP,SIM,S` to cover syntax, imports, common bug patterns, modernization and security heuristics. `ruff check --fix` may edit files; review the diff. `ruff format --check` is non-mutating. Ruff security rules do not replace security testing or dependency auditing.
 
-**mypy:** Static analysis checks annotated contracts. Use `TypedDict` for wire schemas, `dataclass` for immutable validated records, `StrEnum` for constrained values, `Mapping` for read-only policy data, and `Final` for constants. `mypy --strict` detects missing annotations and type mismatches but cannot prove external input safety. Reject booleans as metrics, NaN, Infinity, negative values, invalid units and unknown engines at runtime.
+**mypy:** Static analysis checks annotated contracts. Use `TypedDict` for wire schemas, `@dataclass(frozen=True)` to block ordinary field assignment after validation, `StrEnum` for constrained values, `Mapping` for read-only policy data, and `Final` for constants. `mypy --strict` detects missing annotations and type mismatches but cannot prove external input safety. Reject booleans as metrics, NaN, Infinity, negative values, invalid units and unknown engines at runtime.
 
 **Formatting:** Separate formatting from linting and testing. Run `ruff format` locally and `ruff format --check` in CI. Enable import sorting with Ruff's `I` rules.
 
@@ -59,6 +59,8 @@ developer -> pre-commit -> Ruff check + format --check
 **Pre-commit:** Pin reviewed hook versions (prefer immutable commit SHAs), install locally and run `pre-commit run --all-files`. Hooks can be skipped, so branch protection and CI must enforce policy independently.
 
 **CI:** Split independent gates for actionable feedback; use restricted token permissions, approved dependencies, action SHA pins, no production credentials and isolated runners. Do not execute untrusted PR code with privileged secrets.
+
+`Mapping` exposes a read-only interface to the type checker. `Final` discourages rebinding. Neither freezes a dictionary. `ast.parse` can build a tree for code that later fails compilation or execution. Try `return 1` at module level.
 
 ## SRE/DBRE scenarios
 1. PostgreSQL replication-lag collector accepts boolean `True`: static type annotation is insufficient; reject at runtime.
@@ -93,4 +95,4 @@ developer -> pre-commit -> Ruff check + format --check
 ## Hands-on lab
 [Chapter 068 — Static Analysis and Code Quality SRE/DBRE Lab](labs/068-static-analysis-linting-code-quality-sre-dbre-lab.md) provides executable code, test suite, Ruff/mypy/pre-commit/CI configuration, failure injection and a 100-point assessment.
 
-**Next:** Chapter 069 — Python Security Testing and Dependency Auditing (provisional).
+**Next:** Chapter 069 — Python Security Testing and Dependency Auditing.

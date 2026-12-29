@@ -58,7 +58,7 @@ A named logger normally propagates to its ancestors. Adding handlers to both the
 Do not log credentials, bearer tokens, cookies, SQL bind values, customer payloads or arbitrary exception messages. A key-name scrubber is defense-in-depth, **not** a complete secret detector. The safe approach is an allowlist of fields and event codes. Avoid logging raw request headers or free text; verify redaction with known canary secrets. Limit record sizes and retain logs only according to approved policies.
 
 ## 4. Correlation IDs and context propagation
-`contextvars.ContextVar` supports request-scoped state across asynchronous tasks. Use `set()` tokens and `reset()` in `finally` to prevent context leaks. Context propagates to tasks created with `asyncio.create_task`, but **does not automatically propagate to arbitrary executor threads**: use `contextvars.copy_context().run` explicitly. Trace IDs are 32 lowercase hex digits and span IDs 16 lowercase hex digits in the synthetic lab; these values are validated, not generated from production traces.
+`contextvars.ContextVar` supports request-scoped state across asynchronous tasks. Use `set()` tokens and `reset()` in `finally` to prevent context leaks. Context propagates to tasks created with `asyncio.create_task`, but **does not automatically propagate to arbitrary executor threads**: use `contextvars.copy_context().run` explicitly. `asyncio.to_thread` copies the current context for you. Trace IDs are 32 lowercase hex digits and span IDs 16 lowercase hex digits in the synthetic lab. Both must be nonzero. Use synthetic IDs only. A valid format cannot guarantee that an identifier contains no confidential data.
 
 ## 5. Metrics engineering
 The lab's in-memory `Metrics` records event counts and processing duration in nanoseconds. Production metrics should use counters, histograms and bounded label sets. Never label metrics with request IDs, user IDs or unbounded paths: this causes time-series cardinality explosions. Define stable units, exemplars where supported, recording rules and SLO-aligned alert thresholds.
@@ -115,4 +115,4 @@ Logging must not block critical operations indefinitely; design queue bounds, dr
 ## 10. Lab and assessment
 [Chapter 067 — Structured Logging and Observability SRE/DBRE Lab](labs/067-structured-logging-observability-sre-dbre-lab.md) includes complete Python code, automated tests, failure injection, production runbooks and a 100-point assessment.
 
-**Next:** Chapter 068 — Python Static Analysis, Linting and Code Quality Automation (provisional).
+**Next:** Chapter 068 — Python Static Analysis, Linting and Code Quality Automation.

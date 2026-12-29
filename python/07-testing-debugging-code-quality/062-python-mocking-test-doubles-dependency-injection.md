@@ -61,6 +61,8 @@ Pass `Client` and `Clock` as arguments instead of constructing live SDK clients 
 ## 3. Mock and MagicMock
 `Mock` records call arguments and can supply `return_value`, `side_effect` and `spec`. Use `spec_set` or `autospec` where practical to catch invalid attribute access. `MagicMock` supplies magic methods, such as `__enter__` and `__exit__`, for testing context managers. Do not use a mock as a substitute for real integration contract testing.
 
+A spec limits attribute lookup. A spec set also limits assignment. Use `create_autospec` to check call signatures. When an async mock is called, a coroutine is created. The await assertion checks that the caller actually awaited it.
+
 ## 4. AsyncMock
 Async methods require await-aware doubles:
 ```python
@@ -137,4 +139,4 @@ These thresholds and telemetry readings are synthetic training data.
 ## 12. Lab
 [Chapter 062 — Mocking and Dependency Injection SRE/DBRE Lab](labs/062-mocking-test-doubles-dependency-injection-sre-dbre-lab.md) provides complete executable code, automated tests, fake clocks, fake clients, interaction assertions, failure simulations and a 100-point assessment.
 
-**Next:** Chapter 063 — Python Test Fixtures, Parameterization and Coverage Engineering (provisional).
+**Next:** Chapter 063 — Python Test Fixtures, Parameterization and Coverage Engineering.

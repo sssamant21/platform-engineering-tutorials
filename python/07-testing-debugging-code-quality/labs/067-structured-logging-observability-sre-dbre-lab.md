@@ -35,37 +35,34 @@ SPAN_ID = re.compile(r"^[0-9a-f]{16}$")
 POLICY = {"postgresql": ("replication_lag_seconds", 30, 120),
           "elasticsearch": ("search_latency_ms", 200, 500),
           "kafka": ("consumer_lag_messages", 1000, 10000)}
-SENSITIVE = re.compile(r"(?i)(password|passwd|token|secret|api[_-]?key|authorization|credential|cookie)")
-MAX_MESSAGE = 240
+EVENTS = {"telemetry_classified", "telemetry_rejected", "security_event"}
 
 class InvalidTelemetry(ValueError):
     pass
 
-def scrub(value: object, key: str = "") -> object:
-    """Allowlisted serialization with defense-in-depth recursive redaction."""
-    if SENSITIVE.search(key):
-        return "[REDACTED]"
-    if isinstance(value, dict):
-        return {str(k)[:64]: scrub(v, str(k)) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [scrub(item) for item in value[:30]]
-    if isinstance(value, str):
-        # Free-text values are not trustworthy: never log raw user payloads.
-        return value[:MAX_MESSAGE] if key in {"event", "severity", "engine", "service"} else "[OMITTED]"
-    if type(value) in (int, float) and math.isfinite(float(value)):
-        return value
-    if isinstance(value, bool) or value is None:
-        return value
-    return "[OMITTED]"
+def scrub(fields: dict) -> dict:
+    """Build a small, flat output. Never copy arbitrary keys or nested payloads."""
+    clean = {}
+    engine = fields.get("engine")
+    if isinstance(engine, str) and engine in POLICY:
+        clean["engine"] = engine
+    level = fields.get("severity")
+    if level in ("healthy", "warning", "critical"):
+        clean["severity"] = level
+    if fields.get("reason") == "invalid_input":
+        clean["reason"] = "invalid_input"
+    if any(key in fields for key in ("password", "token", "api_key", "authorization")):
+        clean["sensitive"] = "[REDACTED]"
+    return clean
 
 @contextmanager
 def context(correlation_id: str, trace_id: str | None = None,
             span_id: str | None = None) -> Iterator[None]:
     if not isinstance(correlation_id, str) or not SAFE_ID.fullmatch(correlation_id):
         raise InvalidTelemetry("invalid correlation ID")
-    if trace_id is not None and (not isinstance(trace_id, str) or not TRACE_ID.fullmatch(trace_id)):
+    if trace_id is not None and (not isinstance(trace_id, str) or not TRACE_ID.fullmatch(trace_id) or trace_id == "0"*32):
         raise InvalidTelemetry("invalid trace ID")
-    if span_id is not None and (not isinstance(span_id, str) or not SPAN_ID.fullmatch(span_id)):
+    if span_id is not None and (not isinstance(span_id, str) or not SPAN_ID.fullmatch(span_id) or span_id == "0"*16):
         raise InvalidTelemetry("invalid span ID")
     if (trace_id is None) != (span_id is None):
         raise InvalidTelemetry("trace and span IDs must be paired")
@@ -83,7 +80,7 @@ class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         # Do not call record.getMessage(): interpolated args can leak secrets.
         event = record.msg if isinstance(record.msg, str) else "non_string_event"
-        if not SAFE_ID.fullmatch(event):
+        if event not in EVENTS:
             event = "unrecognized_event"
         payload = {
             "timestamp": datetime.fromtimestamp(record.created, timezone.utc).isoformat(),
@@ -182,8 +179,7 @@ def process(raw: object, logger: logging.Logger, metrics: Metrics,
         engine = reading.engine
         level = severity(reading)
         logger.info("telemetry_classified", extra={"safe_fields":{
-            "engine":reading.engine, "service":reading.service,
-            "severity":level, "value":reading.value}})
+            "engine":reading.engine, "severity":level}})
         status = "ok"
         return {"engine":reading.engine, "service":reading.service,
                 "severity":level, "dry_run":True}
@@ -287,7 +283,14 @@ class ObservabilityTests(unittest.TestCase):
             with o.context("valid", "bad", "b"*16): pass
         with self.assertRaises(o.InvalidTelemetry):
             with o.context("valid", "a"*32): pass
+        for trace, span in (("0"*32, "b"*16), ("a"*32, "0"*16)):
+            with self.assertRaises(o.InvalidTelemetry):
+                with o.context("valid", trace, span): pass
     def test_redaction(self):
+        self.logger.info("CANARY", extra={"safe_fields":{
+            "CANARY":1, "engine":"CANARY", "service":"CANARY", "value":10**400}})
+        self.assertNotIn("CANARY", self.stream.getvalue())
+        self.assertEqual(self.logs()[0]["fields"], {})
         self.logger.info("security_event",extra={"safe_fields":{
             "password":"abc123","token":"token-1","nested":{"api_key":"XYZ"},
             "authorization":"Bearer xyz","message":"password=abc123"}})
@@ -386,11 +389,13 @@ Expected offline summary: three synthetic readings, three metric recordings, thr
 
 ## 5. Metrics and tracing lab
 7. Use an injected nanosecond clock for deterministic duration assertions.
-8. Verify exactly one counter increment and span per successful request.
+8. With paired trace and span IDs, verify one span and one counter increment per successful call. Without the IDs, expect only the counter.
 9. Verify a rejected record produces an error span but no success counter.
 10. Reject unbounded metric labels and negative durations.
 11. Test correlation and trace IDs as separate concepts.
 12. Verify that trace data is synthetic and no exporter or network access occurs.
+
+The in-memory lists grow with each call. Use them for short tests. The context manager validates IDs, but the sink assumes a trusted caller. An exception from a sink in `finally` can replace a pending return or error.
 
 ## 6. Incident simulations
 - **Secret leak attempt:** call `logger.info("security_event %s", "secret-value")`; verify the unsafe interpolation is never emitted.

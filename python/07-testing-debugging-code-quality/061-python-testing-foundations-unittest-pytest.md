@@ -82,6 +82,8 @@ pytest uses simple test functions and plain `assert` with assertion introspectio
 ## 5. Fixtures and dependency isolation
 A pytest fixture is a reusable setup function decorated with `@pytest.fixture`; scope can be function, class, module, package or session. Prefer function scope for mutable test data. For cleanup, use `yield` fixtures so teardown runs even when a test fails. Use `tmp_path` for isolated files and `monkeypatch` for temporary environment changes.
 
+If setup raises before `yield`, pytest skips the code after that yield. Protect each acquired resource immediately with a context manager or a registered finalizer. A successfully yielded fixture still gets its teardown when the test fails.
+
 ## 6. Parameterization
 `@pytest.mark.parametrize` expands input/output tables into separate test cases. It is ideal for threshold boundaries, invalid schemas, OS variations and configuration matrices. Keep case IDs descriptive in larger suites.
 
@@ -121,7 +123,7 @@ All values and thresholds are synthetic. No real database, cluster or broker con
 ## 11. Troubleshooting
 | Symptom | Cause | Fix |
 |---|---|---|
-| Tests not discovered | Naming or working directory | Use test_*.py and explicit discovery |
+| Tests not discovered | Naming or working directory | Use `test_*.py` and explicit discovery |
 | ImportError | Wrong interpreter or path | Run from project root with python -m |
 | Mock not applied | Wrong patch target | Patch lookup site |
 | Flaky tests | Shared state, clock, sleeps | Isolate fixtures, fake clock |
@@ -143,4 +145,4 @@ All values and thresholds are synthetic. No real database, cluster or broker con
 ## 13. Hands-on lab
 [Chapter 061 — Testing Foundations SRE/DBRE Lab](labs/061-testing-foundations-unittest-pytest-sre-dbre-lab.md) provides complete source, unittest and pytest suites, fixtures, parameterization, mocks, coverage commands, incident simulations and a 100-point assessment.
 
-**Next:** Chapter 062 — Python Mocking, Test Doubles and Dependency Injection (provisional).
+**Next:** Chapter 062 — Python Mocking, Test Doubles and Dependency Injection.

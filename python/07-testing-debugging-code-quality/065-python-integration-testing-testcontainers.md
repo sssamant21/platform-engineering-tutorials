@@ -68,10 +68,12 @@ pytest session
 ```
 
 ## 3. Testcontainers lifecycle
-Testcontainers starts real containers using Docker and typically waits for startup readiness. Its fixtures use context managers and `yield` so containers are stopped during teardown. Containers require a functioning Docker daemon, available images, connectivity to the mapped ports and permissions. Image pulls may require internet access. Use approved pinned image digests and restricted registries in production CI. Do not run Docker socket mounts in untrusted pull-request jobs.
+Testcontainers starts real containers using Docker and typically waits for startup readiness. The lab wraps containers in context managers around `yield` to request cleanup during normal teardown. If the runner dies, check for leftover lab resources by ID. Avoid global cleanup commands. Containers require a functioning Docker daemon, available images, connectivity to the mapped ports and permissions. Image pulls may require internet access. Use approved pinned image digests and restricted registries in production CI. Do not run Docker socket mounts in untrusted pull-request jobs.
 
 ## 4. PostgreSQL readiness and transaction boundaries
 The PostgreSQL fixture connects only after Testcontainers startup, creates a small table, and uses a fresh test fixture per test. The table is truncated **only inside the disposable container**. `INSERT ... ON CONFLICT DO NOTHING RETURNING` verifies idempotent persistence. `commit()` lets other transactions see the inserted rows under the usual read-committed isolation level. A later rollback cannot undo those committed rows. A real system must handle transaction failures with rollback and avoid reusing failed connections.
+
+Run these tests serially. Each test has a fresh connection, but all tests in a session reuse one table. Setup and inserts commit separately. The persistence test reads through a second connection so an uncommitted write cannot pass. The event key represents normalized content, so two identical measurements collapse even if taken at different times. Use a separate event identifier when repeated observations matter.
 
 ## 5. Redis readiness, isolation and cleanup
 Redis `PING` verifies client connectivity. Every test uses a unique key prefix and deletes only keys it created. Never use `FLUSHDB` or `FLUSHALL` in a test harness that might accidentally connect to a shared service. The Redis cache uses TTL and is explicitly non-authoritative: cache failure does not invalidate a successful PostgreSQL write.
@@ -90,7 +92,7 @@ Recommended jobs: always-on offline unit tests, opt-in container integration tes
 |---|---|---|
 | Docker unavailable | Daemon stopped or permissions | Start daemon; verify trusted runner |
 | Image pull fails | Registry/network issue | Use approved cached/pinned images |
-| PostgreSQL connect fails | Readiness or driver mismatch | Inspect container logs and DSN |
+| PostgreSQL connect fails | Readiness or driver mismatch | Check redacted logs, host, mapped port and database name. Keep credentials private |
 | Redis PING fails | Startup or port mapping | Inspect mapped port and readiness |
 | Test contamination | Shared table or key prefix | Per-test cleanup and unique namespace |
 | Leaked containers | Aborted teardown | Inspect owned resources and remove safely |
@@ -112,4 +114,4 @@ Recommended jobs: always-on offline unit tests, opt-in container integration tes
 ## 11. Lab
 [Chapter 065 — Integration Testing with Testcontainers SRE/DBRE Lab](labs/065-integration-testing-testcontainers-sre-dbre-lab.md) contains complete application code, offline unit tests, real disposable PostgreSQL and Redis tests, CI workflow, failure simulations and a 100-point assessment.
 
-**Next:** Chapter 066 — Python Debugging, Profiling and Diagnostics (provisional).
+**Next:** Chapter 066 — Python Debugging, Profiling and Diagnostics.

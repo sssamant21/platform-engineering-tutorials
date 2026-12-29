@@ -49,6 +49,8 @@ Example tests check selected inputs; property tests express contracts across gen
 
 Core invariants: severity counts sum to total; reversing input preserves a sorted report; increasing a nonnegative metric cannot lower severity; valid records round-trip; malformed records fail closed. Use `math.nextafter` to test values immediately below floating-point boundaries. Test stateful upsert/remove operations with `RuleBasedStateMachine`, checking invariants after each transition. No randomized test should modify production infrastructure.
 
+Shrinking tries to simplify a failure. It does not guarantee the smallest possible input. `max_examples` is a budget for generated examples. Explicit `@example` cases run separately. The lab disables the per-example deadline, so give the whole job a timeout. The state machine checks the summary after operations on its own dictionary.
+
 ## SRE/DBRE architecture
 ```text
 Hypothesis strategies -> synthetic PostgreSQL/Elasticsearch/Kafka telemetry
@@ -85,4 +87,4 @@ These are synthetic thresholds, not production SLO recommendations.
 ## Hands-on lab
 [Chapter 064 — Hypothesis SRE/DBRE Lab](labs/064-property-based-testing-hypothesis-sre-dbre-lab.md) includes executable Python, generated tests, a stateful model, incident simulations, runbooks and a 100-point acceptance rubric.
 
-**Next:** Chapter 065 — Python Integration Testing and Testcontainers (provisional).
+**Next:** Chapter 065 — Python Integration Testing and Testcontainers.

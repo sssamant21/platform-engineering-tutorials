@@ -49,7 +49,7 @@ Diagnose SRE/DBRE Python incidents with `pdb`, `breakpoint()`, `traceback`, `fau
 Start with a reproducible symptom, expected behavior, a synthetic fixture and an incident timeline. Record interpreter version, resource limits, process model and configuration *without collecting credentials*. Form a hypothesis, collect the smallest useful evidence, make one change and rerun regression tests. Avoid live production debugging when it can pause critical services.
 
 ## 2. pdb and breakpoint()
-`python -m pdb script.py` starts interactive debugging. Commands: `l` list, `n` next, `s` step, `c` continue, `p expression` print, `bt` stack and `q` quit. `breakpoint()` invokes the configured debugger (normally pdb). It is safe in a disposable local lab but can block a production worker or reveal secrets; never leave unconditional breakpoints in deployed code. Set `PYTHONBREAKPOINT=0` to disable built-in breakpoint calls in controlled environments.
+`python -m pdb script.py` starts interactive debugging. Commands: `l` list, `n` next, `s` step, `c` continue, `p expression` print, `bt` stack and `q` quit. `breakpoint()` invokes the configured debugger (normally pdb). It is safe in a disposable local lab but can block a production worker or reveal secrets; never leave unconditional breakpoints in deployed code. With the default `sys.breakpointhook`, `PYTHONBREAKPOINT=0` makes `breakpoint()` return immediately. It does not disable direct debugger calls.
 
 ## 3. traceback and exception diagnostics
 `traceback.format_exception` captures exception type, message and frames. Frames and exception messages can expose file paths, SQL, query parameters, tokens or customer data. Capture raw traces only in restricted local debugging or approved incident storage. User-facing reports should emit sanitized error categories and correlation IDs instead.
@@ -59,6 +59,8 @@ Start with a reproducible symptom, expected behavior, a synthetic fixture and an
 
 ## 5. cProfile and pstats
 `cProfile.Profile` captures function-call statistics. Use `pstats.Stats(profile).sort_stats("cumulative")` for call chains or `sort_stats("tottime")` for time spent in each function itself. Profiling has overhead and can distort small workloads; measure a representative baseline and compare multiple runs. Call counts and profile paths may be sensitive.
+
+Cumulative time includes callees. The default profiler measures elapsed intervals, including waiting. A slow call alone cannot establish CPU saturation. In the opening `timeit` example, the result covers 100 runs together. Divide by 100 for the mean per run.
 
 ## 6. tracemalloc and memory diagnostics
 `tracemalloc.start()` tracks Python allocations; `get_traced_memory()` returns current and peak traced bytes. Snapshot diffs can identify allocation growth. `tracemalloc` does not represent total RSS, native extension allocations, mmap usage or all allocator fragmentation. Compare with OS/cgroup RSS metrics, GC activity and workload size. Ensure tracing is stopped only if your code started it.
@@ -112,4 +114,4 @@ Do not enable verbose tracing on all production requests by default. Prefer boun
 ## 11. Lab
 [Chapter 066 — Python Debugging and Profiling SRE/DBRE Lab](labs/066-debugging-profiling-diagnostics-sre-dbre-lab.md) provides complete executable source, automated tests, incident simulations, diagnostic commands, runbooks and a 100-point assessment.
 
-**Next:** Chapter 067 — Python Logging, Structured Diagnostics and Observability Testing (provisional).
+**Next:** Chapter 067 — Python Logging, Structured Diagnostics and Observability Testing.

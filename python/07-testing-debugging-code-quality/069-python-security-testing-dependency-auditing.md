@@ -67,11 +67,15 @@ Bandit statically inspects Python source for common security anti-patterns. Run 
 ## 3. pip-audit dependency auditing
 `pip-audit -r requirements.txt` checks declared packages against vulnerability advisories; `python -m pip_audit` can audit the current environment. Network access and advisory availability may affect results. Avoid `--ignore-vuln` unless documented and time-limited. Audit direct and transitive dependencies, include lockfiles and SBOMs, and maintain a response plan for critical CVEs. Advisory findings are not automatically exploitable in your usage, but require triage.
 
+Only audit trusted requirements. Resolving dependencies may execute build code and contact external services. Review skipped packages and errors separately from findings. A successful audit covers known advisories for the versions resolved at that time. It cannot certify that packages are benign.
+
 ## 4. Secrets detection
 Secrets may appear in source, configuration, test fixtures, commit history and CI logs. Use a dedicated scanner such as Gitleaks or detect-secrets with reviewed baselines and canary tests. Keep real credentials out of lab data. Redact both field names and values where practical, but prefer an allowlist of safe fields over attempting to scrub arbitrary free text. If exposure occurs, rotate credentials; deleting a Git line does not erase leaked Git history.
 
 ## 5. Safe subprocess execution
 Avoid `shell=True`, string-built shell commands and `os.system`. Construct a fixed executable and argv list from allowlisted options. Use `subprocess.run(..., shell=False, check=True, timeout=..., capture_output=True, text=True)`; set a trusted executable path and constrained environment for production. Do not rely on quoting to secure untrusted shell fragments. Apply least privilege and resource/time limits; handle `TimeoutExpired`, `CalledProcessError` and `OSError` without leaking command output or credentials.
+
+`capture_output=True` buffers both streams. A length check after completion limits what you return, not peak memory. Use the example only with the fixed, small-output commands. Process creation can also delay timeout reporting.
 
 ## 6. Runtime input validation
 Type hints are not runtime validation. Reject unknown keys, invalid identifiers, booleans masquerading as numbers, NaN/Infinity, negative values, oversized batches and unrecognized metric units. Use explicit policy tables and bound maximum input size. Do not log raw payloads or return sensitive errors.
@@ -118,4 +122,4 @@ Pin dependencies and hashes in approved lockfiles, verify package provenance, re
 ## 11. Hands-on lab
 [Chapter 069 — Security Testing and Dependency Auditing SRE/DBRE Lab](labs/069-security-testing-dependency-auditing-sre-dbre-lab.md) includes complete executable code, unit tests, scanner commands, CI template, 12 failure exercises, runbooks and a 100-point assessment.
 
-**Next:** Chapter 070 — Testing, Debugging and Code Quality Capstone (provisional).
+**Next:** Chapter 070 — Testing, Debugging and Code Quality Capstone.

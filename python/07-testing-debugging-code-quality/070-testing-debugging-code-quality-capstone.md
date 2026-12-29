@@ -44,7 +44,7 @@ Expect two passes. Replace the function body with `return len(lines)`. Only the 
 **Part 07 — Testing, Debugging and Code Quality | Final capstone | Python 3.11+ | 12–16 hours**
 
 ## Mission
-Deliver an auditable, failure-resistant SRE/DBRE telemetry validator and its production quality gates. The system processes **synthetic** PostgreSQL replication lag, Elasticsearch search latency and Kafka consumer lag. It must reject malformed inputs, classify thresholds, deduplicate by source, emit sanitized structured logs, provide bounded metrics, support profiling, and pass layered testing and security gates. No real database, cluster, credentials or destructive operation is used.
+Deliver an auditable, failure-resistant SRE/DBRE telemetry validator and its production quality gates. The system processes **synthetic** PostgreSQL replication lag, Elasticsearch search latency and Kafka consumer lag. It must reject malformed inputs, classify thresholds, reject duplicate engine and service pairs, emit sanitized structured logs, provide bounded metrics, support profiling, and pass layered testing and security gates. No real database, cluster, credentials or destructive operation is used.
 
 ## Learning outcomes
 - Build a deterministic Python service with typed immutable models and strict validation.
@@ -87,8 +87,8 @@ trusted CI gate -> release review -> rollback plan
 | ID | Control | Evidence |
 |---|---|---|
 | C01 | Strict schema, types, units and bounded batch | Unit tests and negative fixtures |
-| C02 | Correct warning/critical boundaries | Parameterized tests |
-| C03 | Stable deterministic summaries | Permutation and property tests |
+| C02 | Correct warning/critical boundaries | Table-driven boundary tests |
+| C03 | Stable deterministic summaries | Reversal and property tests |
 | C04 | No secrets or arbitrary payloads in logs | Canary redaction tests |
 | C05 | Bounded metric labels | Metrics assertions |
 | C06 | Sink failures do not falsify processing results | Mock failure injection |
@@ -98,22 +98,24 @@ trusted CI gate -> release review -> rollback plan
 | C10 | CI fail-closed, review and rollback | Workflow plus runbook |
 
 ## 1. Test strategy
-Unit tests run without third-party services. Pytest tests add fixtures, parametrization and mock injection. Hypothesis generates valid/invalid telemetry and checks invariants: total equals sum of severity counts, output is independent of input order, threshold classification is monotonic, and rejected batches never produce a success summary. Hypothesis shrinking reduces a counterexample to a minimal failing case. Keep examples reproducible by preserving failing seeds and settings in incident evidence.
+Unit tests run without third-party services. Pytest tests add fixtures, parametrization and mock injection. Hypothesis checks generated PostgreSQL batches for count conservation and agreement after reversal. A separate property checks that increasing the value by one cannot reduce severity. Fixed cases exercise invalid values and all three engines. Shrinking tries to simplify a failing input. Keep examples reproducible by preserving failing seeds and settings in incident evidence.
 
 ## 2. Integration testing
 The capstone's integration boundary is a real in-process `logging.StreamHandler` and a JSON-lines sink with real serialization. External PostgreSQL/Redis container integration is intentionally **optional**, because this capstone validates a synthetic service rather than connecting to production systems. For real driver integration, execute Chapter 065's explicitly opt-in disposable Testcontainers lab on a trusted Docker runner. Do not misrepresent mocked integrations as real PostgreSQL or Redis tests.
 
 ## 3. Mocking and dependency injection
-Inject a metric sink, logger and monotonic clock. Mock failures in the logger/sink and assert the defined policy: processing returns the computed summary, while observability failures are recorded as local diagnostics and do not silently corrupt results. Production implementations must surface instrumentation-drop counters or a protected fallback logger.
+Inject a metric sink, logger and monotonic clock. Mock failures in the logger/sink and assert the defined policy: processing returns the computed summary, and the code attempts to log a warning if instrumentation raises. Some records may already have been emitted. If the warning fails too, there is no guaranteed diagnostic. A standard stream handler can handle a write error internally without raising to the caller. Production implementations must surface instrumentation-drop counters or a protected fallback logger.
 
 ## 4. Debugging and profiling
-Use `python -m pdb` and temporary `breakpoint()` only on a disposable local process. `traceback` and `faulthandler` can expose paths and sensitive data; store dumps securely. Use `cProfile` and `pstats` for CPU function-call analysis; use `tracemalloc` for Python allocation tracking, not total RSS. Compare against OS/cgroup memory and workload baselines.
+Use `python -m pdb` and temporary `breakpoint()` only on a disposable local process. `traceback` and `faulthandler` can expose paths and sensitive data; store dumps securely. Use `cProfile` and `pstats` for call counts and elapsed time; use `tracemalloc` for Python allocation tracking, not total RSS. Compare against OS/cgroup memory and workload baselines.
 
 ## 5. Structured observability
 Use event codes rather than untrusted messages, UTC timestamps, validated correlation IDs, fixed metric label dimensions (engine and severity) and monotonic durations. Avoid request IDs as metric labels. The lab uses an in-memory counter sink, not a production Prometheus/OpenTelemetry exporter.
 
 ## 6. Quality and security gates
 Ruff lint and format checks enforce code hygiene; mypy checks typed contracts; Bandit checks common security anti-patterns; pip-audit checks declared dependencies against advisories; a dedicated secrets scanner checks Git content. None alone proves security. Pin dependencies and GitHub Actions to reviewed immutable revisions for production, restrict workflow permissions, and never expose secrets to untrusted pull requests.
+
+The lab repeats the batch duration for each reading. Summing those samples overcounts elapsed time. Its lists grow across calls. The CI template omits a secrets scanner and branch protection. Treat C09 and C10 as review requirements until those controls have independent evidence.
 
 ## 7. Failure injection matrix
 | Failure | Expected behavior |
@@ -122,7 +124,7 @@ Ruff lint and format checks enforce code hygiene; mypy checks typed contracts; B
 | Unknown metric/unit/engine | Reject with sanitized error |
 | Duplicate engine/service | Reject entire batch |
 | Oversized batch | Reject before processing |
-| Boundary off-by-one | Parameterized test failure |
+| Boundary off-by-one | Boundary test failure |
 | Sink raises exception | Summary remains deterministic; local failure marker |
 | Logger interpolation attack | No raw user payload emitted |
 | Correlation ID injection | Reject unsafe ID |
@@ -151,4 +153,4 @@ Ruff lint and format checks enforce code hygiene; mypy checks typed contracts; B
 ## 9. Lab and grading
 [Chapter 070 — Testing and Code Quality Enterprise Capstone Lab](labs/070-testing-debugging-code-quality-capstone-sre-dbre-lab.md) contains complete application code, unittest/pytest/Hypothesis tests, configuration, a fail-closed CI template, profiling instructions, 15 incident drills, runbooks and a 100-point acceptance assessment.
 
-**Part 07 completion:** Chapters 061–070. **Next:** Chapter 071 — APIs, Networking and Databases (verify final chapter title in the master curriculum).
+**Part 07 completion:** Chapters 061–070. **Next:** Chapter 071 — Python HTTP Fundamentals, REST APIs and Reliable API Clients.

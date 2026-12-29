@@ -280,6 +280,8 @@ Windows PowerShell: replace `python3` with `py -3`.
 
 Expected offline telemetry summary: 3 synthetic readings, 1 warning and 2 critical. Memory allocation counts and profiling timings vary by interpreter and host.
 
+If tracing was already active, the reported peak can predate this call. The delta is the net change in traced bytes while the result is still referenced. Neither number proves a memory leak.
+
 ## 4. Interactive debugging (disposable lab only)
 ```bash
 python3 -m pdb diagnostics_ops.py

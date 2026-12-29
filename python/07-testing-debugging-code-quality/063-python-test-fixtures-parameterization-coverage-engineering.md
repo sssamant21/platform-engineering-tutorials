@@ -71,11 +71,13 @@ The built-in `monkeypatch` fixture temporarily changes environment variables, mo
 ## 5. Parameterization
 `@pytest.mark.parametrize` expands boundary tables into separate test cases. Cover healthy/warning/critical boundaries for PostgreSQL replication lag, Elasticsearch search latency and Kafka consumer lag. Test invalid units, booleans, NaN, Infinity, negative numbers, duplicates and oversized inputs. Prefer descriptive `ids` for large matrices.
 
+pytest passes parameter objects without copying them. Here `books.extend(extra)` mutates the fresh fixture list. Mutating `extra` itself could affect another case that reused that object.
+
 ## 6. coverage.py and pytest-cov
-`coverage.py` instruments executed lines and branches. Branch coverage measures whether distinct control-flow paths ran, such as both the valid and rejected input cases.
+`coverage.py` instruments executed lines and branches. Branch measurement compares observed line-to-line transitions with possible destinations. Exercising both exits from each decision need not exercise every combination of decisions. The combined percentage includes executable statements and possible branch destinations.
 
 ```bash
-python -m pip install pytest pytest-cov coverage
+python -m pip install pytest pytest-cov 'coverage>=7.2'
 python -m pytest -q --cov=telemetry_quality --cov-branch --cov-report=term-missing --cov-report=xml --cov-fail-under=90
 python -m coverage report -m
 ```
@@ -145,4 +147,4 @@ All thresholds are synthetic, not production SLO recommendations.
 ## 12. Hands-on lab
 [Chapter 063 — Fixtures, Parameterization and Coverage SRE/DBRE Lab](labs/063-fixtures-parameterization-coverage-sre-dbre-lab.md) provides complete Python code, pytest tests, coverage commands, CI workflow, incident simulations and a 100-point assessment.
 
-**Next:** Chapter 064 — Python Property-Based Testing and Hypothesis (provisional).
+**Next:** Chapter 064 — Python Property-Based Testing and Hypothesis.

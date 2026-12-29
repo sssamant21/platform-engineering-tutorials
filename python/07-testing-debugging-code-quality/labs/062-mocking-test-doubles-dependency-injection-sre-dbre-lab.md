@@ -118,6 +118,8 @@ def classify(reading: Reading) -> str:
 async def fetch_with_retry(client: Client, clock: Clock, engine: str, service: str,
                            *, attempts: int = 3, base_delay: float = 0.1,
                            deadline: float = 2.0) -> Reading:
+    if not isinstance(engine, str) or not isinstance(service, str):
+        raise ValidationError("invalid target")
     if engine not in POLICY or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", service):
         raise ValidationError("invalid target")
     if type(attempts) is not int or not 1 <= attempts <= 5:
@@ -150,7 +152,15 @@ async def analyze(client: Client, clock: Clock,
                   targets: list[tuple[str, str]], *, deadline: float = 2.0) -> dict[str, object]:
     if type(deadline) not in (int, float) or not 0 < deadline <= 60:
         raise ValidationError("invalid deadline")
-    if not isinstance(targets, list) or len(targets) > 30 or len(set(targets)) != len(targets):
+    if not isinstance(targets, list) or len(targets) > 30:
+        raise ValidationError("invalid target list")
+    for target in targets:
+        if (not isinstance(target, tuple) or len(target) != 2
+                or not all(isinstance(part, str) for part in target)
+                or target[0] not in POLICY
+                or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", target[1])):
+            raise ValidationError("invalid target")
+    if len(set(targets)) != len(targets):
         raise ValidationError("too many or duplicate targets")
     results = []
     for engine, service in targets:
@@ -323,6 +333,11 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValidationError):
             await fetch_with_retry(FakeClient({KEY:PG}),FakeClock(),*KEY,deadline=0)
     async def test_bad_target(self):
+        for bad in ([], ("pg",), ("postgresql", []), ("postgresql", "bad/name")):
+            client = FakeClient({KEY:PG})
+            with self.assertRaises(ValidationError):
+                await analyze(client, FakeClock(), [KEY, bad])
+            self.assertEqual(client.calls, [])
         with self.assertRaises(ValidationError):
             await fetch_with_retry(FakeClient({KEY:PG}),FakeClock(),"mysql","pg")
     async def test_identity_mismatch(self):

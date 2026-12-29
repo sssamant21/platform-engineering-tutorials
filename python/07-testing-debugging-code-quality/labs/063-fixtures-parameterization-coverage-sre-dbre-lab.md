@@ -94,12 +94,15 @@ def summarize(raw: object) -> dict[str, object]:
             "counts": counts, "results": rows}
 
 def load_file(path: Path) -> object:
-    if not path.is_file() or path.stat().st_size > MAX_BYTES:
-        raise TelemetryError("invalid input file or size")
     try:
-        with path.open("r", encoding="utf-8") as handle:
-            return json.load(handle, parse_constant=lambda value: (_ for _ in ()).throw(TelemetryError("nonfinite JSON number")))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        if not path.is_file():
+            raise TelemetryError("invalid input file")
+        with path.open("rb") as handle:
+            data = handle.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise TelemetryError("oversized input")
+        return json.loads(data.decode("utf-8"), parse_constant=lambda value: (_ for _ in ()).throw(TelemetryError("nonfinite JSON number")))
+    except (OSError, ValueError, RecursionError) as exc:
         raise TelemetryError("invalid JSON input") from exc
 
 def fixtures() -> list[dict[str, object]]:
@@ -270,10 +273,19 @@ def test_oversize_file(tmp_path):
     p.write_bytes(b" "* (ops.MAX_BYTES+1))
     with pytest.raises(ops.TelemetryError): ops.load_file(p)
 
-def test_invalid_json(tmp_path):
+def test_invalid_json(tmp_path, monkeypatch):
     p=tmp_path/"broken.json"
-    p.write_text("{broken",encoding="utf-8")
-    with pytest.raises(ops.TelemetryError): ops.load_file(p)
+    for text in ("{broken", "9" * 10000 + "!"):
+        p.write_text(text, encoding="utf-8")
+        with pytest.raises(ops.TelemetryError):
+            ops.load_file(p)
+
+    # A fixed nesting depth can succeed on interpreters with higher limits.
+    def too_deep(*args, **kwargs):
+        raise RecursionError
+    monkeypatch.setattr(ops.json, "loads", too_deep)
+    with pytest.raises(ops.TelemetryError):
+        ops.load_file(p)
 
 def test_nonfinite_json(tmp_path):
     p=tmp_path/"nan.json"
@@ -320,7 +332,7 @@ exclude_also =
 ```text
 pytest>=8,<10
 pytest-cov>=5,<8
-coverage>=7,<9
+coverage>=7.2,<9
 ```
 These are compatibility ranges for the training lab, not reproducible production pins. Generate and review a lockfile with exact versions and hashes before deployment.
 
@@ -339,7 +351,7 @@ python telemetry_quality.py
 Windows PowerShell:
 ```powershell
 py -3 -m venv .venv
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
 python -m pytest -q --cov=telemetry_quality --cov-branch --cov-report=term-missing --cov-fail-under=90
 ```
@@ -370,10 +382,10 @@ jobs:
           python-version: '3.11'
       - name: Materialize lab source
         run: |
-          echo "Copy the two Python fenced code blocks from the Chapter 063 lab into the working directory before enabling this workflow."
+          echo "Copy both Python files, requirements-dev.txt and .coveragerc from the Chapter 063 lab into the working directory before enabling this workflow."
           exit 1
       - name: Install test tools
-        run: python -m pip install pytest pytest-cov coverage
+        run: python -m pip install -r requirements-dev.txt
       - name: Test and coverage
         run: python -m pytest -q --cov=telemetry_quality --cov-branch --cov-fail-under=90
 ```
@@ -391,7 +403,7 @@ jobs:
 9. Reject booleans, strings, NaN, Infinity and negative metrics.
 10. Reject duplicate sources and more than 100 records.
 11. Run branch coverage and inspect missing paths.
-12. Deliberately raise coverage threshold above observed score to verify the gate fails.
+12. Run `python -m pytest -q -k test_missing_file --cov=telemetry_quality --cov-branch --cov-fail-under=90`. Expect a passing test and a nonzero exit for low coverage. Rerun the full suite to restore the report.
 13. Reverse fixture order and verify deterministic reports.
 14. Confirm no production datastore calls, credentials or writes.
 

@@ -273,7 +273,9 @@ line-length = 120
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "B", "UP", "SIM", "S"]
-ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"test_*.py" = ["S101"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -285,13 +287,18 @@ files = ["telemetry_quality.py", "test_telemetry_quality.py"]
 ## 4. .pre-commit-config.yaml
 ```yaml
 repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.13.2 # Example tag; replace with reviewed immutable revision
-    hooks:
-      - id: ruff
-      - id: ruff-format
   - repo: local
     hooks:
+      - id: ruff-check
+        name: Ruff lint
+        entry: ruff check
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: Ruff format check
+        entry: ruff format --check
+        language: system
+        types: [python]
       - id: mypy-strict
         name: mypy strict
         entry: python -m mypy --strict telemetry_quality.py test_telemetry_quality.py
@@ -300,6 +307,8 @@ repos:
 ```
 
 ## 5. Execute
+
+For the optional hook step, use a separate Git repository rooted at this lab. Stage the two Python files, `pyproject.toml` and `.pre-commit-config.yaml` explicitly. Leave the virtual environment untracked. All three local hooks use tools from your active environment. Run the commands below after activating it. Inspect any formatter edits, stage the intended changes and rerun. The manual hook run does not install a Git hook.
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
@@ -312,7 +321,7 @@ python -m unittest -v test_telemetry_quality.py
 python telemetry_quality.py
 pre-commit run --all-files
 ```
-Windows: use `py -3 -m venv .venv` and `.venv\Scripts\Activate.ps1`. Run Ruff formatting locally before enforcing its check in CI; review changes. Dependency versions are examples, not a verified lockfile.
+Windows: use `py -3 -m venv .venv` and `.\.venv\Scripts\Activate.ps1`. Run Ruff formatting locally before enforcing its check in CI; review changes. Dependency versions are examples, not a verified lockfile.
 
 ## 6. CI quality gate example
 ```yaml

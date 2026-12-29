@@ -60,7 +60,7 @@ def validate(raw: object) -> Sample:
     except (OverflowError, ValueError) as exc: raise InputError("invalid value") from exc
     if not math.isfinite(value) or value < 0:
         raise InputError("invalid value")
-    return Sample(source, engine, metric, value)
+    return Sample(source, engine, metric, 0.0 if value == 0 else value)
 
 def event_key(sample: Sample) -> str:
     canonical = json.dumps(sample.__dict__, sort_keys=True, separators=(",", ":"), allow_nan=False)
@@ -161,6 +161,8 @@ class UnitTests(unittest.TestCase):
     def test_threshold(self):
         self.assertEqual(severity(validate({**PG,"value":120})),"critical")
     def test_key_deterministic(self):
+        self.assertEqual(event_key(validate({**PG,"value":-0.0})),
+                         event_key(validate({**PG,"value":0})))
         self.assertEqual(event_key(validate(PG)),event_key(validate(PG)))
     def test_idempotency(self):
         store=InMemoryStore()
@@ -226,7 +228,7 @@ def redis_container(require_opt_in):
 @pytest.fixture
 def postgres(pg_container):
     import psycopg
-    # Each test uses its own DB transaction and truncates only disposable table.
+    # Each test gets its own connection. Setup commits before the test.
     with psycopg.connect(pg_container.get_connection_url(), connect_timeout=5) as conn:
         with conn.cursor() as cursor:
             cursor.execute("CREATE TABLE IF NOT EXISTS telemetry_events ("
@@ -273,11 +275,15 @@ def service(postgres,redis):
 PG={"source":"pg-replica","engine":"postgresql","metric":"replication_lag_seconds","value":45}
 REDIS={"source":"redis-cache","engine":"redis","metric":"used_memory_bytes","value":1200000}
 
-def test_postgres_persistence(service):
+def test_postgres_persistence(service, pg_container):
+    import psycopg
+    from telemetry_service import PostgresStore
     event=service.ingest(PG)
     assert event["inserted"]
     assert service.store.count()==1
     assert service.lookup(event["event_id"]).source=="pg-replica"
+    with psycopg.connect(pg_container.get_connection_url(), connect_timeout=5) as reader:
+        assert PostgresStore(reader).fetch(event["event_id"]) == service.lookup(event["event_id"])
 
 def test_idempotency(service):
     first=service.ingest(PG)
@@ -292,7 +298,7 @@ def test_redis_cache(service,redis):
     result=service.ingest(REDIS)
     key=prefix+"event:"+result["event_id"]
     assert client.exists(key)==1
-    assert client.ttl(key)>0
+    assert 0 < client.ttl(key) <= 60
     assert service.store.count()==1
 
 def test_cache_outage_degrades_safely(service):
@@ -336,6 +342,8 @@ python -m py_compile telemetry_service.py test_unit.py test_integration.py
 python -m pytest -v test_unit.py
 ```
 
+On Windows, create the environment with `py -3 -m venv .venv` and activate it with `.\.venv\Scripts\Activate.ps1`. Run the same installation and test commands using `python`.
+
 ## 7. Run integration tests (explicit Docker opt-in)
 **Only on a trusted local machine or isolated CI runner with Docker installed.** Images may be downloaded. The fixtures create and remove containers and modify only disposable container data.
 
@@ -346,14 +354,16 @@ export CH065_ALLOW_DOCKER=I_UNDERSTAND
 python -m pytest -v -m integration test_integration.py
 ```
 
-PowerShell:
+PowerShell in the active environment after confirming `docker info` succeeds:
 ```powershell
 $env:CH065_RUN_CONTAINERS="1"
 $env:CH065_ALLOW_DOCKER="I_UNDERSTAND"
-py -3 -m pytest -v -m integration test_integration.py
+python -m pytest -v -m integration test_integration.py
 ```
 
-Unset both variables afterward. Do not use production PostgreSQL or Redis endpoints. If no Docker access, run offline unit tests; integration tests skip by default.
+Do not use production PostgreSQL or Redis endpoints. If no Docker access, run offline unit tests; integration tests skip by default.
+
+After testing, unset both opt-in variables or close the shell. A skipped test does not establish that Docker worked. Require five passes with zero skips on the integration runner. The TTL assertion checks remaining lifetime at one instant. It does not wait for expiration.
 
 ## 8. CI template (trusted runner only)
 ```yaml
@@ -383,7 +393,14 @@ jobs:
         env:
           CH065_RUN_CONTAINERS: '1'
           CH065_ALLOW_DOCKER: I_UNDERSTAND
-        run: python -m pytest -v -m integration test_integration.py
+        run: |
+          python -m pytest -v -m integration test_integration.py --junitxml=integration.xml
+          python - <<'PYTHON'
+          from xml.etree import ElementTree
+          cases = ElementTree.parse("integration.xml").findall(".//testcase")
+          if len(cases) != 5 or any(case.find("skipped") is not None for case in cases):
+              raise SystemExit("Expected five executed integration cases")
+          PYTHON
 ```
 **Fail-closed scaffold:** This workflow intentionally stops until Markdown code blocks have been materialized into real files and the workflow has been reviewed. It is not a ready-to-run CI pipeline.
 
@@ -404,7 +421,7 @@ jobs:
 ## 10. Runbooks
 **Docker failure:** inspect daemon, permissions and image registry; retry only on trusted runners.
 
-**PostgreSQL readiness:** inspect container logs and connection string, confirm correct driver and startup wait.
+**PostgreSQL readiness:** check redacted logs, host, mapped port, driver and readiness. Never copy the connection URL into a ticket or test report.
 
 **Redis connectivity:** check mapped port and PING, confirm scoped key cleanup.
 
