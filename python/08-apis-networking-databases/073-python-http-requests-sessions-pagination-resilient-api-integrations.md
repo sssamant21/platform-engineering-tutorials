@@ -129,4 +129,6 @@ Always use HTTPS and verify certificates for remote services. Allowlist scheme, 
 ## 11. Lab
 [Chapter 073 — Resilient HTTP Sessions and Pagination SRE/DBRE Lab](labs/073-resilient-http-sessions-pagination-sre-dbre-lab.md) includes complete client/server Python code, automated tests, deterministic fault injection, incident drills, a CI template and a 100-point acceptance rubric.
 
-**Next:** Chapter 074 — Python Async HTTP Clients and Concurrent API Operations.
+---
+
+[Previous · 072](072-python-http-authentication-api-security-production-client-patterns.md) · [Part 8 directory](../README.md#part-8) · [Next · 074](074-python-async-http-clients-concurrent-api-operations.md)

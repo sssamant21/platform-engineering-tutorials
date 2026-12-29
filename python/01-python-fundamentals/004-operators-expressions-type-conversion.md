@@ -175,4 +175,6 @@ Complete [Chapter 004 — Resource Headroom Calculator Lab](labs/004-resource-he
 - Tests cover healthy/warning/critical boundaries.
 - No cloud credentials or destructive operations are needed.
 
-**Next:** Chapter 005 — Conditional Statements and Decision Making.
+---
+
+[Previous · 003](003-python-syntax-variables-basic-data-types.md) · [Part 1 directory](../README.md#part-1) · [Next · 005](005-conditional-statements-decision-making.md)

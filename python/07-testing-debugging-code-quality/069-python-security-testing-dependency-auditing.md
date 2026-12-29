@@ -122,4 +122,6 @@ Pin dependencies and hashes in approved lockfiles, verify package provenance, re
 ## 11. Hands-on lab
 [Chapter 069 — Security Testing and Dependency Auditing SRE/DBRE Lab](labs/069-security-testing-dependency-auditing-sre-dbre-lab.md) includes complete executable code, unit tests, scanner commands, CI template, 12 failure exercises, runbooks and a 100-point assessment.
 
-**Next:** Chapter 070 — Testing, Debugging and Code Quality Capstone.
+---
+
+[Previous · 068](068-python-static-analysis-linting-code-quality-automation.md) · [Part 7 directory](../README.md#part-7) · [Next · 070](070-testing-debugging-code-quality-capstone.md)

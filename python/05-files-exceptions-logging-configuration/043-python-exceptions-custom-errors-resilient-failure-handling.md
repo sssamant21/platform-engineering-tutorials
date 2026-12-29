@@ -180,4 +180,6 @@ The lab simulates PostgreSQL replication checks, Elasticsearch search checks, Ka
 
 [Chapter 043 — Resilient SRE/DBRE Probe and Retry Lab](labs/043-resilient-sre-dbre-probe-retry-lab.md) includes a complete offline Python implementation, virtual clock, JSON CLI, **46 automated tests**, failure injection and runbooks. All 46 tests were executed successfully in the authoring Linux sandbox.
 
-**Next: Chapter 044 — Python Logging, Structured Logs and Operational Observability.**
+---
+
+[Previous · 042](042-file-formats-csv-json-structured-data-processing.md) · [Part 5 directory](../README.md#part-5) · [Next · 044](044-python-logging-structured-logs-operational-observability.md)

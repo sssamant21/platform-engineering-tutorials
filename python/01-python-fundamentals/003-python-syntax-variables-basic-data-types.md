@@ -175,4 +175,6 @@ These fixed thresholds compare integer products to avoid rounding at the boundar
 - Invalid and non-finite inputs are rejected.
 - Lab tests pass and CLI exit codes are checked.
 
-**Next:** Chapter 004 — Operators, Expressions and Type Conversion.
+---
+
+[Previous · 002](002-python-installation-vscode-git-virtual-environments.md) · [Part 1 directory](../README.md#part-1) · [Next · 004](004-operators-expressions-type-conversion.md)

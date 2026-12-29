@@ -114,4 +114,6 @@ Recommended jobs: always-on offline unit tests, opt-in container integration tes
 ## 11. Lab
 [Chapter 065 — Integration Testing with Testcontainers SRE/DBRE Lab](labs/065-integration-testing-testcontainers-sre-dbre-lab.md) contains complete application code, offline unit tests, real disposable PostgreSQL and Redis tests, CI workflow, failure simulations and a 100-point assessment.
 
-**Next:** Chapter 066 — Python Debugging, Profiling and Diagnostics.
+---
+
+[Previous · 064](064-python-property-based-testing-hypothesis.md) · [Part 7 directory](../README.md#part-7) · [Next · 066](066-python-debugging-profiling-diagnostics.md)

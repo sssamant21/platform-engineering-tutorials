@@ -120,4 +120,6 @@ Canonical JSON uses sorted keys and compact separators. A SHA-256 digest support
 ## 9. Capstone lab
 [Chapter 050 — Integrated Production Operations SRE/DBRE Lab](labs/050-integrated-files-exceptions-logging-configuration-sre-dbre-capstone-lab.md) contains complete runnable code, synthetic fixtures, **65 unit tests**, incident simulations and a 100-point assessment. Test execution is a separate validation step; publication alone is not proof of a passing suite.
 
-**Next:** Chapter 051 — Advanced Python Type Hints, Protocols and Static Analysis (Part 06).
+---
+
+[Previous · 049](049-python-serialization-data-validation-configuration-integration.md) · [Part 5 directory](../README.md#part-5) · [Next · 051](../06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.md)

@@ -159,4 +159,6 @@ The [hands-on lab](labs/100-cloud-native-platform-engineering-production-capston
 
 See the [validation record](../STATUS.md) for local test results and pending integrations.
 
-**Next** Chapter 101 — Python Production Security Architecture and Secure Coding.
+---
+
+[Previous · 099](099-python-cloud-platform-security-secrets-compliance-automation.md) · [Part 10 directory](../README.md#part-10) · [Next · 101](../11-production-security-performance/101-python-production-security-architecture-secure-coding.md)

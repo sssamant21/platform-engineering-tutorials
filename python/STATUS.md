@@ -6,7 +6,7 @@ The [course directory](README.md) lists all 120 chapters and all 120 lab guides.
 
 Local checks used CPython 3.12 on Linux.
 
-- Ran both Chapter 001 programs and compared the output of all 118 opening examples in Chapters 003–120 with their stated results.
+- Ran all three Chapter 001 programs and compared the output of all 118 opening examples in Chapters 003–120 with their stated results.
 - Extracted the source and tests from the first ten lab guides into a fresh virtual environment. All 94 tests passed after the fundamentals revision.
 - Ran unittest discovery separately in each of the 36 project directories for Chapters 085–120. All 1,473 tests passed in the final local regression run, including the Chapter 097 Azure ID checks.
 - Checked relative Markdown link destinations and compiled the Python files and fenced Python examples. Compilation alone does not verify behavior.
@@ -150,6 +150,8 @@ The general route now has worked examples through Chapter 120. The [community li
 Ran 475 tests and 18 CLI examples in the ten engineering capstones. Checked exact error-budget boundaries, conflicting replays, checkpoint progression after a sink failure, invalid recovery evidence, missing caller identity and extra warehouse records. Chapter 120’s healthy simulation scored 100 and the failure simulation scored 45. Both reported zero production changes. These are simulator results only. External identity, hosted workflows, production services, staging load, chaos, failover and real restore drills remain unverified.
 
 ### Course-wide local regression
+
+The December 29 rerun passed 4,021 tests. Five Chapter 065 Docker tests were skipped. The total includes 23 PostgreSQL integration tests on an isolated loopback server. The separate Chapter 080 migration and readback check also passed. The local Markdown preview reached all 289 pages. The consolidated source audit covers 619 URLs. See the quality report for the scope, methods and remaining limits. These counts supersede earlier snapshots below.
 
 All 120 chapters and their 120 lab guides are linked from the course directory. Ran 1,473 tests across the 36 standalone engineering labs in Chapters 085–120 and 90 tests in ten general projects. These totals include the Chapter 111–120 tests above. The earlier embedded lab results are recorded by part. Compiled the Python files and fenced Python snippets and checked relative Markdown destinations. A destination check does not verify the contents of an external reference or rendered page.
 

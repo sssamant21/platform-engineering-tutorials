@@ -153,4 +153,6 @@ Thresholds are synthetic teaching examples and must not be reused as production 
 ## 12. Hands-on lab
 [Chapter 052 — Streaming SRE/DBRE Telemetry Pipeline Lab](labs/052-streaming-sre-dbre-telemetry-pipeline-lab.md) contains complete Python source, NDJSON fixtures, automated tests, CLI commands, failure injection and a 100-point assessment.
 
-**Next:** Chapter 053 — Python Decorators, Closures and Operational Instrumentation (provisional).
+---
+
+[Previous · 051](051-advanced-python-type-hints-protocols-static-analysis.md) · [Part 6 directory](../README.md#part-6) · [Next · 053](053-python-decorators-closures-operational-instrumentation.md)

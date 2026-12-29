@@ -152,4 +152,6 @@ Thresholds are synthetic, not production SLO policy.
 ## 11. Lab
 [Chapter 056 — Process Pool SRE/DBRE Lab](labs/056-multiprocessing-process-pools-sre-dbre-lab.md) provides executable source, tests, failure simulations, runbooks and a 100-point assessment.
 
-**Next:** Chapter 057 — Python AsyncIO and Asynchronous I/O (provisional).
+---
+
+[Previous · 055](055-python-threading-locks-concurrent-io.md) · [Part 6 directory](../README.md#part-6) · [Next · 057](057-python-asyncio-asynchronous-io.md)

@@ -148,4 +148,6 @@ Reject negative latency, booleans passed through APIs, NaN/infinity, invalid thr
 ## 12. Lab and acceptance
 [Chapter 029 — Operational SRE CLI Lab](labs/029-operational-sre-cli-argparse-lab.md) provides a complete single-file CLI, fixture, 30 unit tests, failure injection and operational guidance. It is entirely offline and read-only.
 
-**Next: Chapter 030 — Project — A Reading Planner Command.**
+---
+
+[Previous · 028](028-python-project-configuration-environment-variables-secrets-hygiene.md) · [Part 3 directory](../README.md#part-3) · [Next · 030](030-functions-modules-packaging-production-ready-sre-cli-capstone.md)

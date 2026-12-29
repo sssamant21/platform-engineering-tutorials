@@ -138,4 +138,6 @@ Audit each state transition with UTC time, incident ID, service, action, plan di
 
 The [lab](labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.md) provides real Python files, a JSONL audit trail, simulated approvals, a sandbox-only idempotent action, offline tests, incident drills and a 100-point final assessment. **Publication is not runtime or production certification.**
 
-**Next** Chapter 089 — Python Reliability Engineering, SLO Automation and Operational Readiness.
+---
+
+[Previous · 087](087-python-infrastructure-monitoring-metrics-alert-automation.md) · [Part 9 directory](../README.md#part-9) · [Next · 089](089-python-reliability-engineering-slo-automation-operational-readiness.md)

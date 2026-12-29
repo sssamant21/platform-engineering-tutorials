@@ -136,4 +136,6 @@ The [executable lab](labs/093-kubernetes-gitops-release-sre-dbre-lab.md) include
 
 The implementation does **not** call the Kubernetes Python SDK, Argo CD, Flux or a Git provider: those integrations are taught conceptually and are production extension exercises. Offline simulation is not a production-ready deployment controller.
 
-**Next** Chapter 094 — Python AWS Infrastructure and Cloud Operations Automation.
+---
+
+[Previous · 092](092-python-kubernetes-controllers-operators-reconciliation-automation.md) · [Part 10 directory](../README.md#part-10) · [Next · 094](094-python-aws-infrastructure-cloud-operations-automation.md)

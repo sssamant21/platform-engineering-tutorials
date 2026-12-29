@@ -167,4 +167,6 @@ Do not rebuild between staging and production; promote the exact validated bytes
 ## 12. Hands-on
 [Chapter 027 — SRE Artifact Provenance and Packaging Lab](labs/027-sre-artifact-provenance-packaging-lab.md) includes a complete package, wheel/sdist build instructions, an archive inspection and SHA-256 manifest tool, 25 unit tests, failure injection and a release checklist.
 
-**Next: Chapter 028 — Python Project Configuration, Environment Variables and Secrets Hygiene.**
+---
+
+[Previous · 026](026-virtual-environments-dependency-management-reproducible-builds.md) · [Part 3 directory](../README.md#part-3) · [Next · 028](028-python-project-configuration-environment-variables-secrets-hygiene.md)

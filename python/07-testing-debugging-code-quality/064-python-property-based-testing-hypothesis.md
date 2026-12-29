@@ -87,4 +87,6 @@ These are synthetic thresholds, not production SLO recommendations.
 ## Hands-on lab
 [Chapter 064 — Hypothesis SRE/DBRE Lab](labs/064-property-based-testing-hypothesis-sre-dbre-lab.md) includes executable Python, generated tests, a stateful model, incident simulations, runbooks and a 100-point acceptance rubric.
 
-**Next:** Chapter 065 — Python Integration Testing and Testcontainers.
+---
+
+[Previous · 063](063-python-test-fixtures-parameterization-coverage-engineering.md) · [Part 7 directory](../README.md#part-7) · [Next · 065](065-python-integration-testing-testcontainers.md)

@@ -158,4 +158,6 @@ The [complete lab](labs/096-gcp-infrastructure-operations-sre-dbre-lab.md) inclu
 
 **Boundary:** Cloud SQL Admin, Cloud Monitoring and billing live adapters are explained as extension exercises, not implemented. Live GCP write operations are not provided.
 
-**Next** Chapter 097 — Python Multi-Cloud Infrastructure Inventory and Governance.
+---
+
+[Previous · 095](095-python-azure-infrastructure-cloud-operations-automation.md) · [Part 10 directory](../README.md#part-10) · [Next · 097](097-python-multi-cloud-infrastructure-inventory-governance.md)

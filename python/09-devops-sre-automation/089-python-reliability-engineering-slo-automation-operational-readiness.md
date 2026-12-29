@@ -136,4 +136,6 @@ Do not use host CPU as a direct substitute for user-visible service reliability.
 
 The [Chapter 089 lab](labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md) contains actual standalone Python code and offline tests for SLI windows, budgets, burn rates, readiness gates and incident scenarios. The 100-point assessment requires tests and an operator-reviewed runbook. No live cloud or database mutation is part of this chapter.
 
-**Next** Chapter 090 — Python DevOps/SRE Automation Production Capstone.
+---
+
+[Previous · 088](088-python-incident-response-diagnostics-automated-remediation.md) · [Part 9 directory](../README.md#part-9) · [Next · 090](090-python-devops-sre-automation-production-capstone.md)

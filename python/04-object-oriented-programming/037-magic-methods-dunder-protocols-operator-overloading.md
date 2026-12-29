@@ -216,4 +216,6 @@ The lab models PostgreSQL replication lag, Elasticsearch query latency and Kafka
 
 [Chapter 037 — Python Object Protocols for SRE/DBRE Metrics Lab](labs/037-python-object-protocols-sre-dbre-metrics-lab.md) provides complete executable source, fixture, **32 unit tests**, failure injection and acceptance criteria.
 
-**Next: Chapter 038 — Iterators, Generators and Lazy Object-Oriented Pipelines.**
+---
+
+[Previous · 036](036-dataclasses-properties-python-object-models.md) · [Part 4 directory](../README.md#part-4) · [Next · 038](038-iterators-generators-lazy-object-oriented-pipelines.md)

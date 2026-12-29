@@ -192,4 +192,6 @@ Real production operations require approved change tickets, least-privilege cred
 
 [Chapter 039 — Exception-Safe SRE/DBRE Resource Management Lab](labs/039-exception-safe-sre-dbre-resource-management-lab.md) provides complete source, synthetic fixture, **32 unit tests**, failure injection and operational runbooks.
 
-**Next: Chapter 040 — Object-Oriented Project — A Lending Library.**
+---
+
+[Previous · 038](038-iterators-generators-lazy-object-oriented-pipelines.md) · [Part 4 directory](../README.md#part-4) · [Next · 040](040-object-oriented-sre-dbre-production-capstone.md)

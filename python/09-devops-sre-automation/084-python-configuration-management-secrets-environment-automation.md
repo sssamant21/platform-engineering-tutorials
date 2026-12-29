@@ -173,4 +173,6 @@ Track `config_load_success_total`, `config_validation_failure_total`, last succe
 
 The [lab](labs/084-configuration-secrets-environment-automation-sre-dbre-lab.md) supplies TOML/YAML examples, `pydantic` v2, `pydantic-settings` v2, an `argparse` CLI, explicit source precedence, redacted JSON output, secret handling, 20+ automated tests, incident exercises, runbooks and a 100-point assessment. Runtime execution and production provider integration are separate validation steps.
 
-**Next** Chapter 085 — Python Cloud Infrastructure Automation with AWS, Azure and GCP.
+---
+
+[Previous · 083](083-python-scheduling-background-jobs-reliable-task-automation.md) · [Part 9 directory](../README.md#part-9) · [Next · 085](085-python-cloud-infrastructure-automation-aws-azure-gcp.md)

@@ -125,4 +125,6 @@ All three commands are read-only. A `plan` operation produces advice only. Do no
 ## 9. Lab and assessment
 [Chapter 046 — Production-Style SRE/DBRE argparse CLI Lab](labs/046-production-style-sre-dbre-argparse-cli-lab.md) contains executable source, a synthetic fixture, unit tests, failure injection, runbooks and a 100-point assessment. An authoring implementation passed 50 unit tests in Linux; learners must run the published lab independently.
 
-**Next:** Chapter 047 — Python Regular Expressions and Operational Text Parsing (provisional).
+---
+
+[Previous · 045](045-python-configuration-management-environment-variables.md) · [Part 5 directory](../README.md#part-5) · [Next · 047](047-python-regular-expressions-operational-text-parsing.md)

@@ -154,4 +154,6 @@ Monitor queue depth, enqueue wait duration, oldest-item age, consumer utilizatio
 ## 13. Hands-on lab
 [Chapter 058 — Async Queue and Backpressure SRE/DBRE Lab](labs/058-asyncio-queues-backpressure-streaming-sre-dbre-lab.md) includes complete executable source, tests, failure injection, runbooks and a 100-point assessment.
 
-**Next:** Chapter 059 — Advanced AsyncIO Synchronization and Resilient Concurrency (provisional).
+---
+
+[Previous · 057](057-python-asyncio-asynchronous-io.md) · [Part 6 directory](../README.md#part-6) · [Next · 059](059-python-advanced-asyncio-synchronization-resilient-concurrency.md)

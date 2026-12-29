@@ -174,4 +174,6 @@ Complete [Chapter 013 — Typed SRE Infrastructure Inventory Lab](labs/013-typed
 4. Compare `NamedTuple` and `dataclass` ergonomics.
 5. Find the existing Boolean replica test. Extend it to check both True and False, then confirm that the integer 0 remains valid.
 
-**Next:** Chapter 014 — Stacks, Queues and Deques.
+---
+
+[Previous · 012](012-advanced-dictionaries-sets-data-modeling.md) · [Part 2 directory](../README.md#part-2) · [Next · 014](014-stacks-queues-deques-operational-workflows.md)

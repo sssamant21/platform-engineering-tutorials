@@ -111,4 +111,6 @@ Record `job_scheduled_total`, `job_started_total`, `job_success_total`, `job_fai
 ## 13. Lab and assessment
 [Complete Chapter 083 Lab](labs/083-scheduling-background-jobs-reliable-task-automation-sre-dbre-lab.md) provides executable `sched`, `asyncio`, APScheduler 3.x, SQLite run ledger, idempotent claims, bounded retry, recovery, automated tests, incident drills, runbooks and a 100-point assessment.
 
-**Next** Chapter 084 — Python Configuration Management, Secrets and Environment Automation.
+---
+
+[Previous · 082](082-python-operating-system-process-service-automation.md) · [Part 9 directory](../README.md#part-9) · [Next · 084](084-python-configuration-management-secrets-environment-automation.md)

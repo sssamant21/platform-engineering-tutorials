@@ -143,4 +143,6 @@ The [complete SRE/DBRE lab](labs/109-resilience-engineering-fault-injection-chao
 
 **Validation boundary:** This project is an offline deterministic simulator. It makes no network calls, creates no cloud resources, injects no faults and performs no production mutations. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.
 
-**Next** Chapter 110 — Python Production Security, Performance and Reliability Capstone.
+---
+
+[Previous · 108](108-python-production-observability-tracing-reliability-engineering.md) · [Part 11 directory](../README.md#part-11) · [Next · 110](110-python-production-security-performance-reliability-capstone.md)

@@ -133,4 +133,6 @@ B-tree indexes support equality and ordered ranges. Composite index order, cover
 ## 11. Lab and assessment
 [Chapter 078 — Query Performance, COPY and Streaming SRE/DBRE Lab](labs/078-postgresql-query-performance-batching-streaming-sre-dbre-lab.md) includes complete psycopg 3 source, an opt-in disposable PostgreSQL test suite, EXPLAIN plan checks, named cursor streaming, executemany, COPY, timeout and rollback tests, incident drills and a 100-point assessment.
 
-**Next:** Chapter 079 — Python Database Migrations, Schema Evolution and Operational Automation.
+---
+
+[Previous · 077](077-python-postgresql-transactions-isolation-reliable-database-operations.md) · [Part 8 directory](../README.md#part-8) · [Next · 079](079-python-database-migrations-schema-evolution-operational-automation.md)

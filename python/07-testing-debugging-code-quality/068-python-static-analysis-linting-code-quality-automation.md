@@ -95,4 +95,6 @@ developer -> pre-commit -> Ruff check + format --check
 ## Hands-on lab
 [Chapter 068 — Static Analysis and Code Quality SRE/DBRE Lab](labs/068-static-analysis-linting-code-quality-sre-dbre-lab.md) provides executable code, test suite, Ruff/mypy/pre-commit/CI configuration, failure injection and a 100-point assessment.
 
-**Next:** Chapter 069 — Python Security Testing and Dependency Auditing.
+---
+
+[Previous · 067](067-python-logging-structured-diagnostics-observability-testing.md) · [Part 7 directory](../README.md#part-7) · [Next · 069](069-python-security-testing-dependency-auditing.md)

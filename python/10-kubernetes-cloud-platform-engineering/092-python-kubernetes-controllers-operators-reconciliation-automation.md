@@ -207,4 +207,6 @@ The [Chapter 092 lab](labs/092-kubernetes-controllers-operators-reconciliation-s
 
 **Limitations:** Fake leader election, fake resource versions, no live watch, no actual Kubernetes client calls, no authenticated approval and no production writes. Real cluster and CI validation are separate acceptance gates.
 
-**Next** Chapter 093 — Python Kubernetes Deployment, GitOps and Release Automation.
+---
+
+[Previous · 091](091-python-kubernetes-api-cloud-native-platform-engineering.md) · [Part 10 directory](../README.md#part-10) · [Next · 093](093-python-kubernetes-deployment-gitops-release-automation.md)

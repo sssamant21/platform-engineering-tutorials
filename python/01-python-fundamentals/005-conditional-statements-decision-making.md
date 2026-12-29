@@ -189,4 +189,6 @@ For production alerting, use monitoring-system alert rules, evaluation windows, 
 - CLI emits machine-readable JSON.
 - No external system is modified.
 
-**Next:** Chapter 006 — Loops, Iteration and Control Flow.
+---
+
+[Previous · 004](004-operators-expressions-type-conversion.md) · [Part 1 directory](../README.md#part-1) · [Next · 006](006-loops-iteration-control-flow.md)

@@ -153,4 +153,6 @@ The lab repeats the batch duration for each reading. Summing those samples overc
 ## 9. Lab and grading
 [Chapter 070 — Testing and Code Quality Enterprise Capstone Lab](labs/070-testing-debugging-code-quality-capstone-sre-dbre-lab.md) contains complete application code, unittest/pytest/Hypothesis tests, configuration, a fail-closed CI template, profiling instructions, 15 incident drills, runbooks and a 100-point acceptance assessment.
 
-**Part 07 completion:** Chapters 061–070. **Next:** Chapter 071 — Python HTTP Fundamentals, REST APIs and Reliable API Clients.
+---
+
+[Previous · 069](069-python-security-testing-dependency-auditing.md) · [Part 7 directory](../README.md#part-7) · [Next · 071](../08-apis-networking-databases/071-python-http-fundamentals-rest-apis-reliable-api-clients.md)

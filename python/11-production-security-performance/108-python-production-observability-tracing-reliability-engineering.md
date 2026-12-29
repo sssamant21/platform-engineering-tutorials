@@ -167,4 +167,6 @@ The [full lab](labs/108-production-observability-tracing-reliability-sre-dbre-la
 
 **Validation boundary:** The project does not install OpenTelemetry, export OTLP, serve Prometheus metrics, collect live traces, query production databases or create real alerts. Published test code and lab instructions require independent execution, CI and live staging integration validation.
 
-**Next** Chapter 109 — Python Resilience Engineering, Fault Injection and Chaos Testing.
+---
+
+[Previous · 107](107-python-high-performance-concurrency-async-parallel-processing.md) · [Part 11 directory](../README.md#part-11) · [Next · 109](109-python-resilience-engineering-fault-injection-chaos-testing.md)

@@ -155,4 +155,6 @@ A format adapter yields observations. A common classifier and report builder mak
 
 [Chapter 042 — Structured SRE/DBRE Telemetry Ingestion Lab](labs/042-structured-sre-dbre-telemetry-ingestion-lab.md) provides executable Python, CSV/JSON/JSONL fixtures, automated tests, failure injection, CLI and production runbooks.
 
-**Next: Chapter 043 — Python Exceptions, Custom Errors and Resilient Failure Handling.**
+---
+
+[Previous · 041](041-files-paths-filesystem-operations.md) · [Part 5 directory](../README.md#part-5) · [Next · 043](043-python-exceptions-custom-errors-resilient-failure-handling.md)

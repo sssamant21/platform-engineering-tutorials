@@ -155,4 +155,6 @@ The [complete lab](labs/105-secure-software-supply-chain-dependency-risk-sre-dbr
 
 **Validation boundary:** No live package index, real vulnerability scan, standards-compliant SBOM, software signature verification, provenance attestation or CI execution is implemented. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.
 
-**Next** Chapter 106 — Python Application Performance Profiling and Optimization.
+---
+
+[Previous · 104](104-python-security-auditing-compliance-automation-policy-as-code.md) · [Part 11 directory](../README.md#part-11) · [Next · 106](106-python-application-performance-profiling-optimization.md)

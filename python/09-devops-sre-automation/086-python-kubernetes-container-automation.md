@@ -127,4 +127,6 @@ Dry-run must not initialize a network client or perform API calls. Read-only inv
 
 [Chapter 086 lab](labs/086-kubernetes-container-automation-sre-devops-dbre-lab.md) provides actual source files, deterministic fake clients, offline tests, optional live read-only adapters, incident simulations, runbooks and a 100-point assessment. Tests and live integration are not assumed executed merely because files were published.
 
-**Next** Chapter 087 — Python Infrastructure Monitoring, Metrics and Alert Automation.
+---
+
+[Previous · 085](085-python-cloud-infrastructure-automation-aws-azure-gcp.md) · [Part 9 directory](../README.md#part-9) · [Next · 087](087-python-infrastructure-monitoring-metrics-alert-automation.md)

@@ -192,4 +192,6 @@ These are future integration patterns; the executable lab intentionally uses syn
 
 [Chapter 034 — Protocol-Based SRE/DBRE Adapter Lab](labs/034-protocol-based-sre-dbre-adapters-lab.md) includes full runnable source, a synthetic fixture, 32 unit tests, failure injection, runbooks and acceptance checklist.
 
-**Next: Chapter 035 — Abstract Base Classes, Interfaces and Composition Patterns.**
+---
+
+[Previous · 033](033-inheritance-method-overriding-super.md) · [Part 4 directory](../README.md#part-4) · [Next · 035](035-abstract-base-classes-interfaces-composition-patterns.md)

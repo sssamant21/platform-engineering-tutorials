@@ -169,4 +169,6 @@ The [complete lab](labs/080-apis-networking-databases-production-integration-cap
 
 **Part 08 completion:** Chapters 071–080 form the APIs, Networking and Databases learning path. Published chapter/lab files do not imply runtime acceptance or PostgreSQL production validation.
 
-**Next:** Chapter 081 — Python Infrastructure Automation, CLI Design and Operational Workflows (Part 09 — DevOps, SRE and Automation).
+---
+
+[Previous · 079](079-python-database-migrations-schema-evolution-operational-automation.md) · [Part 8 directory](../README.md#part-8) · [Next · 081](../09-devops-sre-automation/081-python-infrastructure-automation-cli-design-operational-workflows.md)

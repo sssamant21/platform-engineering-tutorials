@@ -188,4 +188,6 @@ Units and policy thresholds vary by system. Keep them configurable, versioned an
 4. Write preconditions/postconditions for a disk-usage percentage function.
 5. Explain why runtime validation is required even with type hints.
 
-**Next: Chapter 022 — Function Scope, Closures and Higher-Order Functions.**
+---
+
+[Previous · 020](../02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.md) · [Part 3 directory](../README.md#part-3) · [Next · 022](022-function-scope-closures-higher-order-functions.md)

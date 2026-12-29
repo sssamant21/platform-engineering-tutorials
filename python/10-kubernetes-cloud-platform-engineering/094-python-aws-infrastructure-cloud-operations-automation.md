@@ -150,4 +150,6 @@ The [hands-on lab](labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.md)
 
 **Validation boundary:** Source publication and offline tests are distinct from live AWS validation. No cloud account access or production changes are required for the default lab.
 
-**Next** Chapter 095 — Python Azure Infrastructure and Cloud Operations Automation.
+---
+
+[Previous · 093](093-python-kubernetes-deployment-gitops-release-automation.md) · [Part 10 directory](../README.md#part-10) · [Next · 095](095-python-azure-infrastructure-cloud-operations-automation.md)

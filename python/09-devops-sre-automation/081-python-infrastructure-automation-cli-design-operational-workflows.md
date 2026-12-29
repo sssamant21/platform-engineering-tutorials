@@ -124,4 +124,6 @@ Retry only known transient conditions, using capped exponential backoff, jitter 
 ## 13. Lab and assessment
 [Chapter 081 — Safe Infrastructure CLI Automation SRE/DevOps/DBRE Lab](labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.md) includes executable `argparse` CLI, JSON config, safe subprocess execution, atomic file reconciliation, dry-run, structured logging, bounded retry, automated tests, incident drills and a 100-point assessment. No cloud or production access is required.
 
-**Next** Chapter 082 — Python Operating System, Process and Service Automation.
+---
+
+[Previous · 080](../08-apis-networking-databases/080-python-apis-networking-databases-production-integration-capstone.md) · [Part 9 directory](../README.md#part-9) · [Next · 082](082-python-operating-system-process-service-automation.md)

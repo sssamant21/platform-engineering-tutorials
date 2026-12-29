@@ -127,4 +127,6 @@ The lab performs **no live infrastructure calls or mutations**.
 ## 10. Hands-on lab
 [Chapter 049 — Safe Serialization and Configuration Contract SRE/DBRE Lab](labs/049-safe-serialization-configuration-contract-sre-dbre-lab.md) contains full source, CLI, synthetic fixtures, **54 automated tests**, failure injection and a 100-point acceptance rubric.
 
-**Next:** Chapter 050 — Files, Exceptions, Logging and Configuration Production Capstone.
+---
+
+[Previous · 048](048-python-dates-times-time-zones-scheduling-fundamentals.md) · [Part 5 directory](../README.md#part-5) · [Next · 050](050-files-exceptions-logging-configuration-production-capstone.md)

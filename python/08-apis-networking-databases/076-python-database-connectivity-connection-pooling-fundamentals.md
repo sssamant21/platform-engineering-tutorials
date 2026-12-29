@@ -124,4 +124,6 @@ Enforce budgets at several layers: client admission timeout, pool checkout timeo
 ## 11. Companion lab and acceptance
 [Chapter 076 — Database Connectivity, Pooling and Transactions SRE/DBRE Lab](labs/076-database-connectivity-pooling-transactions-sre-dbre-lab.md) contains complete executable Python, unit/integration tests, a SQLite default profile, optional PostgreSQL profile, fault injection, runbooks and a 100-point assessment. The PostgreSQL profile requires an explicit disposable database and is **not** run automatically.
 
-**Next:** Chapter 077 — Python PostgreSQL Transactions, Isolation and Reliable Database Operations.
+---
+
+[Previous · 075](075-python-socket-programming-dns-network-troubleshooting.md) · [Part 8 directory](../README.md#part-8) · [Next · 077](077-python-postgresql-transactions-isolation-reliable-database-operations.md)

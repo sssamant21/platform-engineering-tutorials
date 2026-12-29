@@ -84,4 +84,6 @@ Python is well suited to automation, but scripts need explicit timeouts, safe re
 - Explain how editing, saving and running a file differ. For the extension, explain imports and the entry point.
 - Optional extension — the lab's system information script passes the supplied checks.
 
-**Next** · [Set up Python](002-python-installation-vscode-git-virtual-environments.md) or [start with variables](003-python-syntax-variables-basic-data-types.md).
+---
+
+[Part 1 directory](../README.md#part-1) · [Next · 002](002-python-installation-vscode-git-virtual-environments.md)

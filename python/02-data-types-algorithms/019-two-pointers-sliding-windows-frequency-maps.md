@@ -176,4 +176,6 @@ Complete [Chapter 019 — Rolling SRE Error Rate Lab](labs/019-rolling-sre-error
 4. Compare two-pointer intersection with set intersection.
 5. Design a production policy for late-arriving telemetry.
 
-**Next: Chapter 020 — Reading Club Project — Collections and Algorithms.**
+---
+
+[Previous · 018](018-iterators-generators-lazy-data-processing.md) · [Part 2 directory](../README.md#part-2) · [Next · 020](020-sre-telemetry-analyzer-capstone.md)

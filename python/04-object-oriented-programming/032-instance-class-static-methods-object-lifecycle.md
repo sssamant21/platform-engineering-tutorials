@@ -199,4 +199,6 @@ The lab's source is an in-memory sequence; it never contacts PostgreSQL, Elastic
 
 [Chapter 032 — SRE/DBRE Probe Factories and Lifecycle Lab](labs/032-sre-dbre-probe-factories-lifecycle-lab.md) includes offline Python scripts, sample data, 32 automated unit tests, exception-injection exercises, troubleshooting and acceptance.
 
-**Next: Chapter 033 — Inheritance, Method Overriding and super().**
+---
+
+[Previous · 031](031-python-classes-objects-encapsulation.md) · [Part 4 directory](../README.md#part-4) · [Next · 033](033-inheritance-method-overriding-super.md)

@@ -180,4 +180,6 @@ Depth is measured from root depth 0. A leaf has no children. Define these terms 
 4. Add a search function that returns all paths matching a label.
 5. Explain why cycles require graph-aware traversal.
 
-**Next:** Chapter 017 — Hashing, Lookup Tables and Deduplication.
+---
+
+[Previous · 015](015-sorting-searching-algorithmic-complexity.md) · [Part 2 directory](../README.md#part-2) · [Next · 017](017-hashing-lookup-tables-deduplication.md)

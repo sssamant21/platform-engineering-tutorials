@@ -126,4 +126,6 @@ Track status class, latency, attempts, rate limiting and sanitized error categor
 ## 12. Lab and assessment
 [Chapter 072 — Secure HTTP Authentication and API Client SRE/DBRE Lab](labs/072-secure-http-authentication-api-client-sre-dbre-lab.md) contains complete Python source, a loopback HTTP server, automated tests, fault injection, CI example, security runbooks and a 100-point acceptance rubric. The fixture demonstrates header authentication, **not** a full OAuth provider, JWT validator or TLS endpoint; those require separate provider-specific integration tests.
 
-**Next:** Chapter 073 — Python HTTP Requests, Sessions, Pagination and Resilient API Integrations.
+---
+
+[Previous · 071](071-python-http-fundamentals-rest-apis-reliable-api-clients.md) · [Part 8 directory](../README.md#part-8) · [Next · 073](073-python-http-requests-sessions-pagination-resilient-api-integrations.md)

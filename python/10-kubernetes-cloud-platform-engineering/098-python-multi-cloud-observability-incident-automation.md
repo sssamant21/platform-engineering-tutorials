@@ -136,4 +136,6 @@ The [Chapter 098 lab](labs/098-multi-cloud-observability-incident-sre-dbre-lab.m
 
 **Validation:** The offline Python code passed 38 local unit tests and syntax compilation on Linux. Real CloudWatch/Azure Monitor/GCP Monitoring/OpenTelemetry ingestion and GitHub CI are not executed.
 
-**Next** Chapter 099 — Python Cloud Platform Security, Secrets and Compliance Automation.
+---
+
+[Previous · 097](097-python-multi-cloud-infrastructure-inventory-governance.md) · [Part 10 directory](../README.md#part-10) · [Next · 099](099-python-cloud-platform-security-secrets-compliance-automation.md)

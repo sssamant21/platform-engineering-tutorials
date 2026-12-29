@@ -119,4 +119,6 @@ Record method, trusted endpoint template, response status class, retry count, el
 ## 11. Lab
 [Chapter 071 — Reliable HTTP API Client SRE/DBRE Lab](labs/071-reliable-http-api-client-sre-dbre-lab.md) includes an executable loopback HTTP fixture server, a retrying API client, strict JSON validation, 20+ automated tests, fault injection, production runbooks and a 100-point assessment.
 
-**Next:** Chapter 072 — Python HTTP Authentication, API Security and Production Client Patterns.
+---
+
+[Previous · 070](../07-testing-debugging-code-quality/070-testing-debugging-code-quality-capstone.md) · [Part 8 directory](../README.md#part-8) · [Next · 072](072-python-http-authentication-api-security-production-client-patterns.md)

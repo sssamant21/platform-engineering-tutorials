@@ -115,4 +115,6 @@ Logging must not block critical operations indefinitely; design queue bounds, dr
 ## 10. Lab and assessment
 [Chapter 067 — Structured Logging and Observability SRE/DBRE Lab](labs/067-structured-logging-observability-sre-dbre-lab.md) includes complete Python code, automated tests, failure injection, production runbooks and a 100-point assessment.
 
-**Next:** Chapter 068 — Python Static Analysis, Linting and Code Quality Automation.
+---
+
+[Previous · 066](066-python-debugging-profiling-diagnostics.md) · [Part 7 directory](../README.md#part-7) · [Next · 068](068-python-static-analysis-linting-code-quality-automation.md)

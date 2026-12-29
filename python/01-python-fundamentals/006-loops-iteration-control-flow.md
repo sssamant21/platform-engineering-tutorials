@@ -157,4 +157,6 @@ Acceptance: 11 unit tests pass; invalid metrics are unknown; nodes are processed
 4. Explain why infinite retry loops are unsafe.
 5. Implement a generator yielding critical nodes.
 
-**Next:** Chapter 007 — Strings and Text Processing.
+---
+
+[Previous · 005](005-conditional-statements-decision-making.md) · [Part 1 directory](../README.md#part-1) · [Next · 007](007-strings-text-processing.md)

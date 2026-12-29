@@ -135,4 +135,6 @@ For remote endpoints require HTTPS with certificate and hostname verification, t
 ## 11. Lab
 [Chapter 074 — Async HTTP and Concurrency SRE/DBRE Lab](labs/074-async-http-concurrency-sre-dbre-lab.md) contains complete `httpx` client and disposable loopback server, unit/integration tests, concurrency-limit assertions, retry and cancellation drills, CI template, runbooks and a 100-point acceptance rubric.
 
-**Next:** Chapter 075 — Python Socket Programming, DNS and Network Troubleshooting.
+---
+
+[Previous · 073](073-python-http-requests-sessions-pagination-resilient-api-integrations.md) · [Part 8 directory](../README.md#part-8) · [Next · 075](075-python-socket-programming-dns-network-troubleshooting.md)

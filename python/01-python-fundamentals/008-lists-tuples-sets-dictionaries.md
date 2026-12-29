@@ -136,4 +136,6 @@ Complete [Chapter 008 — Inventory Reconciliation Lab](labs/008-sre-inventory-r
 4. Sort reconciliation results for stable CI output.
 5. Design a safe owner-approval step before any remediation.
 
-**Next:** Chapter 009 — User Input, Output and Formatting.
+---
+
+[Previous · 007](007-strings-text-processing.md) · [Part 1 directory](../README.md#part-1) · [Next · 009](009-user-input-output-formatting.md)

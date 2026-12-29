@@ -144,4 +144,6 @@ The [Chapter 097 lab](labs/097-multi-cloud-inventory-governance-sre-dbre-lab.md)
 
 **Validation boundary:** Published code is offline and uses fake providers. Real SDK integrations, CI and production validation are separate acceptance gates.
 
-**Next** Chapter 098 — Python Multi-Cloud Observability and Incident Automation.
+---
+
+[Previous · 096](096-python-google-cloud-infrastructure-operations-automation.md) · [Part 10 directory](../README.md#part-10) · [Next · 098](098-python-multi-cloud-observability-incident-automation.md)

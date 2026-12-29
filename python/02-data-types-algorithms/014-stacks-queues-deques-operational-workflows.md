@@ -167,4 +167,6 @@ Complete [Chapter 014 — Incident Queue and Priority Dispatcher Lab](labs/014-i
 4. Add a fourth severity with a documented priority.
 5. Discuss backpressure under sustained producer overload.
 
-**Next:** Chapter 015 — Sorting, Searching and Algorithmic Complexity.
+---
+
+[Previous · 013](013-tuples-namedtuples-dataclasses-structured-records.md) · [Part 2 directory](../README.md#part-2) · [Next · 015](015-sorting-searching-algorithmic-complexity.md)

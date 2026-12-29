@@ -145,4 +145,6 @@ Require fresh monitoring, sufficient request samples, no active high-severity in
 
 [Hands-on lab](labs/090-devops-sre-automation-production-capstone-lab.md) includes real standalone Python source and offline unit tests, incident drills, a CI template and a 100-point acceptance rubric. Production readiness is **not** conferred by passing the offline lab.
 
-**Next** Chapter 091 — Python Kubernetes API and Cloud-Native Platform Engineering (Part 10).
+---
+
+[Previous · 089](089-python-reliability-engineering-slo-automation-operational-readiness.md) · [Part 9 directory](../README.md#part-9) · [Next · 091](../10-kubernetes-cloud-platform-engineering/091-python-kubernetes-api-cloud-native-platform-engineering.md)

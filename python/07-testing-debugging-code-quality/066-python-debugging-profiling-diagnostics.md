@@ -114,4 +114,6 @@ Do not enable verbose tracing on all production requests by default. Prefer boun
 ## 11. Lab
 [Chapter 066 — Python Debugging and Profiling SRE/DBRE Lab](labs/066-debugging-profiling-diagnostics-sre-dbre-lab.md) provides complete executable source, automated tests, incident simulations, diagnostic commands, runbooks and a 100-point assessment.
 
-**Next:** Chapter 067 — Python Logging, Structured Diagnostics and Observability Testing.
+---
+
+[Previous · 065](065-python-integration-testing-testcontainers.md) · [Part 7 directory](../README.md#part-7) · [Next · 067](067-python-logging-structured-diagnostics-observability-testing.md)

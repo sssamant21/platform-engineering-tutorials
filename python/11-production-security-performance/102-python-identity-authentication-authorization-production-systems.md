@@ -140,4 +140,6 @@ The [complete lab](labs/102-identity-authentication-authorization-sre-dbre-lab.m
 
 **Validation boundary:** This is an offline policy simulator, **not** a JWT cryptographic verifier or cloud IAM integration. GitHub CI, live identity-provider tests and production security review remain pending.
 
-**Next** Chapter 103 — Python Secrets Management, Encryption and Key Lifecycle Automation.
+---
+
+[Previous · 101](101-python-production-security-architecture-secure-coding.md) · [Part 11 directory](../README.md#part-11) · [Next · 103](103-python-secrets-management-encryption-key-lifecycle-automation.md)

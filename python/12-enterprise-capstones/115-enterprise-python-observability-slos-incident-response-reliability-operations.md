@@ -146,4 +146,6 @@ The [full lab](labs/115-enterprise-observability-slo-incident-response-sre-dbre-
 
 **Validation boundary:** No real OTel SDK/Collector, Prometheus server, Grafana, PagerDuty, cloud connection, database or production mutation is included. CI, live telemetry integration and production acceptance remain pending.
 
-**Next:** Chapter 116 — Enterprise Python Security, Compliance and Disaster Recovery Operations.
+---
+
+[Previous · 114](114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.md) · [Part 12 directory](../README.md#part-12) · [Next · 116](116-enterprise-python-security-compliance-disaster-recovery-operations.md)

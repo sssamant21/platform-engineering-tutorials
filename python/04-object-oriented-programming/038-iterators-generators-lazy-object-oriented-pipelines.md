@@ -201,4 +201,6 @@ Synthetic thresholds in the lab are examples, not universal SLOs. Production int
 
 [Chapter 038 — Streaming SRE/DBRE Telemetry Pipeline Lab](labs/038-streaming-sre-dbre-telemetry-pipeline-lab.md) includes executable source, synthetic JSONL fixture, **32 unit tests**, failure injection and runbooks.
 
-**Next: Chapter 039 — Context Managers, Resource Management and Exception-Safe Operations.**
+---
+
+[Previous · 037](037-magic-methods-dunder-protocols-operator-overloading.md) · [Part 4 directory](../README.md#part-4) · [Next · 039](039-context-managers-resource-management-exception-safe-operations.md)

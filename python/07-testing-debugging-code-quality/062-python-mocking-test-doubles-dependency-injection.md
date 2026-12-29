@@ -139,4 +139,6 @@ These thresholds and telemetry readings are synthetic training data.
 ## 12. Lab
 [Chapter 062 — Mocking and Dependency Injection SRE/DBRE Lab](labs/062-mocking-test-doubles-dependency-injection-sre-dbre-lab.md) provides complete executable code, automated tests, fake clocks, fake clients, interaction assertions, failure simulations and a 100-point assessment.
 
-**Next:** Chapter 063 — Python Test Fixtures, Parameterization and Coverage Engineering.
+---
+
+[Previous · 061](061-python-testing-foundations-unittest-pytest.md) · [Part 7 directory](../README.md#part-7) · [Next · 063](063-python-test-fixtures-parameterization-coverage-engineering.md)

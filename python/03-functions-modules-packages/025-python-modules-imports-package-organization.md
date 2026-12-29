@@ -161,4 +161,6 @@ Test from outside the package's source directory after installation. Exercise `p
 ## 13. Review and acceptance
 Explain the difference between module, package and distribution; why src layout matters; when to use `-m`; how to avoid circular imports; and how to build an artifact that does not execute cloud calls on import.
 
-**Next: Chapter 026 — Virtual Environments, Dependency Management and Reproducible Builds.**
+---
+
+[Previous · 024](024-decorators-functools-reusable-operational-instrumentation.md) · [Part 3 directory](../README.md#part-3) · [Next · 026](026-virtual-environments-dependency-management-reproducible-builds.md)

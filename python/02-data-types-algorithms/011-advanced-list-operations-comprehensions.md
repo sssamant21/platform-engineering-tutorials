@@ -163,4 +163,6 @@ Validate missing, non-finite or out-of-range values **before** calculating ranki
 4. Refactor a complex comprehension into a loop.
 5. Analyze time and memory costs for one million samples.
 
-**Next:** Chapter 012 — Advanced Dictionaries, Sets and Data Modeling.
+---
+
+[Previous · 010](../01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.md) · [Part 2 directory](../README.md#part-2) · [Next · 012](012-advanced-dictionaries-sets-data-modeling.md)

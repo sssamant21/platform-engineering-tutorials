@@ -131,4 +131,6 @@ The [complete lab](labs/117-capacity-performance-finops-sre-dbre-lab.md) and [of
 
 **Validation boundary:** No real cloud APIs, profilers, load generators, Kubernetes clusters, billing exports or production changes are included. Actual costs require current rate cards and measured utilization; simulated costs are examples. CI, live load tests and production acceptance remain pending.
 
-**Next:** Chapter 118 — Enterprise Python Multi-Region High Availability, Failover and Recovery Capstone.
+---
+
+[Previous · 116](116-enterprise-python-security-compliance-disaster-recovery-operations.md) · [Part 12 directory](../README.md#part-12) · [Next · 118](118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.md)

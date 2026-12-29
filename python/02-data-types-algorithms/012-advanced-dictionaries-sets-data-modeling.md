@@ -150,4 +150,6 @@ Complete [Chapter 012 — Configuration Drift and Inventory Reconciliation](labs
 4. Write tests for duplicates and nested schema errors.
 5. Explain why configuration drift should not automatically trigger deletion.
 
-**Next:** Chapter 013 — Tuples, NamedTuples, Dataclasses and Structured Records.
+---
+
+[Previous · 011](011-advanced-list-operations-comprehensions.md) · [Part 2 directory](../README.md#part-2) · [Next · 013](013-tuples-namedtuples-dataclasses-structured-records.md)

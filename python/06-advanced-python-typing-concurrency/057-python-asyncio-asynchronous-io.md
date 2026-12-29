@@ -168,4 +168,6 @@ All fixtures and thresholds are synthetic; the lab performs no external network 
 ## 11. Hands-on lab
 [Chapter 057 — AsyncIO SRE/DBRE Lab](labs/057-asyncio-asynchronous-io-sre-dbre-lab.md) includes executable code, automated tests, cancellation/timeout simulations, production runbooks and a 100-point assessment.
 
-**Next:** Chapter 058 — Python AsyncIO Queues, Backpressure and Streaming Pipelines (provisional).
+---
+
+[Previous · 056](056-python-multiprocessing-process-pools.md) · [Part 6 directory](../README.md#part-6) · [Next · 058](058-python-asyncio-queues-backpressure-streaming-pipelines.md)

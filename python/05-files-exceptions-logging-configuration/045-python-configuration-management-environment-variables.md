@@ -136,4 +136,6 @@ All labs are offline; there are no real cloud or database connections.
 
 [Chapter 045 — Configuration Precedence, Secrets and Drift SRE/DBRE Lab](labs/045-configuration-precedence-secrets-drift-sre-dbre-lab.md) includes a complete executable project, CLI, synthetic fixtures, **50 automated tests**, failure injection and operational runbooks. The 50 tests passed in the Linux authoring sandbox.
 
-**Next:** Chapter 046 — Python Command-Line Arguments and argparse for Operations.
+---
+
+[Previous · 044](044-python-logging-structured-logs-operational-observability.md) · [Part 5 directory](../README.md#part-5) · [Next · 046](046-python-command-line-arguments-argparse-operations.md)

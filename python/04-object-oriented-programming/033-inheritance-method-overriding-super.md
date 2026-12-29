@@ -194,4 +194,6 @@ These thresholds are **illustrative**, not universal production SLOs. Actual val
 
 [Chapter 033 — Inheritance and Health Adapter Lab](labs/033-inheritance-sre-dbre-health-adapters-lab.md) includes complete code, executable synthetic fixtures, 32 unit tests, failure injection, operational runbooks and acceptance criteria.
 
-**Next: Chapter 034 — Polymorphism, Duck Typing and Protocol-Based Design.**
+---
+
+[Previous · 032](032-instance-class-static-methods-object-lifecycle.md) · [Part 4 directory](../README.md#part-4) · [Next · 034](034-polymorphism-duck-typing-protocol-based-design.md)

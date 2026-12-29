@@ -119,4 +119,6 @@ Understand the TCP three-way handshake (SYN, SYN-ACK, ACK), FIN versus RST, retr
 ## 11. Hands-on lab
 [Chapter 075 — TCP, UDP, DNS and TLS Diagnostics SRE/DBRE Lab](labs/075-tcp-udp-dns-tls-network-troubleshooting-sre-dbre-lab.md) includes a complete Python probe library, local TCP and UDP servers, automated integration tests, fault injection, runbooks, CI template and a 100-point assessment.
 
-**Next:** Chapter 076 — Python Database Connectivity and Connection Pooling Fundamentals.
+---
+
+[Previous · 074](074-python-async-http-clients-concurrent-api-operations.md) · [Part 8 directory](../README.md#part-8) · [Next · 076](076-python-database-connectivity-connection-pooling-fundamentals.md)

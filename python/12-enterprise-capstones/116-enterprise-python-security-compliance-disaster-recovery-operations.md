@@ -153,4 +153,6 @@ The [complete lab](labs/116-enterprise-security-compliance-disaster-recovery-sre
 
 **Validation boundary:** No actual IAM tokens, cryptographic operations, secrets, cloud resources, backup/restore, network access or production mutations. The simulator is an advisory teaching aid, not a security enforcement engine. CI, live recovery drills, penetration testing and production acceptance remain pending.
 
-**Next:** Chapter 117 — Enterprise Python Capacity Planning, Performance Engineering and FinOps Capstone.
+---
+
+[Previous · 115](115-enterprise-python-observability-slos-incident-response-reliability-operations.md) · [Part 12 directory](../README.md#part-12) · [Next · 117](117-enterprise-python-capacity-planning-performance-finops-capstone.md)

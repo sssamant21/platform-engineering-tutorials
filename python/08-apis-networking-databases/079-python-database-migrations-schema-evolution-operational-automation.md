@@ -138,4 +138,6 @@ Pipeline stages: syntax/format/lint, Alembic history consistency, migration dry-
 ## 11. Lab
 [Chapter 079 — Alembic, Expand–Contract and Schema Migration SRE/DBRE Lab](labs/079-alembic-schema-migrations-expand-contract-sre-dbre-lab.md) includes full project files, Alembic revisions, automated smoke and PostgreSQL integration tests, incident drills, runbooks and a 100-point assessment.
 
-**Next:** Chapter 080 — Python APIs, Networking and Databases Production Integration Capstone.
+---
+
+[Previous · 078](078-python-database-query-performance-batching-streaming-results.md) · [Part 8 directory](../README.md#part-8) · [Next · 080](080-python-apis-networking-databases-production-integration-capstone.md)

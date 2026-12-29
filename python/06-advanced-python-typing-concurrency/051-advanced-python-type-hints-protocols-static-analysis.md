@@ -200,4 +200,6 @@ These thresholds are illustrative only.
 
 [Chapter 051 — Typed SRE/DBRE Telemetry Analyzer Lab](labs/051-typed-sre-dbre-telemetry-analyzer-lab.md) contains a complete offline project, 40 unit tests, negative cases, static-analysis configuration, incident simulations, troubleshooting and a 100-point rubric.
 
-**Next:** Chapter 052 — Python Iterators, Generators and Streaming Data Pipelines (provisional).
+---
+
+[Previous · 050](../05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.md) · [Part 6 directory](../README.md#part-6) · [Next · 052](052-python-iterators-generators-streaming-data-pipelines.md)

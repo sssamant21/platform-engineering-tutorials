@@ -145,4 +145,6 @@ These are lab thresholds, not production SLOs.
 
 [Chapter 047 — Regex-Based Operational Log Parser and SRE/DBRE Lab](labs/047-regex-operational-log-parser-sre-dbre-lab.md) includes complete source code, synthetic fixtures, automated tests, CLI, failure injection, troubleshooting and runbooks.
 
-**Next:** Chapter 048 — Python Dates, Times, Time Zones and Scheduling Fundamentals (provisional).
+---
+
+[Previous · 046](046-python-command-line-arguments-argparse-operations.md) · [Part 5 directory](../README.md#part-5) · [Next · 048](048-python-dates-times-time-zones-scheduling-fundamentals.md)

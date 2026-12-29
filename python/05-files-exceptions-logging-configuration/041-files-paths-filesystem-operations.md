@@ -145,4 +145,6 @@ Examples: PostgreSQL backup validation reports, Elasticsearch index-maintenance 
 
 [Chapter 041 — Safe Filesystem and Atomic SRE Report Lab](labs/041-safe-filesystem-atomic-sre-report-lab.md) includes complete Python code, CLI, synthetic fixtures, **35 automated unit tests**, failure injection and runbooks. The test suite was executed in a Linux sandbox (35 passed); learners should rerun on their own platform.
 
-**Next: Chapter 042 — File Formats, CSV, JSON and Structured Data Processing.**
+---
+
+[Previous · 040](../04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.md) · [Part 5 directory](../README.md#part-5) · [Next · 042](042-file-formats-csv-json-structured-data-processing.md)

@@ -128,4 +128,6 @@ Host CPU/disk alone cannot diagnose these systems. Use service-level telemetry a
 
 The [executable lab](labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.md) includes actual Python source, offline unit tests, Prometheus and OTEL examples, incident drills and a 100-point assessment. Runtime validation is separately recorded; no production exporter is started during publication.
 
-**Next** Chapter 088 — Python Incident Response, Diagnostics and Automated Remediation.
+---
+
+[Previous · 086](086-python-kubernetes-container-automation.md) · [Part 9 directory](../README.md#part-9) · [Next · 088](088-python-incident-response-diagnostics-automated-remediation.md)

@@ -141,3 +141,7 @@ Read-only inventory is naturally non-mutating but not necessarily repeatable: re
 ## 13. Lab, validation and assessment
 
 The [lab](labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.md) provides **standalone** Python modules, requirements, deterministic fake SDK clients, unit tests, a CLI and a 100-point assessment. It exercises real boto3/Azure/GCP adapter call shapes against mocked clients, without cloud credentials. Live provider integration is optional and not executed by publication. **Next** Chapter 086 — Python Kubernetes and Container Automation.
+
+---
+
+[Previous · 084](084-python-configuration-management-secrets-environment-automation.md) · [Part 9 directory](../README.md#part-9) · [Next · 086](086-python-kubernetes-container-automation.md)

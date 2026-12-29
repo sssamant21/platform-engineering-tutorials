@@ -191,4 +191,6 @@ A wrapper adds O(1) overhead per invocation apart from its delegated work. With 
 6. Confirm telemetry cardinality and privacy; review cache freshness.
 7. Disable retry or rollback wrapper configuration if load amplification occurs.
 
-**Next: Chapter 025 — Python Modules, Imports and Package Organization.**
+---
+
+[Previous · 023](023-lambda-map-filter-reduce-functional-composition.md) · [Part 3 directory](../README.md#part-3) · [Next · 025](025-python-modules-imports-package-organization.md)

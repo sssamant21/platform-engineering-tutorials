@@ -142,4 +142,6 @@ For the lab, healthy means serving at the requested scale. A terminating Pod or 
 
 The [complete executable lab](labs/091-kubernetes-api-cloud-native-sre-dbre-lab.md) provides standalone Python, fake Kubernetes clients, offline unit tests, optional read-only live inventory adapter, incident drills and a 100-point acceptance rubric. Production use requires independent security review, supported SDK version testing, CI and operator approval.
 
-**Next** Chapter 092 — Python Kubernetes Controllers, Operators and Reconciliation Automation.
+---
+
+[Previous · 090](../09-devops-sre-automation/090-python-devops-sre-automation-production-capstone.md) · [Part 10 directory](../README.md#part-10) · [Next · 092](092-python-kubernetes-controllers-operators-reconciliation-automation.md)

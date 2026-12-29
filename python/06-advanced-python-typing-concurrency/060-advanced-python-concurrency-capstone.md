@@ -161,4 +161,6 @@ See [Chapter 060 Capstone Lab](labs/060-advanced-python-concurrency-capstone-sre
 
 **Part 06 completion:** Chapter 060 completes Chapters 051–060.
 
-**Next:** Chapter 061 — Python Testing Foundations with unittest and pytest (provisional).
+---
+
+[Previous · 059](059-python-advanced-asyncio-synchronization-resilient-concurrency.md) · [Part 6 directory](../README.md#part-6) · [Next · 061](../07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.md)

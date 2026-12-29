@@ -180,4 +180,6 @@ Build once, test that exact wheel, and promote the same immutable artifact. Avoi
 
 [Chapter 026 — Reproducible SRE Wheel Build Lab](labs/026-reproducible-sre-wheel-build-lab.md)
 
-**Next: Chapter 027 — Python Packaging, Publishing and Artifact Supply-Chain Security.**
+---
+
+[Previous · 025](025-python-modules-imports-package-organization.md) · [Part 3 directory](../README.md#part-3) · [Next · 027](027-python-packaging-publishing-artifact-supply-chain-security.md)

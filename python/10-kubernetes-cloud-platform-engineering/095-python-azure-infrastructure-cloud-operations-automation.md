@@ -151,4 +151,6 @@ The [Chapter 095 hands-on lab](labs/095-azure-infrastructure-cloud-operations-sr
 
 **Scope:** Live PostgreSQL inventory, Azure Monitor queries and Cost Management integration are documented extension exercises, not implemented API calls. No live Azure mutation is included.
 
-**Next** Chapter 096 — Python Google Cloud Infrastructure and Operations Automation.
+---
+
+[Previous · 094](094-python-aws-infrastructure-cloud-operations-automation.md) · [Part 10 directory](../README.md#part-10) · [Next · 096](096-python-google-cloud-infrastructure-operations-automation.md)

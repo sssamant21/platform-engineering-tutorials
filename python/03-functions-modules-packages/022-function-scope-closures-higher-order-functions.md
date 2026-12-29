@@ -205,4 +205,6 @@ For n events, a predicate-based filter evaluates each event once: O(n) time. Str
 4. Describe when `nonlocal` is appropriate and when a dataclass is clearer.
 5. Explain why a closure cannot coordinate incident counts across replicas.
 
-**Next: Chapter 023 — Lambda Expressions, map, filter, reduce and Functional Composition.**
+---
+
+[Previous · 021](021-functions-reusable-interfaces-parameters-returns-contracts.md) · [Part 3 directory](../README.md#part-3) · [Next · 023](023-lambda-map-filter-reduce-functional-composition.md)

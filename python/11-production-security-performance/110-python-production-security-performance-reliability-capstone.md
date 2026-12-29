@@ -141,4 +141,6 @@ The [complete lab](labs/110-production-security-performance-reliability-capstone
 
 **Limitations:** The code is an educational offline simulator, not a production-grade security scanner, identity provider, cryptographic verifier, profiler, OTel SDK, CI pipeline or deployment controller. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.
 
-**Next:** Chapter 111 — Enterprise Python SRE/DBRE Capstone Architecture and Project Foundations, beginning Part 12.
+---
+
+[Previous · 109](109-python-resilience-engineering-fault-injection-chaos-testing.md) · [Part 11 directory](../README.md#part-11) · [Next · 111](../12-enterprise-capstones/111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.md)

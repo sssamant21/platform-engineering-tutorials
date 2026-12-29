@@ -151,4 +151,6 @@ Treat configuration as versioned operational policy. Record which **sources** pr
 ## 11. Lab and acceptance
 [Chapter 028 — Layered SRE Configuration and Secrets Hygiene Lab](labs/028-layered-sre-configuration-secrets-hygiene-lab.md) provides executable code, synthetic JSON fixtures, 31 unit tests, failure injection and CLI validation. The lab never contacts a secret manager or real cluster.
 
-**Next: Chapter 029 — Command-line Interfaces with argparse.**
+---
+
+[Previous · 027](027-python-packaging-publishing-artifact-supply-chain-security.md) · [Part 3 directory](../README.md#part-3) · [Next · 029](029-python-cli-design-argparse-operational-user-experience.md)

@@ -177,4 +177,6 @@ The [complete lab](labs/101-production-security-secure-coding-sre-dbre-lab.md) a
 
 **Validation boundary:** The local tests passed on Linux. Hosted CI, live identity providers and production security review remain pending.
 
-**Next** Chapter 102 — Python Identity, Authentication and Authorization for Production Systems.
+---
+
+[Previous · 100](../10-kubernetes-cloud-platform-engineering/100-python-cloud-native-platform-engineering-production-capstone.md) · [Part 11 directory](../README.md#part-11) · [Next · 102](102-python-identity-authentication-authorization-production-systems.md)

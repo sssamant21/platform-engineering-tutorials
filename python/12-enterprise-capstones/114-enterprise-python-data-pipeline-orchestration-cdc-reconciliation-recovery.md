@@ -138,4 +138,6 @@ The [complete lab](labs/114-data-pipeline-orchestration-cdc-reconciliation-recov
 
 **Validation boundary:** No actual CDC connectors, PostgreSQL/MongoDB/Snowflake/Elasticsearch drivers, Kafka broker, production write, orchestration engine or network access are included. Test source is published; CI, live integrations and security/operational acceptance remain pending.
 
-**Next:** Chapter 115 — Enterprise Python Observability, SLOs, Incident Response and Reliability Operations.
+---
+
+[Previous · 113](113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.md) · [Part 12 directory](../README.md#part-12) · [Next · 115](115-enterprise-python-observability-slos-incident-response-reliability-operations.md)

@@ -148,4 +148,6 @@ Complete [Chapter 009 — SRE CLI Report Generator Lab](labs/009-sre-cli-report-
 4. Explain how `input()` differs from `argparse`.
 5. Document your CLI exit-code contract.
 
-**Next:** Chapter 010 — Python Fundamentals Project — A Reading Report.
+---
+
+[Previous · 008](008-lists-tuples-sets-dictionaries.md) · [Part 1 directory](../README.md#part-1) · [Next · 010](010-python-fundamentals-system-health-checker-capstone.md)

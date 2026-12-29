@@ -143,4 +143,6 @@ The [full lab](labs/099-cloud-security-secrets-compliance-sre-dbre-lab.md) inclu
 
 **Validation boundary:** Local Python syntax compilation and 37 tests passed on Linux. No real AWS, Azure, GCP or Kubernetes secret API integration, credential rotation or CI run has been performed.
 
-**Next** Chapter 100 — Python Cloud-Native Platform Engineering Production Capstone.
+---
+
+[Previous · 098](098-python-multi-cloud-observability-incident-automation.md) · [Part 10 directory](../README.md#part-10) · [Next · 100](100-python-cloud-native-platform-engineering-production-capstone.md)

@@ -135,4 +135,6 @@ Complete [Chapter 007 — SRE Log Parsing and Error Summary Lab](labs/007-sre-lo
 4. Compare regex parsing to `json.loads`.
 5. Explain why log line size limits matter.
 
-**Next:** Chapter 008 — Lists, Tuples, Sets and Dictionaries.
+---
+
+[Previous · 006](006-loops-iteration-control-flow.md) · [Part 1 directory](../README.md#part-1) · [Next · 008](008-lists-tuples-sets-dictionaries.md)

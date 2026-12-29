@@ -130,4 +130,6 @@ The executable lab is offline and never connects to these systems.
 ## 10. Lab and assessment
 [Chapter 044 — Structured Logging and Correlation SRE/DBRE Lab](labs/044-structured-logging-correlation-sre-dbre-lab.md) contains complete executable modules, 40 unit tests, synthetic scenarios, failure injection, troubleshooting and acceptance checklist. **All 40 tests passed in the authoring Linux sandbox.**
 
-**Next:** Chapter 045 — Python Configuration Management and Environment Variables.
+---
+
+[Previous · 043](043-python-exceptions-custom-errors-resilient-failure-handling.md) · [Part 5 directory](../README.md#part-5) · [Next · 045](045-python-configuration-management-environment-variables.md)

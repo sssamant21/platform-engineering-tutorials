@@ -113,4 +113,6 @@ Run with least privilege; never use root/admin by default. Avoid logging environ
 ## 11. Lab and assessment
 [Chapter 082 — OS, Process and Service Automation SRE/DevOps/DBRE Lab](labs/082-os-process-service-automation-sre-devops-dbre-lab.md) includes complete executable source, psutil inventory, safe filesystem operations, child process lifecycle and timeout handling, automated tests, incident exercises, runbooks and a 100-point assessment.
 
-**Next** Chapter 083 — Python Scheduling, Background Jobs and Reliable Task Automation.
+---
+
+[Previous · 081](081-python-infrastructure-automation-cli-design-operational-workflows.md) · [Part 9 directory](../README.md#part-9) · [Next · 083](083-python-scheduling-background-jobs-reliable-task-automation.md)

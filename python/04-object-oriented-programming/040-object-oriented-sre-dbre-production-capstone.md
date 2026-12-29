@@ -233,4 +233,6 @@ No external dependencies are required. CI should additionally run a supported Py
 
 [Chapter 040 — Offline telemetry analyzer lab](labs/040-object-oriented-sre-dbre-production-capstone-lab.md) provides complete Python source, synthetic fixtures, **46 unit tests**, failure injection, acceptance exercises and runbooks.
 
-**Part 04 complete after tutorial and lab publication. Next: Chapter 041 — Files, Paths and Filesystem Operations**, starting Part 05 — Files, Exceptions, Logging and Configuration.
+---
+
+[Previous · 039](039-context-managers-resource-management-exception-safe-operations.md) · [Part 4 directory](../README.md#part-4) · [Next · 041](../05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.md)

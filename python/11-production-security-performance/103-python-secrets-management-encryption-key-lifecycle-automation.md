@@ -155,4 +155,6 @@ The [full lab](labs/103-secrets-encryption-key-lifecycle-sre-dbre-lab.md) and [o
 
 **Critical distinction:** This lab **does not implement cryptographic encryption/decryption, live KMS/Secrets Manager calls, secret payload access or real key rotation**. Its purpose is to safely practice lifecycle governance and incident decisions. Runtime test execution, CI, live integration and security acceptance remain pending.
 
-**Next** Chapter 104 — Python Security Auditing, Compliance Automation and Policy-as-Code.
+---
+
+[Previous · 102](102-python-identity-authentication-authorization-production-systems.md) · [Part 11 directory](../README.md#part-11) · [Next · 104](104-python-security-auditing-compliance-automation-policy-as-code.md)

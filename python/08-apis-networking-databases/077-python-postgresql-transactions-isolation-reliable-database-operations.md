@@ -163,4 +163,6 @@ Inspect `pg_stat_activity`, `pg_locks`, `pg_stat_database.deadlocks`, `pg_stat_s
 ## 12. Lab
 [Chapter 077 — PostgreSQL Transactions, Isolation and Reliability SRE/DBRE Lab](labs/077-postgresql-transactions-isolation-reliability-sre-dbre-lab.md) contains complete psycopg 3 source, an explicitly gated disposable PostgreSQL test profile, automated integration tests, fault injection, runbooks and a 100-point assessment. PostgreSQL is required for the live integration tests; they are not represented as SQLite-equivalent.
 
-**Next:** Chapter 078 — Python Database Query Performance, Batching and Streaming Results.
+---
+
+[Previous · 076](076-python-database-connectivity-connection-pooling-fundamentals.md) · [Part 8 directory](../README.md#part-8) · [Next · 078](078-python-database-query-performance-batching-streaming-results.md)

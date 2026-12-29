@@ -221,4 +221,6 @@ These are synthetic thresholds, not production alert policy.
 
 [Chapter 053 — Decorators and Instrumentation SRE/DBRE Lab](labs/053-decorators-closures-instrumentation-sre-dbre-lab.md) includes complete Python source, an automated test suite, retry incident simulations, troubleshooting, runbooks and a 100-point assessment.
 
-**Next:** Chapter 054 — Python Context Managers and Resource Lifecycle Management (provisional).
+---
+
+[Previous · 052](052-python-iterators-generators-streaming-data-pipelines.md) · [Part 6 directory](../README.md#part-6) · [Next · 054](054-python-context-managers-resource-lifecycle-management.md)

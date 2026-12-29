@@ -209,4 +209,6 @@ A monitor must reject nonfinite latency, negative counts, duplicate/invalid serv
 
 **Acceptance:** all tests run locally, independent monitor state, immutable snapshots, bounded history, validated thresholds, deterministic output, and no network or destructive actions. Repeat the tests in your environment.
 
-**Next: Chapter 032 — Instance Methods, Class Methods, Static Methods and Object Lifecycle.**
+---
+
+[Previous · 030](../03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.md) · [Part 4 directory](../README.md#part-4) · [Next · 032](032-instance-class-static-methods-object-lifecycle.md)

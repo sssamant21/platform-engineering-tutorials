@@ -145,4 +145,6 @@ All values and thresholds are synthetic. No real database, cluster or broker con
 ## 13. Hands-on lab
 [Chapter 061 — Testing Foundations SRE/DBRE Lab](labs/061-testing-foundations-unittest-pytest-sre-dbre-lab.md) provides complete source, unittest and pytest suites, fixtures, parameterization, mocks, coverage commands, incident simulations and a 100-point assessment.
 
-**Next:** Chapter 062 — Python Mocking, Test Doubles and Dependency Injection.
+---
+
+[Previous · 060](../06-advanced-python-typing-concurrency/060-advanced-python-concurrency-capstone.md) · [Part 7 directory](../README.md#part-7) · [Next · 062](062-python-mocking-test-doubles-dependency-injection.md)

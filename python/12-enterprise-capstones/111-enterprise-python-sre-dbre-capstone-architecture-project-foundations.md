@@ -190,4 +190,6 @@ The [complete lab](labs/111-enterprise-python-architecture-project-foundations-s
 
 **Validation boundary:** The Chapter 111 project has no live API, Kafka consumer, database drivers, Kubernetes manifests, OTel exporter or production mutations. Test code is published; integration tests, architecture/security review and production acceptance remain pending.
 
-**Next:** Chapter 112 — Enterprise Python API Services, Contracts and Data Access Integration.
+---
+
+[Previous · 110](../11-production-security-performance/110-python-production-security-performance-reliability-capstone.md) · [Part 12 directory](../README.md#part-12) · [Next · 112](112-enterprise-python-api-services-contracts-data-access-integration.md)

@@ -202,4 +202,6 @@ Add a `--format text` output, explicit telemetry timestamps with freshness check
 ## Part 01 completion
 This capstone concludes **Chapters 001–010 — Python Fundamentals**. Next, Part 02 deepens collection and algorithmic skills.
 
-**Next:** Chapter 011 — Advanced List Operations and Comprehensions.
+---
+
+[Previous · 009](009-user-input-output-formatting.md) · [Part 1 directory](../README.md#part-1) · [Next · 011](../02-data-types-algorithms/011-advanced-list-operations-comprehensions.md)

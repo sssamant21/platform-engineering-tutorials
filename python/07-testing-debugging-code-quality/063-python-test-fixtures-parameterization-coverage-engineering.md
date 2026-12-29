@@ -147,4 +147,6 @@ All thresholds are synthetic, not production SLO recommendations.
 ## 12. Hands-on lab
 [Chapter 063 — Fixtures, Parameterization and Coverage SRE/DBRE Lab](labs/063-fixtures-parameterization-coverage-sre-dbre-lab.md) provides complete Python code, pytest tests, coverage commands, CI workflow, incident simulations and a 100-point assessment.
 
-**Next:** Chapter 064 — Python Property-Based Testing and Hypothesis.
+---
+
+[Previous · 062](062-python-mocking-test-doubles-dependency-injection.md) · [Part 7 directory](../README.md#part-7) · [Next · 064](064-python-property-based-testing-hypothesis.md)

@@ -166,4 +166,6 @@ Complete [Chapter 002 Lab](labs/002-python-development-environment-lab.md) and r
 4. If you chose the lab, the standard-library health check and unit test pass.
 5. If used, Git ignores `.venv` and `.env`.
 
-**Next** · [Variables and basic data types](003-python-syntax-variables-basic-data-types.md).
+---
+
+[Previous · 001](001-introduction-to-python.md) · [Part 1 directory](../README.md#part-1) · [Next · 003](003-python-syntax-variables-basic-data-types.md)

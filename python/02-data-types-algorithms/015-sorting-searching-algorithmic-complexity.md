@@ -146,4 +146,6 @@ For frequent exact lookup, build a dict keyed by validated unique ID. For member
 4. Compare nearest-rank p95 with interpolated p95.
 5. Design a bounded-memory strategy for a million samples.
 
-**Next:** Chapter 016 — Recursion, Iteration and Recursive Data Structures.
+---
+
+[Previous · 014](014-stacks-queues-deques-operational-workflows.md) · [Part 2 directory](../README.md#part-2) · [Next · 016](016-recursion-iteration-recursive-data-structures.md)

@@ -199,4 +199,6 @@ Follow [Chapter 018 — SRE Streaming Log Analyzer Lab](labs/018-sre-streaming-l
 - Automated tests and failure-injection exercises.
 - No external service calls or mutations.
 
-**Next: Chapter 019 — Algorithmic Patterns: Two Pointers, Sliding Windows and Frequency Maps.**
+---
+
+[Previous · 017](017-hashing-lookup-tables-deduplication.md) · [Part 2 directory](../README.md#part-2) · [Next · 019](019-two-pointers-sliding-windows-frequency-maps.md)

@@ -197,4 +197,6 @@ Follow the complete [Chapter 020 — SRE Telemetry Analyzer Capstone Lab](labs/0
 5. What is the distinction between a batch-local simulated alert and a production SLO alert?
 6. How would you incorporate late events without changing prior reports silently?
 
-**Part 02 completed with Chapter 020. Next: Chapter 021 — Functions as Reusable Interfaces: Parameters, Return Values and Contracts.**
+---
+
+[Previous · 019](019-two-pointers-sliding-windows-frequency-maps.md) · [Part 2 directory](../README.md#part-2) · [Next · 021](../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.md)

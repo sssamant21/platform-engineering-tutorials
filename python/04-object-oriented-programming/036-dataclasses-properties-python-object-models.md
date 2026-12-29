@@ -223,4 +223,6 @@ Units, timestamps, freshness, ownership and environment must be explicit in real
 
 [Chapter 036 — Immutable SRE/DBRE Telemetry Object Models Lab](labs/036-immutable-sre-dbre-telemetry-object-models-lab.md) contains full source code, CLI, synthetic fixture, **32 automated tests**, failure injection and operational runbooks.
 
-**Next: Chapter 037 — Magic Methods, Dunder Protocols and Operator Overloading.**
+---
+
+[Previous · 035](035-abstract-base-classes-interfaces-composition-patterns.md) · [Part 4 directory](../README.md#part-4) · [Next · 037](037-magic-methods-dunder-protocols-operator-overloading.md)

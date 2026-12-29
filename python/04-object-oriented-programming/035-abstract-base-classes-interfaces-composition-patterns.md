@@ -170,4 +170,6 @@ Thresholds in this lab are illustrative; production SLOs require workload-specif
 
 [Chapter 035 — Composable SRE/DBRE Health Service Lab](labs/035-composable-sre-dbre-health-service-lab.md) contains complete source, CLI, synthetic fixtures, **32 unit tests**, failure injection and acceptance criteria.
 
-**Next: Chapter 036 — Dataclasses, Properties and Python Object Models.**
+---
+
+[Previous · 034](034-polymorphism-duck-typing-protocol-based-design.md) · [Part 4 directory](../README.md#part-4) · [Next · 036](036-dataclasses-properties-python-object-models.md)

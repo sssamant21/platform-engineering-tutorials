@@ -153,4 +153,6 @@ The [full lab](labs/119-production-readiness-chaos-reliability-acceptance-sre-db
 
 **Validation boundary:** No real CI/CD gates, IAM validation, OTel/Prometheus integrations, cloud API calls, fault injection, live load testing or production writes. Source and tests published; staging validation, CI and production acceptance remain pending.
 
-**Next:** Chapter 120 — Enterprise Python Final SRE/DevOps/DBRE Capstone, Operational Assessment and Curriculum Completion.
+---
+
+[Previous · 118](118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.md) · [Part 12 directory](../README.md#part-12) · [Next · 120](120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.md)

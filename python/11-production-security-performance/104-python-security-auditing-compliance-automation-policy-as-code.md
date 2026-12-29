@@ -155,4 +155,6 @@ The [full lab](labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab
 
 **Validation boundary:** The simulator does not call real cloud APIs, attest compliance, digitally sign evidence or perform remediation. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.
 
-**Next** Chapter 105 — Python Secure Software Supply Chain and Dependency Risk Automation.
+---
+
+[Previous · 103](103-python-secrets-management-encryption-key-lifecycle-automation.md) · [Part 11 directory](../README.md#part-11) · [Next · 105](105-python-secure-software-supply-chain-dependency-risk-automation.md)

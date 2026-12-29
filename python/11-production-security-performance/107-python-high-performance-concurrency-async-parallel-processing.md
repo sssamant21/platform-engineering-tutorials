@@ -140,4 +140,6 @@ The [complete SRE/DBRE lab](labs/107-high-performance-concurrency-async-parallel
 
 **Validation boundary:** No live database/cloud calls, no production load tests and no claims of measured speedups. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.
 
-**Next** Chapter 108 — Python Production Observability, Tracing and Reliability Engineering.
+---
+
+[Previous · 106](106-python-application-performance-profiling-optimization.md) · [Part 11 directory](../README.md#part-11) · [Next · 108](108-python-production-observability-tracing-reliability-engineering.md)

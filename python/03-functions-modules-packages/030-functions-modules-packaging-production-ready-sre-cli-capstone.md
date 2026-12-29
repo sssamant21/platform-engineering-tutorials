@@ -271,4 +271,6 @@ Do not mistake a synthetic `healthy` result for a real service health check.
 
 Passing target: **85/100**, with **all safety-critical checks mandatory**: no real mutations, no secret leakage, blocked execution, strict input validation and clean installation. Local execution evidence is required; publication alone is not a test pass.
 
-**Part 03 completes with this chapter. Next: Chapter 031 — Python Classes, Objects and Encapsulation**, beginning Part 04 — Object-Oriented Programming.
+---
+
+[Previous · 029](029-python-cli-design-argparse-operational-user-experience.md) · [Part 3 directory](../README.md#part-3) · [Next · 031](../04-object-oriented-programming/031-python-classes-objects-encapsulation.md)

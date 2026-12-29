@@ -142,4 +142,6 @@ All readings, thresholds and failures are synthetic. No live datastore access.
 ## 12. Hands-on lab
 [Chapter 059 — Advanced AsyncIO Synchronization SRE/DBRE Lab](labs/059-advanced-asyncio-synchronization-sre-dbre-lab.md) includes complete Python source, automated tests, failure injection, troubleshooting, runbooks and a 100-point assessment.
 
-**Next:** Chapter 060 — Advanced Python Concurrency Capstone (provisional).
+---
+
+[Previous · 058](058-python-asyncio-queues-backpressure-streaming-pipelines.md) · [Part 6 directory](../README.md#part-6) · [Next · 060](060-advanced-python-concurrency-capstone.md)

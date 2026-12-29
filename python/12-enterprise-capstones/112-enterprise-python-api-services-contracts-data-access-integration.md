@@ -140,4 +140,6 @@ The [full lab](labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab
 
 **Security/validation boundary:** No HTTP server, real credentials, JWT verification, actual DB drivers, TLS, production network, durable transaction, real exporter or live writes are included. CI, security review and staging integrations remain pending.
 
-**Next:** Chapter 113 — Enterprise Python Event-Driven Workers, Kafka Integration and Reliable Data Pipelines.
+---
+
+[Previous · 111](111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.md) · [Part 12 directory](../README.md#part-12) · [Next · 113](113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.md)

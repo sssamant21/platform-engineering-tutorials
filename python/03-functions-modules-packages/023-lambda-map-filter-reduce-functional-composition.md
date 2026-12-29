@@ -170,4 +170,6 @@ Complete [Chapter 023 — Functional SRE Telemetry Pipeline Lab](labs/023-functi
 - Produce deterministic, bounded-memory aggregation.
 - Run all lab tests locally before operational use.
 
-**Next: Chapter 024 — Decorators and functools.**
+---
+
+[Previous · 022](022-function-scope-closures-higher-order-functions.md) · [Part 3 directory](../README.md#part-3) · [Next · 024](024-decorators-functools-reusable-operational-instrumentation.md)

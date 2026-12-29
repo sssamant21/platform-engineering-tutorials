@@ -127,4 +127,6 @@ The [full lab](labs/113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.md) a
 
 **Validation boundary:** The simulator has no real Kafka broker, PostgreSQL transaction, Debezium connector, Kubernetes workload, network, durable DLQ, transactional offset commit or production mutation. Offline tests passed locally. CI, live integration, security review and operational acceptance remain pending.
 
-**Next:** Chapter 114 — Enterprise Python Data Pipeline Orchestration, CDC Reconciliation and Recovery.
+---
+
+[Previous · 112](112-enterprise-python-api-services-contracts-data-access-integration.md) · [Part 12 directory](../README.md#part-12) · [Next · 114](114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.md)

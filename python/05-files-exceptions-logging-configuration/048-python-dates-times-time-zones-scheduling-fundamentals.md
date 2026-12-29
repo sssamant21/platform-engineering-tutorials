@@ -137,4 +137,6 @@ JSON synthetic maintenance request
 
 [Chapter 048 — DST-Safe Maintenance Windows and Scheduling SRE/DBRE Lab](labs/048-dst-safe-maintenance-windows-scheduling-sre-dbre-lab.md) provides complete standard-library Python source, CLI, synthetic fixtures, automated tests, failure injection, runbooks and a 100-point acceptance rubric.
 
-**Next:** Chapter 049 — Python Serialization, Data Validation and Configuration Integration (provisional).
+---
+
+[Previous · 047](047-python-regular-expressions-operational-text-parsing.md) · [Part 5 directory](../README.md#part-5) · [Next · 049](049-python-serialization-data-validation-configuration-integration.md)

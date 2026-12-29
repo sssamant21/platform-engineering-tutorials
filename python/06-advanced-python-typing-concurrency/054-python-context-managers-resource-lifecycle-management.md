@@ -184,4 +184,6 @@ Synthetic thresholds (not production SLOs):
 ## 11. Lab and assessment
 [Chapter 054 — Resource Lifecycle SRE/DBRE Lab](labs/054-context-managers-resource-lifecycle-sre-dbre-lab.md) includes complete source code, synthetic fixtures, automated tests, failure injection, troubleshooting, runbooks and a 100-point assessment.
 
-**Next:** Chapter 055 — Python Threading, Locks and Concurrent I/O (provisional).
+---
+
+[Previous · 053](053-python-decorators-closures-operational-instrumentation.md) · [Part 6 directory](../README.md#part-6) · [Next · 055](055-python-threading-locks-concurrent-io.md)

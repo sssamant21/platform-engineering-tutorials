@@ -161,6 +161,10 @@ No external services, network, cloud credentials, live failure injection, or pro
 
 ## 14. Curriculum completion and validation standards
 
-The Python curriculum covers **120 planned chapters across 12 parts**. Publication completeness requires each chapter's tutorial, lab and README/STATUS index entry. **Operational validation is separate:** actual local test runs, CI, security review, real infrastructure integration, staging load tests, backup/restore drills and incident game days require evidence before a real production-ready claim. A GitHub file count or green synthetic test alone does not prove production safety.
+The Python curriculum covers **120 chapters across 12 parts**. Publication completeness requires each chapter's tutorial, lab and README/STATUS index entry. **Operational validation is separate:** actual local test runs, CI, security review, real infrastructure integration, staging load tests, backup/restore drills and incident game days require evidence before a real production-ready claim. A GitHub file count or green synthetic test alone does not prove production safety.
 
-**Publication status:** Chapter 120 closes the planned chapter sequence. The offline tests passed. Live operational acceptance remains pending.
+**Publication status:** Chapter 120 closes the course. The offline tests passed. Live operational acceptance remains pending.
+
+---
+
+[Previous · 119](119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.md) · [Part 12 directory](../README.md#part-12) · [Complete the community library](community-library/README.md)

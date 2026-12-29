@@ -164,4 +164,6 @@ Avoid using one SQLite connection across arbitrary worker threads. Avoid sharing
 ## 11. Hands-on lab
 [Chapter 055 — Thread-Safe Concurrent Telemetry Lab](labs/055-threading-locks-concurrent-io-sre-dbre-lab.md) provides executable code, tests, timeout simulations, production runbooks and a 100-point assessment.
 
-**Next:** Chapter 056 — Python Multiprocessing and Process Pools (provisional).
+---
+
+[Previous · 054](054-python-context-managers-resource-lifecycle-management.md) · [Part 6 directory](../README.md#part-6) · [Next · 056](056-python-multiprocessing-process-pools.md)

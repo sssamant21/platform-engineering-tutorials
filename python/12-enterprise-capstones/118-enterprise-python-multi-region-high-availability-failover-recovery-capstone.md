@@ -143,4 +143,6 @@ The [complete lab](labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.md) a
 
 **Validation boundary:** No real consensus, distributed locks, cloud services, failover, database promotion, chaos injection or production writes. CI, staging DR drills and operational acceptance remain pending.
 
-**Next:** Chapter 119 — Enterprise Python Production Readiness, Chaos Engineering and Reliability Acceptance Capstone.
+---
+
+[Previous · 117](117-enterprise-python-capacity-planning-performance-finops-capstone.md) · [Part 12 directory](../README.md#part-12) · [Next · 119](119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.md)

@@ -132,4 +132,6 @@ Counting n events by u unique identities takes O(n) expected time and O(u) space
 4. Explain hash collision versus duplicate event identity.
 5. Describe safe Kafka replay and idempotency behavior.
 
-**Next:** Chapter 018 — Iterators, Generators and Lazy Data Processing.
+---
+
+[Previous · 016](016-recursion-iteration-recursive-data-structures.md) · [Part 2 directory](../README.md#part-2) · [Next · 018](018-iterators-generators-lazy-data-processing.md)
