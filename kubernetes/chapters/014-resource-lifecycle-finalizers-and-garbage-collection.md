@@ -102,6 +102,12 @@ kubectl version --client
 ```
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
+# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -111,6 +117,8 @@ Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
 $labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
 kind create cluster --name k8s-admin-ch014 --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Check kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch014-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch014Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch014 @args
@@ -495,6 +503,9 @@ Continue only if the namespace has `training=resource-lifecycle` and this entire
 
 ```powershell
 Invoke-Ch014Kubectl delete namespace ch014 --timeout=180s
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch014-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch014 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

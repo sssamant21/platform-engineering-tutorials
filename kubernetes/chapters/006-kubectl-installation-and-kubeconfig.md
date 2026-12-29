@@ -146,6 +146,12 @@ Use a private, nonsynchronized parent directory outside any repository. Keep all
 ### Step A1 — Create a disposable cluster
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
+# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -155,6 +161,8 @@ $labConfig = Join-Path $folder.FullName 'kind-ch006.kubeconfig'
 $labContext = 'kind-k8s-admin-ch006'
 kind create cluster --name k8s-admin-ch006 --kubeconfig $labConfig --wait 120s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect creation errors before continuing' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch006-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch006Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab file' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch006 @args
@@ -436,6 +444,9 @@ Invoke-Ch006Kubectl get nodes
 Continue only for the disposable cluster you created. Deletion removes every workload on it. If you skipped the merge exercise, the second file will be absent.
 
 ```powershell
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch006-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch006 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)

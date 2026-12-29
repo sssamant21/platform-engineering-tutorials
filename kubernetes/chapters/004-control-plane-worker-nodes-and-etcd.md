@@ -122,6 +122,12 @@ This is a disposable local exercise. Do not reuse an EKS, AKS, GKE, staging, or 
 Start in a writable parent directory. The commands create a fresh lab folder. If the cluster or folder already exists, inspect it before starting a new run.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
+# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -143,6 +149,8 @@ nodes:
 ```powershell
 kind create cluster --name k8s-admin-ch004 --config .\kind-ch004.yaml --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect cluster creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch004-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 function Invoke-Ch004Kubectl {
     if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch004 @args
@@ -420,6 +428,9 @@ Deletion permanently removes both node containers and all local workloads in thi
 
 ```powershell
 Assert-Ch004Engine
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch004-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch004 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect remaining kind containers' }
 $remaining = @(kind get clusters)

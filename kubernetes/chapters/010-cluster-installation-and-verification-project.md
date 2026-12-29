@@ -64,6 +64,12 @@ kubectl version --client
 Use a local Docker engine and a fresh private directory outside Git. Keep this PowerShell session open. Stop on unexpected errors. Record the kind node image and application image IDs because mutable tags can change between runs. For exact repetition, use approved image digests.
 
 ```powershell
+# Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
+$env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
+docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
+# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -105,6 +111,8 @@ nodes:
 ```powershell
 kind create cluster --name k8s-admin-ch010 --config .\kind-ch010.yaml --kubeconfig $labConfig --wait 180s
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+$originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch010-control-plane
+if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 kubectl --kubeconfig $labConfig config current-context
 Assert-Ch010Cluster
 Invoke-Ch010Kubectl wait --for=condition=Ready nodes --all --timeout=180s
@@ -575,6 +583,9 @@ Save the evidence outside the cluster. Confirm the target contains only your dis
 ```powershell
 Assert-Ch010Cluster
 Invoke-Ch010Kubectl delete namespace ch010 --timeout=180s
+if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
+$currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch010-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch010 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
 $remaining = @(kind get clusters)
