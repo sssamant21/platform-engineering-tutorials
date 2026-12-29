@@ -45,11 +45,11 @@ PowerShell, macOS, online resolution, isolated build dependency downloads, regis
 
 ### Object-oriented programming review · Chapters 031–040
 
-Ran 51 Python lesson blocks, including the Chapter 037 examples that import the optional lab module. Checked all ten labs with 332 passing unit tests and 72 command-line runs, including repeated fixtures and invalid inputs. The lending library example matched its expected output and all 16 project tests passed. The ten Python documentation links opened. These results cover CPython 3.12 on Linux.
+The [section register](quality/objects.csv) covers 153 lesson sections, 97 lab sections and two lending library guide sections. Python documentation and typing specifications support the language and library behavior. The lab thresholds, preview sizes, scoring and operational procedures are local design choices.
 
-Chapters 038 and 040 each processed 100,000 synthetic observations with the expected 40,000 healthy, 20,000 warning and 40,000 critical counts and five preview items. Separate checks confirmed a single capped read consumes at most 4,097 decoded characters. This is a functional check of preview and read limits, not a memory benchmark.
+On Linux with CPython 3.12.16, ran all 51 lesson blocks, including the two Chapter 037 imports from the lab. All ten opening outputs matched. All 332 lab tests and 16 library project tests passed. The project output matched the walkthrough. The 100 lab CLI runs included repeated fixtures, missing files, malformed inputs, invalid encodings, preview boundaries and two large runs. These overlap earlier checks. Mypy 2.5.0 with `--check-untyped-defs` passed on 20 lab implementation and CLI files plus `library_demo.py` after correcting 25 findings. This check excludes tests and permits dynamic types.
 
-The original Chapter 040 lab contained 41 tests and one failed because its expected cleanup order omitted the failure event. The revised suite checks the entire sequence and includes five new tests covering sink failures, snapshot isolation, preview bounds, repeated JSON fields and custom adapters. The library project is single-user and in memory. Windows and macOS execution, static type checking and real service integration remain unverified.
+Chapters 038 and 040 each processed 100,000 synthetic rows with 40,000 healthy, 20,000 warning and 40,000 critical observations and five preview items. Checked both readers at 4,096, 4,097 and 100,000 decoded characters. These checks verify the read limit and counts without measuring peak memory. Exercised all eight Chapter 040 lab scenarios, including adapter failure, sink failure and cleanup order. The lending library assumes one user and stores data in memory. Windows, macOS, live services and deployment runbooks remain untested.
 
 ### Files, errors and configuration review · Chapters 041–050
 

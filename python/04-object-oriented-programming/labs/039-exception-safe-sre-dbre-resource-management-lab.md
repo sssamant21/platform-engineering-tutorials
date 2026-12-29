@@ -142,7 +142,7 @@ def run_batch(rows, fail_service=None):
         if identity in seen:
             raise ValueError("duplicate work item")
         seen.add(identity)
-    events = []
+    events: list[str] = []
     results = []
     for item in items:
         results.append(run_item(item, events, fail=item.service == fail_service))

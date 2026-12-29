@@ -141,13 +141,15 @@ A `ReportSink` protocol defines `publish(report)`. The engine accepts a sink via
 
 A bounded `IncidentPreview` with defensive copies supports `len()`, iteration, indexing and a sanitized `repr`. Avoid overloading operators without meaningful domain semantics.
 
+The two streaming labs use different preview formats. Chapter 038 calls the field `severity` and accepts 0–20 items. This capstone calls it `status` and accepts 0–10. Both default to five. A limit of zero still counts the whole stream. These limits and alert thresholds are exercise choices.
+
 ### Generator semantics
 
 The JSONL parser yields one validated observation at a time. Pass the same adapter registry to the parser and engine if you add a kind. The CLI caps each read before parsing. It rejects oversized lines, unknown fields, non-finite numbers, wrong units, and malformed JSON. Exceptions surface while consuming the generator. The CLI owns the file with `with`, so errors still close it.
 
 ### Context manager lifecycle
 
-`RunScope` is a class-based context manager. It records open/close and never suppresses exceptions. `ExitStack` owns it and any future resources. The audit scope uses `@contextmanager` and records success/failure. On invalid input the engine never calls the sink. The inner resource closes first, then the audit manager records failure and ends. A sink that raises after writing could leave external effects. ExitStack cannot undo a partial external write.
+`RunScope` is a class-based context manager. It records open/close and never suppresses exceptions. `ExitStack` owns it and any future resources. The audit scope records success on normal completion and failure for subclasses of `Exception`. Its `finally` block records the end even for `KeyboardInterrupt`, which bypasses the failure handler. On invalid input the engine never calls the sink. The inner resource closes first, then the audit manager records failure and ends. A sink that raises after writing could leave external effects. ExitStack cannot undo a partial external write.
 
 ## 2. SRE/DBRE scenarios
 
@@ -229,6 +231,6 @@ No external dependencies are required. CI should additionally run a supported Py
 
 ## 8. Lab
 
-[Chapter 040 — Integrated Object-Oriented Project — A Lending Library Lab](labs/040-object-oriented-sre-dbre-production-capstone-lab.md) provides complete Python source, synthetic fixtures, **46 unit tests**, failure injection, acceptance exercises and runbooks.
+[Chapter 040 — Offline telemetry analyzer lab](labs/040-object-oriented-sre-dbre-production-capstone-lab.md) provides complete Python source, synthetic fixtures, **46 unit tests**, failure injection, acceptance exercises and runbooks.
 
 **Part 04 complete after tutorial and lab publication. Next: Chapter 041 — Files, Paths and Filesystem Operations**, starting Part 05 — Files, Exceptions, Logging and Configuration.

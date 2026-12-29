@@ -141,7 +141,8 @@ class MemorySink:
         return tuple(deepcopy(self._reports))
 
     def publish(self, report):
-        if not isinstance(report, dict) or report.get("schema_version") != 1:
+        version = report.get("schema_version") if isinstance(report, dict) else None
+        if type(version) is not int or version != 1:
             raise ValueError("invalid report")
         self._reports.append(deepcopy(report))
 
@@ -272,8 +273,8 @@ class HealthEngine:
 
     def run(self, observations, events=None):
         events = [] if events is None else events
-        counts = Counter()
-        incidents = []
+        counts: Counter[str] = Counter()
+        incidents: list[dict] = []
         total = 0
         with ExitStack() as stack:
             stack.enter_context(audit_scope(events))
@@ -429,6 +430,11 @@ class CapstoneTests(unittest.TestCase):
     def test_preview_cap(self):
         with self.assertRaises(ValueError): IncidentPreview(range(11))
     def test_sink(self):
+        rejected = MemorySink()
+        for version in (True, 1.0, "1", None):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                rejected.publish({"schema_version": version})
+        self.assertEqual(rejected.reports, ())
         sink=MemorySink()
         HealthEngine(sink=sink).run([self.obs()])
         self.assertEqual(len(sink.reports),1)
@@ -466,6 +472,20 @@ class CapstoneTests(unittest.TestCase):
         self.assertEqual(events, ["audit_start", "scope_open", "scope_close",
                                   "audit_failure", "audit_end"])
         self.assertEqual(RunScope.active, 0)
+
+        class BrokenAdapter(PostgreSQLAdapter):
+            def evaluate(self, observation):
+                raise RuntimeError("adapter unavailable")
+
+        sink = MemorySink()
+        engine = HealthEngine({"postgresql_lag": BrokenAdapter()}, sink)
+        events = []
+        with self.assertRaisesRegex(RuntimeError, "adapter unavailable"):
+            engine.run([self.obs()], events)
+        self.assertEqual(events, ["audit_start", "scope_open", "scope_close",
+                                  "audit_failure", "audit_end"])
+        self.assertEqual(RunScope.active, 0)
+        self.assertEqual(sink.reports, ())
 
     def test_sink_failure_cleanup(self):
         class BrokenSink:
@@ -546,6 +566,8 @@ py -3 -m venv .venv
 ```
 
 Expected sample: `total=5`, `healthy=2`, `warning=1`, `critical=2`. The report contains only approved fields and a bounded incident preview.
+
+The memory sink checks that the schema version is the integer `1` before saving a copy. It relies on the reporting code to validate the other fields. Try calling `MemorySink().publish({"schema_version": True})` directly. It should raise `ValueError` even though `True == 1` in Python.
 
 ## 6. Incident game days
 

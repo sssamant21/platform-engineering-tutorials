@@ -92,6 +92,8 @@ class PostgreSQLCheck(BaseCheck):
 
 The subclass inherits the base constructor unless it overrides it. `super()` delegates to the next implementation in the class's MRO; it is **not always equivalent to calling the direct parent by name**.
 
+If a subclass defines its own `__init__`, Python does not automatically call the base initializer. In a cooperative hierarchy, each participating initializer passes the remaining arguments to `super()`. By the time the chain reaches `object.__init__`, there should be no extra arguments.
+
 ## 3. Method overriding and contracts
 
 An override replaces inherited behavior for instances of the subclass. Preserve input and output contracts, exception behavior, safety guarantees and the base class's documented invariants. Do not make a subclass require unexpected credentials, perform mutations, or change JSON field types.
@@ -111,7 +113,7 @@ class BaseCheck(ABC):
         raise NotImplementedError
 ```
 
-Instantiating an abstract class before implementing required methods raises `TypeError`. An ABC enforces interface presence, not correctness or authorization. Tests must validate behavioral contracts.
+Instantiating an abstract class before implementing required methods raises `TypeError`. Python tracks unresolved abstract names. Replacing an abstract method with a noncallable value can make the class instantiable even though calling the method then fails. Check the signature with a type checker and exercise each override with contract tests. Tests must validate behavioral contracts.
 
 ## 5. `super()` and method resolution order
 

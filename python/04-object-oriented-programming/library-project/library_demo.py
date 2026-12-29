@@ -58,8 +58,8 @@ class Loan:
 
 class Library:
     def __init__(self, books, policy: LoanPolicy):
-        self._books = {}
-        self._loans = {}
+        self._books: dict[str, Book] = {}
+        self._loans: dict[str, Loan] = {}
         self._policy = policy
         for book in books:
             if not isinstance(book, Book):

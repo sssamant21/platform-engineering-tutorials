@@ -107,7 +107,10 @@ def parse_lines(lines):
             raise ValueError(f"line {number}: invalid kind")
         if item["unit"] != UNITS[kind][0]:
             raise ValueError(f"line {number}: invalid unit")
-        value = finite_metric(item["value"])
+        try:
+            value = finite_metric(item["value"])
+        except ValueError as exc:
+            raise ValueError(f"line {number}: invalid metric") from exc
         yield {"service": service, "kind": kind, "unit": item["unit"], "value": value}
 
 
@@ -139,8 +142,8 @@ def take(records, limit):
 def summarize(records, preview_limit=5):
     if isinstance(preview_limit, bool) or not isinstance(preview_limit, int) or not 0 <= preview_limit <= MAX_PREVIEW:
         raise ValueError("preview limit must be in 0..20")
-    counts = Counter()
-    preview = []
+    counts: Counter[str] = Counter()
+    preview: list[dict] = []
     total = 0
     for item in records:
         total += 1
@@ -257,7 +260,10 @@ class PipelineTests(unittest.TestCase):
     def test_infinity(self):
         with self.assertRaises(ValueError): finite_metric(float("inf"))
     def test_bool(self):
-        with self.assertRaises(ValueError): finite_metric(True)
+        with self.assertRaises(ValueError):
+            finite_metric(True)
+        with self.assertRaisesRegex(ValueError, "^line 2: invalid metric$"):
+            process([row(), row(value=True, service="hidden")])
     def test_pg_healthy(self): self.assertEqual(next(classify(parse_lines([row(value=1)])))["severity"],"healthy")
     def test_pg_warning(self): self.assertEqual(next(classify(parse_lines([row(value=30)])))["severity"],"warning")
     def test_pg_critical(self): self.assertEqual(next(classify(parse_lines([row(value=120)])))["severity"],"critical")

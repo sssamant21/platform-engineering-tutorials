@@ -103,6 +103,8 @@ class Monitor:
         self.observations = []
 ```
 
+In the earlier book example, `Book("Atlas")` creates another book even if its title matches. For the ordinary classes here, `__new__` creates the instance and `__init__` must return `None`. Put a fresh list in `__init__` when each instance needs its own history.
+
 ## 3. Encapsulation and properties
 
 Python convention uses `_attribute` for nonpublic implementation details. Double-underscore name mangling reduces accidental subclass collisions; it is **not** a security boundary. Expose safe behavior through methods and read-only `@property` values.

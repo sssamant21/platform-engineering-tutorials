@@ -122,6 +122,8 @@ assert all(handle.closed for handle in handles)
 
 For `AsyncExitStack`, see asynchronous programming chapters; do not mix synchronous and asynchronous resource protocols inadvertently.
 
+If the second `enter_context` fails during entry, leaving the enclosing `with ExitStack()` unwinds the first manager. The second must handle its own partial acquisition. Callbacks added with `stack.callback` cannot suppress exceptions. A registered `__exit__` method can suppress an exception by returning a truthy value. Calling `stack.close()` explicitly unwinds as if no exception were active.
+
 ## 5. Temporary files and atomic publication
 
 For operational reports, write to a temporary file in the destination directory, flush and `fsync` as appropriate, then `os.replace` to atomically replace the destination on a supported local filesystem. Atomic rename does not guarantee durability across power failure or remote filesystems; production deployments must account for filesystem semantics. Do not claim a report is committed before the rename succeeds.

@@ -127,6 +127,8 @@ assert a == b and hash(a) == hash(b)
 
 Do not compare milliseconds with seconds without an explicit conversion policy. Equality compares all three fields. The lab rejects ordering across different kinds or units.
 
+Equal hashable objects must have equal hashes. Unequal objects may share a hash. A class that defines `__eq__` without defining `__hash__` normally becomes unhashable. When both equality methods return `NotImplemented`, `==` falls back to identity. Unsupported ordering such as `<` raises `TypeError` if both sides decline.
+
 ## 4. Operator overloading
 
 For this and the session example, save the lab’s `protocols.py` next to your script.
@@ -144,7 +146,7 @@ assert [item.value for item in series] == [100, 200]
 
 ## 5. Collection protocols
 
-`__len__` returns a nonnegative integer, `__iter__` returns an iterator, and `__getitem__` supports indexing or slicing. A tuple prevents replacement of its entries. A list stored inside a tuple can still change. Store immutable values or make appropriate copies when you need a stable snapshot. Implement `__bool__` only when domain-specific truthiness is unambiguous; otherwise rely on `__len__`.
+`__len__` returns a nonnegative integer, `__iter__` returns an iterator, and `__getitem__` receives the index or a `slice` object. The lab delegates to a tuple, which handles negative indices and slicing. A custom method must implement the operations it promises. A tuple prevents replacement of its entries. A list stored inside a tuple can still change. Store immutable values or make appropriate copies when you need a stable snapshot. Implement `__bool__` only when domain-specific truthiness is unambiguous; otherwise rely on `__len__`.
 
 ## 6. Context manager lifecycle
 

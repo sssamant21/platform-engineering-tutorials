@@ -90,6 +90,8 @@ def collect(reader: MetricReader) -> float:
 
 Static type checkers can verify structural conformance without explicit subclassing. Python does **not** enforce Protocol annotations at runtime. `@runtime_checkable` supports limited presence-based `isinstance` checks but does **not** validate method signatures, return types, exception safety, read-only permissions, or semantic behavior. Explicit input validation and contract tests remain essential.
 
+For example, a reader with `read_metric(self, path)` can pass a runtime presence check for a method named `read_metric`, yet `reader.read_metric()` raises `TypeError`. On Python 3.12 runtime protocol checks use static attribute lookup and freeze the set of required members when the protocol class is created. Use `@runtime_checkable` before trying `isinstance` with a protocol.
+
 ## 3. Dependency injection
 
 Instead of constructing a database client inside a reporter, inject a reader:

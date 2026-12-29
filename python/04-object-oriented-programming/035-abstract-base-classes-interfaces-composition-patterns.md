@@ -79,7 +79,7 @@ class MetricSource(ABC):
         """Return a finite, nonnegative metric."""
 ```
 
-A subclass must implement `read`. The base class can also provide shared concrete methods. This ABC uses explicit inheritance. An ABC can also recognize virtual subclasses through registration or a custom subclass hook. Registration alone does not install methods or enforce the abstract method checks.
+A subclass can remain abstract. To instantiate it, supply a concrete implementation of `read` directly or inherit one. The base class can also provide shared concrete methods. This ABC uses explicit inheritance. An ABC can also recognize virtual subclasses through registration or a custom subclass hook. Registration alone does not install methods or enforce the abstract method checks.
 
 ## 2. Interfaces versus structural protocols
 
@@ -108,6 +108,8 @@ Prefer a `HealthService` that **has a** metric source, policy and sink to a sing
 ```
 
 Each component has one responsibility and can be replaced independently. Constructor injection makes tests deterministic, prevents implicit production connections, and clarifies resource ownership.
+
+The lab checks `isinstance(source, MetricSource)`. A plain object with a matching `read` method alone fails this check. Chapter 034 demonstrates structural typing instead. The library example uses composition to change loan rules without changing how the library stores books.
 
 ## 4. Strategy and adapter patterns
 

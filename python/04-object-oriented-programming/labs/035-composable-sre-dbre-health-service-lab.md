@@ -37,8 +37,8 @@ def metric(value):
 
 
 class MetricSource(ABC):
-    kind = None
-    unit = None
+    kind: str | None = None
+    unit: str | None = None
 
     @abstractmethod
     def read(self) -> float:
@@ -111,7 +111,8 @@ class MemorySink(ReportSink):
         return tuple(deepcopy(self._reports))
 
     def publish(self, report):
-        if not isinstance(report, dict) or report.get("schema_version") != 1:
+        version = report.get("schema_version") if isinstance(report, dict) else None
+        if type(version) is not int or version != 1:
             raise ValueError("invalid report")
         self._reports.append(deepcopy(report))
 
@@ -304,6 +305,11 @@ class HealthTests(unittest.TestCase):
         evaluate_batch([],sink)
         self.assertEqual(len(sink.reports),1)
     def test_sink_invalid(self):
+        rejected = MemorySink()
+        for version in (True, 1.0, "1", None):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                rejected.publish({"schema_version": version})
+        self.assertEqual(rejected.reports, ())
         with self.assertRaises(ValueError): MemorySink().publish({})
     def test_no_partial_publish(self):
         sink = MemorySink()
@@ -355,6 +361,8 @@ py -3 -m venv .venv
 ```
 
 Expected classifications: PostgreSQL warning, Elasticsearch critical, Kafka healthy.
+
+The memory sink checks that the schema version is the integer `1` before saving a copy. It relies on the reporting code to validate the other fields. Try calling `MemorySink().publish({"schema_version": True})` directly. It should raise `ValueError` even though `True == 1` in Python.
 
 ## 6. Failure injection
 

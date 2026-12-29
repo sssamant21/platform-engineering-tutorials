@@ -358,7 +358,7 @@ Expected synthetic classifications: PostgreSQL warning, Elasticsearch critical, 
 1. Remove `read_metric` from a fake: reporter rejects the missing callable.
 2. Return a string from `read_metric`: reporter rejects the value.
 3. Return NaN or infinity: finite validation fails.
-4. Change the unit metadata: review and reject incorrect adapter/policy mapping.
+4. In a scratch copy, change PostgreSQLLagReader.unit to "milliseconds". The reporter checks only for a nonempty unit. Add an assertion that PostgreSQLLagReader(1).unit == "seconds", observe the failure and restore the original unit. Review the thresholds with the unit before accepting any adapter.
 5. Use unknown adapter kind: allowlist blocks it.
 6. Duplicate a `(kind, service)` record: fail closed.
 7. Add unexpected input field: reject schema.

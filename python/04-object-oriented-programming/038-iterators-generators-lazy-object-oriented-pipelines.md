@@ -103,14 +103,14 @@ This iterator is **single-use**. A reusable iterable can create a fresh iterator
 
 ## 3. Generator functions
 
-A function containing `yield` creates a generator object when called; its body runs when advanced. Local variables persist between yields. Generator expressions are concise for simple transforms:
+A regular `def` containing `yield` in its own body creates a generator object when called; its body runs when advanced. Local variables persist between yields. Generator expressions are concise for simple transforms:
 
 ```python
 squared = (x * x for x in range(1000))
 first = next(squared)
 ```
 
-`yield from other_iterable` delegates iteration to another iterable and propagates values. Generator exceptions surface during consumption, not creation.
+`yield from other_iterable` delegates iteration to another iterable and propagates values. Errors in a generator function body appear when it advances. In a generator expression, Python evaluates the leftmost iterable expression and obtains its iterator immediately. For example, `(x for x in None)` raises `TypeError` immediately. End a generator with `return`. An escaping `StopIteration` becomes `RuntimeError`.
 
 ## 4. Lazy composition
 
@@ -135,11 +135,11 @@ Avoid `list(pipeline)` on unbounded sources. For a bounded summary, retain count
 
 Synchronous pull-based iteration naturally advances upstream only when downstream requests another item. It does **not** provide distributed queue backpressure, retries, delivery guarantees or checkpointing. Real Kafka consumers require explicit offset/commit semantics and replay strategy.
 
-File handles should be owned by a `with` block. Generator `close()` triggers generator cleanup, but do not rely on garbage collection timing. If a consumer exits early, close generators that own resources or keep resources scoped to the outer context.
+File handles should be owned by a `with` block. Closing a suspended generator raises `GeneratorExit` at its yield point so active `finally` blocks can run. Closing a generator before its first iteration never enters its body. A loop that breaks early does not automatically call `close()`, but do not rely on garbage collection timing. If a consumer exits early, close generators that own resources or keep resources scoped to the outer context.
 
 ## 6. Validation and security boundaries
 
-A JSON Lines reader must reject malformed JSON, oversized lines, unknown fields, invalid units, negative metrics, NaN/infinity and booleans. Treat incoming records as untrusted. Do not evaluate expressions from input or dynamically import arbitrary handlers. Include line numbers in sanitized errors without echoing secrets.
+The telemetry contract in this lab requires the reader to reject malformed JSON, oversized lines, unknown fields, invalid units, negative metrics, NaN/infinity and booleans. Treat incoming records as untrusted. Do not evaluate expressions from input or dynamically import arbitrary handlers. Include line numbers in sanitized errors without echoing secrets.
 
 ## 7. Architecture
 

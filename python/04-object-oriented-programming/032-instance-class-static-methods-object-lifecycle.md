@@ -72,7 +72,7 @@ Distinguish bound instance methods, class methods, and static methods; use alter
 
 | Method | First argument | Primary purpose | Example |
 |---|---|---|---|
-| Instance method | `self` | Work with one object's state | `probe.sample()` |
+| Instance method | `self` | Work with one object's state | `probe.describe()` |
 | Class method | `cls` | Alternate constructors and polymorphic factories | `Probe.from_mapping(data)` |
 | Static method | None injected | Pure helper logically grouped with class | `Probe.is_valid_name(name)` |
 
@@ -93,7 +93,7 @@ class Probe:
         return isinstance(name, str) and bool(name.strip())
 ```
 
-Instance methods are descriptors: accessing `obj.describe` produces a bound method that supplies `self`. Class methods bind `cls` and preserve subclass construction. Static methods do not automatically receive either object.
+A function stored on the class acts as a descriptor. Reading `obj.describe` produces a bound method that supplies `obj` as `self`. A class method receives the class used for lookup. An inherited factory that calls `cls(...)` constructs the subclass if its constructor accepts those arguments. Hard-coding `Probe(...)` would always construct a Probe. A static method receives no automatic first argument and can still have side effects.
 
 ## 2. Factory methods and validation
 
@@ -197,6 +197,6 @@ The lab's source is an in-memory sequence; it never contacts PostgreSQL, Elastic
 
 ## 9. Hands-on lab
 
-[Chapter 032 — SRE/DBRE Probe Factories and Lifecycle Lab](labs/032-sre-dbre-probe-factories-lifecycle-lab.md) includes a complete offline package, sample data, 32 automated unit tests, exception-injection exercises, troubleshooting and acceptance.
+[Chapter 032 — SRE/DBRE Probe Factories and Lifecycle Lab](labs/032-sre-dbre-probe-factories-lifecycle-lab.md) includes offline Python scripts, sample data, 32 automated unit tests, exception-injection exercises, troubleshooting and acceptance.
 
 **Next: Chapter 033 — Inheritance, Method Overriding and super().**

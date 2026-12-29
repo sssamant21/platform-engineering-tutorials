@@ -24,6 +24,7 @@ ch033/
 
 ```python
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 import sys
 
 
@@ -36,8 +37,8 @@ def finite_nonnegative(value, field):
 
 
 class BaseHealthCheck(ABC):
-    kind = None
-    unit = None
+    kind: str | None = None
+    unit: str | None = None
 
     def __init__(self, service, warning, critical):
         if not isinstance(service, str) or not service.strip() or len(service) > 64:
@@ -112,7 +113,7 @@ class KafkaConsumerLagCheck(BaseHealthCheck):
         return self._severity(value)
 
 
-KINDS = {
+KINDS: dict[str, Callable[..., BaseHealthCheck]] = {
     "postgresql": PostgreSQLLagCheck,
     "elasticsearch": ElasticsearchLatencyCheck,
     "kafka": KafkaConsumerLagCheck,

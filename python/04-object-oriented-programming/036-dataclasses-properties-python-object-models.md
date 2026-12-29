@@ -116,6 +116,8 @@ class Thresholds:
 
 With frozen dataclasses, use `object.__setattr__` only when essential for normalized derived fields during `__post_init__`; do not use it to bypass invariants later.
 
+The generated initializer calls `__post_init__`. If you write your own initializer, call the validation yourself. `dataclasses.replace(before, pages_read=20)` constructs a new instance through its initializer, so the example checks the range again. Try `pages_read=81` for an 80-page book and expect `ValueError`. A `default_factory=list` gives each instance a fresh list.
+
 ## 4. Shallow versus deep immutability
 
 A frozen dataclass prevents ordinary attribute reassignment, but does not recursively freeze nested lists and dictionaries.
@@ -180,7 +182,7 @@ The lab uses immutable value objects for configuration and measurements and a mu
 
 ## 7. Object representation, equality and serialization
 
-`repr` is useful for debugging but must be sanitized. `dataclasses.asdict` recursively copies dataclass fields, which can unintentionally include credentials or large payloads. Prefer an explicit `to_public_dict()` method with an allowlist and a schema version. Equality of dataclasses compares fields by value; do not confuse equality with identity (`is`).
+`repr` is useful for debugging but must be sanitized. `dataclasses.asdict` recursively copies dataclass fields, which can unintentionally include credentials or large payloads. Prefer an explicit `to_public_dict()` method with an allowlist and a schema version. Generated equality compares the fields marked `compare=True` in declaration order and requires identical concrete types. Two different instances can compare equal. Use `is` to check identity.
 
 ## 8. SRE/DBRE use cases
 
