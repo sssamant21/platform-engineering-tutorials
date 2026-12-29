@@ -33,7 +33,7 @@ The simulator emits three synthetic signals (CloudWatch-shaped AWS latency, Azur
 ## Production integration blueprint (not implemented)
 
 - **AWS:** boto3 CloudWatch GetMetricData, CloudWatch Logs Insights, STS identity check, X-Ray/OTel trace links.
-- **Azure:** azure-identity + azure-monitor-query metrics/logs, scoped resource URI, Entra ID/RBAC.
+- **Azure:** azure-identity + azure-monitor-querymetrics for metrics and azure-monitor-query for logs, scoped resource URI, Entra ID/RBAC.
 - **GCP:** google-cloud-monitoring MetricServiceClient, ADC and project allowlist, Cloud Trace/Logging.
 - **OpenTelemetry:** instrument services with stable resource attributes, trace/span IDs and W3C context; use an OTLP collector with bounded buffers and PII redaction.
 - Normalize units and dimensions, track collector completeness, use provider API quotas and bounded retries, and implement multi-window SLO alerts.

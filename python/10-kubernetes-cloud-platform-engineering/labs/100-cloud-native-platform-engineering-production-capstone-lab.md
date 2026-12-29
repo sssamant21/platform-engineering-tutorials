@@ -42,6 +42,8 @@ Validate AWS account, Azure subscription, GCP project and Kubernetes namespace; 
 
 Use synthetic AWS/Azure/GCP request counters. Calculate availability and budget consumption at a 99.9% target; verify stale/future and invalid counters fail closed. Deduplicate repeated signals, correlate by service/time and explicitly retain `causality=not-established`. Design a production OpenTelemetry trace and multi-window burn-rate alert.
 
+Replay a duplicate aggregate. The request count should stay at 30,000. Change its failure count without changing its identity and expect a conflict. Keep each service and environment in its own SLO calculation.
+
 ## Lab 4 — IAM, secrets and compliance
 
 Detect static workload identity, disabled audit, overdue rotation and missing production owner. Discuss AWS IAM roles/Secrets Manager, Azure Entra/Key Vault, GCP IAM/Secret Manager and Kubernetes RBAC/Secrets. Plan a PostgreSQL password rotation with version overlap, consumer verification and rollback; **do not retrieve or rotate credentials**.
@@ -49,6 +51,8 @@ Detect static workload identity, disabled audit, overdue rotation and missing pr
 ## Lab 5 — Capacity and FinOps
 
 Investigate simulated RDS storage headroom at 12%. Build a DBRE checklist for PostgreSQL WAL, connection pools, replication, backups, disk IOPS and latency. Compare with Elasticsearch shard/merge pressure. Reconcile synthetic costs against actual AWS CUR, Azure Cost Management and GCP Billing Export in a future production integration.
+
+The approval check uses current Unix time when no test clock is provided. An approval expiring at the evaluation time is already invalid. The exercise compares normalized names. Only an authenticated identity system can establish who actually approved a change.
 
 ## Lab 6 — Approval, dry-run and idempotency
 

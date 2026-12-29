@@ -30,7 +30,7 @@ python incident_lab.py --dry-run
 
 ## Lab 2 — Normalize CloudWatch, Azure Monitor and GCP Monitoring
 
-Compare provider identity, scope, service, metric, value, timestamp and severity. Reject stale/future/NaN samples and malformed trace IDs. Design live read-only collectors for boto3 CloudWatch GetMetricData, Azure Monitor MetricsQueryClient and Google Cloud Monitoring MetricServiceClient; **the published code does not call these APIs**.
+Compare provider identity, scope, service, metric, value, timestamp and severity. Reject stale/future/NaN samples and malformed trace IDs. Design live read-only collectors for boto3 CloudWatch GetMetricData, Azure Monitor `MetricsClient` from `azure.monitor.querymetrics` and Google Cloud Monitoring MetricServiceClient; **the published code does not call these APIs**.
 
 ## Lab 3 — OpenTelemetry traces and incident correlation
 

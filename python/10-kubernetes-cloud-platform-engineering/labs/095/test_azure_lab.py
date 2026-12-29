@@ -34,8 +34,15 @@ class Tests(unittest.TestCase):
     def test_bad_page_budget(self):
         with self.assertRaises(LabError):pages(FakePager([]).fetch,max_pages=0)
     def test_inventory(self):
+        for args in [(float("nan"),10,5),(1,float("inf"),5),(1,2,False)]:
+            with self.assertRaises(LabError):
+                observation(5,args[0],args[1],max_age=args[2])
         self.assertEqual(inventory(self.s,vms=[{"id":self.r,"state":"Succeeded"}])["total"],1)
     def test_wrong_subscription(self):
+        wrong=self.r.replace(self.s.resource_group,"different-group")
+        with self.assertRaises(LabError):
+            inventory(self.s,vms=[{"id":wrong,"state":"Succeeded"}])
+        self.assertEqual(inventory(self.s,vms=[{"id":self.r.upper(),"state":"Succeeded"}])["total"],1)
         with self.assertRaises(LabError):inventory(self.s,vms=[{"id":"/subscriptions/other/vm","state":"Succeeded"}])
     def test_duplicate(self):
         x={"id":self.r,"state":"Succeeded"}

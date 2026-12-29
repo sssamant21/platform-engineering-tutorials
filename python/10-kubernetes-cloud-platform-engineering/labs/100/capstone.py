@@ -32,7 +32,9 @@ class Resource:
         if type(self.workload_identity) is not bool or type(self.audit_enabled) is not bool:raise PolicyError("flags")
     def key(self):
         self.validate()
-        return self.provider,self.scope,self.uid.lower() if self.provider=="azure" else self.uid
+        if self.provider=="azure":
+            return self.provider,self.scope.casefold(),self.uid.lower()
+        return self.provider,self.scope,self.uid
 @dataclass(frozen=True)
 class Signal:
     provider:str
@@ -45,7 +47,7 @@ class Signal:
         if self.provider not in PROVIDERS or any(not isinstance(x,str) or not x for x in (self.scope,self.service)):raise PolicyError("signal identity")
         if any(type(x) is not int for x in (self.bad_requests,self.total_requests,self.timestamp,now,max_age)):raise PolicyError("signal type")
         if not 0<=self.bad_requests<=self.total_requests or self.total_requests<=0:raise PolicyError("signal counts")
-        if max_age<0 or self.timestamp>now or now-self.timestamp>max_age:raise PolicyError("stale or future")
+        if max_age<0 or self.timestamp<0 or self.timestamp>now or now-self.timestamp>max_age:raise PolicyError("stale or future")
 def paginate(fetch,max_pages=20,max_items=1000):
     if type(max_pages) is not int or type(max_items) is not int or not 1<=max_pages<=100 or not 1<=max_items<=100000:raise PolicyError("budget")
     token=None;seen=set();items=[]
@@ -75,15 +77,20 @@ def inventory(records,complete=True):
         if k in seen:raise PolicyError("duplicate")
         seen[k]=r
     return {"complete":complete,"resources":seen}
+def comparable(record):
+    data=asdict(record)
+    _,data["scope"],data["uid"]=record.key()
+    return data
+
 def drift(old,new):
     a=old["resources"];b=new["resources"];valid=old["complete"] and new["complete"]
     return {"added":len(b.keys()-a.keys()) if old["complete"] else None,"removed":len(a.keys()-b.keys()) if valid else None,
-            "changed":sum(a[k]!=b[k] for k in a.keys()&b.keys()),"removal_status":"verified" if valid else "unknown"}
+            "changed":sum(comparable(a[k])!=comparable(b[k]) for k in a.keys()&b.keys()),"removal_status":"verified" if valid else "unknown"}
 def policies(records):
     findings=[]
     for r in records:
         key="/".join(r.key())
-        if r.environment=="prod" and not (r.owner or "").strip():findings.append((key,"owner-required"))
+        if r.environment.casefold() in ("prod","production") and not (r.owner or "").strip():findings.append((key,"owner-required"))
         if r.storage_free_pct is not None and r.storage_free_pct<15:findings.append((key,"storage-pressure"))
         if r.desired_revision!=r.observed_revision:findings.append((key,"gitops-drift"))
         if not r.workload_identity:findings.append((key,"static-identity-review"))
@@ -93,23 +100,33 @@ def policies(records):
     return [{"resource":k,"policy":p} for k,p in sorted(findings)]
 def slo(signals,now,target=.999):
     if type(target) not in (int,float) or not math.isfinite(target) or not 0<target<1:raise PolicyError("target")
-    for s in signals:s.validate(now)
+    # One aggregate per provider, scope, service and interval end.
+    unique={}
+    for s in signals:
+        s.validate(now)
+        key=(s.provider,s.scope,s.service,s.timestamp)
+        if key in unique and unique[key]!=s:raise PolicyError("conflicting counts")
+        unique[key]=s
+    signals=list(unique.values())
+    if len({s.service for s in signals})>1:raise PolicyError("mixed services")
     total=sum(s.total_requests for s in signals);bad=sum(s.bad_requests for s in signals)
     if total==0:raise PolicyError("missing telemetry")
-    budget=float(total * (1 - Decimal(str(target))))
+    budget=total * (1 - Decimal(str(target)))
     return {"availability":round((total-bad)/total,6),"bad":bad,"total":total,
-            "error_budget_events":round(budget,3),"consumption_ratio":round(bad/budget,3),"breached":bad>budget}
+            "error_budget_events":float(budget),"consumption_ratio":round(float(bad/budget),3),"breached":bad>budget}
 def incidents(signals,now,bucket=300):
     if type(bucket) is not int or bucket<=0:raise PolicyError("bucket")
     groups={}
     for s in signals:
         s.validate(now)
+        if not s.bad_requests:continue
         k=(s.service,s.timestamp//bucket)
         groups.setdefault(k,{})[(s.provider,s.scope,s.bad_requests,s.total_requests,s.timestamp)]=s
     return [{"id":hashlib.sha256(f"{service}|{time}".encode()).hexdigest()[:16],
              "service":service,"bucket":time,"signals":len(v),"providers":sorted({x.provider for x in v.values()}),
              "causality":"not-established"} for (service,time),v in sorted(groups.items())]
 def finops(records):
+    records=inventory(records)["resources"].values()
     return {"synthetic_monthly_usd":round(sum(r.cost_monthly_usd for r in records),2),"not_actual_billing":True}
 @dataclass(frozen=True)
 class Plan:
@@ -123,9 +140,12 @@ class Plan:
         if self.provider not in PROVIDERS or self.action not in SAFE:raise PolicyError("unsafe plan")
         if any(not isinstance(v,str) or not ID.fullmatch(v) for v in (self.scope,self.uid,self.ticket,self.expected_revision)):raise PolicyError("plan identity")
         return hashlib.sha256(json.dumps(asdict(self),sort_keys=True,separators=(",",":")).encode()).hexdigest()
-def gate(plan,approval=None,now=0,dry_run=True):
+def gate(plan,approval=None,now=None,dry_run=True):
+    if now is None:
+        import time
+        now=int(time.time())
     if type(now) is not int or now<0 or type(dry_run) is not bool:raise PolicyError("clock")
-    digest=plan.digest();a=approval or {}
+    digest=plan.digest();a={} if approval is None else approval
     if not isinstance(a,dict):raise PolicyError("approval")
     valid=(a.get("approved") is True and a.get("digest")==digest and a.get("rollback_tested") is True
            and isinstance(a.get("owner"),str) and bool(a["owner"].strip())
@@ -135,14 +155,17 @@ def gate(plan,approval=None,now=0,dry_run=True):
             "dry_run":dry_run,"mutations":0,"network_calls":0}
 def samples():
     return [
-        Resource("aws","123456789012","rds-pg","patient-api","prod","dbre",480,12,"sha256:a1","sha256:a1",True,True,95,90),
-        Resource("azure","sub-stage","/subscriptions/sub-stage/resourceGroups/rg/providers/Microsoft.ContainerService/managedClusters/aks","patient-api","staging","sre",300,35,"sha256:b1","sha256:b2",True,True,30,90),
-        Resource("gcp","gcp-stage","projects/gcp-stage/instances/pg","patient-api","staging","dbre",250,60,"sha256:c1","sha256:c1",True,True,20,90),
-        Resource("kubernetes","staging/ns","deployment/patient-api","patient-api","staging","platform",0,None,"sha256:d1","sha256:d1",False,False,None,None)]
+        Resource("aws","123456789012","rds-pg","catalog-api","prod","dbre",480,12,"rev-a1","rev-a1",True,True,95,90),
+        Resource("azure","sub-stage","/subscriptions/sub-stage/resourceGroups/rg/providers/Microsoft.ContainerService/managedClusters/aks","catalog-api","staging","sre",300,35,"rev-b1","rev-b2",True,True,30,90),
+        Resource("gcp","gcp-stage","projects/gcp-stage/instances/pg","catalog-api","staging","dbre",250,60,"rev-c1","rev-c1",True,True,20,90),
+        Resource("kubernetes","staging/ns","deployment/catalog-api","catalog-api","staging","platform",0,None,"rev-d1","rev-d1",False,False,None,None)]
 def demo(partial=False):
     records=paginate(FakePager(samples(),1).fetch)
-    signals=[Signal("aws","123456789012","patient-api",20,10000,1000),Signal("azure","sub-stage","patient-api",5,10000,1000),Signal("gcp","gcp-stage","patient-api",1,10000,1000)]
-    plan=Plan("aws","123456789012","rds-pg","review-capacity","INC-100","sha256:a1")
+    # Separate from the mixed inventory, these are three disjoint test feeds.
+    signals=[Signal("aws","lab-a","catalog-api-lab",20,10000,1000),
+             Signal("azure","lab-b","catalog-api-lab",5,10000,1000),
+             Signal("gcp","lab-c","catalog-api-lab",1,10000,1000)]
+    plan=Plan("aws","123456789012","rds-pg","review-capacity","INC-100","rev-a1")
     return {"mode":"offline","resources":len(records),"drift":drift(inventory(records),inventory(records[:-1],complete=not partial)),
             "findings":policies(records),"slo":slo(signals,1100),"incidents":incidents(signals,1100),
             "cost":finops(records),"change":gate(plan),"mutations":0,"network_calls":0,"secret_values_accessed":0}

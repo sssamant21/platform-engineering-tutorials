@@ -33,6 +33,8 @@ Compare ADC, attached service accounts and Workload Identity Federation for GKE.
 
 Paginate fake resource responses, reject malformed pages and duplicate IDs, enforce budgets. Optionally run approved staging read-only Compute and GKE SDK inventory; see project README. Design a Cloud SQL Admin API collector as an extension; no live Cloud SQL API calls are implemented.
 
+The adapter reads one zone. A GKE response with `missing_zones` stops the scan. A missing location cannot establish that its clusters are absent.
+
 ## Lab 4 — Cloud Monitoring and capacity
 
 Validate synthetic metric timestamps and values, simulate CPU pressure and storage headroom, and design Cloud Monitoring time-series queries for Compute CPU, GKE nodes and Cloud SQL storage/CPU. Missing data is unknown, not zero.

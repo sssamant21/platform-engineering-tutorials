@@ -10,7 +10,7 @@ Publish a new draft to a simulated two-version catalog. If the draft lacks a tit
 from copy import deepcopy
 
 def publish(active, draft):
-    if not draft.get("title", "").strip():
+    if not isinstance(draft.get("title"), str) or not draft["title"].strip():
         return active
     return deepcopy(draft)
 
@@ -63,11 +63,11 @@ The accompanying **offline lab** evaluates synthetic deployments and canary metr
 
 The official `kubernetes` Python package exposes `AppsV1Api`, `CoreV1Api`, `Watch` and `config`. Use explicit kubeconfig context in development and projected service-account identity in-cluster. List/get Deployments and Pods to inspect rollout state. For writes, use a GitOps source-of-truth workflow rather than patching live Deployment specs outside Git. Direct writes can be overwritten by GitOps reconciliation.
 
-Readiness must compare `metadata.generation` with `status.observed_generation`, desired replicas with updated and available replicas, and image digest with desired Git revision. Also inspect conditions, events, image pulls, scheduling, PVCs and app-level SLOs. A Deployment showing available replicas does not guarantee application health.
+Readiness must compare `metadata.generation` with `status.observed_generation`, desired replicas with updated and available replicas, the running image digest with the intended image digest, and the deployed Git revision with the intended commit. Also inspect conditions, events, image pulls, scheduling, PVCs and app-level SLOs. A Deployment showing available replicas does not guarantee application health.
 
 ## 2. GitOps architecture: Argo CD and Flux
 
-**Argo CD:** Application/ApplicationSet reconciles Git or Helm desired state, detects drift, and exposes sync and health status. Sync windows, RBAC, Projects, sync waves and hooks constrain change rollout. Avoid unreviewed automated prune/self-heal for stateful resources.
+**Argo CD:** An ApplicationSet generates Applications. The application controller compares rendered desired state with live objects and reports sync and health separately. Automatic correction of live drift depends on the sync policy and self-heal settings. Sync windows, RBAC, Projects, sync waves and hooks constrain change rollout. Avoid unreviewed automated prune/self-heal for stateful resources.
 
 **Flux:** source-controller fetches Git/OCI/Helm sources; kustomize-controller and helm-controller reconcile desired state. Suspend/resume, dependency ordering and health checks support maintenance and recovery.
 
@@ -78,6 +78,8 @@ Git remains authoritative. A rollback is normally a **reviewed Git revert or pro
 A release plan should bind environment, namespace, service, image by `sha256` digest, replica count, Git revision, expected current revision, approval identity, expiration and rollback reference. Canonical JSON plus SHA-256 provides an idempotency fingerprint; the fingerprint itself is **not** authentication. Require branch protections, signed/verified provenance where applicable, and independently authorized changes.
 
 The lab rejects mutable image tags, invalid namespace/service names and malformed release revisions. It produces only advisory proposals.
+
+A Git revision can match while a rollout is still progressing. The lab models sync using only the release revision and image. A real GitOps comparison also checks rendered manifests. The simulator stores just the digest. A Pod image reference needs the repository too, for example `registry.example.invalid/catalog@sha256:<64 hex digits>`. The canary uses nearest-rank p95 across individual observations. Never average per-Pod percentiles.
 
 ## 4. Progressive delivery
 
@@ -134,4 +136,4 @@ The [executable lab](labs/093-kubernetes-gitops-release-sre-dbre-lab.md) include
 
 The implementation does **not** call the Kubernetes Python SDK, Argo CD, Flux or a Git provider: those integrations are taught conceptually and are production extension exercises. Offline simulation is not a production-ready deployment controller.
 
-**Next proposed:** Chapter 094 — Python AWS Infrastructure and Cloud Operations Automation.
+**Next** Chapter 094 — Python AWS Infrastructure and Cloud Operations Automation.

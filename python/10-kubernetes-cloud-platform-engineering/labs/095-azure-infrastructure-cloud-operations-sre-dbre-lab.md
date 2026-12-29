@@ -36,6 +36,8 @@ Compare `AzureCliCredential`, `ManagedIdentityCredential` and `DefaultAzureCrede
 
 Exercise synthetic paginated ARM responses with item/page budgets. Reject cross-subscription resources, duplicate IDs and missing state. Optionally execute read-only VM and AKS SDK listing using an explicitly approved staging subscription and resource group (see project README). Design PostgreSQL Flexible Server collection as an extension; the live adapter does not implement it.
 
+For a negative test, keep the same subscription and change the resource group segment in a VM ID. Expect `LabError`. A case-only change to the group still belongs to the approved scope.
+
 ## Lab 4 — Azure Monitor and capacity
 
 Validate synthetic metric freshness and numeric integrity. Simulate CPU pressure and low free-storage headroom. Design Azure Monitor queries for VM CPU/disk metrics, AKS node health and PostgreSQL connections/storage/latency. Correlate infrastructure with application SLOs and DBRE evidence. Missing metrics mean unknown, never zero.

@@ -44,11 +44,13 @@ Inspect the `Release` and `Observed` models. Reject mutable image tags, invalid 
 
 ## Lab 3 — GitOps reconciliation
 
-Use `reconcile_git` to detect synced versus out-of-sync state. Explain how Argo CD Applications and Flux Kustomizations/HelmReleases converge desired Git state, and why direct emergency Deployment edits may be reverted by the controller. Design a reviewed Git revert to a known-good immutable image digest.
+Set the observed total replica count to three while two are desired. With matching image and revision, expect `synced` and `progressing` together. Use `reconcile_git` to detect synced versus out-of-sync state. Explain how Argo CD Applications and Flux Kustomizations/HelmReleases converge desired Git state, and why direct emergency Deployment edits may be reverted by the controller. Design a reviewed Git revert to a known-good immutable image digest.
 
 ## Lab 4 — Progressive delivery and SLOs
 
 The simulator requires at least 100 request samples, error rate no greater than 1%, and latency p95 no greater than 500 ms. These are **illustrative** thresholds, not production SLO defaults. Test error spikes, high latency, missing telemetry and low traffic. Discuss comparison with a baseline, time windows, error-budget burn and statistical confidence.
+
+The fixture assumes its samples belong to the desired revision and are fresh. The sample decision holds on drift or incomplete rollout, even with failing metrics. In a real incident, pause promotion and assess the current release before authorizing a rollback.
 
 ## Lab 5 — Approval gates, dry-run and rollback
 

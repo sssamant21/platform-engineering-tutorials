@@ -12,7 +12,7 @@ class Scope:
     subscription:str
     resource_group:str
     def validate(self):
-        if not SUB.fullmatch(self.subscription) or not NAME.fullmatch(self.resource_group):
+        if not SUB.fullmatch(self.subscription) or not NAME.fullmatch(self.resource_group) or self.resource_group.endswith("."):
             raise LabError("invalid subscription/resource group")
 
 def pages(fetch,*,max_pages=20,max_items=1000):
@@ -30,15 +30,22 @@ def pages(fetch,*,max_pages=20,max_items=1000):
         seen.add(nxt);token=nxt
     raise LabError("page budget exceeded")
 
+def in_group(scope,resource_id):
+    if not isinstance(resource_id,str):return False
+    prefix=f"/subscriptions/{scope.subscription}/resourceGroups/{scope.resource_group}/providers/"
+    if not resource_id.lower().startswith(prefix.lower()):return False
+    parts=resource_id[len(prefix):].split("/")
+    return len(parts)>=3 and all(p not in ("",".","..") for p in parts)
+
 def inventory(scope,*,vms=(),aks=(),postgres=(),max_items=1000):
     scope.validate()
-    if not 1<=max_items<=100000:raise LabError("invalid inventory budget")
+    if type(max_items) is not int or not 1<=max_items<=100000:raise LabError("invalid inventory budget")
     resources={};seen=set()
     for kind,records in (("vms",vms),("aks",aks),("postgres",postgres)):
         resources[kind]=[]
         for item in records:
-            if not isinstance(item,dict) or not isinstance(item.get("id"),str) or not item["id"].startswith("/subscriptions/"+scope.subscription+"/"):
-                raise LabError("resource ID outside approved subscription")
+            if not isinstance(item,dict) or not in_group(scope,item.get("id")):
+                raise LabError("resource ID outside approved resource group")
             if not isinstance(item.get("state"),str) or not item["state"]:
                 raise LabError("missing provisioning state")
             key=(kind,item["id"].lower())
@@ -51,7 +58,8 @@ def inventory(scope,*,vms=(),aks=(),postgres=(),max_items=1000):
 def observation(value,ts,now,*,max_age=300):
     if type(value) not in (int,float) or not math.isfinite(value) or value<0:
         raise LabError("invalid metric value")
-    if type(ts) not in (int,float) or not math.isfinite(ts) or ts>now or now-ts>max_age:
+    if (any(type(x) not in (int,float) or not 0<=x<1e12 for x in (ts,now,max_age))
+            or ts>now or now-ts>max_age):
         raise LabError("missing/stale/future metric")
     return {"value":value,"age_seconds":now-ts,"fresh":True}
 
@@ -75,16 +83,15 @@ class Plan:
     incident:str
     def digest(self):
         self.scope.validate()
-        prefix=f"/subscriptions/{self.scope.subscription}/resourceGroups/{self.scope.resource_group}/"
-        if not self.resource_id.lower().startswith(prefix.lower()) or self.action!="review-capacity" or not self.incident:
+        if not in_group(self.scope,self.resource_id) or self.action!="review-capacity" or not self.incident:
             raise LabError("invalid scope/action/incident")
         return hashlib.sha256(json.dumps(asdict(self),sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
 def gate(plan,approval=None,*,dry_run=True):
-    digest=plan.digest();a=approval or {}
+    digest=plan.digest();a=approval if isinstance(approval,dict) else {}
     approved=(a.get("approved") is True and a.get("digest")==digest
               and a.get("rollback_tested") is True and isinstance(a.get("owner"),str)
-              and bool(a.get("owner")))
+              and bool(a["owner"].strip()))
     return {"plan_digest":digest,"approved":approved,"action":"advisory-only" if approved else "hold",
             "dry_run":dry_run,"network_calls":0,"mutations":0}
 

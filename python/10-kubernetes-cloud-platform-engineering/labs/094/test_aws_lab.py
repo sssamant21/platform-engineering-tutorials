@@ -45,6 +45,9 @@ class Tests(unittest.TestCase):
         with self.assertRaises(LabError):inventory(self.scope,[{"id":"i-1","status":"running"}],[],[],max_resources=0)
     def test_metric_fresh(self):self.assertTrue(metric(20,950,1000)["fresh"])
     def test_metric_stale(self):
+        for args in [(float("nan"),10,5),(1,float("inf"),5),(1,2,False)]:
+            with self.assertRaises(LabError):
+                metric(5,args[0],args[1],max_age=args[2])
         with self.assertRaises(LabError):metric(20,600,1000)
     def test_metric_future(self):
         with self.assertRaises(LabError):metric(20,1001,1000)

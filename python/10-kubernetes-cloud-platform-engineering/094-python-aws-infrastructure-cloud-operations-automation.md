@@ -79,11 +79,15 @@ In a botocore `Config` object, `total_max_attempts=3` allows the initial request
 
 All collectors should enforce account, region, page and record budgets; detect malformed responses and duplicate identifiers. Pagination consistency is not a transactional snapshot.
 
+The live exercise checks an account number before inventory. Confirm the expected role separately. Its read calls need `ec2:DescribeInstances`, `eks:ListClusters`, `eks:DescribeCluster` and `rds:DescribeDBInstances`. EKS listing returns names, so each name costs a separate describe call for status. The item limit stops an oversized scan with an error. The offline page limit does not apply to SDK iterators. Restrict output access because the ARN and resource IDs identify infrastructure.
+
 ## 3. Monitoring and CloudWatch
 
 CloudWatch `get_metric_data` retrieves metric time series. EC2 CPUUtilization, RDS CPUUtilization, FreeStorageSpace, DatabaseConnections, ReadLatency and WriteLatency can help diagnose incidents. Check dimensions, unit, statistic, period, timestamp freshness, datapoint count and missing-data policy. EKS control-plane metrics and container/node metrics require appropriate add-ons and telemetry setup.
 
 Use Prometheus/OpenTelemetry for app-level latency, errors and SLOs. Do not treat absent CloudWatch data as zero utilization or a healthy service. Correlate CloudWatch with Kubernetes events, PostgreSQL replication/locks, MongoDB WiredTiger, Elasticsearch disk IOPS, and Kafka lag.
+
+RDS FreeStorageSpace is in bytes. Divide by 1,000,000,000 for the exercise’s decimal GB or by 1,073,741,824 for GiB and adjust the threshold accordingly. RDS ReadLatency and WriteLatency use seconds per operation. Multiply by 1,000 before comparing with milliseconds.
 
 ## 4. Capacity and FinOps
 
@@ -104,7 +108,7 @@ Default to read-only and dry-run. For high-risk DBRE actions (RDS failover, clus
 ## 7. AWS IAM and STS security
 
 - Use dedicated roles with least-privilege actions and resource conditions where supported.
-- Scope `ec2:Describe*`, `eks:ListClusters`, `eks:DescribeCluster`, `rds:DescribeDBInstances`, `cloudwatch:GetMetricData` and `sts:GetCallerIdentity` as narrowly as AWS permits.
+- Grant `ec2:DescribeInstances`, `eks:ListClusters`, `eks:DescribeCluster` and `rds:DescribeDBInstances` only where needed. Add `cloudwatch:GetMetricData` for the separate metrics exercise. `sts:GetCallerIdentity` requires no explicit allow.
 - Be aware that many Describe/List APIs require `Resource:"*"`; compensate with account/region boundaries, SCPs, permission boundaries and output filtering.
 - Log role ARN and request IDs, never session tokens or secrets.
 - Validate assumed account ID and role ARN before collecting cross-account inventory.
@@ -146,4 +150,4 @@ The [hands-on lab](labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.md)
 
 **Validation boundary:** Source publication and offline tests are distinct from live AWS validation. No cloud account access or production changes are required for the default lab.
 
-**Next proposed:** Chapter 095 — Python Azure Infrastructure and Cloud Operations Automation.
+**Next** Chapter 095 — Python Azure Infrastructure and Cloud Operations Automation.

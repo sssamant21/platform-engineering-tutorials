@@ -10,8 +10,8 @@ class Tests(unittest.TestCase):
                 progressive(self.samples, max_p95_ms=limit)
 
     def setUp(self):
-        self.r=Release("sre-lab","patient-api","sha256:"+"a"*64,2,"git-123")
-        self.o=Observed(3,3,2,2,self.r.image,self.r.revision)
+        self.r=Release("sre-lab","catalog-api","sha256:"+"a"*64,2,"git-123")
+        self.o=Observed(3,3,2,2,self.r.image,self.r.revision,2,2)
         self.samples=[{"requests":100,"errors":0,"latencies_ms":[120]*100}]
         self.approval={"approved":True,"plan_digest":self.r.digest(),"rollback_tested":True,"owner_assigned":True}
     def test_valid(self):self.r.validate()
@@ -26,15 +26,20 @@ class Tests(unittest.TestCase):
     def test_digest(self):self.assertEqual(self.r.digest(),self.r.digest())
     def test_healthy(self):self.assertEqual(rollout(self.r,self.o),"healthy")
     def test_generation(self):
-        self.assertEqual(rollout(self.r,Observed(3,2,2,2,self.r.image,self.r.revision)),"progressing")
+        self.assertEqual(rollout(self.r,Observed(3,2,2,2,self.r.image,self.r.revision,2,2)),"progressing")
     def test_replicas(self):
-        self.assertEqual(rollout(self.r,Observed(3,3,2,1,self.r.image,self.r.revision)),"progressing")
+        self.assertEqual(rollout(self.r,Observed(3,3,2,1,self.r.image,self.r.revision,2,2)),"progressing")
     def test_image_drift(self):
-        self.assertEqual(rollout(self.r,Observed(3,3,2,2,"sha256:"+"b"*64,self.r.revision)),"drift")
+        self.assertEqual(rollout(self.r,Observed(3,3,2,2,"sha256:"+"b"*64,self.r.revision,2,2)),"drift")
     def test_rollout_git_drift(self):
-        self.assertEqual(rollout(self.r,Observed(3,3,2,2,self.r.image,"other")),"drift")
+        surge=Observed(3,3,2,2,self.r.image,self.r.revision,3,2)
+        self.assertEqual(rollout(self.r,surge),"progressing")
+        self.assertEqual(reconcile_git(self.r,surge)["sync"],"synced")
+        failed=[dict(self.samples[0],errors=10)]
+        self.assertEqual(release_plan(self.r,surge,failed,approvals=self.approval)["action"],"hold")
+        self.assertEqual(rollout(self.r,Observed(3,3,2,2,self.r.image,"other",2,2)),"drift")
     def test_invalid_counters(self):
-        with self.assertRaises(ReleaseError):rollout(self.r,Observed(-1,0,0,0,self.r.image,self.r.revision))
+        with self.assertRaises(ReleaseError):rollout(self.r,Observed(-1,0,0,0,self.r.image,self.r.revision,2,2))
     def test_no_telemetry(self):self.assertEqual(progressive([])["reason"],"no-telemetry")
     def test_low_traffic(self):
         self.assertEqual(progressive([{"requests":1,"errors":0,"latencies_ms":[1]}])["decision"],"hold")
@@ -66,7 +71,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(release_plan(self.r,self.o,self.samples,approvals=self.approval)["mutations"],0)
     def test_git_synced(self):self.assertEqual(reconcile_git(self.r,self.o)["sync"],"synced")
     def test_git_drift(self):
-        self.assertEqual(reconcile_git(self.r,Observed(3,3,2,2,self.r.image,"wrong"))["sync"],"out-of-sync")
+        self.assertEqual(reconcile_git(self.r,Observed(3,3,2,2,self.r.image,"wrong",2,2))["sync"],"out-of-sync")
     def test_demo(self):self.assertEqual(demo()["action"],"propose-promotion")
     def test_demo_fail(self):self.assertEqual(demo(True)["action"],"propose-rollback")
     def test_cli(self):

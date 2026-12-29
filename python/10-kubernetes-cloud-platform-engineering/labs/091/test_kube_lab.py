@@ -12,7 +12,7 @@ class Tests(unittest.TestCase):
             pages(lambda **kw: N(items=[], metadata=N(_continue=False)), "demo")
 
     def setUp(self):
-        self.pods=[Pod(Meta("p1"),PodStatus("Running",[Container(True)])),
+        self.pods=[Pod(Meta("p1"),PodStatus("Running",[Container(True)],[N(type="Ready",status="True")])),
                    Pod(Meta("p2"),PodStatus("Pending",[Container(False)]))]
     def test_pages(self):self.assertEqual(len(pages(FakeCore(self.pods).list_namespaced_pod,"sre-lab",limit=1)),2)
     def test_page_count(self):
@@ -47,6 +47,8 @@ class Tests(unittest.TestCase):
     def test_pod_summary(self):self.assertEqual(pod_summary(self.pods)["not_ready"],["p2"])
     def test_pod_phases(self):self.assertEqual(pod_summary(self.pods)["phases"]["Pending"],1)
     def test_missing_containers(self):
+        self.pods[0].status.conditions[0].status="False"
+        self.assertEqual(pod_summary(self.pods)["not_ready"],["p1","p2"])
         self.assertEqual(pod_summary([Pod(Meta("p"),PodStatus("Running",[]))])["not_ready"],["p"])
     def test_duplicate_pod(self):
         with self.assertRaises(LabError):pod_summary([self.pods[0],self.pods[0]])
@@ -54,8 +56,13 @@ class Tests(unittest.TestCase):
         with self.assertRaises(LabError):pod_summary([Pod(Meta(""),PodStatus("Running",[]))])
     def deployment(self,desired=2,updated=2,available=2,observed=3):
         return N(metadata=N(generation=3),spec=N(replicas=desired),
-                 status=N(updated_replicas=updated,available_replicas=available,observed_generation=observed))
-    def test_rollout_healthy(self):self.assertTrue(deployment_health(self.deployment())["healthy"])
+                 status=N(replicas=desired,ready_replicas=available,updated_replicas=updated,available_replicas=available,observed_generation=observed))
+    def test_rollout_healthy(self):
+        obj=self.deployment()
+        self.assertTrue(deployment_health(obj)["healthy"])
+        obj.status.replicas=3
+        self.assertFalse(deployment_health(obj)["healthy"])
+        self.assertFalse(deployment_health(self.deployment(0,0,0))["healthy"])
     def test_rollout_pending(self):self.assertFalse(deployment_health(self.deployment(observed=2))["healthy"])
     def test_rollout_unavailable(self):self.assertFalse(deployment_health(self.deployment(available=1))["healthy"])
     def test_bad_deployment(self):

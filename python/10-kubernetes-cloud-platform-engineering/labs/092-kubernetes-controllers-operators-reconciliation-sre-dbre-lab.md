@@ -39,6 +39,8 @@ All commands are offline. No kubeconfig, Kubernetes Python client or cloud crede
 
 Create an in-memory CR with a valid namespace/name, spec generation and desired health. Evaluate four conditions: absent finalizer, status drift, convergence, and deletionTimestamp with finalizer. Verify that a deleting resource retains its finalizer until an external cleanup process has been verified. The simulator does not add/remove finalizers or patch status.
 
+Once the observed generation matches, a health mismatch calls for investigation. Repeatedly writing the desired health into status would hide the problem. The simulator takes its measured health from the fixture.
+
 ## Lab 3 — Watch, informer and queue
 
 Replay ADDED/MODIFIED/DELETED and BOOKMARK notifications. Queue only namespace/name keys; deduplicate repeated events. Simulate an expired resourceVersion (410): discard watch state and relist current resources. Trigger queue overflow and reconcile budget limits.
@@ -82,7 +84,7 @@ Test holder identity, lease epoch and expiration. Stale leaders must not proceed
 
 **Finalizer blocked:** verify dependent resource cleanup and backup state; never remove another operator's finalizer.
 
-**Split brain:** halt externally visible writes, inspect Lease epoch and fencing, reconcile authoritative state.
+**Split brain:** halt externally visible writes, inspect the Lease holder, renewal time and any external fencing token, reconcile authoritative state.
 
 **Database incident:** inspect replication/quorum, PVCs, disk IOPS, backup and SLOs; require explicit owner approval before changes.
 

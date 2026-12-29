@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass,asdict
 import argparse,hashlib,json,math,re
 class LabError(ValueError):pass
-REGION=re.compile(r"^[a-z]{2}(?:-gov)?-[a-z]+-\d+$")
-ACCOUNT=re.compile(r"^\d{12}$")
+REGION=re.compile(r"^[a-z]{2}(?:-gov)?-[a-z]+-[0-9]+$")
+ACCOUNT=re.compile(r"^[0-9]{12}$")
 
 @dataclass(frozen=True)
 class Scope:
@@ -31,7 +31,7 @@ def paginate(fetch,*,max_pages=20,max_items=1000):
 
 def inventory(scope,ec2,eks,rds,*,max_resources=1000):
     scope.validate()
-    if not 1<=max_resources<=100000:raise LabError("invalid inventory budget")
+    if type(max_resources) is not int or not 1<=max_resources<=100000:raise LabError("invalid inventory budget")
     result={"ec2":[],"eks":[],"rds":[]};ids=set()
     for kind,records in (("ec2",ec2),("eks",eks),("rds",rds)):
         for rec in records:
@@ -47,14 +47,15 @@ def inventory(scope,ec2,eks,rds,*,max_resources=1000):
 def metric(value,timestamp,now,*,max_age=300):
     if type(value) not in (int,float) or not math.isfinite(value) or value<0:
         raise LabError("invalid metric")
-    if type(timestamp) not in (int,float) or timestamp>now or now-timestamp>max_age:
+    if (any(type(x) not in (int,float) or not 0<=x<1e12 for x in (timestamp,now,max_age))
+            or timestamp>now or now-timestamp>max_age):
         raise LabError("stale/future metric")
     return {"value":value,"age_seconds":now-timestamp,"fresh":True}
 
 def capacity(cpu_pct,free_storage_gb,*,cpu_warn=80,storage_warn_gb=20):
-    if any(type(x) not in (int,float) or not math.isfinite(x) for x in (cpu_pct,free_storage_gb)):
+    if any(type(x) not in (int,float) or not math.isfinite(x) for x in (cpu_pct,free_storage_gb,cpu_warn,storage_warn_gb)):
         raise LabError("invalid capacity")
-    if not 0<=cpu_pct<=100 or free_storage_gb<0:raise LabError("invalid capacity range")
+    if not 0<=cpu_pct<=100 or free_storage_gb<0 or not 0<=cpu_warn<=100 or storage_warn_gb<0:raise LabError("invalid capacity range")
     return {"cpu_pressure":cpu_pct>=cpu_warn,"storage_pressure":free_storage_gb<storage_warn_gb}
 
 def cost_proxy(hourly_rate,hours,instances):
@@ -75,8 +76,8 @@ class Change:
         return hashlib.sha256(json.dumps(asdict(self),sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
 def approve(change,approval=None,*,dry_run=True):
-    digest=change.digest();a=approval or {}
-    valid=a.get("approved") is True and a.get("digest")==digest and a.get("rollback_tested") is True and a.get("owner") not in (None,"")
+    digest=change.digest();a=approval if isinstance(approval,dict) else {}
+    valid=a.get("approved") is True and a.get("digest")==digest and a.get("rollback_tested") is True and isinstance(a.get("owner"),str) and bool(a["owner"].strip())
     return {"plan_digest":digest,"approved":valid,"dry_run":dry_run,
             "action":"advisory-only" if valid else "hold","mutations":0,"network_calls":0}
 

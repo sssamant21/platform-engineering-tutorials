@@ -42,6 +42,8 @@ Plan a PostgreSQL production password rotation using a new version, overlapping 
 
 Exercise fake pages, invalid page/item budgets, duplicate records and pagination loops. Explain CloudTrail, Azure Key Vault diagnostic logs, Cloud Audit Logs and Kubernetes audit logs. Never emit secret values or authorization tokens.
 
+The approval check uses current Unix time when no test clock is provided. An approval expiring at the evaluation time is already invalid. The exercise compares normalized names. Only an authenticated identity system can establish who actually approved a change.
+
 ## Lab 6 — Approval and idempotency
 
 Bind provider, scope, resource, action, ticket and expected version to a deterministic SHA-256 plan. Reject destructive actions and invalid scopes. Test independent owner/approver, expiry, digest match and rollback evidence. All plans remain advisory; no secret mutations are implemented.

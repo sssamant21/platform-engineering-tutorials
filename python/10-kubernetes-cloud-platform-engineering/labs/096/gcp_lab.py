@@ -5,7 +5,7 @@ import argparse,hashlib,json,math,re
 
 class LabError(ValueError):pass
 PROJECT=re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
-LOCATION=re.compile(r"^[a-z]+(?:-[a-z]+)+[0-9](?:-[a-z])?$")
+LOCATION=re.compile(r"^[a-z]+(?:-[a-z]+)+[0-9]+(?:-[a-z])?$")
 
 @dataclass(frozen=True)
 class Scope:
@@ -32,7 +32,7 @@ def paginate(fetch,*,max_pages=20,max_items=1000):
 
 def inventory(scope,*,compute=(),gke=(),cloudsql=(),max_items=1000):
     scope.validate()
-    if not 1<=max_items<=100000:raise LabError("invalid inventory budget")
+    if type(max_items) is not int or not 1<=max_items<=100000:raise LabError("invalid inventory budget")
     result={};seen=set()
     for kind,items in (("compute",compute),("gke",gke),("cloudsql",cloudsql)):
         result[kind]=[]
@@ -51,7 +51,8 @@ def inventory(scope,*,compute=(),gke=(),cloudsql=(),max_items=1000):
 def metric(value,observed_at,now,*,max_age=300):
     if type(value) not in (int,float) or not math.isfinite(value) or value<0:
         raise LabError("invalid metric")
-    if type(observed_at) not in (int,float) or not math.isfinite(observed_at) or observed_at>now or now-observed_at>max_age:
+    if (any(type(x) not in (int,float) or not 0<=x<1e12 for x in (observed_at,now,max_age))
+            or observed_at>now or now-observed_at>max_age):
         raise LabError("missing/stale/future metric")
     return {"value":value,"age_seconds":now-observed_at,"fresh":True}
 
@@ -80,9 +81,9 @@ class Plan:
         return hashlib.sha256(json.dumps(asdict(self),sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
 def gate(plan,approval=None,*,dry_run=True):
-    digest=plan.digest();a=approval or {}
+    digest=plan.digest();a=approval if isinstance(approval,dict) else {}
     approved=(a.get("approved") is True and a.get("digest")==digest and
-              a.get("rollback_tested") is True and isinstance(a.get("owner"),str) and bool(a.get("owner")))
+              a.get("rollback_tested") is True and isinstance(a.get("owner"),str) and bool(a["owner"].strip()))
     return {"plan_digest":digest,"approved":approved,"action":"advisory-only" if approved else "hold",
             "dry_run":dry_run,"mutations":0,"network_calls":0}
 

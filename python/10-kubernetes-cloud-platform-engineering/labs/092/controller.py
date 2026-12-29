@@ -2,9 +2,9 @@
 from __future__ import annotations
 from dataclasses import dataclass,field
 from collections import deque
-import argparse,json,re,time
+import argparse,json,re
 
-NAME=re.compile(r"^[a-z][a-z0-9-]{0,39}$")
+NAME=re.compile(r"^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$")
 FINALIZER="sre.example.io/databasecheck-cleanup"
 class ControllerError(Exception):pass
 class Conflict(ControllerError):pass
@@ -28,6 +28,11 @@ class CR:
             raise ControllerError("invalid generation")
         if type(self.desired_healthy) is not bool or type(self.observed_healthy) is not bool:
             raise ControllerError("invalid health")
+        if (type(self.deleting) is not bool or type(self.observed_generation) is not int
+                or not 0<=self.observed_generation<=self.generation
+                or not isinstance(self.finalizers,list)
+                or any(not isinstance(f,str) or not f for f in self.finalizers)):
+            raise ControllerError("invalid deletion or status metadata")
         if type(self.resource_version) is not int or self.resource_version<1:
             raise ControllerError("invalid resourceVersion")
 
@@ -67,7 +72,10 @@ class Lease:
     epoch:int=1
     expires_at:float=1000
     def allows(self,actor,epoch,now):
-        return bool(self.holder==actor and self.epoch==epoch and now<self.expires_at)
+        return (isinstance(actor,str) and bool(actor.strip()) and self.holder==actor
+                and type(self.epoch) is int and type(epoch) is int and self.epoch==epoch>0
+                and all(type(v) in (int,float) and 0<=v<1e12 for v in (now,self.expires_at))
+                and now<self.expires_at)
 
 def plan(obj:CR|None):
     if obj is None:return {"action":"forget","reason":"not-found"}
@@ -77,13 +85,16 @@ def plan(obj:CR|None):
                 "reason":"manual-cleanup-verification-required"}
     if FINALIZER not in obj.finalizers:
         return {"action":"propose-finalizer","reason":"owner-approval-required"}
-    if obj.observed_generation!=obj.generation or obj.observed_healthy!=obj.desired_healthy:
+    if obj.observed_generation!=obj.generation:
         return {"action":"propose-status","reason":"drift-detected",
-                "desiredHealthy":obj.desired_healthy,"observedGeneration":obj.generation}
+                "healthy":obj.observed_healthy,"observedGeneration":obj.generation}
+    if obj.observed_healthy!=obj.desired_healthy:
+        return {"action":"investigate","reason":"health-mismatch"}
     return {"action":"noop","reason":"converged"}
 
 def reconcile(api:FakeAPI,key,*,dry_run=True,lease:Lease|None=None,
               actor="controller-a",epoch=1,now=100):
+    if type(dry_run) is not bool:raise ControllerError("invalid mode")
     if not dry_run and (lease is None or not lease.allows(actor,epoch,now)):
         raise ControllerError("leader fencing rejected")
     obj=api.get(*key)

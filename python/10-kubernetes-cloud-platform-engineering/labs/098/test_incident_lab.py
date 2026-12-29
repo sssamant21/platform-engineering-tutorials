@@ -22,7 +22,12 @@ class Tests(unittest.TestCase):
     def test_provider(self):self.reject(lambda:replace(self.s,provider="bad").validate())
     def test_nan(self):self.reject(lambda:replace(self.s,value=float("nan")).validate())
     def test_negative(self):self.reject(lambda:replace(self.s,value=-1).validate())
-    def test_trace(self):self.reject(lambda:replace(self.s,trace_id="bad").validate())
+    def test_trace(self):
+        for bad in ("bad","0"*32,None):
+            self.reject(lambda:replace(self.s,trace_id=bad).validate())
+        signals=[self.s,replace(self.s,trace_id="b"*32)]
+        self.assertEqual(correlate(signals)[0]["trace_ids"],["a"*32,"b"*32])
+        self.reject(lambda:slo(1.5,2))
     def test_severity(self):self.reject(lambda:replace(self.s,severity="unknown").validate())
     def test_normalize(self):self.assertEqual(len(normalize([vars(self.s)],1100)),1)
     def test_stale(self):self.reject(lambda:normalize([vars(self.s)],1400))

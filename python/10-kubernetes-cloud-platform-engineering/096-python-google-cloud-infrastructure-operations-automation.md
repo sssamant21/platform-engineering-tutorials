@@ -12,7 +12,11 @@ from collections import Counter
 pages = {1: (["Park"], 2), 2: ([], 3), 3: (["Park", "Lake"], None)}
 counts = Counter()
 page = 1
+seen = set()
 while page is not None:
+    if page in seen:
+        raise ValueError("Repeated page")
+    seen.add(page)
     albums, page = pages[page]
     counts.update(albums)
 print(dict(counts))
@@ -91,6 +95,8 @@ Use `ClusterManagerClient.list_clusters(parent="projects/PROJECT/locations/LOCAT
 
 For SRE incidents, correlate GKE control plane, nodes, HPA/VPA, Pod scheduling, CNI, persistent disks, Cloud Monitoring and app-level SLIs. Do not blindly delete nodes or restart stateful workloads.
 
+Use a zone such as `us-central1-a` for this adapter. A regional cluster in `us-central1` requires its own query. The GKE list response carries a cluster collection and can report missing zones. Stop on missing coverage. Compute instance listing uses a pager. The lab rejects a different ADC default project as a local safeguard. Matching project IDs alone cannot verify the principal or permissions.
+
 ## 5. Cloud SQL for PostgreSQL
 
 Use Cloud SQL Admin API `instances.list(project=...)` to inspect PostgreSQL engine, instance state, region, tier, HA, backups, storage and flags. The Python Cloud SQL Connector manages database connectivity; it does not replace the Admin API for infrastructure inventory. Before failover or maintenance, verify backup/PITR, replicas, RPO/RTO, storage headroom and application reconnect behavior.
@@ -98,6 +104,8 @@ Use Cloud SQL Admin API `instances.list(project=...)` to inspect PostgreSQL engi
 ## 6. Cloud Monitoring and SLOs
 
 Use `MetricServiceClient.list_time_series` for resource metric types such as Compute CPU utilization, Cloud SQL CPU/storage and GKE resource metrics where enabled. Specify project, filter, interval, aggregation and view. Reject stale, empty or mismatched time series; missing data means **unknown**, not healthy. For service reliability, correlate request availability, p95/p99 latency, saturation and error-budget burn with infrastructure metrics.
+
+Check the metric descriptor before applying thresholds. For example, a Compute Engine CPU utilization fraction of 0.85 becomes 85 in the lab’s percent inputs. Convert units once at ingestion and retain both the original unit and sample time.
 
 ## 7. Capacity and FinOps
 
@@ -150,4 +158,4 @@ The [complete lab](labs/096-gcp-infrastructure-operations-sre-dbre-lab.md) inclu
 
 **Boundary:** Cloud SQL Admin, Cloud Monitoring and billing live adapters are explained as extension exercises, not implemented. Live GCP write operations are not provided.
 
-**Next proposed:** Chapter 097 — Python Multi-Cloud Infrastructure Inventory and Governance.
+**Next** Chapter 097 — Python Multi-Cloud Infrastructure Inventory and Governance.

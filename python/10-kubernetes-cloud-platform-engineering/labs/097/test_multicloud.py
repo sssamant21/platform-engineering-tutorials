@@ -39,6 +39,10 @@ class Tests(unittest.TestCase):
         with self.assertRaises(GovernanceError):replace(self.items[0],storage_free_pct=101).validate()
     def test_azure_casefold(self):
         a=self.items[1]
+        upper=replace(a,native_id=a.native_id.upper(),scope=a.scope.upper())
+        self.assertEqual(drift(snapshot([a]),snapshot([upper]))["changed"],0)
+        self.assertEqual(fingerprint([a]),fingerprint([upper]))
+        with self.assertRaises(GovernanceError):finops([a,upper])
         self.assertEqual(a.key(),replace(a,native_id=a.native_id.upper()).key())
     def test_aws_case_sensitive(self):
         a=self.items[0]

@@ -93,6 +93,7 @@ spec:
       schema:
         openAPIV3Schema:
           type: object
+          required: [spec]
           properties:
             spec:
               type: object
@@ -132,6 +133,8 @@ A queue should deduplicate by namespace/name, enforce max depth, track retry att
 
 Production leader election typically uses `coordination.k8s.io/v1 Lease` with holder identity, lease duration and renew/acquire deadlines. A lease is **not a perfect distributed fence**: an old leader may still have an in-flight request. Use resourceVersion preconditions, a fencing epoch, or transactional downstream guarantees for externally visible writes. The offline lab simulates a lease owner and monotonically increasing epoch but does not provide distributed coordination.
 
+The example uses a numeric version and epoch only inside the simulator. Treat real resource versions as opaque. The election library manages renewal deadlines. A Lease stores fields such as holder identity, renewal time and duration. A stale leader may still write unless the destination rejects stale requests. Status should report measured health even when the desired state differs.
+
 ## 7. Idempotency, dry-run and safe mutation
 
 - Default to `dry-run`; emit deterministic action plans and no mutations.
@@ -144,7 +147,7 @@ Production leader election typically uses `coordination.k8s.io/v1 Lease` with ho
 
 ## 8. Authentication and RBAC
 
-Run under a dedicated service account with a projected short-lived token and trusted API CA. The controller should have only required verbs on its CRD, plus get/list/watch on specifically needed dependencies and get/update on its own Lease. Do **not** grant cluster-admin.
+Run under a dedicated service account with a projected short-lived token and trusted API CA. The controller should have only required verbs on custom resource instances, plus get/list/watch on specifically needed dependencies and get/update on its own Lease. Do **not** grant cluster-admin.
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -161,10 +164,11 @@ rules:
     verbs: ["get", "patch", "update"]
   - apiGroups: ["coordination.k8s.io"]
     resources: ["leases"]
-    verbs: ["get", "create", "update"]
+    resourceNames: ["databasecheck-controller"]
+    verbs: ["get", "update"]
 ```
 
-Production finalizer addition/removal needs `patch` or `update` on the main CR resource; intentionally absent from this read-oriented example. Bind via namespace-scoped RoleBinding after review. CRD installation itself is cluster-scoped and should be a separate administrator-controlled change.
+Pre-create the `databasecheck-controller` Lease in `sre-lab`. This Role cannot create a missing Lease. A create request cannot be restricted to one object using `resourceNames`. Granting status writes requires the status subresource shown above. Production finalizer addition/removal needs `patch` or `update` on the main CR resource; intentionally absent from this read-oriented example. Bind via namespace-scoped RoleBinding after review. CRD installation itself is cluster-scoped and should be a separate administrator-controlled change.
 
 ## 9. SRE/DBRE incident scenarios
 
@@ -191,7 +195,7 @@ Production finalizer addition/removal needs `patch` or `update` on the main CR r
 
 **Finalizer blocked:** inspect deletionTimestamp, dependent resource ownership and cleanup evidence. Never remove another controller's finalizer.
 
-**Split-brain leaders:** stop external writes, verify Lease ownership/epoch, fence stale workers and reconcile authoritative state.
+**Split-brain leaders:** stop external writes, verify Lease ownership, renewal time and external fencing, fence stale workers and reconcile authoritative state.
 
 **DBRE incident:** inspect quorum, replica lag, disk IOPS, PVC health, backups and SLOs before operator-controlled changes.
 
@@ -203,4 +207,4 @@ The [Chapter 092 lab](labs/092-kubernetes-controllers-operators-reconciliation-s
 
 **Limitations:** Fake leader election, fake resource versions, no live watch, no actual Kubernetes client calls, no authenticated approval and no production writes. Real cluster and CI validation are separate acceptance gates.
 
-**Next proposed:** Chapter 093 — Python Kubernetes Deployment, GitOps and Release Automation.
+**Next** Chapter 093 — Python Kubernetes Deployment, GitOps and Release Automation.

@@ -80,7 +80,7 @@ Use a composite identity of provider, scope and native ID; preserve original res
 
 ## 2. Kubernetes and GitOps reconciliation
 
-Represent desired Git revision and observed workload revision. Argo CD and Flux continuously reconcile declared desired state with Kubernetes. Detect drift, health degradation, failed syncs, unhealthy Pods, readiness failures, insufficient PDBs and rollback constraints. Use immutable image digests, change ownership, promotion gates and staged canaries.
+Represent desired Git revision and observed workload revision. Argo CD can detect differences without automatically applying them. Review automated sync and self-heal settings. Flux Kustomizations reconcile on their configured interval unless suspended. Detect drift, health degradation, failed syncs, unhealthy Pods, readiness failures, insufficient PDBs and rollback constraints. Use immutable image digests, change ownership, promotion gates and staged canaries.
 
 **Do not blindly auto-revert drift:** production emergencies and uncommitted hotfixes require human reconciliation. The offline lab compares two revision strings and raises a finding; it does not connect to Argo CD, Flux or Kubernetes.
 
@@ -89,6 +89,8 @@ Represent desired Git revision and observed workload revision. Argo CD and Flux 
 AWS CloudWatch, Azure Monitor and Google Cloud Monitoring expose different dimensions, time grains and quotas. Normalize metric semantics, validate freshness and preserve source evidence. Use OpenTelemetry traces to correlate dependencies; a shared timestamp or service name is **not proof of causality**.
 
 For request availability, `SLI = (total−bad)/total`. For target `T`, budget events `= total × (1−T)`. A measured-window consumption ratio `= bad/budget`. Production SLO paging should use multi-window burn-rate thresholds and appropriate minimum traffic, not only a single-window consumption ratio. Treat missing data as unknown, not zero or healthy.
+
+For this exercise, use disjoint traffic for one service and one objective. Supply one aggregate per provider, scope, service and interval end. Identical replays count once and contradictory counts are rejected. The three sample feeds have 26 failures in 30,000 requests. At 99.9% that allows 30 failures and consumes about 86.7% of this window’s budget. A positive failure count creates an investigation candidate even when the SLO passes. Real paging needs a separate policy.
 
 ## 4. Incident automation and deduplication
 
@@ -153,8 +155,8 @@ Production integration must add authenticated approvals, scoped write adapters, 
 
 ## 10. Capstone deliverables and acceptance
 
-The [hands-on lab](labs/100-cloud-native-platform-engineering-production-capstone-lab.md) and [executable project](labs/100/README.md) include a deterministic offline multi-cloud inventory, drift, SLO, incident, IAM/secrets and FinOps pipeline, **54 automated tests**, production simulations, runbooks and a 100-point assessment.
+The [hands-on lab](labs/100-cloud-native-platform-engineering-production-capstone-lab.md) and [executable project](labs/100/README.md) include a deterministic offline multi-cloud inventory, drift, SLO, incident, IAM/secrets and FinOps pipeline, **55 automated tests**, production simulations, runbooks and a 100-point assessment.
 
 See the [validation record](../STATUS.md) for local test results and pending integrations.
 
-**Part 10 milestone:** Chapters 091–100 are published. **Next proposed: Chapter 101 — Python Production Security Architecture and Secure Coding.**
+**Next** Chapter 101 — Python Production Security Architecture and Secure Coding.

@@ -56,13 +56,13 @@ Operator / scheduled workload
 
 ## 1. Authentication and Microsoft Entra ID
 
-Azure SDK clients accept `TokenCredential`. In Azure-hosted workloads, prefer **ManagedIdentityCredential** with a user-assigned identity or workload identity federation. On a workstation, use `AzureCliCredential` after `az login` and explicit `az account set --subscription ...`. `DefaultAzureCredential` is convenient but its chain may select an unexpected identity; verify tenant, subscription, principal and role assignment. Do not store client secrets in code, commit token caches, disable TLS or log bearer tokens.
+Azure SDK clients accept `TokenCredential`. In Azure-hosted workloads, select `ManagedIdentityCredential` for a managed identity or `WorkloadIdentityCredential` for a configured federated workload. On a workstation, use `AzureCliCredential` after `az login` and explicit `az account set --subscription ...`. `DefaultAzureCredential` is convenient but its chain may select an unexpected identity; verify tenant, subscription, principal and role assignment. Do not store client secrets in code, commit token caches, disable TLS or log bearer tokens.
 
 **Authorization:** Entra ID authenticates the principal; Azure RBAC grants actions at management-group, subscription, resource-group or resource scope. A Reader role can enumerate many resources, while Monitoring Reader supports metrics; some resource-provider operations have additional requirements. Use least privilege, Privileged Identity Management, Azure Policy and scope restrictions. A managed identity cannot automatically access Kubernetes objects: AKS authentication and Kubernetes RBAC/Azure RBAC are separate checks.
 
 ## 2. Azure SDK packages and clients
 
-Install reviewed/pinned versions of `azure-identity`, `azure-mgmt-compute`, `azure-mgmt-containerservice`, `azure-mgmt-postgresqlflexibleservers==3.0.0`, `azure-monitor-query` and `azure-mgmt-resource`. Examples:
+Install reviewed/pinned versions of `azure-identity`, `azure-mgmt-compute`, `azure-mgmt-containerservice`, `azure-mgmt-postgresqlflexibleservers==3.0.0`, `azure-monitor-querymetrics`, `azure-monitor-query` for logs and `azure-mgmt-resource`. Examples:
 
 ```python
 from azure.identity import AzureCliCredential
@@ -76,7 +76,7 @@ credential = AzureCliCredential()
 compute = ComputeManagementClient(credential, subscription_id)
 aks = ContainerServiceClient(credential, subscription_id)
 postgres = PostgreSQLManagementClient(credential, subscription_id)
-for client in (compute, aks, postgres):
+for client in (compute, aks, postgres, credential):
     client.close()
 ```
 
@@ -92,9 +92,11 @@ SDK import paths and API versions vary; pin and test the chosen releases. The op
 
 Every inventory run must enforce subscription, resource-group, region and item/page/time budgets. SDK pageable iterators may fetch additional pages lazily; limit processing and avoid dumping full resource objects with sensitive configuration.
 
+The lab checks both subscription and resource group in each returned ARM ID, ignoring casing in the prefix. It uses a restricted ASCII subset for resource group names. A successful provisioning operation can leave a VM stopped. Check instance view for power state and a separate application probe for readiness.
+
 ## 4. Azure Monitor and diagnostics
 
-Use Azure Monitor Metrics Query clients (such as `MetricsQueryClient` for a resource URI, subject to installed SDK/API version) to request CPU, memory where available, disk latency/IOPS, AKS node metrics and PostgreSQL CPU/storage/connections. Validate aggregation, unit, time grain, dimension, timestamp freshness, empty series and missing-data policy. Azure Monitor diagnostic settings, Log Analytics and Application Insights provide complementary logs/traces; do not assume metrics are enabled or complete.
+Use `MetricsClient` from `azure.monitor.querymetrics` with the regional metrics endpoint and `query_resources`. Group resource IDs by subscription, region and resource type. Version 2.0.0 of `azure-monitor-query` removed the metrics clients. Keep `LogsQueryClient` for logs. Depending on resource support, request CPU, memory where available, disk latency/IOPS, AKS node metrics and PostgreSQL CPU/storage/connections. Validate aggregation, unit, time grain, dimension, timestamp freshness, empty series and missing-data policy. Azure Monitor diagnostic settings, Log Analytics and Application Insights provide complementary logs/traces; do not assume metrics are enabled or complete.
 
 For DBRE, correlate PostgreSQL connections, locks, replication, storage and latency with VM/AKS node pressure. For Elasticsearch/OpenSearch on Azure VMs, storage SKU, provisioned IOPS/throughput and disk queue depth are critical; CPU-only scaling is insufficient.
 
@@ -149,4 +151,4 @@ The [Chapter 095 hands-on lab](labs/095-azure-infrastructure-cloud-operations-sr
 
 **Scope:** Live PostgreSQL inventory, Azure Monitor queries and Cost Management integration are documented extension exercises, not implemented API calls. No live Azure mutation is included.
 
-**Next proposed:** Chapter 096 — Python Google Cloud Infrastructure and Operations Automation.
+**Next** Chapter 096 — Python Google Cloud Infrastructure and Operations Automation.

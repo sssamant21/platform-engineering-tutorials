@@ -113,9 +113,15 @@ Cloud and Kubernetes checks used SDK interfaces, stubs, fake objects and dry run
 
 ### Kubernetes and cloud concepts · Chapters 091–100
 
-Ran all ten opening examples and matched their expected output. The stock report passed eight tests. The ten optional lab suites passed 387 tests. Ran 17 offline CLI examples including partial inventories, simulated capacity pressure and a failed canary. The checks cover malformed continuation values, empty intermediate pages, incomplete inventory baselines and exact SLO boundaries.
+The [section register](quality/cloud-platform.csv) covers 148 lesson sections, 98 lab sections, 48 standalone README sections and the stock-report project. Its 140 documentation URLs support the underlying APIs and concepts. Thresholds, approval simulations and operational scenarios are course choices. A section entry does not certify every statement or environment.
 
-The Azure example uses azure-mgmt-postgresqlflexibleservers 3.0.0. Constructed and closed the Azure and Google Cloud clients without making service calls. No cluster or cloud inventory was queried. The synthetic approval examples compare normalized labels. Production systems need trusted principal IDs and independent authorization.
+All ten introductory programs matched their expected outputs on Linux with CPython 3.12.16. All 387 lab tests, 17 offline CLI scenarios and eight stock-report tests passed. The stock report distinguished zero stock from a timed-out supplier. Four abbreviated live flags were rejected. Parsed one CRD and three Role examples, checked permissions and required fields, and checked ten workflow templates for YAML, shell syntax and referenced files.
+
+- **091–093** checked Pod readiness gates, replica counts during surge, controller status, Lease scope, Git sync versus health and canary decisions. Kubernetes client list parameters were checked with a mocked response.
+- **094–096** exercised AWS STS, EC2, EKS and RDS through Botocore stubs. Azure VM and AKS list operations and Google Compute and GKE responses used mocked SDK methods. The Azure and Google Cloud client construction examples ran. Verified the separate MetricsClient and LogsQueryClient imports with azure-monitor-querymetrics 1.0.0 and azure-monitor-query 2.0.0. Checked scope mismatch and incomplete coverage.
+- **097–100** checked Azure ID normalization, partial snapshots, trace identifiers, synthetic approval expiry and SLO aggregation. Duplicate counts do not inflate traffic. Contradictory samples and mixed services stop the calculation.
+
+No real cluster admission, GitOps synchronization, provider authentication or authorization, cloud inventory, telemetry ingestion, credential rotation, production changes or hosted CI were exercised. Windows and macOS remain untested.
 
 ### Security, performance and reliability · Chapters 101–110
 

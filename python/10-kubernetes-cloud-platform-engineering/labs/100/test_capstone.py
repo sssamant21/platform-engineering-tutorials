@@ -50,7 +50,12 @@ class Tests(unittest.TestCase):
     def test_signal_stale(self):self.reject(lambda:self.sig.validate(1400))
     def test_signal_future(self):self.reject(lambda:self.sig.validate(999))
     def test_signal_bad(self):self.reject(lambda:replace(self.sig,bad_requests=1001).validate(1100))
-    def test_slo(self):self.assertTrue(slo([self.sig],1100)["breached"])
+    def test_slo(self):
+        self.assertTrue(slo([self.sig],1100)["breached"])
+        self.assertEqual(slo(iter([self.sig,self.sig]),1100)["total"],1000)
+        self.reject(lambda:slo([self.sig,replace(self.sig,bad_requests=0)],1100))
+        self.reject(lambda:slo([self.sig,replace(self.sig,service="other")],1100))
+        self.assertEqual(incidents([replace(self.sig,bad_requests=0)],1100),[])
     def test_slo_missing(self):self.reject(lambda:slo([],1100))
     def test_slo_target(self):self.reject(lambda:slo([self.sig],1100,target=1))
     def test_incident_dedup(self):self.assertEqual(incidents([self.sig,self.sig],1100)[0]["signals"],1)

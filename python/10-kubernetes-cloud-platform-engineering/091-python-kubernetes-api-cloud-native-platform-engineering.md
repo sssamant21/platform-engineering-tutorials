@@ -58,19 +58,19 @@ Operator / automation job
 
 ## 1. Kubernetes Python client
 
-Install `kubernetes` from a reviewed/pinned version compatible with your cluster. The `client.CoreV1Api`, `AppsV1Api`, `AuthorizationV1Api`, `ApisApi`, `CustomObjectsApi`, `Watch` and `config` modules cover core workloads, RBAC, discovery, CRDs and watches. SDK object models change with Kubernetes API versions: test against supported server versions and handle deprecated APIs.
+Install `kubernetes` from a reviewed/pinned version compatible with your cluster. Use `client.CoreV1Api` for Pods and `client.AppsV1Api` for Deployments. `client.AuthorizationV1Api` submits access reviews. `client.RbacAuthorizationV1Api` manages Roles and bindings. `client.ApisApi` supports discovery, `client.CustomObjectsApi` accesses custom resources, and `client.ApiextensionsV1Api` manages their definitions. `watch.Watch` streams changes. SDK object models change with Kubernetes API versions: test against supported server versions and handle deprecated APIs.
 
 Never enable `verify_ssl=False`, log bearer tokens, or embed kubeconfigs in artifacts. Prefer workload identity / projected service-account tokens in-cluster; on developer workstations use a carefully selected kubeconfig context. In EKS, AKS and GKE, cloud identity must map to Kubernetes RBAC or managed authorization. Authentication success does not imply authorization.
 
 ## 2. Discovery and resource lifecycle
 
-API discovery starts at `/api`, `/apis` and group/version resource endpoints. Distinguish namespaced and cluster-scoped resources; avoid assuming CRDs behave like Pods. A declarative object moves through create, reconcile, status update, deletion timestamp and finalizers. Kubernetes controllers are level-triggered reconcilers: an event means "recheck desired and observed state", not "execute this action once".
+API discovery starts at `/api`, `/apis` and group/version resource endpoints. Distinguish namespaced and cluster-scoped resources; avoid assuming CRDs behave like Pods. A controller may reconcile an object and update its status. If deletion starts while finalizers remain, the server sets a deletion timestamp and keeps the object until the finalizers are cleared. Kubernetes controllers are level-triggered reconcilers: an event means "recheck desired and observed state", not "execute this action once".
 
 Use optimistic concurrency (`metadata.resourceVersion`) and server-side apply field managers for writes, with conflict handling and explicit owner-approved change gates. Never blindly remove finalizers or force-delete stateful Pods.
 
 ## 3. Authentication and RBAC
 
-In-cluster code calls `config.load_incluster_config()`; a workstation uses `config.load_kube_config(context=...)` with an explicitly selected context. The lab's optional live adapter uses an explicit kubeconfig context and refuses mutation. Use `SelfSubjectAccessReview` to check a specific verb/resource/namespace, but remember authorization may change between review and actual request. Least-privilege example for a read-only inventory collector:
+In-cluster code calls `config.load_incluster_config()`; a workstation uses `config.load_kube_config(context=...)` with an explicitly selected context. The lab's optional live adapter uses an explicit kubeconfig context and refuses mutation. Use `SelfSubjectAccessReview` to check a specific verb/resource/namespace, but remember authorization may change between review and actual request. The following Role is for a collector that gets, lists and watches Pods, core Events and Deployments. For the runnable Pod inventory, use the smaller list-only Role in the project README.
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -97,6 +97,8 @@ Bind to a dedicated service account through a namespace-scoped RoleBinding after
 
 A watch is not a reliable message queue. Start from a known list resourceVersion; process ADDED/MODIFIED/DELETED/BOOKMARK, honor timeout and reconnect. If the watch reports 410 Gone because its history is unavailable, discard stale state, relist and restart at the new list version. Check the status in streamed ERROR events as well as the HTTP response. Handle network disconnects, duplicate events, out-of-order observations, and `ERROR` events. Do not trigger destructive actions from a single watch event. Production controllers need leader election, bounded work queues, exponential backoff, rate limiting and periodic full reconciliation.
 
+The offline watch consumes simplified dictionaries. For a wire-format event, read the object name and resource version from `object.metadata`, and the status code from `object.code` on errors. The Python client may yield typed objects or raise an API exception. Treat versions as opaque strings. A bookmark advances a checkpoint without changing cached objects. The live adapter only lists Pods and needs just `list` on core Pods. The broader Role above is for additional exercises.
+
 ## 6. Retry policy and rate limiting
 
 Retry transient 429, 500, 502, 503 and 504 responses with capped exponential backoff and jitter, respecting Retry-After and a total deadline. Do not retry 400/401/403/404 or 409 without understanding the operation. Reads are typically safe to retry; writes need idempotency, field ownership, precondition checks and a recovery path for ambiguous outcomes. Set API request timeouts and concurrency limits; avoid overloading control-plane APIs.
@@ -104,6 +106,8 @@ Retry transient 429, 500, 502, 503 and 504 responses with capped exponential bac
 ## 7. Rollout and workload health
 
 For a Deployment, compare `metadata.generation` with `status.observed_generation`, desired replicas with updated/available replicas, and rollout conditions. Pending rollout is not necessarily failure. For Pods, inspect phases, container readiness, restarts, events and scheduling pressure. A Pod being Ready does not guarantee downstream database health or application SLO compliance.
+
+For the lab, healthy means serving at the requested scale. A terminating Pod or a Pod with a failed readiness gate fails this check even when every container is ready. A valid zero-replica Deployment and a surge with extra replicas also fail this conservative check. Inspect controller conditions separately. The sample retry loop has capped delays but omits jitter, server hints and a whole-scan deadline.
 
 ## 8. Production SRE/DBRE cases
 
@@ -138,4 +142,4 @@ For a Deployment, compare `metadata.generation` with `status.observed_generation
 
 The [complete executable lab](labs/091-kubernetes-api-cloud-native-sre-dbre-lab.md) provides standalone Python, fake Kubernetes clients, offline unit tests, optional read-only live inventory adapter, incident drills and a 100-point acceptance rubric. Production use requires independent security review, supported SDK version testing, CI and operator approval.
 
-**Next proposed:** Chapter 092 — Python Kubernetes Controllers, Operators and Reconciliation Automation.
+**Next** Chapter 092 — Python Kubernetes Controllers, Operators and Reconciliation Automation.

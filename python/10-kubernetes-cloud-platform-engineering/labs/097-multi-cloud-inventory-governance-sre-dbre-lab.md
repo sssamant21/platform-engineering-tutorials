@@ -34,6 +34,8 @@ Examine AWS account, Azure subscription and GCP project scope; compare provider-
 
 Create two snapshots and detect added, removed, changed and unchanged resources. Mark a collection incomplete and verify that resource disappearance is **unknown**, not a confirmed deletion. Flag missing production owner, missing cost center and storage free percentage below the illustrative 15% threshold. Design time-bounded exemptions.
 
+Repeat the snapshot with the same Azure ARM ID in uppercase. Expect no drift. A second copy of the same identity in one snapshot is a duplicate and must not double the cost estimate.
+
 ## Lab 4 — Capacity and FinOps
 
 Compute synthetic monthly cost by provider. Explain why this is not actual billing: AWS CUR/Cost Explorer, Azure Cost Management and GCP Billing Export are the authoritative cost data sources. Add a DBRE review checklist for Elasticsearch disk IOPS, PostgreSQL storage and replica lag, and MongoDB WiredTiger cache pressure.

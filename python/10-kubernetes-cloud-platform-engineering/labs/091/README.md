@@ -42,7 +42,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["pods"]
-    verbs: ["get", "list"]
+    verbs: ["list"]
 ```
 
 Do not apply automatically. An administrator must bind a dedicated identity after review.
