@@ -1,5 +1,9 @@
 # Chapter 028 — Hands-on Lab: Layered SRE Configuration and Secrets Hygiene
 
+[Chapter 028](../028-python-project-configuration-environment-variables-secrets-hygiene.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.
+
 **Python 3.10+ | Standard library only | Offline and read-only**
 
 ## Goal
@@ -69,6 +73,15 @@ class Config:
         }
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def parse_bool(value):
     if isinstance(value, bool):
         return value
@@ -83,11 +96,11 @@ def validate(data):
     if not isinstance(data, dict) or set(data) != ALLOWED:
         raise ValueError("configuration has missing or unknown keys")
     env, service, secret = data["environment"], data["service"], data["secret_ref"]
-    if env not in {"dev", "staging", "prod"} or not isinstance(env, str):
+    if not isinstance(env, str) or env not in {"dev", "staging", "prod"}:
         raise ValueError("environment must be dev, staging or prod")
     if not isinstance(service, str) or not service.strip() or len(service) > 64:
         raise ValueError("service must be a nonempty string of at most 64 characters")
-    if not isinstance(secret, str) or not secret.startswith("vault://") or len(secret) < 9:
+    if not isinstance(secret, str) or not secret.startswith("vault://") or not secret[8:].strip():
         raise ValueError("secret_ref must be a nonempty vault reference")
     timeout = data["timeout_seconds"]
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float, str)):
@@ -110,8 +123,8 @@ def load_config(*, file_path=None, environ=None, cli_overrides=None):
     if file_path is not None:
         try:
             raw = Path(file_path).read_text(encoding="utf-8")
-            from_file = json.loads(raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
-        except (OSError, UnicodeError, ValueError) as exc:
+            from_file = json.loads(raw, object_pairs_hook=unique_fields, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
+        except (OSError, UnicodeError, ValueError, RecursionError) as exc:
             raise ValueError("configuration file could not be read or parsed") from exc
         if not isinstance(from_file, dict) or set(from_file) - ALLOWED:
             raise ValueError("configuration file contains unknown fields")
@@ -193,6 +206,13 @@ from cli import main
 
 
 class ConfigTests(unittest.TestCase):
+    def test_duplicate_config_key(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.json"
+            path.write_text('{"dry_run":true,"dry_run":false}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_config(file_path=path)
+
     def test_defaults(self):
         self.assertEqual(load_config().environment, "staging")
     def test_default_dry_run(self):
@@ -311,7 +331,7 @@ Remove-Item Env:SRE_SERVICE
 python -m unittest -v test_config.py
 ```
 
-Expected: sanitized JSON with `secret_ref` shown only as `<redacted>`. The synthetic probe returns `healthy`; it does **not** test a real service. The lab includes **30 unit tests**.
+Expected: sanitized JSON with `secret_ref` shown only as `<redacted>`. The synthetic probe returns `healthy`; it does **not** test a real service. The lab includes **31 unit tests**.
 
 ## 7. Failure injection
 1. `--timeout-seconds -1` — reject invalid range.
@@ -332,7 +352,7 @@ Expected: sanitized JSON with `secret_ref` shown only as `<redacted>`. The synth
 | Tests fail under old Python | Python version below 3.10 | Use Python 3.10+ |
 
 ## 9. Acceptance
-- [ ] All 30 unit tests pass locally.
+- [ ] All 31 unit tests pass locally.
 - [ ] Precedence: defaults < file < environment < CLI.
 - [ ] Unknown fields rejected.
 - [ ] NaN, infinity and invalid booleans rejected.

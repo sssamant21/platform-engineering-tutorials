@@ -41,7 +41,7 @@ def evaluate(records,complete=True):
         if key in seen:raise LabError("duplicate")
         seen.add(key);ref="/".join(key)
         def flag(policy,severity):findings.append({"resource":ref,"policy":policy,"severity":severity})
-        if s.environment=="prod" and not (s.owner or "").strip():flag("missing-owner","high")
+        if s.environment.casefold() in ("prod","production") and not (s.owner or "").strip():flag("missing-owner","high")
         if not s.encryption_at_rest:flag("at-rest-unverified","high")
         if not s.tls_required:flag("tls-required","critical")
         if not s.workload_identity:flag("static-credential-review","medium")
@@ -84,17 +84,20 @@ class RotationPlan:
         for x in (self.scope,self.resource_id,self.expected_version,self.expected_key_version,self.ticket):
             if not isinstance(x,str) or not ID.fullmatch(x):raise LabError("plan")
         return hashlib.sha256(json.dumps(asdict(self),sort_keys=True,separators=(",",":")).encode()).hexdigest()
-def gate(plan,approval=None,now=0,dry_run=True):
+def gate(plan,approval=None,now=None,dry_run=True):
+    if now is None:
+        import time
+        now=int(time.time())
     if type(now) is not int or now<0 or type(dry_run) is not bool:raise LabError("mode")
-    digest=plan.digest();a=approval or {}
+    digest=plan.digest();a={} if approval is None else approval
     if not isinstance(a,dict):raise LabError("approval")
-    valid=(a.get("approved") is True and isinstance(a.get("digest"),str) and hmac.compare_digest(a["digest"],digest)
+    valid=(a.get("approved") is True and isinstance(a.get("digest"),str) and a["digest"].isascii() and hmac.compare_digest(a["digest"],digest)
            and isinstance(a.get("owner"),str) and bool(a["owner"].strip())
-           and isinstance(a.get("approver"),str) and bool(a["approver"].strip()) and a["owner"]!=a["approver"]
+           and isinstance(a.get("approver"),str) and bool(a["approver"].strip()) and a["owner"].strip().casefold()!=a["approver"].strip().casefold()
            and type(a.get("expires_at")) is int and a["expires_at"]>now
            and a.get("rollback_tested") is True and a.get("consumers_verified") is True)
     return {"digest":digest,"approval_valid":valid,"decision":"advisory-only" if valid else "hold",
-            "dry_run":dry_run,"secret_reads":0,"cryptographic_operations":0,"mutations":0,"network_calls":0}
+            "dry_run":dry_run,"secret_reads":0,"kms_operations":0,"mutations":0,"network_calls":0}
 def samples():
     return [
         Secret("aws","123456789012","arn:aws:secretsmanager:us-east-1:123456789012:secret:pg","prod","dbre","kms-v2","v7",105,90,True,True,True,True),
@@ -105,7 +108,7 @@ def demo(partial=False):
     records=paginate(Pager(samples(),1).fetch)
     p=RotationPlan("aws","123456789012",records[0].resource_id,"v7","kms-v2","INC-103")
     return {"mode":"offline-metadata-only","resources":len(records),"policy":evaluate(records,not partial),
-            "plan":gate(p),"secret_reads":0,"cryptographic_operations":0,"mutations":0,"network_calls":0}
+            "plan":gate(p),"secret_reads":0,"kms_operations":0,"mutations":0,"network_calls":0}
 def main(argv=None):
     p=argparse.ArgumentParser(description="Offline secrets/key lifecycle governance")
     p.add_argument("--dry-run",action="store_true");p.add_argument("--partial",action="store_true")

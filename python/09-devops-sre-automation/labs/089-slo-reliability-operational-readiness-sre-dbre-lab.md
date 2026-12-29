@@ -1,28 +1,30 @@
 # Chapter 089 — Reliability Engineering, SLO Automation and Operational Readiness SRE/DBRE Lab
 
+[Return to Chapter 089](../089-python-reliability-engineering-slo-automation-operational-readiness.md) · [Course directory](../../README.md)
+
 **Executable project:** [089/README.md](089/README.md) · [reliability.py](089/reliability.py) · [offline tests](089/test_reliability.py)
 
 ## Mission
 
 Calculate request availability and latency SLIs, error budgets and burn rates; combine SLO health with operational readiness evidence to evaluate whether a release is safe. Use synthetic events and no production mutations.
 
-\`\`\`text
+```text
 synthetic requests -> eligibility and latency classification
  -> short/long window SLI -> error budget + burn
  -> readiness checks (telemetry, rollback, paging, backups, owner, capacity)
  -> release gate decision -> operator-reviewed runbook
-\`\`\`
+```
 
 ## Exercise 1 — Run automated tests
 
-\`\`\`bash
+```bash
 cd python/09-devops-sre-automation/labs/089
 python -m compileall -q reliability.py test_reliability.py
 python -m unittest -v test_reliability.py
 python reliability.py --dry-run
 python reliability.py --failures 0
 python reliability.py --failures 20 --target 0.99
-\`\`\`
+```
 
 The lab uses Python 3.11+ standard library only. No credentials, cluster access, exporter or database are required.
 
@@ -32,11 +34,11 @@ For a 99.9% availability target and 100,000 eligible requests, approximately 100
 
 ## Exercise 3 — Multiwindow burn-rate alerts
 
-\`multiwindow_burn\` evaluates short and long half-open windows and requires minimum traffic in both. Test a burst of failures versus an extended degradation. Explain why production alerting uses multiple window pairs and distinct burn thresholds, and why missing telemetry must not be interpreted as good performance.
+`multiwindow_burn` evaluates short and long half-open windows and requires minimum traffic in both. Test a burst of failures versus an extended degradation. Explain why production alerting uses multiple window pairs and distinct burn thresholds, and why missing telemetry must not be interpreted as good performance.
 
 ## Exercise 4 — Readiness gates
 
-Use \`readiness\` to require fresh telemetry, tested rollback, assigned owner, paging-route test, backup/restore evidence and capacity review. Block a release if an active Sev1 incident exists, fast burn is active, evidence is missing, or sample volume is insufficient. In production, collect checks from authenticated systems; never trust client-provided booleans as change approval.
+Use `readiness` to require fresh telemetry, tested rollback, assigned owner, paging-route test, backup/restore evidence and capacity review. Block a release if an active Sev1 incident exists, fast burn is active, evidence is missing, or sample volume is insufficient. In production, collect checks from authenticated systems; never trust client-provided booleans as change approval.
 
 ## Incident simulations
 
@@ -101,4 +103,4 @@ Use \`readiness\` to require fresh telemetry, tested rollback, assigned owner, p
 
 **Pass target:** ≥90/100, independently executed tests and an operator-reviewed incident/release runbook.
 
-**Validation:** GitHub source and tests are published; committed runtime tests, CI and real telemetry integration have not been executed during publication.
+Local Linux checks passed 34 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

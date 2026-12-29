@@ -1,5 +1,54 @@
 # Chapter 043 — Python Exceptions, Custom Errors and Resilient Failure Handling
 
+## Handle an invalid count
+
+```python
+try:
+    count = int("many")
+except ValueError:
+    print("Enter a whole number")
+```
+
+Expected output is `Enter a whole number`.
+
+Catch the specific conversion error. Add an else branch for success.
+
+## Explain a bad date
+
+Give the reader a record number while keeping the original exception available for debugging.
+
+```python
+from datetime import date
+
+class LoanError(ValueError):
+    pass
+
+def read_due(text, number):
+    try:
+        return date.fromisoformat(text)
+    except ValueError as exc:
+        raise LoanError(f"Check the date in record {number}") from exc
+
+try:
+    print(read_due("2023-02-29", 2))
+except LoanError as error:
+    print(error)
+```
+
+Expected output
+
+```text
+Check the date in record 2
+```
+
+The inner function adds context. Its caller decides how to display the error. Change 2023 to 2024 and the date prints successfully.
+
+[Python reference · exceptions](https://docs.python.org/3.12/library/exceptions.html) · [Loan report project](loan-report/README.md)
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/044-python-logging-structured-logs-operational-observability.md)
+
+## Optional engineering extension
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 4–5 hours**
 
 ## Learning objectives
@@ -28,15 +77,24 @@ An explicit hierarchy supports stable classification and actionable runbooks. Pr
 
 ## 2. try, except, else, finally
 
-`except` handles selected failures; `else` executes only when no exception was raised; `finally` executes on normal and exceptional exits. Prefer `with` for resource ownership. A `return` inside `finally` can accidentally suppress an exception—avoid it.
+`except` handles matching exceptions raised in the `try` suite. `else` runs only if control reaches the end of that suite without an exception, `return`, `break` or `continue`. An exception raised inside `else` bypasses the preceding handlers. `finally` runs when control leaves the statement, including during a return. Prefer `with` for resource ownership. A `return` inside `finally` can accidentally suppress an exception—avoid it.
 
 ## 3. Exception chaining
 
 ```python
+class OperationalError(Exception):
+    pass
+
+def parse_config(text):
+    try:
+        return int(text)
+    except ValueError as exc:
+        raise OperationalError("invalid operational configuration") from exc
+
 try:
-    parse_config()
-except ValueError as exc:
-    raise OperationalError("invalid operational configuration") from exc
+    parse_config("many")
+except OperationalError as error:
+    print(error)
 ```
 
 Chaining preserves the original traceback for diagnostics. The public error should avoid exposing raw sensitive inputs. Use `raise` (not `raise exc`) when re-raising an unchanged exception.
@@ -57,6 +115,8 @@ HTTP 429/503 and throttling may be retryable if the API contract permits. A time
 For retry number `n`, bounded exponential backoff is `min(max_delay, base_delay × 2^(n-1))`. Production systems should add randomized jitter, respect `Retry-After`, limit concurrency, and enforce **one overall deadline**. A retry count alone is not a time budget.
 
 The lab uses a **virtual clock** and deterministic backoff to make tests reproducible; it is not a real wall-clock timeout or cancellation mechanism.
+
+The initial call is attempt 1. With three attempts, the default policy can schedule at most two waits, 0.1 and 0.2 seconds. A delay that would reach the deadline exactly is rejected. The simulated clock advances only during those waits. The report records a failed outcome when retries run out, while the CLI still exits successfully for a valid batch.
 
 ## 6. Idempotency and safe retry design
 
@@ -120,4 +180,6 @@ The lab simulates PostgreSQL replication checks, Elasticsearch search checks, Ka
 
 [Chapter 043 — Resilient SRE/DBRE Probe and Retry Lab](labs/043-resilient-sre-dbre-probe-retry-lab.md) includes a complete offline Python implementation, virtual clock, JSON CLI, **46 automated tests**, failure injection and runbooks. All 46 tests were executed successfully in the authoring Linux sandbox.
 
-**Next: Chapter 044 — Python Logging, Structured Logs and Operational Observability.**
+---
+
+[Previous · 042](042-file-formats-csv-json-structured-data-processing.md) · [Part 5 directory](../README.md#part-5) · [Next · 044](044-python-logging-structured-logs-operational-observability.md)

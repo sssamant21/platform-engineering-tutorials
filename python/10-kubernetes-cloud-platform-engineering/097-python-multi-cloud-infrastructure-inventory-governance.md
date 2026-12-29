@@ -1,5 +1,35 @@
 # Chapter 097 — Python Multi-Cloud Infrastructure Inventory and Governance
 
+## Local exercise
+
+Merge two bookstore catalogs that both use item 42. Preserve both records by keying each on the store and item number.
+
+## Keep both stores’ records
+
+```python
+stock = {}
+for store, item, count in [("East", 42, 3), ("West", 42, 0)]:
+    key = (store, item)
+    if key in stock:
+        raise ValueError("Repeated record")
+    stock[key] = count
+print(stock[("East", 42)], stock[("West", 42)])
+```
+
+Expected output
+
+```text
+3 0
+```
+
+A tuple lets the store and item number identify a record together. Using only 42 would overwrite one store’s count. If the previous snapshot was incomplete, a newly visible item might already have existed.
+
+[Python reference · stdtypes](https://docs.python.org/3.12/library/stdtypes.html)
+
+[Course directory](../README.md) · [Extended lab](labs/097-multi-cloud-inventory-governance-sre-dbre-lab.md) · [Next example](098-python-multi-cloud-observability-incident-automation.md)
+
+## Optional engineering extension
+
 **Part 10 | Chapter 097 of 120 | Python 3.11+**
 
 [Complete hands-on lab](labs/097-multi-cloud-inventory-governance-sre-dbre-lab.md) · [Executable project](labs/097/README.md)
@@ -57,6 +87,8 @@ Compare two complete, time-stamped snapshots using stable composite keys. Classi
 
 Use Git or a versioned CMDB as an approved desired-state source; a prior observed snapshot is not necessarily desired state. Never automatically revert a cloud resource based only on snapshot difference.
 
+Compare snapshots only when the scope and collection filters agree. The lab normalizes Azure subscription and ARM ID case for identity, comparison and fingerprints while retaining original records. Keep case-sensitive keys for other providers. Use a region-qualified scope or full ARN for regional AWS IDs. Two incomplete scans cannot establish deletion. Observed differences can still be useful, but their counts may be lower bounds.
+
 ## 5. Compliance, ownership and tagging
 
 Illustrative policies: production assets require owner, environment and cost center; critical databases require a backup review; public exposure needs security review; unknown owner is a governance violation. Define policy-as-code with versioned exemptions, expiration, approval and audit. Separate missing metadata from a real security vulnerability.
@@ -112,4 +144,6 @@ The [Chapter 097 lab](labs/097-multi-cloud-inventory-governance-sre-dbre-lab.md)
 
 **Validation boundary:** Published code is offline and uses fake providers. Real SDK integrations, CI and production validation are separate acceptance gates.
 
-**Next proposed:** Chapter 098 — Python Multi-Cloud Observability and Incident Automation.
+---
+
+[Previous · 096](096-python-google-cloud-infrastructure-operations-automation.md) · [Part 10 directory](../README.md#part-10) · [Next · 098](098-python-multi-cloud-observability-incident-automation.md)

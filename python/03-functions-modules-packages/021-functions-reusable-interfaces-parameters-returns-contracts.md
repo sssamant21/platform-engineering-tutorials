@@ -1,5 +1,47 @@
 # Chapter 021 — Functions as Reusable Interfaces: Parameters, Return Values and Contracts
 
+## Define a contract
+
+```python
+def area(width, height=1):
+    return width * height
+
+print(area(4, height=3))
+```
+
+Expected output is `12`.
+
+Omit height to use the default. Decide how to handle negative lengths.
+
+## Plan a week of reading
+
+A function gives a calculation a name. The names in its definition are parameters. The values supplied when calling it are arguments. Keep the calculation separate from printing so another part of the program can reuse the result.
+
+```python
+def daily_goal(pages, *, days=7):
+    if type(pages) is not int or type(days) is not int:
+        raise TypeError("Use whole numbers")
+    if pages < 0 or days < 1:
+        raise ValueError("Check pages and days")
+    return (pages + days - 1) // days
+
+print(daily_goal(31))
+print(daily_goal(31, days=5))
+```
+
+```text
+5
+7
+```
+
+Reading four pages for seven days covers only 28 pages. The formula rounds the daily target up using integer arithmetic. The star requires you to name days. Try daily_goal(31, 5) to see why that matters. A call with zero pages returns zero. A call with zero days raises ValueError before division.
+
+The exact type checks deliberately reject True and False, which Python otherwise accepts as integers. The project uses plain whole numbers throughout.
+
+[Python reference](https://docs.python.org/3.12/tutorial/controlflow.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/022-function-scope-closures-higher-order-functions.md)
+
+## Optional engineering extension
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 90–120 minutes**
 
 ## Learning objectives
@@ -27,6 +69,7 @@ The function name describes intent, parameters carry inputs, and `return` produc
 ## 3. Parameters and arguments
 ```python
 def classify_latency(latency_ms: float, *, warning_ms: float, critical_ms: float) -> str:
+    # This short example assumes validated measurements and ordered thresholds.
     if latency_ms >= critical_ms:
         return "critical"
     if latency_ms >= warning_ms:
@@ -35,7 +78,7 @@ def classify_latency(latency_ms: float, *, warning_ms: float, critical_ms: float
 
 assert classify_latency(300, warning_ms=200, critical_ms=500) == "warning"
 ```
-The `*` makes threshold arguments keyword-only. This prevents accidentally swapping warning and critical thresholds. A `/` marker can declare positional-only parameters, useful for APIs that do not want to commit to parameter names.
+The `*` makes threshold arguments keyword-only. This forces callers to name each threshold. A caller can still supply the values in the wrong order, so check that warning is below critical. A `/` marker can declare positional-only parameters, useful for APIs that do not want to commit to parameter names.
 
 ```python
 def ratio(numerator: float, denominator: float, /) -> float:
@@ -43,6 +86,8 @@ def ratio(numerator: float, denominator: float, /) -> float:
         raise ValueError("denominator must not be zero")
     return numerator / denominator
 ```
+
+Read a function signature from left to right. Parameters between `/` and `*` accept either style. A bare `*` collects nothing. In contrast, `*args` collects extra positional arguments in a tuple and `**kwargs` collects unmatched keyword arguments in a dictionary. Passing the same ordinary parameter twice, once by position and once by name, raises `TypeError`.
 
 ## 4. Return values and error signaling
 Prefer explicit return types and a single predictable output shape. For invalid input, raise `ValueError` or `TypeError` rather than returning a misleading default such as `0` or `"healthy"`. Catch exceptions at application boundaries, where a CLI can print an actionable error without masking the underlying problem.
@@ -97,6 +142,7 @@ Use Python 3.10+ unions (`float | int`), typed dictionaries or dataclasses when 
 ## 9. Composition
 Small functions are easier to reason about:
 ```python
+# Run the classify_latency definition above first.
 def describe_latency(latency_ms: float, warning_ms: float, critical_ms: float) -> dict:
     return {
         "latency_ms": latency_ms,
@@ -142,4 +188,6 @@ Units and policy thresholds vary by system. Keep them configurable, versioned an
 4. Write preconditions/postconditions for a disk-usage percentage function.
 5. Explain why runtime validation is required even with type hints.
 
-**Next: Chapter 022 — Function Scope, Closures and Higher-Order Functions.**
+---
+
+[Previous · 020](../02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.md) · [Part 3 directory](../README.md#part-3) · [Next · 022](022-function-scope-closures-higher-order-functions.md)

@@ -1,5 +1,36 @@
 # Chapter 095 — Python Azure Infrastructure and Cloud Operations Automation
 
+## Local exercise
+
+Use a mock identity that can read a calendar but cannot edit it. Test both actions and deny an unknown action.
+
+## Check calendar permissions
+
+```python
+from unittest.mock import Mock
+
+identity = Mock(permissions={"calendar.read"})
+
+def allowed(action):
+    return action in identity.permissions
+
+print(allowed("calendar.read"), allowed("calendar.edit"), allowed("other"))
+```
+
+Expected output
+
+```text
+True False False
+```
+
+The mock stands in for a signed-in user. Only listed actions pass. Add edit permission and verify the unknown action still fails. The example assumes that another component verified the identity.
+
+[Python reference · unittest.mock](https://docs.python.org/3.12/library/unittest.mock.html)
+
+[Course directory](../README.md) · [Extended lab](labs/095-azure-infrastructure-cloud-operations-sre-dbre-lab.md) · [Next example](096-python-google-cloud-infrastructure-operations-automation.md)
+
+## Optional engineering extension
+
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 095 of 120 | Python 3.11+**
 
 [Hands-on lab](labs/095-azure-infrastructure-cloud-operations-sre-dbre-lab.md) · [Executable project](labs/095/README.md)
@@ -25,24 +56,28 @@ Operator / scheduled workload
 
 ## 1. Authentication and Microsoft Entra ID
 
-Azure SDK clients accept `TokenCredential`. In Azure-hosted workloads, prefer **ManagedIdentityCredential** with a user-assigned identity or workload identity federation. On a workstation, use `AzureCliCredential` after `az login` and explicit `az account set --subscription ...`. `DefaultAzureCredential` is convenient but its chain may select an unexpected identity; verify tenant, subscription, principal and role assignment. Do not store client secrets in code, commit token caches, disable TLS or log bearer tokens.
+Azure SDK clients accept `TokenCredential`. In Azure-hosted workloads, select `ManagedIdentityCredential` for a managed identity or `WorkloadIdentityCredential` for a configured federated workload. On a workstation, use `AzureCliCredential` after `az login` and explicit `az account set --subscription ...`. `DefaultAzureCredential` is convenient but its chain may select an unexpected identity; verify tenant, subscription, principal and role assignment. Do not store client secrets in code, commit token caches, disable TLS or log bearer tokens.
 
 **Authorization:** Entra ID authenticates the principal; Azure RBAC grants actions at management-group, subscription, resource-group or resource scope. A Reader role can enumerate many resources, while Monitoring Reader supports metrics; some resource-provider operations have additional requirements. Use least privilege, Privileged Identity Management, Azure Policy and scope restrictions. A managed identity cannot automatically access Kubernetes objects: AKS authentication and Kubernetes RBAC/Azure RBAC are separate checks.
 
 ## 2. Azure SDK packages and clients
 
-Install reviewed/pinned versions of `azure-identity`, `azure-mgmt-compute`, `azure-mgmt-containerservice`, `azure-mgmt-rdbms`, `azure-monitor-query` and `azure-mgmt-resource`. Examples:
+Install reviewed/pinned versions of `azure-identity`, `azure-mgmt-compute`, `azure-mgmt-containerservice`, `azure-mgmt-postgresqlflexibleservers==3.0.0`, `azure-monitor-querymetrics`, `azure-monitor-query` for logs and `azure-mgmt-resource`. Examples:
 
 ```python
 from azure.identity import AzureCliCredential
 from azure.mgmt.compute import ComputeManagementClient
 from azure.mgmt.containerservice import ContainerServiceClient
-from azure.mgmt.rdbms.postgresql_flexibleservers import PostgreSQLManagementClient
+from azure.mgmt.postgresqlflexibleservers import PostgreSQLManagementClient
 
+# Placeholder for construction only. This example sends no API requests.
+subscription_id = "00000000-0000-0000-0000-000000000000"
 credential = AzureCliCredential()
 compute = ComputeManagementClient(credential, subscription_id)
 aks = ContainerServiceClient(credential, subscription_id)
 postgres = PostgreSQLManagementClient(credential, subscription_id)
+for client in (compute, aks, postgres, credential):
+    client.close()
 ```
 
 SDK import paths and API versions vary; pin and test the chosen releases. The optional adapter implements VM and AKS listing; PostgreSQL Flexible Server collection is a production extension because package compatibility and permissions vary.
@@ -57,9 +92,11 @@ SDK import paths and API versions vary; pin and test the chosen releases. The op
 
 Every inventory run must enforce subscription, resource-group, region and item/page/time budgets. SDK pageable iterators may fetch additional pages lazily; limit processing and avoid dumping full resource objects with sensitive configuration.
 
+The lab checks both subscription and resource group in each returned ARM ID, ignoring casing in the prefix. It uses a restricted ASCII subset for resource group names. A successful provisioning operation can leave a VM stopped. Check instance view for power state and a separate application probe for readiness.
+
 ## 4. Azure Monitor and diagnostics
 
-Use Azure Monitor Metrics Query clients (such as `MetricsQueryClient` for a resource URI, subject to installed SDK/API version) to request CPU, memory where available, disk latency/IOPS, AKS node metrics and PostgreSQL CPU/storage/connections. Validate aggregation, unit, time grain, dimension, timestamp freshness, empty series and missing-data policy. Azure Monitor diagnostic settings, Log Analytics and Application Insights provide complementary logs/traces; do not assume metrics are enabled or complete.
+Use `MetricsClient` from `azure.monitor.querymetrics` with the regional metrics endpoint and `query_resources`. Group resource IDs by subscription, region and resource type. Version 2.0.0 of `azure-monitor-query` removed the metrics clients. Keep `LogsQueryClient` for logs. Depending on resource support, request CPU, memory where available, disk latency/IOPS, AKS node metrics and PostgreSQL CPU/storage/connections. Validate aggregation, unit, time grain, dimension, timestamp freshness, empty series and missing-data policy. Azure Monitor diagnostic settings, Log Analytics and Application Insights provide complementary logs/traces; do not assume metrics are enabled or complete.
 
 For DBRE, correlate PostgreSQL connections, locks, replication, storage and latency with VM/AKS node pressure. For Elasticsearch/OpenSearch on Azure VMs, storage SKU, provisioned IOPS/throughput and disk queue depth are critical; CPU-only scaling is insufficient.
 
@@ -69,7 +106,7 @@ Evaluate utilization, storage headroom, quotas, AKS node-pool capacity, VM SKU a
 
 ## 6. Pagination, retries and idempotency
 
-Azure SDK pageable operations should be consumed with explicit resource budgets. Handle transient 429/500/502/503/504 with capped exponential backoff and jitter, respecting Retry-After where available. Do not retry authorization failures (401/403) or invalid requests. Use request timeouts and per-service concurrency limits. For real mutations, Azure ARM long-running operations return pollers; record operation IDs, inspect final state, and do not repeat ambiguous writes blindly.
+Azure SDK pageable operations should be consumed with explicit resource budgets. For reads or safely replayable operations, handle transient 429/500/502/503/504 with capped exponential backoff and jitter, respecting Retry-After where available. Do not retry authorization failures (401/403) or invalid requests. Use request timeouts and per-service concurrency limits. For real mutations, Azure ARM long-running operations return pollers; record operation IDs, inspect final state, and do not repeat ambiguous writes blindly.
 
 ## 7. Dry-run, approvals and audit
 
@@ -114,4 +151,6 @@ The [Chapter 095 hands-on lab](labs/095-azure-infrastructure-cloud-operations-sr
 
 **Scope:** Live PostgreSQL inventory, Azure Monitor queries and Cost Management integration are documented extension exercises, not implemented API calls. No live Azure mutation is included.
 
-**Next proposed:** Chapter 096 — Python Google Cloud Infrastructure and Operations Automation.
+---
+
+[Previous · 094](094-python-aws-infrastructure-cloud-operations-automation.md) · [Part 10 directory](../README.md#part-10) · [Next · 096](096-python-google-cloud-infrastructure-operations-automation.md)

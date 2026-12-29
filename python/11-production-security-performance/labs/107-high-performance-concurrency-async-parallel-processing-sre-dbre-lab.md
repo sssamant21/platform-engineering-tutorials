@@ -1,5 +1,7 @@
 # Chapter 107 — High-Performance Concurrency, Async and Parallel Processing SRE/DBRE Lab
 
+[Return to Chapter 107](../107-python-high-performance-concurrency-async-parallel-processing.md) · [Course directory](../../README.md)
+
 [Python engine](107/concurrency_lab.py) · [Automated tests](107/test_concurrency_lab.py) · [Project README](107/README.md)
 
 ## Mission
@@ -31,6 +33,8 @@ Compare `serial_cpu`, `threaded_cpu` and `process_cpu` on the same deterministic
 ## Lab 3 — Async and cancellation
 
 Run `bounded_async` with different semaphore limits; confirm peak inflight never exceeds the limit. Exercise `cancel_example` and `timeout_example`, then design production cleanup using `finally`, bounded deadlines, cancellation propagation and idempotent remote operations.
+
+Compare five inputs at a limit of two. The async lab submits batches of two, two and one. A failure in one batch must stop submission of later batches. The results remain in input order.
 
 ## Lab 4 — Synchronization and backpressure
 
@@ -115,4 +119,4 @@ Measure serial/thread/process approaches using `perf_counter_ns` and compare lat
 
 **Pass:** ≥90 points, offline tests executed, bounded resource and cancellation proof, no-write evidence and reviewed production rollout/rollback.
 
-**Validation:** Offline test code published; exact committed runtime execution, CI, real integrations and production load acceptance pending.
+**Local checks** · 41 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

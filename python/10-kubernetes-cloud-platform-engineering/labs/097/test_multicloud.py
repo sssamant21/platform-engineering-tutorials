@@ -4,9 +4,29 @@ from io import StringIO
 from dataclasses import replace
 from multicloud import Resource,GovernanceError,paginate,snapshot,drift,compliance,finops,fingerprint,gate,FakePager,examples,demo,main
 class Tests(unittest.TestCase):
+    def test_empty_page_and_invalid_cursor(self):
+        data = {None: {"items": [], "next": "more"}, "more": {"items": [42]}}
+        self.assertEqual(paginate(data.get), [42])
+        with self.assertRaises(GovernanceError):
+            paginate(lambda _: {"items": [], "next": False})
+        with self.assertRaises(GovernanceError):
+            paginate(data.get, max_pages=True)
+
+    def test_incomplete_baseline(self):
+        result = drift(snapshot([], complete=False), snapshot(self.items))
+        self.assertIsNone(result["added"])
+        self.assertEqual(result["added_ids"], [])
+
     def setUp(self):self.items=examples()
     def test_three_clouds(self):self.assertEqual({r.provider for r in self.items},{"aws","azure","gcp"})
     def test_valid(self):self.items[0].validate()
+    def test_leading_slash_is_specific_to_azure_ids(self):
+        azure = self.items[1]
+        self.assertEqual(azure.key()[2], azure.native_id.lower())
+        for field in ({"scope": "/bad"}, {"native_id": "/"}, {"native_id": "//bad"},
+                      {"provider": "aws"}, {"provider": "gcp"}):
+            with self.subTest(field=field), self.assertRaises(GovernanceError):
+                replace(azure, **field).validate()
     def test_invalid_provider(self):
         with self.assertRaises(GovernanceError):replace(self.items[0],provider="unknown").validate()
     def test_invalid_scope(self):
@@ -19,6 +39,10 @@ class Tests(unittest.TestCase):
         with self.assertRaises(GovernanceError):replace(self.items[0],storage_free_pct=101).validate()
     def test_azure_casefold(self):
         a=self.items[1]
+        upper=replace(a,native_id=a.native_id.upper(),scope=a.scope.upper())
+        self.assertEqual(drift(snapshot([a]),snapshot([upper]))["changed"],0)
+        self.assertEqual(fingerprint([a]),fingerprint([upper]))
+        with self.assertRaises(GovernanceError):finops([a,upper])
         self.assertEqual(a.key(),replace(a,native_id=a.native_id.upper()).key())
     def test_aws_case_sensitive(self):
         a=self.items[0]

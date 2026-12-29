@@ -67,4 +67,4 @@ jobs:
       - run: python -m unittest -v test_observability_lab.py
 ```
 
-Pin reviewed action commit SHAs before enabling. **Validation:** Tests published; exact committed execution, CI, OTel/Prometheus integrations, privacy review and live SLO acceptance remain pending.
+Pin reviewed action commit SHAs before enabling. **Local checks** · 51 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

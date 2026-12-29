@@ -1,28 +1,30 @@
 # Chapter 088 — Incident Response, Diagnostics and Automated Remediation SRE/DBRE Lab
 
+[Return to Chapter 088](../088-python-incident-response-diagnostics-automated-remediation.md) · [Course directory](../../README.md)
+
 **Executable source:** [Project README](088/README.md) · [incident.py](088/incident.py) · [test_incident.py](088/test_incident.py)
 
 ## Objective and architecture
 
 Build a safe incident-response pipeline:
 
-\`\`\`text
+```text
 synthetic diagnostics -> freshness validation -> rule-based correlation
  -> immutable plan + SHA-256 digest -> dry-run
  -> simulated scoped approval -> exclusive-create sandbox marker
  -> JSONL audit -> idempotent verification
-\`\`\`
+```
 
 The lab is intentionally sandbox-only: no Kubernetes, database, cloud or Docker writes. The approval string is **not authenticated authorization** and must not be reused for production.
 
 ## Run the lab
 
-\`\`\`bash
+```bash
 cd python/09-devops-sre-automation/labs/088
 python -m compileall -q incident.py test_incident.py
 python -m unittest -v test_incident.py
 python incident.py --incident INC-1001 --service postgres-health
-\`\`\`
+```
 
 The CLI defaults to dry-run with zero mutations. The project README explains how to create a disposable sandbox, simulate an approval with a matching plan digest, perform the local marker action and repeat it to demonstrate idempotency.
 
@@ -33,7 +35,7 @@ The CLI defaults to dry-run with zero mutations. The project README explains how
 3. Generate a plan digest and verify that modifying any plan field changes its digest.
 4. Reject missing, mismatched, expired or overlong approvals.
 5. Apply the allowlisted local marker operation to a disposable sandbox; verify exclusive creation and audit JSONL.
-6. Retry the same plan; confirm \`already-applied\`. Change the rationale; confirm idempotency conflict.
+6. Retry the same plan; confirm `already-applied`. Change the rationale; confirm idempotency conflict.
 7. Tamper with the marker; verify fail-closed behavior rather than a blind retry.
 8. Demonstrate path traversal and unauthorized action rejection.
 9. Review the difference between a local marker and an external operation with ambiguous outcomes.
@@ -97,4 +99,4 @@ The CLI defaults to dry-run with zero mutations. The project README explains how
 
 **Pass target:** 90/100 plus independent unit-test execution. Publication does not establish production readiness or authenticated approval integration.
 
-**Validation:** The standalone Python source and tests are committed; runtime and CI verification remain pending.
+Local Linux checks passed 29 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

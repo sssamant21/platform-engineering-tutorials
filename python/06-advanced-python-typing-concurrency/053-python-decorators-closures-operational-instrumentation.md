@@ -1,5 +1,62 @@
 # Chapter 053 — Python Decorators, Closures and Operational Instrumentation
 
+## Reuse calculated values
+
+```python
+from functools import lru_cache
+
+@lru_cache(maxsize=4)
+def square(n):
+    return n * n
+
+square(3)
+print(square(3), square.cache_info().hits)
+```
+
+Expected output is `9 1`.
+
+The second call reuses the first result. Change one argument.
+
+## Remember a label with a closure
+
+A decorator can add a label while leaving the original counting function focused on one job.
+
+```python
+from functools import wraps
+
+def label(name):
+    def decorate(function):
+        @wraps(function)
+        def wrapper(books):
+            return f"{name} read {function(books)} books"
+        return wrapper
+    return decorate
+
+@label("Ada")
+def count(books):
+    return len(books)
+
+print(count(["Atlas", "Poems"]))
+print(count.__name__)
+```
+
+Expected output
+
+```text
+Ada read 2 books
+count
+```
+
+Read the decoration as `count = label("Ada")(count)`. The wrapper remembers the name and the original function. Remove `@wraps(function)` and check which name prints.
+
+[Python reference · functools](https://docs.python.org/3.12/library/functools.html) · [Reading club project](reading-lists/README.md)
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/054-python-context-managers-resource-lifecycle-management.md)
+
+## Optional engineering extension
+
+For the examples below, copy `decorator_ops.py` from the linked lab into the directory where you run the scripts.
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours**
 
 ## Learning outcomes
@@ -10,7 +67,7 @@ Explain first-class functions, lexical closures, decorators, decorator factories
 
 Python functions can be passed as values, returned from other functions and assigned to variables. A closure retains references to variables from its enclosing lexical scope after the outer function returns.
 
-\`\`\`python
+```python
 def threshold_checker(limit: float):
     def check(value: float) -> bool:
         return value >= limit
@@ -18,13 +75,13 @@ def threshold_checker(limit: float):
 
 critical_lag = threshold_checker(120.0)
 assert critical_lag(125.0)
-\`\`\`
+```
 
-The captured \`limit\` persists without global state. Avoid accidentally capturing mutable state in loops; use default arguments or a factory when binding the current iteration value.
+The captured `limit` persists without global state. Avoid accidentally capturing mutable state in loops; use default arguments or a factory when binding the current iteration value.
 
 ## 2. Basic decorators
 
-\`\`\`python
+```python
 from functools import wraps
 
 def announce(fn):
@@ -37,29 +94,33 @@ def announce(fn):
 def read_status():
     """Read-only status operation."""
     return "ok"
-\`\`\`
+```
 
-\`@announce\` is equivalent to \`read_status = announce(read_status)\`. The wrapper can add behavior before and after the call. \`@wraps\` preserves \`__name__\`, \`__doc__\`, \`__wrapped__\` and other metadata used by introspection and tooling.
+`@announce` is equivalent to `read_status = announce(read_status)`. The wrapper can add behavior before and after the call. `@wraps` preserves `__name__`, `__doc__`, `__wrapped__` and other metadata used by introspection and tooling.
 
 ## 3. Decorator factories and lexical configuration
 
-\`\`\`python
+```python
+from functools import wraps
+
 def tagged(name):
     def decorate(fn):
         @wraps(fn)
         def wrapper(*args, **kwargs):
+            print(name)
             return fn(*args, **kwargs)
         return wrapper
     return decorate
-\`\`\`
+```
 
 A decorator factory captures a validated operation name and dependency references such as a metrics recorder or monotonic clock. This makes instrumentation testable without changing production logic.
 
 ## 4. Type-preserving wrappers
 
-Use \`ParamSpec\` to preserve positional and keyword parameter types, and \`TypeVar\` for the return type:
+Use `ParamSpec` to preserve positional and keyword parameter types, and `TypeVar` for the return type:
 
-\`\`\`python
+```python
+from functools import wraps
 from typing import Callable, ParamSpec, TypeVar
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -69,36 +130,51 @@ def identity(fn: Callable[P, R]) -> Callable[P, R]:
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         return fn(*args, **kwargs)
     return wrapper
-\`\`\`
+```
 
-This is preferable to returning \`Callable[..., Any]\`, which loses type information. For asynchronous functions, a synchronous wrapper is not sufficient: use an async-aware decorator that awaits the wrapped coroutine.
+This is preferable to returning `Callable[..., Any]`, which loses type information. For asynchronous functions, a synchronous wrapper is not sufficient: use an async-aware decorator that awaits the wrapped coroutine.
 
 ## 5. Timing and metrics
 
-Use \`time.perf_counter()\` or another monotonic clock for durations; do not subtract wall-clock timestamps to measure latency. Record one logical invocation, its failure status, and elapsed milliseconds in a \`finally\` block so exceptions are included.
+Use `time.perf_counter()` or another monotonic clock for durations; do not subtract wall-clock timestamps to measure latency. Record one logical invocation, its failure status, and elapsed milliseconds in a `finally` block so exceptions are included.
 
 Never record raw function arguments, return values, connection strings or credentials as metric labels. Cardinality must be bounded: an operation name should be a fixed allowlisted label, not a user ID, SQL statement or URL with parameters. Histograms or fixed-size aggregates are preferable to keeping every duration in memory. The lab stores duration samples for demonstration; production should replace this with bounded histograms or a metrics backend.
 
 ## 6. Retry decorators and operational safety
 
-Retries can amplify an outage or repeat side effects. The lab retries only a dedicated \`TransientReadError\` from explicitly **read-only** operations. Permanent and unexpected exceptions are propagated immediately. It validates a 1–4 attempt budget, applies capped exponential delays, and injects \`sleep\` for deterministic tests.
+Retries can amplify an outage or repeat side effects. The lab retries only a dedicated `TransientReadError` from explicitly **read-only** operations. Permanent and unexpected exceptions are propagated immediately. It validates a 1–4 attempt budget, applies capped exponential delays, and injects `sleep` for deterministic tests.
 
 Production adapters should additionally enforce network timeouts, overall deadlines, jitter, retry budgets and cancellation. Never apply the teaching retry decorator to destructive actions, writes, payments, failovers or remediation without a separate idempotency and authorization design.
 
 ## 7. Decorator ordering
 
-\`\`\`python
+```python
+from decorator_ops import Metrics, TransientReadError, instrument, read_only_retry
+
+metrics = Metrics()
+outcomes = iter(["busy", "busy", "ok"])
+delays = []
+
 @instrument(metrics, "read")
-@read_only_retry(metrics, "read")
+@read_only_retry(metrics, "read", base_delay=0.01, sleep=delays.append)
 def read():
-    ...
-\`\`\`
+    if next(outcomes) == "busy":
+        raise TransientReadError("try again")
+    return "ok"
+
+assert read() == "ok"
+assert metrics.calls["read"] == 1
+assert metrics.attempts["read"] == 3
+assert delays == [0.01, 0.02]
+```
 
 Decorators apply bottom-up. Here retry wraps the underlying function, while timing wraps the entire logical operation. Thus three attempts count as **one logical call** and **three attempts**. Reversing them records timing for each attempt instead.
 
+The list records the two proposed waits without sleeping. The outer timer measures the whole call, including any time actually spent waiting. This example retains one duration per call. For a long-running program, aggregate the measurements and bound the number of operation names.
+
 ## 8. SRE/DBRE architecture
 
-\`\`\`text
+```text
 synthetic PostgreSQL / Elasticsearch / Kafka telemetry
    -> validated operation name
    -> timing + outcome decorator
@@ -106,7 +182,7 @@ synthetic PostgreSQL / Elasticsearch / Kafka telemetry
    -> read-only fixture adapter
    -> metric/unit validation and severity classification
    -> sanitized deterministic JSON operational report
-\`\`\`
+```
 
 | Engine | Metric | Warning | Critical |
 |---|---|---:|---:|
@@ -120,7 +196,7 @@ These are synthetic thresholds, not production alert policy.
 
 | Symptom | Likely cause | Remedy |
 |---|---|---|
-| Function metadata missing | No \`@wraps\` | Apply \`@wraps(fn)\` |
+| Function metadata missing | No `@wraps` | Apply `@wraps(fn)` |
 | Incorrect call count | Decorator ordering | Distinguish logical calls and attempts |
 | Retry storm | Unbounded attempts | Enforce budget and deadline |
 | Permanent errors retried | Broad exception catch | Catch only transient read failures |
@@ -145,4 +221,6 @@ These are synthetic thresholds, not production alert policy.
 
 [Chapter 053 — Decorators and Instrumentation SRE/DBRE Lab](labs/053-decorators-closures-instrumentation-sre-dbre-lab.md) includes complete Python source, an automated test suite, retry incident simulations, troubleshooting, runbooks and a 100-point assessment.
 
-**Next:** Chapter 054 — Python Context Managers and Resource Lifecycle Management (provisional).
+---
+
+[Previous · 052](052-python-iterators-generators-streaming-data-pipelines.md) · [Part 6 directory](../README.md#part-6) · [Next · 054](054-python-context-managers-resource-lifecycle-management.md)

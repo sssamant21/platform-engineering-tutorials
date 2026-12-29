@@ -1,5 +1,43 @@
 # Chapter 012 — Advanced Dictionaries, Sets and Data Modeling
 
+## Find shared interests
+
+```python
+likes = {"Ana": {"art", "sport"}, "Bo": {"art", "music"}}
+print(sorted(likes["Ana"] & likes["Bo"]))
+```
+
+Expected output is `['art']`.
+
+Intersection keeps common values. Try union and sort the result.
+
+## Match readers to books
+
+A dictionary answers “which books did this person request?” A set answers “which titles occurred?” Combine them to find both shared and missing books.
+
+```python
+# Reading club
+requests = {"Ana": {"Atlas", "Poems"}, "Bo": {"Poems", "Stories"}}
+shelf = {"Poems", "Atlas"}
+shared = requests["Ana"] & requests["Bo"]
+wanted = requests["Ana"] | requests["Bo"]
+print(sorted(shared))
+print(sorted(wanted - shelf))
+```
+
+```text
+['Poems']
+['Stories']
+```
+
+The ampersand keeps members in both sets. The vertical bar combines them. Subtraction removes available books from the requested titles. Sorting makes the printed order predictable. Try adding Stories to the shelf. The missing list should become empty.
+
+A set discards repeats. To order one copy per reader, count the requests instead.
+
+[Python reference](https://docs.python.org/3.12/library/stdtypes.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/013-tuples-namedtuples-dataclasses-structured-records.md)
+
+## Optional engineering extension
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes**
 
 ## Learning objectives
@@ -19,6 +57,7 @@ Use `key in mapping` to distinguish a missing key from a key whose value is `Non
 ## 2. Nested mappings and safe access
 ```python
 node = {"name": "node-a", "labels": {"environment": "prod"}}
+# This shorthand assumes labels is a dictionary whenever present.
 environment = node.get("labels", {}).get("environment", "unknown")
 ```
 This shortcut assumes `labels` is a mapping. If it is `None` or a list, an exception occurs. For untrusted JSON, validate the schema first rather than chaining `.get()` calls.
@@ -55,6 +94,8 @@ print(dict(by_environment))
 ```
 `Counter` is useful for totals; `defaultdict` avoids repeated initialization. Validate input types before aggregation.
 
+A missing key read through `by_environment[key]` creates and stores an empty list. Calling `by_environment.get(key)` alone leaves the mapping unchanged. For counts, adding one item takes expected constant time with short keys. Sorting k distinct labels for display adds O(k log k) time.
+
 ## 6. Merging and conflict policy
 ```python
 defaults = {"replicas": 2, "timeout": 30}
@@ -71,7 +112,7 @@ shallow = original.copy()
 shallow["api"]["labels"].append("tier1")
 assert original["api"]["labels"] == ["prod", "tier1"]
 ```
-Use `copy.deepcopy` if you require fully independent nested structures; avoid copying large inventories unnecessarily.
+For nested lists and dictionaries, `copy.deepcopy` normally copies the child containers too. It preserves shared references within the copied structure through a memo. Some objects define custom copy behavior. Test the particular mutation you need to isolate.
 
 ## 8. Data modeling for SRE/DBRE
 A service record can include `name`, `environment`, `owner`, `replicas`, and `tier`. Make identity explicit: a resource name alone may not be globally unique across environments. For reconciliation, use a composite key such as `(environment, name)` and validate uniqueness.
@@ -103,10 +144,12 @@ assert len(index) == 2
 Complete [Chapter 012 — Configuration Drift and Inventory Reconciliation](labs/012-configuration-drift-inventory-lab.md). It builds a local, read-only CLI that compares two JSON service inventories, detects missing/unexpected services and changed configuration, and emits deterministic JSON with unit tests.
 
 ## 12. Exercises
-1. Add an owner mismatch check.
+1. Change only the observed owner of a shared service and check that the report shows the owner difference without reporting a new service.
 2. Explain why a composite key is safer than service name alone.
 3. Compare `Counter` and a manual dictionary accumulator.
 4. Write tests for duplicates and nested schema errors.
 5. Explain why configuration drift should not automatically trigger deletion.
 
-**Next:** Chapter 013 — Tuples, NamedTuples, Dataclasses and Structured Records.
+---
+
+[Previous · 011](011-advanced-list-operations-comprehensions.md) · [Part 2 directory](../README.md#part-2) · [Next · 013](013-tuples-namedtuples-dataclasses-structured-records.md)

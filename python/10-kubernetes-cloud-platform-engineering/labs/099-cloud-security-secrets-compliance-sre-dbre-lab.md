@@ -1,6 +1,8 @@
 # Chapter 099 — Cloud Platform Security, Secrets and Compliance SRE/DBRE Lab
 
-[Executable project](099/README.md) · [Offline simulator](099/security_lab.py) · [36 automated tests](099/test_security_lab.py)
+[Return to Chapter 099](../099-python-cloud-platform-security-secrets-compliance-automation.md) · [Course directory](../../README.md)
+
+[Executable project](099/README.md) · [Offline simulator](099/security_lab.py) · [37 automated tests](099/test_security_lab.py)
 
 ## Mission
 
@@ -39,6 +41,8 @@ Plan a PostgreSQL production password rotation using a new version, overlapping 
 ## Lab 5 — Pagination, audit and incident response
 
 Exercise fake pages, invalid page/item budgets, duplicate records and pagination loops. Explain CloudTrail, Azure Key Vault diagnostic logs, Cloud Audit Logs and Kubernetes audit logs. Never emit secret values or authorization tokens.
+
+The approval check uses current Unix time when no test clock is provided. An approval expiring at the evaluation time is already invalid. The exercise compares normalized names. Only an authenticated identity system can establish who actually approved a change.
 
 ## Lab 6 — Approval and idempotency
 
@@ -117,4 +121,4 @@ Bind provider, scope, resource, action, ticket and expected version to a determi
 
 **Pass:** ≥90/100, independently executed tests, no-secret-read/no-write evidence, security review and production rotation rollback plan.
 
-**Validation:** Equivalent offline code passed 36 tests locally before publication; execution of exact committed files, CI and live integrations remain pending.
+**Local checks** · 37 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

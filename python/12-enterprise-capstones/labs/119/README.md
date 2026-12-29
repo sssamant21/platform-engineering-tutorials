@@ -4,6 +4,8 @@
 
 Python 3.11+ standard library only. No cloud, network calls, real security scanning, fault injection, production writes or release promotion.
 
+The sample fixes the review clock at 20 October 2026 UTC for repeatable results. By default `review` uses the current UTC time. This lab allows evidence up to 30 days old. Future or older records block readiness and earn no points. Invalid dates are rejected. This age limit is an exercise policy. Authentication of the evidence and owner remains an external responsibility.
+
 ## Execute
 
 ```bash
@@ -67,4 +69,4 @@ Pin reviewed action commit SHAs before enabling; the above is not a configured w
 
 **Security and safety:** Evidence flags are illustrative; this simulator does not verify signatures, credentials, actual control effectiveness or operational readiness. Real release gates require independent validation and authorized human sign-off.
 
-**Validation:** Source and test code published; exact committed execution, CI, real chaos drills and production acceptance pending.
+**Local checks** · 46 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

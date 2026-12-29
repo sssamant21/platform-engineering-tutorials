@@ -1,29 +1,32 @@
 # Chapter 073 — Resilient HTTP Sessions, Pagination and Circuit Breaker SRE/DBRE Lab
 
+[Return to Chapter 073](../073-python-http-requests-sessions-pagination-resilient-api-integrations.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | requests 2.x | Local HTTP integration tests | Synthetic data only**
 
 ## Architecture
-\`\`\`text
+```text
 Client(requests.Session + HTTPAdapter, retries disabled)
  -> GET /v1/telemetry?cursor=<opaque>&limit=2
  -> loopback ThreadingHTTPServer
  -> PostgreSQL/Elasticsearch/Kafka synthetic records
  -> retry/backoff + cursor validation + circuit breaker
-\`\`\`
-The server binds \`127.0.0.1\` on an ephemeral port. No external APIs, cloud credentials or production data are used.
+```
+The server binds `127.0.0.1` on an ephemeral port. No external APIs, cloud credentials or production data are used.
 
 ## 1. requirements.txt
-\`\`\`text
+```text
 requests>=2.32,<3
-\`\`\`
+```
 Use an approved lockfile with reviewed hashes in production.
 
 ## 2. Complete client — resilient_client.py
-\`\`\`python
+```python
 """Offline-only resilient paginated API client with bounded retries and breaker."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 import math
 import re
 import time
@@ -34,6 +37,7 @@ import requests
 from requests.adapters import HTTPAdapter
 
 MAX_BODY = 16384
+CURSOR = re.compile(r"[A-Za-z0-9_-]{1,128}")
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 POLICY = {
     "postgresql": ("replication_lag", "seconds"),
@@ -79,7 +83,7 @@ class Breaker:
                  clock: Callable[[], float] = time.monotonic):
         if type(threshold) is not int or threshold < 1:
             raise ValueError("invalid threshold")
-        if type(cooldown) not in (int, float) or not math.isfinite(cooldown) or cooldown <= 0:
+        if type(cooldown) not in (int, float) or not 0 < cooldown <= 3600:
             raise ValueError("invalid cooldown")
         self.threshold, self.cooldown, self.clock = threshold, cooldown, clock
         self.failures = 0
@@ -118,16 +122,16 @@ class Client:
             port = parts.port
         except ValueError as exc:
             raise ValueError("invalid port") from exc
-        if (parts.scheme != "http" or parts.hostname != "127.0.0.1" or port is None
+        if (parts.scheme != "http" or parts.hostname != "127.0.0.1" or not port
                 or parts.username is not None or parts.password is not None
                 or parts.path not in ("", "/") or parts.query or parts.fragment):
             raise ValueError("loopback fixture URL required")
         if type(attempts) is not int or not 1 <= attempts <= 5:
             raise ValueError("invalid attempts")
         if (not isinstance(timeout, tuple) or len(timeout) != 2 or
-                any(type(t) not in (int, float) or not math.isfinite(t) or not 0 < t <= 10 for t in timeout)):
+                any(type(t) not in (int, float) or not 0 < t <= 10 for t in timeout)):
             raise ValueError("invalid timeout")
-        if type(max_delay) not in (int, float) or not math.isfinite(max_delay) or not 0 <= max_delay <= 2:
+        if type(max_delay) not in (int, float) or not 0 <= max_delay <= 2:
             raise ValueError("invalid max delay")
         self.base_url = base_url.rstrip("/")
         self.attempts, self.timeout, self.max_delay = attempts, timeout, max_delay
@@ -158,13 +162,14 @@ class Client:
                 with self.session.get(
                     self.base_url + "/v1/telemetry", params=params, timeout=self.timeout,
                     allow_redirects=False, stream=True,
-                    headers={"Accept": "application/json"},
+                    headers={"Accept": "application/json", "Accept-Encoding": "identity"},
                 ) as response:
                     status = response.status_code
                     if status in RETRYABLE:
                         self.breaker.failure()
                         if attempt + 1 == self.attempts:
                             raise APIError("transient HTTP status exhausted")
+                        response.close()
                         delay = min(self.max_delay, 0.025 * (2 ** attempt))
                         self.sleep(delay)
                         # Each retry counts as an upstream failure; the breaker may
@@ -174,7 +179,14 @@ class Client:
                     if status != 200:
                         self.breaker.release_probe()
                         raise APIError("nonretryable HTTP status")
-                    body = response.raw.read(MAX_BODY + 1, decode_content=True)
+                    if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+                        self.breaker.release_probe()
+                        raise ContractError("expected uncompressed content")
+                    body = bytearray()
+                    for chunk in response.iter_content(chunk_size=1024):
+                        body.extend(chunk)
+                        if len(body) > MAX_BODY:
+                            break
                     if len(body) > MAX_BODY:
                         self.breaker.release_probe()
                         raise ContractError("response too large")
@@ -182,8 +194,8 @@ class Client:
                         self.breaker.release_probe()
                         raise ContractError("invalid content type")
                 try:
-                    result = requests.models.complexjson.loads(body)
-                except (ValueError, UnicodeDecodeError) as exc:
+                    result = json.loads(body.decode("utf-8"))
+                except (ValueError, RecursionError) as exc:
                     self.breaker.release_probe()
                     raise ContractError("invalid JSON") from exc
                 if not isinstance(result, dict) or set(result) != {"items", "next_cursor"}:
@@ -191,12 +203,15 @@ class Client:
                     raise ContractError("invalid page schema")
                 self.breaker.success()
                 return result
-            except (requests.ConnectionError, requests.Timeout):
+            except (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError):
                 self.breaker.failure()
                 if attempt + 1 == self.attempts:
                     raise APIError("transport exhausted") from None
                 self.sleep(min(self.max_delay, 0.025 * (2 ** attempt)))
                 self.breaker.before()
+            except requests.RequestException:
+                self.breaker.release_probe()
+                raise APIError("request rejected") from None
         raise AssertionError("unreachable")
 
     def collect(self, *, limit: int = 2, max_pages: int = 10, max_items: int = 100) -> list[Reading]:
@@ -227,15 +242,15 @@ class Client:
             if next_cursor is None:
                 return readings
             if (not isinstance(next_cursor, str) or not 1 <= len(next_cursor) <= 128
-                    or NAME.fullmatch(next_cursor) is None or next_cursor in seen):
+                    or CURSOR.fullmatch(next_cursor) is None or next_cursor in seen):
                 raise ContractError("invalid or repeated cursor")
             seen.add(next_cursor)
             cursor = next_cursor
         raise ContractError("page cap exceeded")
-\`\`\`
+```
 
 ## 3. Complete integration tests — test_resilient_client.py
-\`\`\`python
+```python
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -270,6 +285,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.fail_remaining:
             self.server.fail_remaining -= 1
             self.send_response(self.server.fail_status)
+            if self.server.fail_status == 401:
+                self.send_header("WWW-Authenticate", 'Bearer realm="synthetic"')
             self.send_header("Content-Length","0")
             self.end_headers()
             return
@@ -290,6 +307,7 @@ class Handler(BaseHTTPRequestHandler):
         payload = {"items": ROWS[offset:offset+limit], "next_cursor": next_cursor}
         body = json.dumps(payload).encode() if self.server.override is None else self.server.override
         self.send_response(200)
+        self.send_header("Content-Encoding", getattr(self.server, "encoding", "identity"))
         self.send_header("Content-Type", self.server.content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -335,6 +353,9 @@ class ResilienceTests(unittest.TestCase):
             self.assertEqual(srv.calls,1)
 
     def test_repeated_cursor(self):
+        from resilient_client import CURSOR
+        self.assertIsNotNone(CURSOR.fullmatch("1" * 128))
+        self.assertIsNone(CURSOR.fullmatch("1" * 129))
         with server() as (srv, base), Client(base) as client:
             srv.repeat_cursor = True
             with self.assertRaises(ContractError):
@@ -362,6 +383,11 @@ class ResilienceTests(unittest.TestCase):
             with self.assertRaises(ContractError):
                 client.collect()
 
+            srv.content_type = "application/json"
+            srv.encoding = "gzip"
+            with self.assertRaises(ContractError):
+                client.collect()
+
     def test_oversized_body(self):
         with server() as (srv, base), Client(base) as client:
             srv.override = b"x" * 20000
@@ -374,7 +400,11 @@ class ResilienceTests(unittest.TestCase):
                 Client(url)
 
     def test_bad_options(self):
+        with self.assertRaises(ValueError):
+            Breaker(cooldown=10**400)
         with server() as (_, base):
+            with self.assertRaises(ValueError):
+                Client(base, timeout=(1, 10**400))
             for attempts in (0,6,True):
                 with self.assertRaises(ValueError):
                     Client(base,attempts=attempts)
@@ -415,20 +445,20 @@ class ResilienceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-\`\`\`
+```
 
 ## 4. Run
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m compileall -q resilient_client.py test_resilient_client.py
 python -m unittest -v test_resilient_client.py
-\`\`\`
-Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, then \`py -m unittest -v test_resilient_client.py\`.
+```
+Windows PowerShell: `py -3 -m venv .venv`, `.\.venv\Scripts\Activate.ps1`, `python -m pip install -r requirements.txt`, then `python -m unittest -v test_resilient_client.py`.
 
 ## 5. Optional CI quality gate
-\`\`\`yaml
+```yaml
 name: chapter-073-resilience
 on: workflow_dispatch
 jobs:
@@ -451,14 +481,14 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Loopback integration tests
         run: python -m unittest -v test_resilient_client.py
-\`\`\`
+```
 This is a template. Extract Markdown code blocks to files, pin reviewed GitHub Actions SHAs and dependency hashes, and test on an approved runner before enabling.
 
 ## 6. Incident drills
-1. Inject one \`503\`; confirm retry and recovery.
-2. Inject one \`429\`; confirm bounded retry.
-3. Inject \`401\`; confirm terminal failure.
-4. Inject persistent \`503\`; verify breaker opens.
+1. Inject one `503`; confirm retry and recovery.
+2. Inject one `429`; confirm bounded retry.
+3. Inject `401`; confirm terminal failure.
+4. Inject persistent `503`; verify breaker opens.
 5. Advance fake monotonic clock; verify half-open probe.
 6. Fail half-open probe; verify breaker reopens.
 7. Repeat cursor; verify loop detection.

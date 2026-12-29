@@ -1,5 +1,7 @@
 # Chapter 054 — Context Managers and Resource Lifecycle SRE/DBRE Lab
 
+[Return to Chapter 054](../054-python-context-managers-resource-lifecycle-management.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, read-only with respect to infrastructure**
 
 ## File layout
@@ -21,7 +23,7 @@ from __future__ import annotations
 from contextlib import ExitStack, contextmanager, closing
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator, Protocol, TextIO
+from typing import Iterator, Literal, Protocol, TextIO
 import argparse
 import json
 import math
@@ -74,7 +76,7 @@ class ManagedReader:
     def close(self) -> None:
         self.closed = True
 
-    def __exit__(self, exc_type: object, exc: object, tb: object) -> bool:
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> Literal[False]:
         self.close()
         return False  # propagate the original exception
 
@@ -129,7 +131,9 @@ def bounded_json_file(path: Path) -> Iterator[object]:
         try:
             data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_pairs,
                               parse_constant=reject_constant)
-        except (UnicodeError, json.JSONDecodeError) as exc:
+        except LabError:
+            raise
+        except (ValueError, RecursionError) as exc:
             raise LabError("invalid UTF-8 or JSON") from exc
         yield data
 
@@ -188,10 +192,8 @@ def atomic_json(root: Path, name: str, data: dict[str, object]) -> Path:
             delete=False
         ) as handle:
             temporary = Path(handle.name)
-            try:
-                os.chmod(temporary, 0o600)
-            except OSError:
-                pass
+            if os.name == "posix":
+                os.fchmod(handle.fileno(), 0o600)
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
@@ -203,6 +205,9 @@ def atomic_json(root: Path, name: str, data: dict[str, object]) -> Path:
             temporary.unlink(missing_ok=True)
 
 def run(input_path: Path, output_dir: Path) -> dict[str, object]:
+    destination = output_dir / "report.json"
+    if destination.exists() and destination.samefile(input_path):
+        raise LabError("output would replace the input")
     with bounded_json_file(input_path) as data:
         events = validated_events(data)
     result = summarize(events)
@@ -378,8 +383,15 @@ class LifecycleTests(unittest.TestCase):
         with sqlite_snapshot([]) as connection:
             self.assertEqual(summarize_db(connection)["healthy"], 0)
     def test_sqlite_rollback_cleanup(self):
-        with self.assertRaises(RuntimeError):
-            with sqlite_snapshot([]): raise RuntimeError("synthetic")
+        with sqlite_snapshot([]) as connection:
+            with self.assertRaises(RuntimeError):
+                with connection:
+                    connection.execute("INSERT INTO telemetry VALUES (?, ?, ?, ?)",
+                                       ("pg", "postgresql", "healthy", 1))
+                    raise RuntimeError("synthetic")
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM telemetry").fetchone()[0], 0)
+        with self.assertRaises(sqlite3.ProgrammingError):
+            connection.execute("SELECT 1")
     def test_sqlite_parameterized(self):
         with sqlite_snapshot([Event("safe","postgresql",1,"healthy")]) as connection:
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM telemetry").fetchone()[0], 1)
@@ -419,6 +431,16 @@ class LifecycleTests(unittest.TestCase):
         run(self.input,self.root)
         self.assertTrue((self.root/"report.json").exists())
     def test_run_no_input_mutation(self):
+        alias = self.root / "report.json"
+        alias.write_bytes(self.input.read_bytes())
+        with self.assertRaises(LabError):
+            run(alias, self.root)
+        self.assertEqual(alias.read_bytes(), self.input.read_bytes())
+        with patch("lifecycle_ops.os.replace", side_effect=PermissionError("denied")):
+            with self.assertRaises(PermissionError):
+                run(self.input, self.root)
+        self.assertEqual(alias.read_bytes(), self.input.read_bytes())
+        self.assertEqual(list(self.root.glob(".ch054-*")), [])
         before = self.input.read_bytes()
         run(self.input,self.root)
         self.assertEqual(self.input.read_bytes(),before)

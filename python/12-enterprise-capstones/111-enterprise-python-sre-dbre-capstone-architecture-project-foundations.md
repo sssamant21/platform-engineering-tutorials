@@ -1,5 +1,41 @@
 # Chapter 111 — Enterprise Python SRE/DBRE Capstone Architecture and Project Foundations
 
+## Local exercise
+
+Design a community library app. Separate catalog storage from borrowing rules so a fake store can exercise the rules without disk access.
+
+## Separate a rule from the catalog
+
+```python
+from typing import Callable
+
+def can_borrow(title: str, lookup: Callable[[str], int]) -> bool:
+    return lookup(title) > 0
+
+stock = {"Atlas": 2, "Poems": 0}
+
+def copies(title):
+    return stock[title]
+
+print(can_borrow("Atlas", copies))
+print(can_borrow("Poems", copies))
+```
+
+Expected output
+
+```text
+True
+False
+```
+
+The rule needs a function that returns a count. The dictionary supplies it here. Try an unknown title. A missing entry raises KeyError, which is different from a known book with zero copies.
+
+[Python reference · typing](https://docs.python.org/3.12/library/typing.html) · [Community library](community-library/README.md)
+
+[Course directory](../README.md) · [Extended lab](labs/111-enterprise-python-architecture-project-foundations-sre-dbre-lab.md) · [Next example](112-enterprise-python-api-services-contracts-data-access-integration.md)
+
+## Optional engineering extension
+
 **Part 12 — Enterprise Capstone Projects | Chapter 111/120 | Python 3.11+**
 
 [Complete hands-on SRE/DBRE lab](labs/111-enterprise-python-architecture-project-foundations-sre-dbre-lab.md) · [Offline executable project](labs/111/README.md)
@@ -98,11 +134,11 @@ Use ports/adapters to keep domain logic independent of cloud SDKs. Apply typed i
 
 Prefer an async-capable web framework where appropriate; do not block the event loop with synchronous database clients. Separate authentication, input validation, request correlation, domain services and persistence adapters. Use bounded async semaphores and thread/process pools. Define idempotency keys, deadlines, per-dependency connection pools, cancellation and graceful shutdown.
 
-Kafka workers must control inflight messages, partition ordering, offset commits and rebalance handling. At-least-once delivery requires idempotent handlers; exactly-once semantics depend on end-to-end system boundaries, not Kafka configuration alone.
+Kafka workers must control inflight messages, partition ordering, offset commits and rebalance handling. At-least-once delivery can repeat a message. Make effects idempotent or deduplicate them transactionally. The scope of exactly-once semantics depends on end-to-end system boundaries, not Kafka configuration alone.
 
 ## 4. PostgreSQL integration
 
-Use PostgreSQL as authoritative transactional storage for explicitly owned entities. Define migrations, isolation levels, indexes, pool limits, statement timeouts, TLS, IAM/secret rotation, replication, PITR and connection budgets. **Aggregate pool demand = replicas × per-replica max pool**; reserve headroom for migrations, admin and other services. Monitor `pg_stat_activity`, lock waits, slow queries, WAL and replica lag.
+Use PostgreSQL as authoritative transactional storage for explicitly owned entities. Define migrations, isolation levels, indexes, pool limits, statement timeouts, TLS, IAM/secret rotation, replication, PITR and connection budgets. With one pool per process, estimate peak client connections as replicas × processes per replica × maximum connections per pool. Sum across services and include surge replicas during deployments. Reserve capacity for maintenance and administrators. If a proxy multiplexes connections, calculate client and server limits separately. Monitor `pg_stat_activity`, lock waits, slow queries, WAL and replica lag.
 
 ## 5. Elasticsearch/OpenSearch integration
 
@@ -152,6 +188,8 @@ Threat-model ingress, CI/CD, identity, data stores and event pipelines. Apply TL
 
 The [complete lab](labs/111-enterprise-python-architecture-project-foundations-sre-dbre-lab.md) and [offline Python project](labs/111/README.md) implement validated dependency topology, per-edge timeout/concurrency/retry contracts, connection budget checks, queue admission, p99/SLO analysis, identity/rotation/trace/rollback gates, synthetic failure classification and automated tests.
 
-**Validation boundary:** The Chapter 111 project has no live API, Kafka consumer, database drivers, Kubernetes manifests, OTel exporter or production mutations. Test code is published; exact committed runtime execution, integration tests, architecture/security review and production acceptance remain pending.
+**Validation boundary:** The Chapter 111 project has no live API, Kafka consumer, database drivers, Kubernetes manifests, OTel exporter or production mutations. Test code is published; integration tests, architecture/security review and production acceptance remain pending.
 
-**Next:** Chapter 112 — Enterprise Python API Services, Contracts and Data Access Integration.
+---
+
+[Previous · 110](../11-production-security-performance/110-python-production-security-performance-reliability-capstone.md) · [Part 12 directory](../README.md#part-12) · [Next · 112](112-enterprise-python-api-services-contracts-data-access-integration.md)

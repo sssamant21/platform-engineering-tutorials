@@ -1,5 +1,7 @@
 # Chapter 113 — Kafka Workers and Reliable Data Pipelines: SRE/DBRE Lab
 
+[Return to Chapter 113](../113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.md) · [Course directory](../../README.md)
+
 [Simulator](113/event_lab.py) · [Tests](113/test_event_lab.py) · [Project guide](113/README.md)
 
 ## Mission
@@ -21,7 +23,7 @@ Validate event envelope and aggregate versions. Confirm stable per-key partition
 
 ## Lab 3 — Outbox and CDC
 
-Commit aggregate revision plus outbox event in the in-memory model, drain batches and publish. Design a real PostgreSQL transaction, outbox schema, replication slot/CDC connector, restart checkpoint, WAL retention and backfill strategy. Verify that the simulator does not prove atomicity or crash durability.
+Commit aggregate revision plus outbox event in the in-memory model, read bounded batches and remove each item only after the broker acknowledges it. Design a real PostgreSQL transaction, outbox schema, replication slot/CDC connector, restart checkpoint, WAL retention and backfill strategy. Verify that the simulator does not prove atomicity or crash durability.
 
 ## Lab 4 — Consumer, retry, DLQ
 
@@ -104,4 +106,4 @@ Model bounded active workers, queued and rejected events, consumer lag and succe
 
 Pass at 90+ with local tests executed, no-live-write evidence, a durable outbox/DLQ design, reviewed replay controls and incident rollback plan.
 
-**Validation:** Offline tests published; exact committed execution, CI, live Kafka/CDC integration and production acceptance pending.
+**Local checks** · 47 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

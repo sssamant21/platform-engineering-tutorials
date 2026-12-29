@@ -1,5 +1,9 @@
 # Chapter 016 — Hands-on Lab: SRE Configuration Tree Analyzer
 
+[Chapter 016](../016-recursion-iteration-recursive-data-structures.md) · [Course directory](../../README.md)
+
+Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.
+
 ## Objective
 Analyze a synthetic nested configuration tree stored in JSON. Validate the schema, traverse iteratively without recursion, compute node and leaf counts, find maximum depth, and produce deterministic JSON. No live infrastructure access.
 
@@ -73,6 +77,10 @@ def analyze(root: object, max_nodes: int = 1000, max_depth: int = 20) -> dict:
         deepest = max(deepest, depth)
         if not children:
             leaves += 1
+        if children and depth >= max_depth:
+            raise ValueError("maximum depth exceeded")
+        if len(paths) + len(pending) + len(children) > max_nodes:
+            raise ValueError("maximum node count exceeded")
         for child in reversed(children):
             pending.append((child, depth + 1, path))
     return {
@@ -93,7 +101,7 @@ def main() -> int:
         with args.input.open(encoding="utf-8") as source:
             root = json.load(source)
         report = analyze(root, args.max_nodes, args.max_depth)
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0

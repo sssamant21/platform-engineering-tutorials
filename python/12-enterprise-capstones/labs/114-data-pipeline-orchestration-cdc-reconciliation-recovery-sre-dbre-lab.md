@@ -1,5 +1,7 @@
 # Chapter 114 — CDC Orchestration, Reconciliation and Recovery SRE/DBRE Lab
 
+[Return to Chapter 114](../114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.md) · [Course directory](../../README.md)
+
 [Offline simulator](114/pipeline_lab.py) · [Tests](114/test_pipeline_lab.py) · [Project guide](114/README.md)
 
 ## Mission
@@ -103,4 +105,4 @@ python pipeline_lab.py --partial
 
 Pass at 90+ with locally executed tests, a durable replay plan and approved rollback.
 
-**Validation:** Offline test source published; exact committed execution, CI, live integration and production acceptance pending.
+**Local checks** · 47 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

@@ -1,5 +1,7 @@
 # Chapter 119 — Production Readiness, Chaos Engineering and Reliability Acceptance SRE/DBRE Lab
 
+[Return to Chapter 119](../119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.md) · [Course directory](../../README.md)
+
 [Offline simulator](119/readiness_lab.py) · [Automated tests](119/test_readiness_lab.py) · [Project guide](119/README.md)
 
 ## Mission
@@ -22,7 +24,7 @@ Record Python version, commit SHA, test output, decision, fingerprint and proof 
 
 **Lab 1 — Architecture and evidence:** map APIs, workers, data stores, secrets, IAM, queues, CDC, SLO ownership and DR. Populate typed evidence for architecture, deployment, observability, reliability, security, capacity, disaster recovery and operations.
 
-**Lab 2 — Acceptance score:** calculate the 100-point PRR, require all critical controls, enforce a 90-point threshold, approval and tested rollback. Prove that a critical failure cannot be overridden by a high score.
+**Lab 2 — Acceptance score:** calculate the 100-point PRR, require all critical controls, enforce a 90-point threshold, approval and tested rollback. Fail deployment while all other domains pass. The score is still 90 but a critical failure blocks readiness. Repeat with a future timestamp and with a record older than the 30-day exercise limit.
 
 **Lab 3 — SLOs:** calculate availability, remaining event error budget, short/long burn rates and no-traffic unknown state. Design multiwindow alerts and pager routes.
 
@@ -117,4 +119,4 @@ Record Python version, commit SHA, test output, decision, fingerprint and proof 
 
 **Pass:** 90+, all critical controls pass, evidence and owners present, human approval and tested rollback. The offline score is advisory; production acceptance requires live evidence and sign-off.
 
-**Validation:** Offline source and automated tests published; exact committed execution, CI, real chaos experiments, security review and production acceptance pending.
+**Local checks** · 46 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

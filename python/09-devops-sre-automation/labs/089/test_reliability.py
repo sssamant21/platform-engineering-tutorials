@@ -5,6 +5,16 @@ from io import StringIO
 from reliability import Event,Objective,ReliabilityError,window,multiwindow_burn,readiness,REQUIRED_CHECKS,fake_events,main
 
 class Tests(unittest.TestCase):
+    def test_exact_budget(self):
+        result = window(fake_events(failures=1), 0, 3600, self.obj)
+        self.assertEqual(result["remaining_budget"], 0)
+        self.assertEqual(result["burn_rate"], 1)
+
+    def test_incomplete_burn(self):
+        checks = {key: True for key in REQUIRED_CHECKS}
+        for evidence in ({"active": False}, {"active": False, "short": {"sufficient": "no"}, "long": {}}):
+            self.assertIn("missing-burn-evidence", readiness(checks, evidence)["reasons"])
+
     def setUp(self):
         self.obj=Objective(target=.99,min_events=2)
         self.events=[Event(10,True,True,100),Event(11,False,True,700),
@@ -62,6 +72,12 @@ class Tests(unittest.TestCase):
         burn=multiwindow_burn([],3600,self.obj)
         self.assertIn("insufficient-sli-samples",readiness({k:True for k in REQUIRED_CHECKS},burn)["reasons"])
     def test_missing_burn_blocks_release(self):
+        checks={k:True for k in REQUIRED_CHECKS}
+        burn=multiwindow_burn(fake_events(failures=20),3600,self.obj,threshold=2)
+        burn["active"]=False
+        self.assertFalse(readiness(checks,burn)["ready"])
+        del burn["short"]["burn_rate"]
+        self.assertFalse(readiness(checks,burn)["ready"])
         self.assertIn("missing-burn-evidence",readiness({k:True for k in REQUIRED_CHECKS},{})["reasons"])
     def test_fixture_invalid(self):
         with self.assertRaises(ReliabilityError):fake_events(failures=101)

@@ -21,11 +21,17 @@ class Resource:
     storage_free_pct:float|None
     def key(self):
         self.validate()
-        return (self.provider,self.scope,self.native_id.lower() if self.provider=="azure" else self.native_id)
+        if self.provider=="azure":
+            return self.provider,self.scope.casefold(),self.native_id.lower()
+        return self.provider,self.scope,self.native_id
     def validate(self):
         if self.provider not in PROVIDERS:raise GovernanceError("unsupported provider")
+        # Azure resource IDs can begin with a slash. Keep other fields strict.
+        native_id = self.native_id
+        if self.provider == "azure" and isinstance(native_id, str):
+            native_id = native_id.removeprefix("/")
         if any(not isinstance(x,str) or not NAME.fullmatch(x) for x in
-               (self.scope,self.native_id,self.kind,self.name,self.state,self.environment)):
+               (self.scope,native_id,self.kind,self.name,self.state,self.environment)):
             raise GovernanceError("invalid resource identity")
         if self.owner is not None and not isinstance(self.owner,str):raise GovernanceError("invalid owner")
         if self.cost_center is not None and not isinstance(self.cost_center,str):raise GovernanceError("invalid cost center")
@@ -36,7 +42,7 @@ class Resource:
             raise GovernanceError("invalid storage headroom")
 
 def paginate(fetch,*,max_pages=20,max_items=1000):
-    if not 1<=max_pages<=100 or not 1<=max_items<=100000:raise GovernanceError("invalid budget")
+    if type(max_pages) is not int or type(max_items) is not int or not 1<=max_pages<=100 or not 1<=max_items<=100000:raise GovernanceError("invalid budget")
     token=None;seen=set();out=[]
     for _ in range(max_pages):
         response=fetch(token)
@@ -45,7 +51,7 @@ def paginate(fetch,*,max_pages=20,max_items=1000):
         out.extend(response["items"])
         if len(out)>max_items:raise GovernanceError("item budget exceeded")
         nxt=response.get("next")
-        if not nxt:return out
+        if nxt is None or nxt == "":return out
         if not isinstance(nxt,str) or nxt in seen:raise GovernanceError("pagination loop")
         seen.add(nxt);token=nxt
     raise GovernanceError("page budget exceeded")
@@ -60,13 +66,18 @@ def snapshot(records,*,complete=True):
         data[key]=r
     return {"complete":complete,"resources":data}
 
+def comparable(record):
+    data=asdict(record)
+    _,data["scope"],data["native_id"]=record.key()
+    return data
+
 def drift(before,after):
     old=before["resources"];new=after["resources"]
     added=sorted(new.keys()-old.keys());removed=sorted(old.keys()-new.keys())
-    changed=sorted(k for k in old.keys()&new.keys() if old[k]!=new[k])
-    return {"added":len(added),"removed":len(removed) if before["complete"] and after["complete"] else None,
+    changed=sorted(k for k in old.keys()&new.keys() if comparable(old[k])!=comparable(new[k]))
+    return {"added":len(added) if before["complete"] else None,"removed":len(removed) if before["complete"] and after["complete"] else None,
             "changed":len(changed),"removal_status":"verified" if before["complete"] and after["complete"] else "unknown",
-            "added_ids":[list(k) for k in added],"removed_ids":[list(k) for k in removed] if before["complete"] and after["complete"] else [],
+            "added_ids":[list(k) for k in added] if before["complete"] else [],"removed_ids":[list(k) for k in removed] if before["complete"] and after["complete"] else [],
             "changed_ids":[list(k) for k in changed]}
 
 def compliance(records):
@@ -82,7 +93,7 @@ def compliance(records):
     return sorted(findings,key=lambda f:(f["resource"],f["rule"]))
 
 def finops(records):
-    rows=list(records)
+    rows=list(snapshot(records)["resources"].values())
     total=sum(r.monthly_cost_usd for r in rows)
     by_provider={p:round(sum(r.monthly_cost_usd for r in rows if r.provider==p),2) for p in sorted(PROVIDERS)}
     return {"estimated_monthly_usd":round(total,2),"by_provider":by_provider,
@@ -90,11 +101,11 @@ def finops(records):
 
 def fingerprint(records,action="review-findings"):
     if action!="review-findings":raise GovernanceError("write actions forbidden")
-    ordered=[asdict(r) for r in sorted(records,key=lambda r:r.key())]
+    ordered=[comparable(r) for r in sorted(snapshot(records)["resources"].values(),key=lambda r:r.key())]
     return hashlib.sha256(json.dumps({"action":action,"resources":ordered},sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
 def gate(records,approval=None,*,dry_run=True):
-    digest=fingerprint(records);a=approval or {}
+    digest=fingerprint(records);a=approval if isinstance(approval,dict) else {}
     valid=a.get("approved") is True and a.get("digest")==digest and a.get("rollback_tested") is True and isinstance(a.get("owner"),str) and bool(a["owner"].strip())
     return {"plan_digest":digest,"approved":valid,"action":"advisory-only" if valid else "hold",
             "dry_run":dry_run,"mutations":0,"network_calls":0}

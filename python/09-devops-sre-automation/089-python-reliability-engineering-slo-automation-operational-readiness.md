@@ -1,5 +1,41 @@
 # Chapter 089 — Python Reliability Engineering, SLO Automation and Operational Readiness
 
+## Local exercise
+
+Calculate the fraction of orders delivered on time. For 19 of 20 expect 95%. For zero orders report insufficient data.
+
+## Measure on-time delivery
+
+```python
+from statistics import mean
+
+def on_time(outcomes):
+    outcomes = list(outcomes)
+    if any(type(item) is not bool for item in outcomes):
+        raise ValueError("Use True or False")
+    if not outcomes:
+        return "insufficient data"
+    return f"{mean(outcomes):.0%}"
+
+print(on_time([True] * 19 + [False]))
+print(on_time([]))
+```
+
+Expected output
+
+```text
+95%
+insufficient data
+```
+
+For this list, True contributes one and False contributes zero. The mean is 19 divided by 20. Empty input has no denominator. Rounding is for display only. Compare the original fraction when making a decision.
+
+[Reference for this lesson](https://docs.python.org/3.12/library/statistics.html) · [Photo planner](photo-plan/README.md)
+
+[Course directory](../README.md) · [Extended lab](labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md) · [Next example](090-python-devops-sre-automation-production-capstone.md)
+
+## Optional engineering extension
+
 **Part 09 — DevOps, SRE and Automation | Chapter 089/120 | Python 3.11+**
 
 [Hands-on lab](labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md) · [Executable Python project](labs/089/README.md)
@@ -10,7 +46,7 @@ Define reliable SLIs and SLOs, compute error budgets, detect fast and slow burn,
 
 ## 1. Reliability engineering architecture
 
-\`\`\`text
+```text
 requests / probes / telemetry -> validated SLI events
     -> windowed availability and latency aggregators
     -> objective target + rolling error budget
@@ -18,7 +54,7 @@ requests / probes / telemetry -> validated SLI events
     -> policy engine: readiness and deployment gate
     -> alert evidence / runbook / incident commander
     -> manual remediation / controlled rollout
-\`\`\`
+```
 
 An SLO is a user-centric objective, not a promise of zero failures. Define service boundary, eligible requests, exclusions, target, measurement window and ownership. Do not silently exclude failed requests from the denominator.
 
@@ -26,13 +62,13 @@ An SLO is a user-centric objective, not a promise of zero failures. Define servi
 
 **Availability SLI** = good eligible requests / total eligible requests. Classify eligible, good and bad outcomes using explicit policy. A 5xx response is generally bad; an intentional client 4xx may or may not be eligible depending on the service contract. Missing telemetry is unknown, **not healthy**.
 
-**Latency SLI** = eligible requests completed within the latency threshold / all eligible requests. A percentile such as p99 is useful diagnostically but the threshold-based good-event ratio maps directly to error budgets. Select threshold based on user experience, not arbitrary infrastructure utilization.
+**Latency SLI** = eligible requests that succeed within the latency threshold / all eligible requests. A percentile such as p99 is useful diagnostically but the threshold-based good-event ratio maps directly to error budgets. Select threshold based on user experience, not arbitrary infrastructure utilization.
 
 **Freshness SLI** for pipelines = expected datasets/partitions delivered before deadline / eligible expected deliveries. For DBRE workloads, combine availability with data correctness, lag, recovery point and restore confidence.
 
 ## 3. Error budgets
 
-For SLO target \`T\` and \`N\` eligible requests, permitted bad events = \`N × (1 - T)\`. Actual bad events = \`N - good\`. Remaining budget = permitted - actual. The fractional remaining budget = \`(permitted - actual)/permitted\`. A negative number indicates budget overspend. For \`T=0.999\` and \`N=100000\`, budget is about 100 bad requests. If 150 are bad, budget is exhausted by 50. In a low-traffic service, fractional budgets can be smaller than one event; establish minimum sample thresholds and time-based monitoring policies before paging.
+For SLO target `T` and `N` eligible requests, permitted bad events = `N × (1 - T)`. Actual bad events = `N - good`. Remaining budget = permitted - actual. The fractional remaining budget = `(permitted - actual)/permitted`. A negative number indicates budget overspend. For `T=0.999` and `N=100000`, budget is about 100 bad requests. If 150 are bad, budget is exhausted by 50. In a low-traffic service, fractional budgets can be smaller than one event; establish minimum sample thresholds and time-based monitoring policies before paging.
 
 **Burn rate** = observed bad-event fraction / allowed bad-event fraction. Burn rate 1 consumes the budget at the planned rate; burn rate 14.4 means roughly 14.4 times the allowed rate. The lab implements two-window burn evaluation with a minimum-event gate. It is an educational model, not a complete Prometheus multiwindow, multi-burn alert design.
 
@@ -41,6 +77,8 @@ For SLO target \`T\` and \`N\` eligible requests, permitted bad events = \`N × 
 A fast-burn alert should require a high burn rate in both a short and a longer corroborating window to avoid noise. A slow-burn alert uses lower burn thresholds across longer windows. Production systems commonly combine 1h/5m, 6h/30m, and 3d/6h windows; tune for SLO period, traffic and response capacity. Use Alertmanager grouping, routing and inhibition, not one alert per request.
 
 A release gate should evaluate: recent burn, remaining budget, monitoring health, rollback plan, deployment ownership, current incident severity and dependency status. Fail closed on missing evidence, but allow explicit, auditable emergency override by authorized personnel. A Python CLI flag is **not** an authentication mechanism.
+
+For a 30-day period with steady traffic, one hour at 14.4× uses about 14.4 ÷ 720 = 2% of the period budget. With uneven traffic, use actual event counts. The last five minutes are inside the hour, so never add the two windows. The lab uses [start, end) and the CLI sets a teaching threshold of 2×. One failure in 100 at 99% gives 1× and zero remaining budget. Chapter 089 checks fast burn, while Chapter 090 also blocks at zero budget.
 
 ## 5. Readiness dimensions
 
@@ -98,4 +136,6 @@ Do not use host CPU as a direct substitute for user-visible service reliability.
 
 The [Chapter 089 lab](labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md) contains actual standalone Python code and offline tests for SLI windows, budgets, burn rates, readiness gates and incident scenarios. The 100-point assessment requires tests and an operator-reviewed runbook. No live cloud or database mutation is part of this chapter.
 
-**Next proposed:** Chapter 090 — Python DevOps/SRE Automation Production Capstone.
+---
+
+[Previous · 088](088-python-incident-response-diagnostics-automated-remediation.md) · [Part 9 directory](../README.md#part-9) · [Next · 090](090-python-devops-sre-automation-production-capstone.md)

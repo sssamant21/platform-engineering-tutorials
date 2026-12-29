@@ -1,5 +1,46 @@
 # Chapter 052 — Python Iterators, Generators and Streaming Data Pipelines
 
+## Read a prefix
+
+```python
+from itertools import islice, count
+print(list(islice(count(10), 3)))
+```
+
+Expected output is `[10, 11, 12]`.
+
+islice bounds consumption of an infinite stream. Increase only the slice length.
+
+## Consume a list one title at a time
+
+What happens to the first title after a preview? Trace the same generator through both calls.
+
+```python
+def titles(lines):
+    for line in lines:
+        if line.strip():
+            yield line.strip()
+
+books = titles([" Atlas ", "", "Poems"])
+print(next(books))
+print(list(books))
+```
+
+Expected output
+
+```text
+Atlas
+['Poems']
+```
+
+The generator pauses at `yield`. The next request resumes after that point. Add another `print(list(books))` to see what remains. Create a fresh generator to start again.
+
+[Python reference · itertools](https://docs.python.org/3.12/library/itertools.html) · [Reading club project](reading-lists/README.md)
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/053-python-decorators-closures-operational-instrumentation.md)
+
+## Optional engineering extension
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours**
 
 ## Learning objectives
@@ -50,7 +91,7 @@ Memory usage is approximately `O(batch_size + largest_line)` for the lab's strea
 
 Read NDJSON line-by-line, enforce a maximum byte length *before decoding*, validate UTF-8 and JSON schema, and stop at a bounded event count. A line-based file reader is simpler than loading an entire multi-gigabyte JSON array. The lab caps each line at 4096 bytes and total records at 100,000.
 
-**Important limitation:** `for line in binary_file` may allocate memory for an oversized line before the length check. For genuinely hostile unbounded files, use `readline(MAX_LINE_BYTES + 1)` with explicit overlong-line handling or a bounded framing parser. The lab is an educational read-only pipeline, not a hardened adversarial ingestion service.
+A plain loop over a binary file can allocate an entire oversized line before the check runs. The lab instead requests at most 4,097 bytes with `readline(MAX_LINE_BYTES + 1)`. Byte 4,097 triggers an error before decoding. The 4,096-byte allowance includes the line ending. Blank lines count toward line numbers but do not consume the event budget. The event limit alone cannot bound time spent reading blank lines.
 
 ## 6. File and generator lifecycle
 
@@ -112,4 +153,6 @@ Thresholds are synthetic teaching examples and must not be reused as production 
 ## 12. Hands-on lab
 [Chapter 052 — Streaming SRE/DBRE Telemetry Pipeline Lab](labs/052-streaming-sre-dbre-telemetry-pipeline-lab.md) contains complete Python source, NDJSON fixtures, automated tests, CLI commands, failure injection and a 100-point assessment.
 
-**Next:** Chapter 053 — Python Decorators, Closures and Operational Instrumentation (provisional).
+---
+
+[Previous · 051](051-advanced-python-type-hints-protocols-static-analysis.md) · [Part 6 directory](../README.md#part-6) · [Next · 053](053-python-decorators-closures-operational-instrumentation.md)

@@ -1,9 +1,15 @@
 # Chapter 018 — Hands-on Lab: SRE Streaming Log Analyzer
 
+[Chapter 018](../018-iterators-generators-lazy-data-processing.md) · [Course directory](../../README.md)
+
+Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.
+
 **Environment:** Python 3.10+, standard library, local synthetic data only.
 
 ## Goal
 Stream JSONL events, validate records and produce a deterministic per-service report. The analyzer must not load the whole file into memory or emit a partial report after validation failure.
+
+The reader rejects duplicate JSON field names. The analyzer expects records that have already passed the reader’s checks. Numeric measurements must be nonnegative and within the finite float range.
 
 ## 1. Fixture: `events.jsonl`
 
@@ -26,10 +32,20 @@ from collections import Counter
 from contextlib import contextmanager
 import json
 import math
+import sys
 from pathlib import Path
 
 SEVERITIES = ("critical", "warning", "info")
 REQUIRED = {"service", "severity", "latency_ms"}
+
+
+def unique_fields(pairs):
+    record = {}
+    for name, value in pairs:
+        if name in record:
+            raise ValueError("duplicate JSON field")
+        record[name] = value
+    return record
 
 
 def positive_int(raw: str) -> int:
@@ -64,9 +80,27 @@ def validate_event(value: object, line_number: int) -> dict:
         raise ValueError(f"line {line_number}: invalid severity")
     if isinstance(latency, bool) or not isinstance(latency, (int, float)):
         raise ValueError(f"line {line_number}: latency must be numeric")
-    if not math.isfinite(latency) or latency < 0:
+    if not 0 <= latency <= sys.float_info.max:
         raise ValueError(f"line {line_number}: latency must be finite and nonnegative")
     return {"service": service, "severity": severity, "latency_ms": latency}
+
+
+def bounded_text(source, limit):
+    """Count physical bytes including any newline before decoding."""
+    if type(limit) is not int or not 1 <= limit < sys.maxsize:
+        raise ValueError("invalid line limit")
+    number = 0
+    while True:
+        raw = source.readline(limit + 1)
+        if not raw:
+            return
+        number += 1
+        if len(raw) > limit:
+            raise ValueError(f"line {number}: size limit exceeded")
+        try:
+            yield raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"line {number}: invalid UTF-8") from exc
 
 
 def iter_events(lines, max_line_bytes: int = 65536):
@@ -80,7 +114,7 @@ def iter_events(lines, max_line_bytes: int = 65536):
         if not line.strip():
             continue
         try:
-            raw = json.loads(line, parse_constant=lambda token: (_ for _ in ()).throw(ValueError(f"invalid constant {token}")))
+            raw = json.loads(line, object_pairs_hook=unique_fields, parse_constant=lambda token: (_ for _ in ()).throw(ValueError(f"invalid constant {token}")))
         except (json.JSONDecodeError, ValueError) as exc:
             raise ValueError(f"line {line_number}: invalid JSON: {exc}") from exc
         yield validate_event(raw, line_number)
@@ -89,7 +123,7 @@ def iter_events(lines, max_line_bytes: int = 65536):
 def aggregate(events, threshold_ms: float = 250, max_services: int = 1000) -> dict:
     if isinstance(threshold_ms, bool) or not isinstance(threshold_ms, (int, float)):
         raise ValueError("invalid threshold")
-    if not math.isfinite(threshold_ms) or threshold_ms < 0:
+    if not 0 <= threshold_ms <= sys.float_info.max:
         raise ValueError("invalid threshold")
     if isinstance(max_services, bool) or not isinstance(max_services, int) or max_services < 1:
         raise ValueError("max_services must be positive")
@@ -141,13 +175,13 @@ def main() -> int:
     parser.add_argument("--max-line-bytes", type=positive_int, default=65536)
     args = parser.parse_args()
     try:
-        with args.input.open("r", encoding="utf-8") as source:
+        with args.input.open("rb") as source:
             report = aggregate(
-                iter_events(source, max_line_bytes=args.max_line_bytes),
+                iter_events(bounded_text(source, args.max_line_bytes), args.max_line_bytes),
                 threshold_ms=args.threshold,
                 max_services=args.max_services,
             )
-    except (OSError, ValueError, UnicodeError, OverflowError) as exc:
+    except (OSError, ValueError, RecursionError, UnicodeError, OverflowError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
     return 0
@@ -157,7 +191,7 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
-**Design note:** `iter_events` is a generator; the file is opened and consumed inside `main`'s `with` block. No file handle escapes the scope. The line-size limit is checked after the file iterator has read a line; it prevents unbounded *accepted* records but does not cap the peak allocation for an extremely long physical line. A production hardened reader should use bounded `readline(max_bytes+1)` and reject overlong lines before fully allocating them.
+The CLI reads at most the configured byte limit plus one byte per physical line. The limit includes the newline. A direct caller of `iter_events` supplies already allocated strings and must bound its own reader.
 
 ## 3. Unit tests: `test_stream_logs.py`
 
@@ -173,6 +207,19 @@ def event(service="api", severity="info", latency=10):
 
 
 class StreamingLogTests(unittest.TestCase):
+    def test_physical_byte_limit(self):
+        from io import BytesIO
+        from stream_logs import bounded_text
+        data = "é".encode("utf-8") + bytes([10])
+        self.assertEqual(list(bounded_text(BytesIO(data), 3)), [data.decode()])
+        with self.assertRaises(ValueError):
+            list(bounded_text(BytesIO(data), 2))
+
+    def test_duplicate_field(self):
+        line = '{"service":"a","service":"b"}'
+        with self.assertRaisesRegex(ValueError, "duplicate JSON field"):
+            list(iter_events([line]))
+
     def test_valid(self):
         self.assertEqual(validate_event(event(), 1)["service"], "api")
 
@@ -295,11 +342,11 @@ Expected default results: **5 events**, **3 slow events** at or above 250 ms (95
 - [ ] Counts events and slow events correctly.
 - [ ] Produces deterministic per-service summaries.
 - [ ] Enforces line and distinct-service limits.
-- [ ] All 20 unit tests pass locally.
+- [ ] All 22 unit tests pass locally.
 - [ ] No production calls, notifications or changes.
 
 ## 8. Production hardening backlog
-Use bounded `readline` to enforce physical line limits, streaming decompression for compressed logs, maximum total input bytes, telemetry timestamps/freshness, structured error metrics, checkpointing and a dead-letter policy. Add representative large-fixture performance tests before production use.
+Add streaming decompression for compressed logs, maximum total input bytes, telemetry timestamps/freshness, structured error metrics, checkpointing and a dead-letter policy. Add representative large-fixture performance tests before production use.
 
 ## Cleanup
 Delete only files created for this lab.

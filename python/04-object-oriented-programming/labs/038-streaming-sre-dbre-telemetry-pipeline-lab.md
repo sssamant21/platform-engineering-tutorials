@@ -1,5 +1,9 @@
 # Chapter 038 — Streaming SRE/DBRE Telemetry Pipeline Lab
 
+[Return to Chapter 038](../038-iterators-generators-lazy-object-oriented-pipelines.md) · [Course directory](../../README.md)
+
+Use one folder per optional lab. Save the two program files, sample data and tests in that folder. Run all commands from there.
+
 **Python 3.10+ | Standard library | Offline, synthetic, read-only**
 
 ## Goal
@@ -22,7 +26,7 @@ ch038/
 """Offline lazy telemetry pipeline; no network or infrastructure operations."""
 from collections import Counter
 import json
-import math
+import sys
 
 UNITS = {
     "postgresql_lag": ("seconds", 30.0, 120.0),
@@ -55,9 +59,27 @@ class RangeIterator:
 def finite_metric(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError("metric must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError("metric must be finite and nonnegative")
     return float(value)
+
+
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
+def limited_lines(handle):
+    """Read at most the character limit plus one, including any newline."""
+    while True:
+        line = handle.readline(MAX_LINE_CHARS + 1)
+        if not line:
+            return
+        yield line
 
 
 def parse_lines(lines):
@@ -70,9 +92,10 @@ def parse_lines(lines):
         try:
             item = json.loads(
                 raw,
+                object_pairs_hook=unique_fields,
                 parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")),
             )
-        except (ValueError, TypeError) as exc:
+        except (ValueError, TypeError, RecursionError) as exc:
             raise ValueError(f"line {number}: malformed JSON") from exc
         if not isinstance(item, dict) or set(item) != {"service", "kind", "unit", "value"}:
             raise ValueError(f"line {number}: invalid record schema")
@@ -84,7 +107,10 @@ def parse_lines(lines):
             raise ValueError(f"line {number}: invalid kind")
         if item["unit"] != UNITS[kind][0]:
             raise ValueError(f"line {number}: invalid unit")
-        value = finite_metric(item["value"])
+        try:
+            value = finite_metric(item["value"])
+        except ValueError as exc:
+            raise ValueError(f"line {number}: invalid metric") from exc
         yield {"service": service, "kind": kind, "unit": item["unit"], "value": value}
 
 
@@ -116,8 +142,8 @@ def take(records, limit):
 def summarize(records, preview_limit=5):
     if isinstance(preview_limit, bool) or not isinstance(preview_limit, int) or not 0 <= preview_limit <= MAX_PREVIEW:
         raise ValueError("preview limit must be in 0..20")
-    counts = Counter()
-    preview = []
+    counts: Counter[str] = Counter()
+    preview: list[dict] = []
     total = 0
     for item in records:
         total += 1
@@ -136,19 +162,21 @@ def process(lines, preview_limit=5):
     return summarize(classify(parse_lines(lines)), preview_limit)
 ```
 
+The CLI and parser work together. The reader caps each read at 4,097 decoded characters. The parser rejects a result longer than 4,096 including the normalized newline, then stops the batch. This is a character limit, not a byte limit.
+
 ## 2. cli.py
 
 ```python
 import argparse
 import json
 from pathlib import Path
-from pipeline import process
+from pipeline import process, limited_lines
 
 
 def run(path, preview_limit=5):
     try:
         with Path(path).open("r", encoding="utf-8") as handle:
-            return process(handle, preview_limit)
+            return process(limited_lines(handle), preview_limit)
     except (OSError, UnicodeError) as exc:
         raise ValueError("input file unreadable") from exc
 
@@ -172,7 +200,7 @@ if __name__ == "__main__":
 
 ## 3. sample.jsonl
 
-```json
+```jsonl
 {"service":"pg-replica","kind":"postgresql_lag","unit":"seconds","value":5}
 {"service":"pg-replica","kind":"postgresql_lag","unit":"seconds","value":45}
 {"service":"search-api","kind":"elasticsearch_latency","unit":"milliseconds","value":650}
@@ -232,7 +260,10 @@ class PipelineTests(unittest.TestCase):
     def test_infinity(self):
         with self.assertRaises(ValueError): finite_metric(float("inf"))
     def test_bool(self):
-        with self.assertRaises(ValueError): finite_metric(True)
+        with self.assertRaises(ValueError):
+            finite_metric(True)
+        with self.assertRaisesRegex(ValueError, "^line 2: invalid metric$"):
+            process([row(), row(value=True, service="hidden")])
     def test_pg_healthy(self): self.assertEqual(next(classify(parse_lines([row(value=1)])))["severity"],"healthy")
     def test_pg_warning(self): self.assertEqual(next(classify(parse_lines([row(value=30)])))["severity"],"warning")
     def test_pg_critical(self): self.assertEqual(next(classify(parse_lines([row(value=120)])))["severity"],"critical")
@@ -319,4 +350,4 @@ Expected synthetic counts: healthy 2, warning 1, critical 2. Output is a determi
 - [ ] JSONL file handle closes on error.
 - [ ] No network, credentials or infrastructure mutations.
 
-**Execution status:** Tests are included but require local execution.
+Run the tests again after modifying the sample or implementation.

@@ -1,5 +1,7 @@
 # Chapter 057 — AsyncIO and Asynchronous I/O SRE/DBRE Lab
 
+[Return to Chapter 057](../057-python-asyncio-asynchronous-io.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Standard library | Offline and read-only**
 
 ## Project layout
@@ -23,7 +25,7 @@ import json
 import math
 import re
 import sys
-from typing import AsyncIterator
+from typing import AsyncIterator, Literal
 
 POLICY = {
     "postgresql": ("replication_lag", "seconds", 30, 120),
@@ -64,7 +66,7 @@ class AsyncResource:
         self.open = True
         return self
 
-    async def __aexit__(self, exc_type: object, exc: object, tb: object) -> bool:
+    async def __aexit__(self, exc_type: object, exc: object, tb: object) -> Literal[False]:
         self.open = False
         self.closed = True
         return False
@@ -93,7 +95,7 @@ def validate_target(raw: dict[str, object]) -> Target:
     if raw["metric"] != metric or raw["unit"] != unit:
         raise TelemetryError("metric/unit mismatch")
     value, delay = raw["value"], raw.get("delay", 0)
-    if type(value) not in (int, float) or type(delay) not in (int, float):
+    if (type(value) is not int and type(value) is not float) or (type(delay) is not int and type(delay) is not float):
         raise TelemetryError("numeric values required")
     try:
         number, seconds = float(value), float(delay)
@@ -114,14 +116,14 @@ async def collect(targets: list[Target], *, concurrency: int = 3,
                   timeout: float = 2.0) -> list[Reading]:
     if type(concurrency) is not int or not 1 <= concurrency <= MAX_CONCURRENCY:
         raise TelemetryError("concurrency must be 1..16")
-    if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 30:
+    if type(timeout) not in (int, float) or not 0 < timeout <= 30:
         raise TelemetryError("timeout must be finite in (0,30]")
     if len(targets) > MAX_TASKS:
         raise TelemetryError("too many targets")
     if len({(t.engine, t.service) for t in targets}) != len(targets):
         raise TelemetryError("duplicate target")
     gate = asyncio.Semaphore(concurrency)
-    # asyncio.timeout covers task creation, execution, cancellation and cleanup.
+    # Cancellation is cooperative. Cleanup may finish after the deadline.
     async with asyncio.timeout(timeout):
         async with asyncio.TaskGroup() as group:
             tasks = [group.create_task(collect_one(target, gate)) for target in targets]
@@ -276,6 +278,7 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TelemetryError): await collect(fixtures(),concurrency=True)
     async def test_collect_zero_timeout(self):
         with self.assertRaises(TelemetryError): await collect(fixtures(),timeout=0)
+        with self.assertRaises(TelemetryError): await collect(fixtures(),timeout=10**400)
     async def test_collect_nan_timeout(self):
         with self.assertRaises(TelemetryError): await collect(fixtures(),timeout=float("nan"))
     async def test_collect_bool_timeout(self):

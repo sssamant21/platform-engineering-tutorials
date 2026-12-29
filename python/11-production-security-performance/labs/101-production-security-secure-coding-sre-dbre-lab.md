@@ -1,5 +1,7 @@
 # Chapter 101 — Production Security Architecture and Secure Coding SRE/DBRE Lab
 
+[Return to Chapter 101](../101-python-production-security-architecture-secure-coding.md) · [Course directory](../../README.md)
+
 [Executable project](101/README.md) · [Source](101/secure_ops.py) · [Tests](101/test_secure_ops.py)
 
 ## Mission
@@ -45,6 +47,8 @@ Compare read-only viewer and policy auditor roles. Verify environment scoping an
 ## Lab 5 — Dependencies and secrets
 
 Verify a package digest against a trusted expected hash and reject unpinned metadata. Design SBOM generation, `pip-audit`, Bandit, secret scanning and artifact provenance in CI. Demonstrate recursive redaction of keys named `token` and `password`, and document limitations. Do not use real credentials.
+
+Omit the test clock to evaluate approval against current Unix time. For repeatable tests pass an explicit timestamp. An approval expires exactly at its stated time. The names and approval flags in these fixtures are synthetic. A real service must authenticate the participants independently.
 
 ## Lab 6 — Approval and audit
 
@@ -123,4 +127,4 @@ Create structured audit events, canonical plan fingerprint and simulated indepen
 
 **Pass:** ≥90 points, locally executed tests, explicit no-write evidence, reviewed threat model and production extension checklist.
 
-**Validation boundary:** The simulator is not a production identity, SSRF, filesystem, package scanning or remediation system. GitHub CI and runtime execution of the committed revision remain pending.
+**Local checks** · 48 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

@@ -1,9 +1,40 @@
 # Chapter 004 — Operators, Expressions and Type Conversion
 
+## Pack boxes
+
+```python
+items = int("23")
+print(items // 5, items % 5)
+```
+
+Expected output is `4 3`.
+
+The quotient counts full boxes and the remainder counts loose items. Try exactly 20 items.
+
+## Plan the next session
+
+How many complete 10-page sessions fit into the pages left? Keep this and later examples in separate files, or replace the contents of `reading.py` each time.
+
+```python
+length = 53
+read = 20
+remaining = length - read
+print(remaining // 10, remaining % 10)
+print(remaining / 10)
+```
+
+The first line is `3 3` because 33 pages make three full sessions with three pages left. The second line is `3.3`. Use `/` for ordinary division and `//` to round the quotient down. For example, `-3 // 2` gives `-2`. A session size of zero would cause `ZeroDivisionError`.
+
+Try `read = 53`. Both parts of the first line should be zero. What if someone enters 54? The next lesson handles this mistake.
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/tutorial/floatingpoint.html) · [Next chapter](005-conditional-statements-decision-making.md)
+
+## Optional extension
+
 **Part 01 — Python Fundamentals | Python 3.10+ | Level: Beginner**
 
 ## Learning objectives
-Apply arithmetic, comparison, logical, membership, identity, bitwise and assignment operators; understand precedence and short-circuit evaluation; convert strings to numbers safely; avoid floating-point pitfalls; and implement a read-only SRE capacity calculation.
+Apply arithmetic, comparison, logical, membership, identity, bitwise and assignment operators; understand precedence and short-circuit evaluation; convert strings to numbers safely; avoid floating-point pitfalls; and implement a capacity calculation.
 
 ## 1. Expressions and operators
 An expression evaluates to a value. Statements perform actions such as assignment and control flow.
@@ -93,14 +124,14 @@ print(0.1 + 0.2 == 0.3)  # False on typical binary floats
 import math
 print(math.isclose(0.1 + 0.2, 0.3))
 ```
-For exact decimal financial calculations:
+Decimal constructed from text represents these inputs exactly. Arithmetic can still round according to the active precision and rounding mode.
 ```python
 from decimal import Decimal
 print(Decimal("0.1") + Decimal("0.2") == Decimal("0.3"))
 ```
 Create `Decimal` from strings, not already-rounded float values. For byte counts use integers whenever possible.
 
-## 5. Real-world SRE examples
+## 5. Applied examples
 ### CPU capacity
 ```python
 requested_millicores = 2400
@@ -138,10 +169,12 @@ Complete [Chapter 004 — Resource Headroom Calculator Lab](labs/004-resource-he
 4. Add a test rejecting `NaN`.
 5. Explain why a capacity request ratio is not measured utilization.
 
-## Acceptance criteria
+## Extension checklist
 - All examples run on Python 3.10+.
 - Input validation rejects zero, negative, and non-finite capacity.
 - Tests cover healthy/warning/critical boundaries.
 - No cloud credentials or destructive operations are needed.
 
-**Next:** Chapter 005 — Conditional Statements and Decision Making.
+---
+
+[Previous · 003](003-python-syntax-variables-basic-data-types.md) · [Part 1 directory](../README.md#part-1) · [Next · 005](005-conditional-statements-decision-making.md)

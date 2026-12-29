@@ -1,5 +1,7 @@
 # Chapter 104 — Security Auditing, Compliance Automation and Policy-as-Code SRE/DBRE Lab
 
+[Return to Chapter 104](../104-python-security-auditing-compliance-automation-policy-as-code.md) · [Course directory](../../README.md)
+
 [Python engine](104/audit_lab.py) · [Automated tests](104/test_audit_lab.py) · [Project guide](104/README.md)
 
 ## Mission
@@ -36,7 +38,9 @@ Map synthetic audit logging, least privilege, encryption-at-rest, ownership and 
 
 ## Lab 4 — Drift, exceptions and evidence integrity
 
-Reject duplicate or stale evidence, detect new failures between complete snapshots, and return unknown for partial coverage. Add time-limited exceptions with ticket, approver and reason. Demonstrate deterministic SHA-256 report fingerprints and explain why trusted signatures/WORM storage are necessary for tamper resistance.
+Reject duplicate records. Mark stale or future evidence unknown. Compare failures only when both snapshots have complete coverage and known outcomes. Add time-limited exceptions with ticket, approver and reason. Demonstrate deterministic SHA-256 report fingerprints and explain why trusted signatures/WORM storage are necessary for tamper resistance.
+
+Omit the test clock to evaluate approval against current Unix time. For repeatable tests pass an explicit timestamp. An approval expires exactly at its stated time. The names and approval flags in these fixtures are synthetic. A real service must authenticate the participants independently.
 
 ## Lab 5 — Approval and DBRE incidents
 
@@ -113,4 +117,4 @@ Bind a review plan to provider, scope, resource, control, ticket and expected ev
 
 **Pass:** ≥90 points, local tests executed, no-write evidence, documented coverage limitations, signed-evidence production design and independent compliance/security review.
 
-**Validation:** Offline test code published; runtime execution, CI and real provider evidence collection remain pending.
+**Local checks** · 45 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

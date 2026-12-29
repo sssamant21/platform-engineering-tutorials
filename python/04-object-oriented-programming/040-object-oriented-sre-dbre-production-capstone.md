@@ -1,4 +1,81 @@
-# Chapter 040 — Object-Oriented SRE/DBRE Production Capstone
+# Chapter 040 — Build a Lending Library with Python Objects
+
+## Start with a due date
+
+A loan connects a book to a date. This example records the first day and the length of the loan. Assume a positive number of calendar days.
+
+```python
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+@dataclass(frozen=True)
+class Loan:
+    title: str
+    start: date
+    days: int
+
+    @property
+    def due(self):
+        return self.start + timedelta(days=self.days)
+
+loan = Loan("Atlas", date(2026, 12, 30), 3)
+print(loan.due)
+```
+
+Expected output is `2027-01-02`.
+
+The final project moves the duration rule into a policy and stores the resulting due date on the loan. Changing the policy for future loans leaves existing due dates intact.
+
+## Project — Build a lending library
+
+Use the [finished project](library-project/README.md) or copy [library_demo.py](library-project/library_demo.py) and [test_library_demo.py](library-project/test_library_demo.py) into one folder. Use Python 3.10 or newer. No third-party packages or database are required.
+
+The library owns two copies. One leaves the building on a three-day loan. The other stays in the reading room temporarily. Predict how many books are available at each step.
+
+```bash
+python library_demo.py
+python -m unittest -v test_library_demo
+```
+
+```text
+Books in catalog 2
+Atlas due 2027-01-02
+Reading Poems
+Available inside []
+Available after ['P1 - Poems']
+Available at closing ['A1 - Atlas', 'P1 - Poems']
+```
+
+### Follow one loan
+
+1. Book validates a copy code and title. Separate copies of the same title have different codes.
+2. Library keeps the catalog and the active loans in separate dictionaries. Borrowing changes the loans. The catalog still contains two books.
+3. ShortLoan supplies three calendar days. LoanPolicy adds them to December 30, crossing into January. Replace ShortLoan with StandardLoan in main and expect January 13.
+4. The reading-room context borrows Poems. Both books are now unavailable. On exit it returns only the loan it created.
+5. The available generator visits each catalog item and skips active loans. CatalogLabel controls how the remaining books appear. Returning Atlas restores the whole list.
+
+### Match the code to the concepts
+
+| Question | Design choice | Where to look |
+|---|---|---|
+| Who can change the loan records? | Encapsulation through methods | Library.borrow and return_book |
+| How can two rules share date arithmetic? | Inheritance and an abstract method | LoanPolicy.due_date and days |
+| How can we change the rule for one library? | Composition | Library receives a policy |
+| How can a label change independently? | Structural polymorphism | Formatter and CatalogLabel |
+| How does a loop visit every book? | Standard object protocols | Library.`__iter__` and `__len__` |
+| What releases a temporary loan? | A context manager with finally | Library.reading_room |
+
+### Check your work
+
+All 16 supplied tests should pass. Read test_room_exception first. Next, inspect test_new_loan_survives_cleanup. Two loans with the same book and due date can be equal yet belong to different sessions. The cleanup uses identity (is) so that it never returns a replacement loan.
+
+As a challenge, add a WeekendLoan policy that always grants two days. Test a start date of February 28, 2024. Expect March 1, 2024. Then add a formatter that shows only titles without modifying Library.
+
+This is a single-user, in-memory exercise. Restarting the program resets its state. It assumes trusted date and policy objects and excludes simultaneous borrowers, persistent storage and user authentication.
+
+[Python reference](https://docs.python.org/3.12/library/contextlib.html#contextlib.ExitStack) · [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.md)
+
+## Optional engineering extension — Offline telemetry analyzer
 
 **Part 04 final capstone | Python 3.10+ | Estimated 5–7 hours | Offline and read-only**
 
@@ -15,8 +92,8 @@ Build a production-style, deterministic **multi-datastore reliability preflight*
 3. Apply inheritance, `super()`, method overriding and dependency injection.
 4. Use generators to stream JSONL without loading all input records into memory.
 5. Use context managers and `ExitStack` for exception-safe resource ownership.
-6. Expose Python object protocols for an immutable bounded incident preview.
-7. Exercise classification, schema drift, failures, cleanup, sorting, and publication boundaries with automated tests.
+6. Expose Python object protocols for a bounded incident preview with defensive copies.
+7. Exercise classification, schema drift, failures, cleanup, input ordering, and publication boundaries with automated tests.
 8. Conduct a scored production-readiness assessment and incident-response game day.
 
 ## Architecture
@@ -33,18 +110,18 @@ synthetic JSONL file
          |                                  |
          +-----------> HealthEngine <-------+
                          |
-                ThresholdPolicy
+                Thresholds
                          |
                   bounded Preview
                          |
-                immutable Report
+                report dictionary
                          |
                   Sink Protocol
                          |
               MemorySink / JSON CLI
 ```
 
-The source reader is lazy; the aggregation stores only counters and a bounded preview. The CLI emits output **only after the entire stream has been validated**. The lab uses a memory sink to demonstrate publication isolation.
+The source reader is lazy; the aggregation stores only counters and a bounded preview. The CLI emits output **only after the entire stream has been validated**. The memory sink keeps a separate copy of each report. Reusing one sink grows its report history. A per-run preview limit does not bound that history. The preview preserves the first nonhealthy observations in input order. Its item limit applies to the number of records. The parser also bounds the length of each input line.
 
 ## 1. Design contracts
 
@@ -58,19 +135,21 @@ The source reader is lazy; the aggregation stores only counters and a bounded pr
 
 ### Protocol-based sink
 
-A `ReportSink` Protocol defines `publish(report)`. The engine accepts a sink via constructor injection. Protocols support structural typing; a runtime `isinstance` check is not a substitute for behavioral contract tests. The lab uses a trusted in-memory sink and tests that invalid batches never publish.
+A `ReportSink` protocol defines `publish(report)`. The engine accepts a sink via constructor injection. Protocols support structural typing; a runtime `isinstance` check is not a substitute for behavioral contract tests. The lab uses a trusted in-memory sink and tests that invalid batches never publish.
 
 ### Object protocols
 
-A bounded immutable `IncidentPreview` supports `len()`, iteration, indexing and a sanitized `repr`. Avoid overloading operators without meaningful domain semantics.
+A bounded `IncidentPreview` with defensive copies supports `len()`, iteration, indexing and a sanitized `repr`. Avoid overloading operators without meaningful domain semantics.
+
+The two streaming labs use different preview formats. Chapter 038 calls the field `severity` and accepts 0–20 items. This capstone calls it `status` and accepts 0–10. Both default to five. A limit of zero still counts the whole stream. These limits and alert thresholds are exercise choices.
 
 ### Generator semantics
 
-The JSONL parser yields one validated observation at a time. It rejects oversized lines, unknown fields, non-finite numbers, wrong units, and malformed JSON. Exceptions surface while consuming the generator. The CLI owns the file with `with`, so errors still close it.
+The JSONL parser yields one validated observation at a time. Pass the same adapter registry to the parser and engine if you add a kind. The CLI caps each read before parsing. It rejects oversized lines, unknown fields, non-finite numbers, wrong units, and malformed JSON. Exceptions surface while consuming the generator. The CLI owns the file with `with`, so errors still close it.
 
 ### Context manager lifecycle
 
-`RunScope` is a class-based context manager. It records open/close and never suppresses exceptions. `ExitStack` owns it and any future resources. The audit scope uses `@contextmanager` and records success/failure. A failed run does not publish a report.
+`RunScope` is a class-based context manager. It records open/close and never suppresses exceptions. `ExitStack` owns it and any future resources. The audit scope records success on normal completion and failure for subclasses of `Exception`. Its `finally` block records the end even for `KeyboardInterrupt`, which bypasses the failure handler. On invalid input the engine never calls the sink. The inner resource closes first, then the audit manager records failure and ends. A sink that raises after writing could leave external effects. ExitStack cannot undo a partial external write.
 
 ## 2. SRE/DBRE scenarios
 
@@ -152,6 +231,8 @@ No external dependencies are required. CI should additionally run a supported Py
 
 ## 8. Lab
 
-[Chapter 040 — Integrated Object-Oriented SRE/DBRE Production Capstone Lab](labs/040-object-oriented-sre-dbre-production-capstone-lab.md) provides complete Python source, synthetic fixtures, **40 unit tests**, failure injection, acceptance exercises and runbooks.
+[Chapter 040 — Offline telemetry analyzer lab](labs/040-object-oriented-sre-dbre-production-capstone-lab.md) provides complete Python source, synthetic fixtures, **46 unit tests**, failure injection, acceptance exercises and runbooks.
 
-**Part 04 complete after tutorial and lab publication. Next: Chapter 041 — Files, Paths and Filesystem Operations**, starting Part 05 — Files, Exceptions, Logging and Configuration.
+---
+
+[Previous · 039](039-context-managers-resource-management-exception-safe-operations.md) · [Part 4 directory](../README.md#part-4) · [Next · 041](../05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.md)

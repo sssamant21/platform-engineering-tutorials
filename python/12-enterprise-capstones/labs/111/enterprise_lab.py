@@ -1,5 +1,6 @@
 """Offline enterprise SRE/DBRE architecture simulator. Python 3.11+, stdlib only."""
 from __future__ import annotations
+from decimal import Decimal
 from dataclasses import dataclass,asdict
 import argparse,json,math,re,hashlib
 class ArchitectureError(ValueError):pass
@@ -13,12 +14,12 @@ class Dependency:
     max_inflight:int
     retries:int
     def validate(self):
-        if (self.source,self.target) not in EDGES:raise ArchitectureError("unsupported edge")
+        if type(self.source) is not str or type(self.target) is not str or (self.source,self.target) not in EDGES:raise ArchitectureError("unsupported edge")
         if type(self.timeout_ms) is not int or not 1<=self.timeout_ms<=60000:raise ArchitectureError("timeout")
         if type(self.max_inflight) is not int or not 1<=self.max_inflight<=1000:raise ArchitectureError("inflight")
         if type(self.retries) is not int or not 0<=self.retries<=3:raise ArchitectureError("retries")
 def topology(edges):
-    if not isinstance(edges,list):raise ArchitectureError("edges")
+    if not isinstance(edges,list) or not edges:raise ArchitectureError("edges")
     seen=set();out=[]
     for e in edges:
         if not isinstance(e,Dependency):raise ArchitectureError("dependency")
@@ -43,7 +44,7 @@ def percentile(samples,p):
 def slo(good,total,target=.999):
     if type(good) is not int or type(total) is not int or not 0<=good<=total:raise ArchitectureError("events")
     if type(target) not in (int,float) or not math.isfinite(target) or not 0<target<1:raise ArchitectureError("target")
-    budget=total*(1-target);bad=total-good
+    budget=float(total * (1 - Decimal(str(target))));bad=total-good
     return {"availability":None if total==0 else good/total,"remaining_budget":budget-bad,"status":"unknown" if total==0 else "breached" if bad>budget else "pass"}
 def policy(role,action,secret_age,has_trace,has_rollback):
     if role not in {"reader","operator","admin"} or action not in {"read","deploy","delete"}:raise ArchitectureError("role/action")

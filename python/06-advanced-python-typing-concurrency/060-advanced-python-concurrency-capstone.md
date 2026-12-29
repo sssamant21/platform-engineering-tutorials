@@ -1,5 +1,49 @@
 # Chapter 060 — Advanced Python Concurrency Capstone
 
+## Build a batch processor
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+with ThreadPoolExecutor(max_workers=2) as pool:
+    print(list(pool.map(str.strip, [" A ", " B "])))
+```
+
+Expected output is `['A', 'B']`.
+
+Add handling for a missing name and compare ordered results with a sequential baseline.
+
+## Check a concurrent result against a simple one
+
+Count one entry per nonblank line. A title on both lists counts twice because two readers chose it.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+def count(lines):
+    return sum(1 for line in lines if line.strip())
+
+lists = [["The Moon", "", "Blue Hills"], ["Blue Hills"]]
+expected = [count(lines) for lines in lists]
+with ThreadPoolExecutor(max_workers=2) as pool:
+    actual = list(pool.map(count, lists))
+assert actual == expected
+print(actual, sum(actual))
+```
+
+Expected output
+
+```text
+[2, 1] 3
+```
+
+Add a third list containing only spaces. Expect a zero count and the same total. Then [run the project](reading-lists/README.md) to compare real files with one to four workers.
+
+[Python reference · concurrent.futures](https://docs.python.org/3.12/library/concurrent.futures.html) · [Reading club project](reading-lists/README.md)
+
+[Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.md)
+
+## Optional engineering extension
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.11+ | 8–12 hours**
 
 ## Capstone mission
@@ -9,14 +53,14 @@ Build a production-minded **offline** SRE/DBRE telemetry processor that integrat
 1. Choose the correct concurrency model for I/O, CPU and orchestration.
 2. Explain GIL limitations, process isolation and serialization costs.
 3. Build bounded queue and worker lifecycles with correct acknowledgement.
-4. Guard cross-thread counters with \`threading.Lock\`.
-5. Use \`asyncio.Semaphore\`, \`TaskGroup\` and \`asyncio.timeout\` correctly.
+4. Guard cross-thread counters with `threading.Lock`.
+5. Use `asyncio.Semaphore`, `TaskGroup` and `asyncio.timeout` correctly.
 6. Identify limits of cooperative cancellation and executor shutdown.
 7. Test failure propagation, ordering, validation and resource budgets.
 8. Design operational runbooks and an acceptance gate.
 
 ## 1. Architecture and ownership
-\`\`\`text
+```text
 strict synthetic telemetry fixtures
       |
       v
@@ -47,16 +91,16 @@ async producer -> bounded asyncio.Queue (1..16)
                            |
                            v
                    sanitized JSON report
-\`\`\`
+```
 
 ## 2. Concurrency design decisions
 **AsyncIO:** owns producer, queue, consumers and structured task lifetime. Asyncio tasks are cooperatively scheduled, not automatically parallel across cores.
 
-**ThreadPoolExecutor:** isolates a synthetic blocking I/O adapter from the event loop. Worker functions may execute on different threads, so shared counters require a real \`threading.Lock\`.
+**ThreadPoolExecutor:** isolates a synthetic blocking I/O adapter from the event loop. Worker functions may execute on different threads, so shared counters require a real `threading.Lock`.
 
-**ProcessPoolExecutor:** isolates CPU-intensive deterministic hashing. Workers are top-level importable functions, and inputs/outputs are picklable dataclasses. Explicit \`spawn\` avoids inheriting multithreaded state through unsafe fork. Process startup and IPC overhead can dominate small workloads; benchmark before deploying.
+**ProcessPoolExecutor:** isolates CPU-intensive deterministic hashing. Workers are top-level importable functions, and inputs/outputs are picklable dataclasses. Explicit `spawn` avoids inheriting multithreaded state through unsafe fork. Process startup and IPC overhead can dominate small workloads; benchmark before deploying.
 
-**Queue:** \`asyncio.Queue(maxsize=N)\` bounds queued events. \`await queue.put\` applies backpressure. Every successful \`get\` receives exactly one \`task_done\` in \`finally\`. One private sentinel per consumer initiates normal shutdown.
+**Queue:** `asyncio.Queue(maxsize=N)` bounds queued events. `await queue.put` applies backpressure. Every successful `get` receives exactly one `task_done` in `finally`. One private sentinel per consumer initiates normal shutdown.
 
 **Semaphore:** caps simultaneous thread/process work. The semaphore does not limit already-created task count; input is separately capped.
 
@@ -66,13 +110,15 @@ async producer -> bounded asyncio.Queue (1..16)
 - Reject duplicate engine/service pairs and more than 40 events.
 - Limit workers to 1–4 and queue size to 1–16.
 - Use deterministic result sorting independent of scheduling.
-- Keep worker functions pure and side-effect-free.
+- Keep CPU assessment pure. The thread adapter records reads and failures under a lock.
 - Publish no partial report on TaskGroup failure.
-- Report thread read/failure counts and peak queue depth.
+- Report thread read/failure counts and the peak depth sampled after data puts. Shutdown tokens are excluded. Compare sorted results and counts when testing repeatability.
 - Never include credentials, network endpoints or worker PIDs in reports.
 
 ## 4. Deadlines, cancellation and limitations
-\`asyncio.timeout\` cancels the current async scope cooperatively. It does **not** kill synchronous thread workers or process-pool workers. Executor context managers wait for running work at shutdown, potentially exceeding the apparent deadline. This capstone bounds input size and CPU iterations to limit normal work, but **does not provide a hard wall-clock execution guarantee**. Production systems requiring a hard kill need supervised subprocesses, driver-level I/O timeouts and tested termination/cleanup policies. Cancellation of \`run_in_executor\` futures does not stop already-running work.
+`asyncio.timeout` cancels the current async scope cooperatively. It does **not** kill synchronous thread workers or process-pool workers. Executor context managers wait for running work at shutdown, potentially exceeding the apparent deadline. This capstone bounds input size and CPU iterations to limit normal work, but **does not provide a hard wall-clock execution guarantee**. Production systems requiring a hard kill need supervised subprocesses, driver-level I/O timeouts and tested termination/cleanup policies. Cancellation of `run_in_executor` futures does not stop already-running work.
+
+The timeout starts after input validation and executor construction. It covers the task group, including time spent awaiting executor results. Synchronous pool shutdown happens outside that scope and can block the event loop. This design is for a short standalone command. A service sharing its loop with other requests would need separate ownership of pool shutdown.
 
 ## 5. Observability and reliability
 Collect queue peak depth, accepted/processed event counts, thread I/O failures, task failures, end-to-end latency, per-stage duration, timeout rate, process worker restarts, memory RSS and CPU quota pressure. The sample reports a small safe subset; extend with Prometheus/OpenTelemetry in a real deployment. Synthetic warning/critical thresholds are for training, not production SLOs.
@@ -115,4 +161,6 @@ See [Chapter 060 Capstone Lab](labs/060-advanced-python-concurrency-capstone-sre
 
 **Part 06 completion:** Chapter 060 completes Chapters 051–060.
 
-**Next:** Chapter 061 — Python Testing Foundations with unittest and pytest (provisional).
+---
+
+[Previous · 059](059-python-advanced-asyncio-synchronization-resilient-concurrency.md) · [Part 6 directory](../README.md#part-6) · [Next · 061](../07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.md)

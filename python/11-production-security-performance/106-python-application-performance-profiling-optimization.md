@@ -1,5 +1,44 @@
 # Chapter 106 — Python Application Performance Profiling and Optimization
 
+## Local exercise
+
+Time two ways of counting repeated words on the same input. Assert equal counts before comparing repeated timings.
+
+## Measure equivalent work
+
+```python
+from collections import Counter
+from timeit import repeat
+
+words = "red blue red".split() * 100
+
+def direct():
+    return {word: words.count(word) for word in set(words)}
+
+def counted():
+    return dict(Counter(words))
+
+assert direct() == counted()
+for method in (direct, counted):
+    times = repeat(method, number=100, repeat=3)
+    print(method.__name__, len(times))
+```
+
+Expected output
+
+```text
+direct 3
+counted 3
+```
+
+Each timing covers 100 calls. The printed number counts the trials. Print `min(times) / 100` inside the loop to inspect seconds per call. Repeat with more distinct words before drawing conclusions.
+
+[Python reference · timeit](https://docs.python.org/3.12/library/timeit.html)
+
+[Course directory](../README.md) · [Extended lab](labs/106-application-performance-profiling-optimization-sre-dbre-lab.md) · [Next example](107-python-high-performance-concurrency-async-parallel-processing.md)
+
+## Optional engineering extension
+
 **Part 11 — Production Security and Performance | Chapter 106/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/106-application-performance-profiling-optimization-sre-dbre-lab.md) · [Executable Python project](labs/106/README.md)
@@ -37,12 +76,14 @@ Use a scientific cycle: baseline → hypothesis → profiler evidence → one ch
 `cProfile` instruments Python function calls and reports call counts, total internal time (`tottime`) and cumulative time (`cumtime`). Sort by cumulative time to find costly call chains, then inspect hot functions. Instrumentation adds overhead, so do not treat measured timings as precise production latency. Use `pstats` for call graph analysis and focused output.
 
 ```bash
-python -m cProfile -s cumulative script.py
-python -m cProfile -o profile.prof script.py
+# From the Part 11 directory, use a disposable copy of the text importer.
+cd text-import
+python -m cProfile -s cumulative importer.py
+python -m cProfile -o profile.prof importer.py
 python -m pstats profile.prof
 ```
 
-For production, prefer carefully controlled low-overhead sampling with operational approval. Sampling profiles are not equivalent to deterministic instrumentation.
+At the `pstats` prompt, enter `sort cumulative`, `stats 10` and `quit`. This small importer demonstrates the commands. Imports can dominate its timings. The larger lab uses its own profiler. For production, prefer carefully controlled low-overhead sampling with operational approval. Sampling profiles are not equivalent to deterministic instrumentation.
 
 ## 3. py-spy and sampling profilers
 
@@ -56,13 +97,16 @@ For production, prefer carefully controlled low-overhead sampling with operation
 import tracemalloc
 tracemalloc.start()
 before=tracemalloc.take_snapshot()
-# run a representative workload
+rows = [str(i) for i in range(1000)]  # keep them alive for the comparison
 after=tracemalloc.take_snapshot()
 for stat in after.compare_to(before, "lineno")[:10]:
     print(stat)
+tracemalloc.stop()
 ```
 
 Avoid interpreting a temporary peak as a leak. Confirm retained allocations across GC cycles and representative traffic.
+
+Run the snapshot snippet in a fresh interpreter. The lab helper reports a peak only when it starts its own tracing session. An existing peak could predate the call. Other threads can allocate during measurement too. The two lab counting functions return the total count for profiling. For real totals use `len` on a list. The introductory word example checks the entire frequency mapping.
 
 ## 5. Benchmarking and statistical rigor
 
@@ -73,6 +117,8 @@ Use `time.perf_counter_ns()` for elapsed timing. Warm up interpreter caches and 
 For sorted samples, the lab uses **linear interpolation between adjacent order statistics** (type-7 style). p50 describes the median, p95/p99 describe high-end samples. Percentiles depend on sampling method and aggregation window. **Never average p99 values across hosts** to calculate fleet p99; merge underlying histograms or request-level samples instead.
 
 Tail latency can be driven by queueing, GC, CPU throttling, noisy neighbors, retries, storage latency, database locks, network timeouts and fanout. Track p95/p99 alongside request rate, errors and saturation.
+
+For sorted values 10 and 30, the lab’s linear interpolation puts p95 at 10 + 0.95 × (30 − 10) = 29. The nearest-rank convention in Chapter 093 gives 30. State the estimator before comparing reports. Two observations illustrate the calculation but cannot establish a reliable production tail.
 
 ## 7. Python concurrency and async
 
@@ -113,8 +159,10 @@ Define representative request SLOs, p95/p99 budgets, error rate, throughput and 
 
 ## 11. Hands-on lab
 
-The [complete lab](labs/106-application-performance-profiling-optimization-sre-dbre-lab.md) and [project](labs/106/README.md) include deterministic percentile calculations, latency SLO evaluation, CPU cProfile, Python-allocation tracemalloc, microbenchmarks, thread/async examples, synthetic incident diagnosis, automated tests, 40 incident exercises, troubleshooting and a 100-point assessment.
+The [complete lab](labs/106-application-performance-profiling-optimization-sre-dbre-lab.md) and [project](labs/106/README.md) include deterministic percentile calculations, latency SLO evaluation, CPU cProfile, Python-allocation tracemalloc, microbenchmarks, thread/async examples, synthetic incident diagnosis, automated tests, a 40-row mix of automated cases and guided drills, troubleshooting and a 100-point assessment.
 
-**Validation boundary:** The project is an offline local teaching workload; no production profiling, real DB connections, live py-spy runs, CI or production performance acceptance are performed. Test source is published; execution of the exact committed files remains pending.
+**Validation boundary:** The project is an offline local teaching workload; no production profiling, real DB connections, live py-spy runs, CI or production performance acceptance are performed. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.
 
-**Next proposed:** Chapter 107 — Python High-Performance Concurrency, Async and Parallel Processing.
+---
+
+[Previous · 105](105-python-secure-software-supply-chain-dependency-risk-automation.md) · [Part 11 directory](../README.md#part-11) · [Next · 107](107-python-high-performance-concurrency-async-parallel-processing.md)

@@ -4,6 +4,8 @@
 
 Python 3.11+ standard library only. No cloud account, credentials, KMS, real encryption, network calls, backup/restore operations or production mutations.
 
+The caller supplies a simulated clock to `allowed`. Try `now=1000` on the demo principal and expect an expiry error. The principal and the approval flags are trusted fixtures. Recheck identity and authorization for every real request. This restore estimate assumes the backup represents the latest verified recovery point and that duration includes full service recovery.
+
 ## Run
 
 ```bash
@@ -24,7 +26,7 @@ PowerShell: `py -3 -m unittest -v test_security_dr_lab.py`.
 - `restore`: backup age/RPO, estimated restore duration/RTO, checksum, encryption, immutability, drill and approval gate.
 - `supply`: artifact digest format, signature/SBOM evidence flags, critical findings and approval.
 - `controls`: compliance checklist results, not certification.
-- `redact`: key-based sample log redaction, not complete DLP.
+- `redact`: Fixed-value sample log filtering, not complete DLP.
 - `demo`: synthetic ready and failure scenarios with zero external actions.
 
 ## Exercises
@@ -68,4 +70,4 @@ Pin reviewed GitHub Action SHAs before enabling; this is an example, not an inst
 
 **Security note:** The offline checks are metadata simulations, not authentication, signature verification, encryption or actual restore tests. Human approval and real staging drills are required.
 
-**Validation:** Source and automated tests published; exact committed execution, CI, real cloud integrations, security review and production DR acceptance pending.
+**Local checks** · 43 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

@@ -5,6 +5,12 @@ from io import StringIO
 from controller import (CR,FINALIZER,FakeAPI,Queue,Lease,ControllerError,Transient,
                         plan,reconcile,retry_read,watch_to_queue,relist,run_queue,demo,main)
 class Tests(unittest.TestCase):
+    def test_invalid_watch(self):
+        with self.assertRaises(ControllerError):
+            watch_to_queue([None], Queue())
+        with self.assertRaises(ValueError):
+            watch_to_queue([], Queue(), max_events=True)
+
     def setUp(self):
         self.obj=CR("sre-lab","postgres-check",finalizers=[FINALIZER])
         self.api=FakeAPI([self.obj])
@@ -21,7 +27,12 @@ class Tests(unittest.TestCase):
     def test_list(self):self.assertEqual(len(self.api.list("sre-lab")),1)
     def test_missing(self):self.assertEqual(plan(None)["action"],"forget")
     def test_finalizer_plan(self):self.assertEqual(plan(CR("sre-lab","db"))["action"],"propose-finalizer")
-    def test_status_plan(self):self.assertEqual(plan(self.obj)["action"],"propose-status")
+    def test_status_plan(self):
+        self.assertEqual(plan(self.obj)["action"],"propose-status")
+        self.assertEqual(plan(self.obj)["healthy"],self.obj.observed_healthy)
+        self.obj.observed_generation=self.obj.generation
+        self.assertEqual(plan(self.obj)["action"],"investigate")
+        self.assertFalse(Lease("worker",1,1000).allows("worker",True,100))
     def test_converged(self):
         self.obj.observed_healthy=True
         self.obj.observed_generation=1

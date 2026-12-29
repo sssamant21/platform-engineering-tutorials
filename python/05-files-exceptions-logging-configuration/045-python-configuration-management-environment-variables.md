@@ -1,5 +1,46 @@
 # Chapter 045 — Python Configuration Management and Environment Variables
 
+## Layer preferences
+
+```python
+from collections import ChainMap
+options = ChainMap({"font": 14}, {"font": 10, "theme": "dark"})
+print(options["font"], options["theme"])
+```
+
+Expected output is `14 dark`.
+
+The first matching setting wins. Reverse the mappings.
+
+## Choose a default
+
+Environment variables arrive as strings. Pass a dictionary into the function so you can test each setting without changing your computer.
+
+```python
+import os
+
+def verbose(settings):
+    return settings.get("LOAN_VERBOSE", "0") == "1"
+
+print(verbose({}), verbose({"LOAN_VERBOSE": "1"}))
+print(verbose({"LOAN_VERBOSE": "0"}))
+```
+
+Expected output
+
+```text
+False True
+False
+```
+
+The program can call `verbose(os.environ)`. Try `bool("0")`. It returns True because the string contains a character, which is why we compare the text explicitly.
+
+[Python reference · os](https://docs.python.org/3.12/library/os.html) · [Loan report project](loan-report/README.md)
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/046-python-command-line-arguments-argparse-operations.md)
+
+## Optional engineering extension
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 
 ## Learning outcomes
@@ -26,6 +67,8 @@ This order is an intentional application contract, not a universal rule. Documen
 ## 3. Environment variables
 
 Use `os.environ` with a specific allowlist, not a dump of all environment variables. Variables arrive as strings; convert explicitly. Reject `True` as an integer, negative values, out-of-range timeouts, invalid service names, and unexpected keys. Environment variables can be visible to processes and diagnostics; avoid using them as a general-purpose secret store.
+
+Only `None` means a file or override layer was omitted. An empty dictionary is a valid layer, while an empty list is an input error. The example checks each layer for unknown keys, then validates the winning values. A CLI override can therefore replace an invalid file value. The baseline is resolved with defaults and the baseline file alone.
 
 ## 4. Immutable configuration
 
@@ -93,4 +136,6 @@ All labs are offline; there are no real cloud or database connections.
 
 [Chapter 045 — Configuration Precedence, Secrets and Drift SRE/DBRE Lab](labs/045-configuration-precedence-secrets-drift-sre-dbre-lab.md) includes a complete executable project, CLI, synthetic fixtures, **50 automated tests**, failure injection and operational runbooks. The 50 tests passed in the Linux authoring sandbox.
 
-**Next:** Chapter 046 — Python Command-Line Arguments and argparse for Operations.
+---
+
+[Previous · 044](044-python-logging-structured-logs-operational-observability.md) · [Part 5 directory](../README.md#part-5) · [Next · 046](046-python-command-line-arguments-argparse-operations.md)

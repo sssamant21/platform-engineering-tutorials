@@ -1,5 +1,7 @@
 # Chapter 097 — Multi-Cloud Infrastructure Inventory and Governance SRE/DBRE Lab
 
+[Return to Chapter 097](../097-python-multi-cloud-infrastructure-inventory-governance.md) · [Course directory](../../README.md)
+
 [Executable project](097/README.md) · [Python source](097/multicloud.py) · [Automated tests](097/test_multicloud.py)
 
 ## Mission
@@ -31,6 +33,8 @@ Examine AWS account, Azure subscription and GCP project scope; compare provider-
 ## Lab 3 — Drift and compliance
 
 Create two snapshots and detect added, removed, changed and unchanged resources. Mark a collection incomplete and verify that resource disappearance is **unknown**, not a confirmed deletion. Flag missing production owner, missing cost center and storage free percentage below the illustrative 15% threshold. Design time-bounded exemptions.
+
+Repeat the snapshot with the same Azure ARM ID in uppercase. Expect no drift. A second copy of the same identity in one snapshot is a duplicate and must not double the cost estimate.
 
 ## Lab 4 — Capacity and FinOps
 
@@ -106,4 +110,4 @@ Hash sorted normalized resources into a canonical advisory plan. Require simulat
 
 **Pass:** ≥90/100, independently executed offline tests, correct partial-inventory behavior, no-write evidence and reviewed production runbooks.
 
-**Validation:** Files are published. Exact committed runtime tests, CI and live AWS/Azure/GCP integrations remain pending.
+**Local checks** · 43 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

@@ -1,9 +1,55 @@
 # Chapter 005 — Conditional Statements and Decision Making
 
+## Choose a ticket
+
+```python
+age = 12
+if age < 12:
+    print("child")
+else:
+    print("standard")
+```
+
+Expected output is `standard`.
+
+At the boundary, 12 is excluded from the first branch. Which operator would include it?
+
+## Decide what to display
+
+Indent each branch by four spaces. Python tests the conditions in order and runs the first matching branch. The final `else` handles the remaining valid counts.
+
+```python
+length = 53
+read = 53
+if read < 0 or read > length:
+    print("Check the count")
+elif read == length:
+    print("Finished")
+elif read == 0:
+    print("Ready to start")
+else:
+    print("In progress")
+```
+
+Assume the book has a positive length. The program prints `Finished`. The double equals sign compares values. A single equals sign assigns a value.
+
+| Try this count | Expected message |
+|---|---|
+| -1 or 54 | Check the count |
+| 0 | Ready to start |
+| 1 or 52 | In progress |
+| 53 | Finished |
+
+Replace the first `or` with `and` and try 54. Explain why the invalid count now reaches the last branch, then restore the rule.
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/tutorial/controlflow.html) · [Next chapter](006-loops-iteration-control-flow.md)
+
+## Optional extension
+
 **Part 01 — Python Fundamentals | Python 3.10+ | 60–90 minutes**
 
 ## Learning objectives
-Use `if`, `elif`, and `else` correctly; understand Boolean expressions, short-circuiting, nested decisions, guard clauses, conditional expressions and `match`; design deterministic SRE alert classification with tested thresholds and missing-data handling.
+Use `if`, `elif`, and `else` correctly; understand Boolean expressions, short-circuiting, nested decisions, guard clauses, conditional expressions and `match`; design a classification rule with tested thresholds and missing-data handling.
 
 ## 1. How Python chooses a branch
 An `if` statement evaluates its condition and runs an indented block only when that condition is truthy. `elif` checks another condition if earlier branches failed; `else` is the fallback.
@@ -47,19 +93,20 @@ Nested logic can become difficult to maintain:
 def status_nested(value: float | None) -> str:
     if value is not None:
         if 0 <= value <= 100:
-            return "critical" if value >= 90 else "healthy"
+            if value >= 90:
+                return "critical"
+            return "warning" if value >= 80 else "healthy"
         return "invalid"
     return "unknown"
 ```
 
-Guard clauses simplify the happy path:
+The same rule with early returns is below. Test both functions at 79, 80, 89 and 90. Both should return healthy, warning, warning and critical, respectively.
 ```python
-import math
 
 def status_guarded(value: float | None) -> str:
     if value is None:
         return "unknown"
-    if not math.isfinite(value) or not 0 <= value <= 100:
+    if not 0 <= value <= 100:
         return "invalid"
     if value >= 90:
         return "critical"
@@ -90,21 +137,20 @@ def action_for(severity: str) -> str:
 ```
 `match` dispatches based on patterns; it does not replace threshold comparison. Avoid routing production actions directly from untrusted labels without authorization.
 
-## 6. SRE alert policy: precedence and unknown states
-Example policy (illustrative only):
+## 6. Alert policy: precedence and unknown states
+Apply this illustrative policy in order. First check every required value. A missing or invalid value makes the result unknown even if another metric is critical.
 - Critical if CPU >= 95%, memory >= 95%, or error rate >= 10%.
 - Warning if CPU >= 80%, memory >= 85%, or error rate >= 5%.
 - Healthy otherwise.
-- Unknown if any required metric is missing, invalid or non-finite. Do **not** treat missing telemetry as healthy.
+- Never substitute zero for missing telemetry. The lab CLI rejects invalid supplied arguments before classification. Omitted values reach the classifier.
 
 ```python
-import math
 
 def classify(cpu: float | None, memory: float | None, errors: float | None) -> str:
     metrics = (cpu, memory, errors)
     if any(v is None for v in metrics):
         return "unknown"
-    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and 0 <= v <= 100 for v in metrics):
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 100 for v in metrics):
         return "unknown"
     if cpu >= 95 or memory >= 95 or errors >= 10:
         return "critical"
@@ -136,11 +182,13 @@ For production alerting, use monitoring-system alert rules, evaluation windows, 
 4. Test values exactly at 80%, 85%, 95%, 5% and 10%.
 5. Explain how missing telemetry affects alert reliability.
 
-## Acceptance criteria
+## Extension checklist
 - Python 3.10+.
 - Healthy, warning, critical, and unknown paths covered.
 - Boundary and invalid-input tests pass.
 - CLI emits machine-readable JSON.
 - No external system is modified.
 
-**Next:** Chapter 006 — Loops, Iteration and Control Flow.
+---
+
+[Previous · 004](004-operators-expressions-type-conversion.md) · [Part 1 directory](../README.md#part-1) · [Next · 006](006-loops-iteration-control-flow.md)

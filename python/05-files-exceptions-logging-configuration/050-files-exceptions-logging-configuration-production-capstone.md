@@ -1,9 +1,49 @@
 # Chapter 050 — Files, Exceptions, Logging and Configuration Production Capstone
 
+## Convert a reading list
+
+```python
+import csv, json
+rows = csv.DictReader(["book,pages", "Atlas,20", "Poems,15"])
+print(json.dumps({row["book"]: int(row["pages"]) for row in rows}))
+```
+
+Expected output is `{"Atlas": 20, "Poems": 15}`.
+
+Duplicate titles overwrite an earlier count. Detect duplicates and report the row before exporting.
+
+## Build an overdue report
+
+Start with one decision. A book becomes overdue the day after its due date. Subtracting two dates gives a duration.
+
+```python
+from datetime import date
+
+today = date(2024, 3, 1)
+for title, text in [("Birds", "2024-02-28"), ("Poems", "2024-03-01")]:
+    due = date.fromisoformat(text)
+    if due < today:
+        print(title, (today - due).days)
+```
+
+Expected output
+
+```text
+Birds 2
+```
+
+Change the report date to March 2. Both books should appear. Now [run the complete project](loan-report/README.md) with a real CSV file. It tracks copies by ID so two books can share a title.
+
+[Python reference · datetime](https://docs.python.org/3.12/library/datetime.html) · [Loan report project](loan-report/README.md)
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.md)
+
+## Optional engineering extension
+
 **Part 05 final capstone | Python 3.10+ | 8–12 hours**
 
 ## Mission and acceptance criteria
-Build a complete **offline, read-only** SRE/DBRE reporting pipeline using lessons from Chapters 041–049: safe filesystem access, strict JSON serialization, exception classification and chaining, bounded retries, structured JSON logs, configuration validation, CLI contracts, and deterministic operational reporting. Complete the linked lab, run automated tests and demonstrate incident simulations. No live infrastructure or destructive operations.
+Build an **offline** SRE/DBRE pipeline that reads synthetic inputs and writes a local report using lessons from Chapters 041–049: safe filesystem access, strict JSON serialization, exception classification and chaining, bounded retries, structured JSON logs, configuration validation, CLI contracts, and deterministic operational reporting. Complete the linked lab, run automated tests and demonstrate incident simulations. No live infrastructure or destructive operations.
 
 ## Architecture
 ```text
@@ -30,17 +70,17 @@ Each event requires `service`, `engine`, `metric`, `unit`, `value`, and a UTC ti
 Thresholds are synthetic teaching examples, not approved production alert rules.
 
 ## 2. Safe filesystem boundaries
-The input reader caps each file at 64 KiB and uses strict UTF-8. Output is restricted to `report.json` in a trusted, existing directory. The writer creates a temporary file in the same directory, flushes and `fsync`s it, then calls `os.replace` for atomic replacement on a supported local filesystem.
+The input reader caps each file at 64 KiB and accepts UTF-8 with or without an initial byte order mark. Use separate input and output paths. The lab refuses to replace an existing `report.json` that is also an input. Output is restricted to `report.json` in a trusted, existing directory. The writer creates a temporary file in the same directory, flushes and `fsync`s it, then calls `os.replace` for atomic replacement on a supported local filesystem.
 
 **Security limitations:** This is an educational implementation for a private, trusted directory. It is not hardened against hostile multiuser path races, symlink swaps between validation and open, or cross-filesystem behavior. Directory fsync, cross-platform ACL hardening and durability guarantees beyond the file fsync are not implemented. Production code should use hardened dirfd/openat patterns where available and platform-specific ACLs.
 
 ## 3. Exceptions and resilience
-Use a small hierarchy: `OpsError`, `InputFailure`, `TransientFailure`, `PermanentFailure`. Only explicitly transient, **read-only** operations may be retried. The injectable retry helper applies bounded exponential backoff and stops after at most four attempts. The current file reader does not translate ordinary filesystem failures into transient exceptions; it therefore **does not retry arbitrary I/O errors**. Real HTTP/DB clients need connect/read timeouts, overall deadlines, jitter, Retry-After support and retry budgets. A synchronous Python loop cannot forcibly interrupt a blocked network call.
+Use a small hierarchy: `OpsError`, `InputFailure`, `TransientFailure`, `PermanentFailure`. Only explicitly transient, **read-only** operations may be retried. The retry helper calculates capped exponential delays and stops after at most four attempts. Its default sleeper does nothing. Inject a recording function to check the delays without waiting. The current file reader does not translate ordinary filesystem failures into transient exceptions; it therefore **does not retry arbitrary I/O errors**. Real HTTP/DB clients need connect/read timeouts, overall deadlines, jitter, Retry-After support and retry budgets. A synchronous Python loop cannot forcibly interrupt a blocked network call.
 
 Preserve exception causes with `raise ... from exc`, but return sanitized public error messages. Never emit secret-bearing config or raw rejected records in logs.
 
 ## 4. Structured logging
-Use `logging` and `JsonFormatter` with a fixed event vocabulary. Optional `RotatingFileHandler` supports bounded local log files. This capstone uses a `NullHandler` by default to avoid unexpected log writes. For production, supply a managed sink, correlation IDs, trace context, rotation retention, access controls and central ingestion.
+Use `logging` and `JsonFormatter` with a fixed event vocabulary. The optional `RotatingFileHandler` uses a 32 KiB rollover threshold and two backups. Reconfiguration removes and closes the previous handlers owned by this lab. This capstone uses a `NullHandler` by default to avoid unexpected log writes. For production, supply a managed sink, correlation IDs, trace context, rotation retention, access controls and central ingestion.
 
 ## 5. Deterministic reports
 Canonical JSON uses sorted keys and compact separators. A SHA-256 digest supports change detection; it does **not** prove authenticity or replace a digital signature. Output status is in the report's `counts` object. CLI exit code 0 means processing succeeded, **not** that the synthetic datastores are healthy. Exit code 3 indicates a handled execution failure; `argparse` uses code 2 for invalid CLI syntax.
@@ -80,4 +120,6 @@ Canonical JSON uses sorted keys and compact separators. A SHA-256 digest support
 ## 9. Capstone lab
 [Chapter 050 — Integrated Production Operations SRE/DBRE Lab](labs/050-integrated-files-exceptions-logging-configuration-sre-dbre-capstone-lab.md) contains complete runnable code, synthetic fixtures, **65 unit tests**, incident simulations and a 100-point assessment. Test execution is a separate validation step; publication alone is not proof of a passing suite.
 
-**Next:** Chapter 051 — Advanced Python Type Hints, Protocols and Static Analysis (Part 06).
+---
+
+[Previous · 049](049-python-serialization-data-validation-configuration-integration.md) · [Part 5 directory](../README.md#part-5) · [Next · 051](../06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.md)

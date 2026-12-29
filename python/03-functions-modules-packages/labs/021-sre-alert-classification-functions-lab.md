@@ -1,5 +1,9 @@
 # Chapter 021 — Hands-on Lab: Reusable SRE Alert Classification Functions
 
+[Chapter 021](../021-functions-reusable-interfaces-parameters-returns-contracts.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.
+
 **Python 3.10+ | Standard library | Read-only**
 
 ## Objective
@@ -17,13 +21,13 @@ Separate pure decision functions from JSON file I/O. Implement contracts, inclus
 ## Library: `sre_policy.py`
 ```python
 """Pure SRE metric classification functions with explicit contracts."""
-import math
+import sys
 
 
 def nonnegative(value, name):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"{name} must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError(f"{name} must be finite and nonnegative")
     return float(value)
 
@@ -120,7 +124,7 @@ def main():
     try:
         with args.input.open(encoding="utf-8") as source:
             report = classify_all(json.load(source))
-    except (OSError, ValueError, TypeError, UnicodeError) as exc:
+    except (OSError, ValueError, TypeError, RecursionError, UnicodeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
     return 0

@@ -1,5 +1,43 @@
 # Chapter 119 — Enterprise Python Production Readiness, Chaos Engineering and Reliability Acceptance Capstone
 
+## Local exercise
+
+Inject a storage failure into a mock checkout. Confirm that the original reservation survives and the error reaches the caller.
+
+## Keep the reservation on failure
+
+```python
+from unittest.mock import Mock
+
+def checkout(reservation, save):
+    updated = {**reservation, "state": "borrowed"}
+    save(updated)
+    return updated
+
+record = {"title": "Atlas", "state": "reserved"}
+save = Mock(side_effect=OSError("Storage unavailable"))
+try:
+    record = checkout(record, save)
+except OSError as error:
+    print(error)
+print(record["state"])
+```
+
+Expected output
+
+```text
+Storage unavailable
+reserved
+```
+
+The assignment runs only after the function returns. Replace the mock with `Mock()` to see the success path. In a database, group the related writes in a transaction so a failure can roll them back together.
+
+[Python reference · unittest.mock](https://docs.python.org/3.12/library/unittest.mock.html) · [Community library](community-library/README.md)
+
+[Course directory](../README.md) · [Extended lab](labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.md) · [Next example](120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.md)
+
+## Optional engineering extension
+
 **Part 12 — Enterprise Capstone Projects | Chapter 119/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.md) · [Executable offline project and tests](labs/119/README.md)
@@ -85,7 +123,7 @@ Assign incident commander, operations lead, communications and scribe. Define SE
 | Operational ownership and runbooks | 10 | No |
 | **Total** | **100** | |
 
-Acceptance: **90+ points**, all mandatory critical domains passing, named owners and evidence for every domain, approval recorded, and rollback tested. A missing domain, critical failure, untested rollback or absent approval means HOLD. Real acceptance additionally requires security/DBRE/SRE sign-off and live staging evidence.
+Acceptance: **90+ points**, all mandatory critical domains passing, named owners and evidence for every domain, approval recorded, and rollback tested. A missing domain, stale or future evidence, critical failure, untested rollback or absent approval means HOLD. The offline exercise uses a 30-day evidence window. Real acceptance additionally requires security/DBRE/SRE sign-off and live staging evidence.
 
 ## 12. Production troubleshooting runbooks
 
@@ -113,6 +151,8 @@ Acceptance: **90+ points**, all mandatory critical domains passing, named owners
 
 The [full lab](labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.md) and [offline project](labs/119/README.md) provide a typed evidence model, 100-point scoring, critical-domain gates, SLO/burn calculations, load-test guardrails, synthetic chaos plans, incident triage and automated regression tests. Exercise 40 production-style scenarios and document acceptance evidence.
 
-**Validation boundary:** No real CI/CD gates, IAM validation, OTel/Prometheus integrations, cloud API calls, fault injection, live load testing or production writes. Source and tests published; exact committed execution, staging validation, CI and production acceptance remain pending.
+**Validation boundary:** No real CI/CD gates, IAM validation, OTel/Prometheus integrations, cloud API calls, fault injection, live load testing or production writes. Source and tests published; staging validation, CI and production acceptance remain pending.
 
-**Next:** Chapter 120 — Enterprise Python Final SRE/DevOps/DBRE Capstone, Operational Assessment and Curriculum Completion.
+---
+
+[Previous · 118](118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.md) · [Part 12 directory](../README.md#part-12) · [Next · 120](120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.md)

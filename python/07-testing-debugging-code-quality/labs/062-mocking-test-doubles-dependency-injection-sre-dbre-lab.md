@@ -1,5 +1,7 @@
 # Chapter 062 — Mocking, Test Doubles and Dependency Injection SRE/DBRE Lab
 
+[Return to Chapter 062](../062-python-mocking-test-doubles-dependency-injection.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Standard library only | Offline, non-destructive**
 
 ## Layout
@@ -8,6 +10,8 @@ ch062/
   test_doubles_ops.py
   test_test_doubles_ops.py
 ```
+
+The deadline is a per-target budget on a simulated clock. It includes retry delays. A real blocked read needs an independent timeout. Try `--deadline -1` and expect exit code 3. The controlled retry test also checks that a 0.05 second budget stops a 0.1 second wait.
 
 ## 1. Complete application: test_doubles_ops.py
 ```python
@@ -114,13 +118,15 @@ def classify(reading: Reading) -> str:
 async def fetch_with_retry(client: Client, clock: Clock, engine: str, service: str,
                            *, attempts: int = 3, base_delay: float = 0.1,
                            deadline: float = 2.0) -> Reading:
+    if not isinstance(engine, str) or not isinstance(service, str):
+        raise ValidationError("invalid target")
     if engine not in POLICY or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", service):
         raise ValidationError("invalid target")
     if type(attempts) is not int or not 1 <= attempts <= 5:
         raise ValidationError("invalid attempts")
-    if type(base_delay) not in (int, float) or not math.isfinite(base_delay) or not 0 <= base_delay <= 1:
+    if type(base_delay) not in (int, float) or not 0 <= base_delay <= 1:
         raise ValidationError("invalid delay")
-    if type(deadline) not in (int, float) or not math.isfinite(deadline) or not 0 < deadline <= 60:
+    if type(deadline) not in (int, float) or not 0 < deadline <= 60:
         raise ValidationError("invalid deadline")
     end = clock.monotonic() + deadline
     for attempt in range(attempts):
@@ -143,12 +149,22 @@ async def fetch_with_retry(client: Client, clock: Clock, engine: str, service: s
     raise AssertionError("unreachable")
 
 async def analyze(client: Client, clock: Clock,
-                  targets: list[tuple[str, str]]) -> dict[str, object]:
-    if not isinstance(targets, list) or len(targets) > 30 or len(set(targets)) != len(targets):
+                  targets: list[tuple[str, str]], *, deadline: float = 2.0) -> dict[str, object]:
+    if type(deadline) not in (int, float) or not 0 < deadline <= 60:
+        raise ValidationError("invalid deadline")
+    if not isinstance(targets, list) or len(targets) > 30:
+        raise ValidationError("invalid target list")
+    for target in targets:
+        if (not isinstance(target, tuple) or len(target) != 2
+                or not all(isinstance(part, str) for part in target)
+                or target[0] not in POLICY
+                or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", target[1])):
+            raise ValidationError("invalid target")
+    if len(set(targets)) != len(targets):
         raise ValidationError("too many or duplicate targets")
     results = []
     for engine, service in targets:
-        reading = await fetch_with_retry(client, clock, engine, service)
+        reading = await fetch_with_retry(client, clock, engine, service, deadline=deadline)
         results.append({"engine": engine, "service": service,
                         "severity": classify(reading), "value": reading.value})
     results.sort(key=lambda row: (row["engine"], row["service"]))
@@ -168,11 +184,11 @@ def fixtures() -> tuple[FakeClient, list[tuple[str, str]]]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Offline SRE/DBRE test doubles lab")
-    parser.add_argument("--deadline", type=float, default=2.0)
+    parser.add_argument("--deadline", type=float, default=2.0, help="simulated seconds per target, greater than 0 and at most 60")
     args = parser.parse_args(argv)
     client, targets = fixtures()
     try:
-        result = asyncio.run(analyze(client, FakeClock(), targets))
+        result = asyncio.run(analyze(client, FakeClock(), targets, deadline=args.deadline))
     except (ValidationError, TransientReadError, TimeoutError):
         print("analysis failed: sanitized operational error", file=sys.stderr)
         return 3
@@ -300,10 +316,28 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
     async def test_nan_delay(self):
         with self.assertRaises(ValidationError):
             await fetch_with_retry(FakeClient({KEY:PG}),FakeClock(),*KEY,base_delay=float("nan"))
+    async def test_analysis_passes_retry_budget(self):
+        client = FakeClient({KEY: PG}, {KEY: 1})
+        clock = FakeClock()
+        with self.assertRaises(TimeoutError):
+            await analyze(client, clock, [KEY], deadline=0.05)
+        self.assertEqual(client.calls, [KEY])
+        self.assertEqual(clock.sleeps, [])
+
+    async def test_invalid_budget_even_without_targets(self):
+        for budget in (True, 0, float("nan"), float("inf"), 61, 10**400):
+            with self.subTest(budget=budget), self.assertRaises(ValidationError):
+                await analyze(FakeClient({}), FakeClock(), [], deadline=budget)
+
     async def test_bad_deadline(self):
         with self.assertRaises(ValidationError):
             await fetch_with_retry(FakeClient({KEY:PG}),FakeClock(),*KEY,deadline=0)
     async def test_bad_target(self):
+        for bad in ([], ("pg",), ("postgresql", []), ("postgresql", "bad/name")):
+            client = FakeClient({KEY:PG})
+            with self.assertRaises(ValidationError):
+                await analyze(client, FakeClock(), [KEY, bad])
+            self.assertEqual(client.calls, [])
         with self.assertRaises(ValidationError):
             await fetch_with_retry(FakeClient({KEY:PG}),FakeClock(),"mysql","pg")
     async def test_identity_mismatch(self):

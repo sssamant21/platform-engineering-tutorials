@@ -5,6 +5,9 @@ from event_lab import PipelineError,validate_event,partition,Outbox,Broker,Consu
 def event(eid="evt_001",aid="patient_001",version=1,action="created"):
     return {"event_id":eid,"aggregate_id":aid,"version":version,"payload":{"action":action}}
 class Tests(unittest.TestCase):
+    def test_exact_budget(self):
+        self.assertEqual(slo(9,10,.9)["remaining_bad_events"], 0)
+
     def reject(self,fn):
         with self.assertRaises(PipelineError):fn()
     def test_event(self):self.assertEqual(validate_event(event())["version"],1)
@@ -27,6 +30,13 @@ class Tests(unittest.TestCase):
         o=Outbox();o.commit(event());o.commit(event("evt_002","patient_001",2,"updated"));self.assertEqual(o.records["patient_001"],2)
     def test_drain_limit(self):
         o=Outbox();o.commit(event());o.commit(event("evt_002","patient_001",2));self.assertEqual(len(o.drain(1)),1)
+        from unittest.mock import Mock
+        with self.assertRaises(OSError):
+            o.relay(Mock(**{"publish.side_effect": OSError()}),1)
+        self.assertEqual(len(o.pending),2)
+        o.relay(Broker(),1)
+        self.assertEqual(len(o.pending),1)
+        self.reject(lambda:o.commit(event(aid="other")))
     def test_drain_empty(self):self.assertEqual(Outbox().drain(1),[])
     def test_drain_bad(self):self.reject(lambda:Outbox().drain(0))
     def test_broker_publish(self):
@@ -38,7 +48,10 @@ class Tests(unittest.TestCase):
     def test_consume(self):
         b=Broker();p=b.publish(event())["partition"];c=Consumer();self.assertEqual(c.consume(b,p),["processed"])
     def test_consume_offset(self):
-        b=Broker();p=b.publish(event())["partition"];c=Consumer();c.consume(b,p);self.assertEqual(c.committed[p],0)
+        b=Broker();p=b.publish(event())["partition"];c=Consumer();c.consume(b,p);self.assertEqual(c.committed[p],1)
+        b.publish(event(action="updated"))
+        self.reject(lambda:c.consume(b,p))
+        self.assertEqual(c.committed[p],1)
     def test_consume_no_replay(self):
         b=Broker();p=b.publish(event())["partition"];c=Consumer();c.consume(b,p);self.assertEqual(c.consume(b,p),[])
     def test_consume_duplicate_id(self):

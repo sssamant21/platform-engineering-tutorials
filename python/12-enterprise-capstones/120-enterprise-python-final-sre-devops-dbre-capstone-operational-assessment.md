@@ -1,5 +1,41 @@
 # Chapter 120 — Enterprise Python Final SRE/DevOps/DBRE Capstone, Operational Assessment and Curriculum Completion
 
+## Local exercise
+
+Demonstrate the complete library app. Borrow, return, replay a duplicate event and restore a backup. Compare final stock against the starting inventory.
+
+## Recover a return history
+
+```python
+import sqlite3
+from contextlib import closing
+
+with closing(sqlite3.connect(":memory:")) as source, closing(sqlite3.connect(":memory:")) as restored:
+    source.execute("CREATE TABLE returns(event TEXT PRIMARY KEY NOT NULL)")
+    with source:
+        source.execute("INSERT INTO returns VALUES ('R1')")
+    source.backup(restored)
+    with restored:
+        restored.execute("INSERT INTO returns VALUES ('R1') ON CONFLICT(event) DO NOTHING")
+    print(restored.execute("SELECT COUNT(*) FROM returns").fetchone()[0])
+```
+
+Expected output
+
+```text
+1
+```
+
+The example uses SQLite 3.24.0 or later for UPSERT. The primary key still protects the restored table. This miniature version records only event IDs. [Run the full community library](community-library/README.md) to check out a copy, return it, replay the event and verify every table after a restore.
+
+[Python reference · sqlite3](https://docs.python.org/3.12/library/sqlite3.html) · [Community library](community-library/README.md)
+
+[Course directory](../README.md) · [Extended lab](labs/120-enterprise-final-platform-sre-dbre-assessment-lab.md) · [Review your project](community-library/README.md)
+
+In the platform simulator, pass the caller’s tenant independently of the event. A missing tenant is rejected. The offline score is advisory. Every mandatory check must pass.
+
+## Optional engineering extension
+
 **Part 12 — Enterprise Capstone Projects | Chapter 120/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/120-enterprise-final-platform-sre-dbre-assessment-lab.md) · [Executable offline project and tests](labs/120/README.md)
@@ -121,10 +157,14 @@ No external services, network, cloud credentials, live failure injection, or pro
 | Owner approval and audit evidence | 5 |
 | **Total** | **100** |
 
-**Acceptance:** 90+ points, **all nine domain gates passing**, zero unresolved reconciliation errors/lag, security/DR approval, executed test evidence, demonstrated rollback and production owner sign-off. The offline simulator cannot provide production acceptance. A passing offline report is only a rehearsal.
+**Acceptance** requires 100/100 with **all nine domain gates passing**, zero unresolved reconciliation errors/lag, security/DR approval, executed test evidence, demonstrated rollback and production owner sign-off. The offline simulator cannot provide production acceptance. A passing offline report is only a rehearsal.
 
 ## 14. Curriculum completion and validation standards
 
-The Python curriculum covers **120 planned chapters across 12 parts**. Publication completeness requires each chapter's tutorial, lab and README/STATUS index entry. **Operational validation is separate:** actual local test runs, CI, security review, real infrastructure integration, staging load tests, backup/restore drills and incident game days require evidence before a real production-ready claim. A GitHub file count or green synthetic test alone does not prove production safety.
+The Python curriculum covers **120 chapters across 12 parts**. Publication completeness requires each chapter's tutorial, lab and README/STATUS index entry. **Operational validation is separate:** actual local test runs, CI, security review, real infrastructure integration, staging load tests, backup/restore drills and incident game days require evidence before a real production-ready claim. A GitHub file count or green synthetic test alone does not prove production safety.
 
-**Publication status:** Chapter 120 closes the planned chapter sequence. **Execution and operational acceptance remain pending.**
+**Publication status:** Chapter 120 closes the course. The offline tests passed. Live operational acceptance remains pending.
+
+---
+
+[Previous · 119](119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.md) · [Part 12 directory](../README.md#part-12) · [Complete the community library](community-library/README.md)

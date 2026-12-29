@@ -1,5 +1,7 @@
 # Chapter 064 — Property-Based Testing and Hypothesis SRE/DBRE Lab
 
+[Return to Chapter 064](../064-python-property-based-testing-hypothesis.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | pytest + Hypothesis | Offline, non-destructive**
 
 Save each fenced block in the named file.
@@ -110,11 +112,13 @@ def test_conservation(rows):
 @given(batch())
 def test_permutation(rows):
     assert summarize(rows)==summarize(list(reversed(rows)))
+    assert summarize(rows)==summarize(rows[1:] + rows[:1])
 
 @settings(max_examples=100,deadline=None)
 @given(batch())
 def test_json(rows):
-    json.dumps(summarize(rows),allow_nan=False)
+    report = summarize(rows)
+    assert json.loads(json.dumps(report, allow_nan=False)) == report
 
 @settings(max_examples=100,deadline=None)
 @given(st.sampled_from(ENGINES),VALUES,VALUES)
@@ -200,13 +204,13 @@ python -m py_compile telemetry_properties.py test_properties.py test_stateful.py
 python -m pytest -v
 python telemetry_properties.py
 ```
-On Windows use `py -3 -m venv .venv` and `.venv\Scripts\Activate.ps1`. Use pinned, reviewed dependencies for production CI. Actual pass counts require execution.
+On Windows use `py -3 -m venv .venv` and `.\.venv\Scripts\Activate.ps1`. Use pinned, reviewed dependencies for production CI. Actual pass counts require execution.
 
 ## Incident simulations
 1. Change `>=` to `>` and inspect boundary counterexamples.
 2. Remove sorting and observe permutation invariant failures.
 3. Remove a count increment and observe conservation failures.
-4. Accept NaN and observe serialization rejection.
+4. In a scratch test run `json.dumps({"value": float("nan")}, allow_nan=False)` and expect `ValueError`. The valid batch generator excludes NaN.
 5. Run stateful upsert/remove sequences and replay minimized failures.
 6. Introduce duplicate sources, invalid units and oversized batches.
 7. Save minimized cases with `@example` for permanent regression coverage.
@@ -231,4 +235,4 @@ On Windows use `py -3 -m venv .venv` and `.venv\Scripts\Activate.ps1`. Use pinne
 | Boundary and malformed-input fuzzing | 15 |
 | Runbooks and CI safety | 10 |
 
-Target 90/100, all safety tests passing. Test execution remains to be verified.
+Target 90/100, all safety tests passing. See [the validation record](../../STATUS.md) for the tested environment.

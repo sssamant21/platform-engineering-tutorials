@@ -1,5 +1,46 @@
 # Chapter 046 — Python Command-Line Arguments and argparse for Operations
 
+## Offer a switch
+
+```python
+import argparse
+p = argparse.ArgumentParser()
+p.add_argument("--reverse", action="store_true")
+print(sorted([2, 1, 3], reverse=p.parse_args(["--reverse"]).reverse))
+```
+
+Expected output is `[3, 2, 1]`.
+
+Pass an empty list to see the default ordering.
+
+## Accept a filename and a date
+
+A positional argument identifies the file. A named option makes the meaning of the date visible.
+
+```python
+import argparse
+
+parser = argparse.ArgumentParser()
+parser.add_argument("file")
+parser.add_argument("--as-of", required=True)
+args = parser.parse_args(["loans.csv", "--as-of", "2024-03-01"])
+print(args.file, args.as_of)
+```
+
+Expected output
+
+```text
+loans.csv 2024-03-01
+```
+
+The hyphen becomes an underscore in `args.as_of`. Remove the date option and its value to see the usage error. In a script, `parse_args()` reads the actual command line.
+
+[Python reference · argparse](https://docs.python.org/3.12/library/argparse.html) · [Loan report project](loan-report/README.md)
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/047-python-regular-expressions-operational-text-parsing.md)
+
+## Optional engineering extension
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 
 ## Learning outcomes
@@ -55,7 +96,7 @@ These are **teaching thresholds**, not production alerting recommendations.
 **Design caveat:** standard `argparse` also exits with 2 for command-line usage errors, so code 2 is ambiguous. This lab exposes that limitation intentionally. In production, reserve distinct codes (for example 64 for usage errors using a custom parser) or place health status in a structured result and reserve exit codes for execution success/failure. CI consumers must inspect stderr and the output schema rather than assuming code 2 always means critical health.
 
 ## 5. Output contracts
-JSON output contains `schema_version`, `dry_run`, `total`, severity `counts` and sorted `results`. CSV uses a stable header. Write intended output to stdout and errors to stderr. Restrict service names to alphanumeric/dash/underscore to reduce spreadsheet formula injection; broader CSV exporters need explicit cell escaping.
+`validate` returns JSON with `valid` and `records`. The JSON for `check` and `plan` contains `total`, severity `counts` and sorted `results`. The plan adds `advisory`. All three JSON outputs include `schema_version` and `dry_run`. Only `check` supports `--format csv`. The other commands reject that option with a usage error to avoid dropping information. Spell out option names in the lab. Write intended output to stdout and errors to stderr. Restrict service names to alphanumeric/dash/underscore to reduce spreadsheet formula injection; broader CSV exporters need explicit cell escaping.
 
 ## 6. Safety and idempotency
 All three commands are read-only. A `plan` operation produces advice only. Do not introduce an `--execute` switch that silently turns inspection into deletion, failover or restarts. Future mutation tools require separate approval, RBAC, target confirmation, idempotency, auditing and rollback.
@@ -84,4 +125,6 @@ All three commands are read-only. A `plan` operation produces advice only. Do no
 ## 9. Lab and assessment
 [Chapter 046 — Production-Style SRE/DBRE argparse CLI Lab](labs/046-production-style-sre-dbre-argparse-cli-lab.md) contains executable source, a synthetic fixture, unit tests, failure injection, runbooks and a 100-point assessment. An authoring implementation passed 50 unit tests in Linux; learners must run the published lab independently.
 
-**Next:** Chapter 047 — Python Regular Expressions and Operational Text Parsing (provisional).
+---
+
+[Previous · 045](045-python-configuration-management-environment-variables.md) · [Part 5 directory](../README.md#part-5) · [Next · 047](047-python-regular-expressions-operational-text-parsing.md)

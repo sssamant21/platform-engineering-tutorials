@@ -1,5 +1,9 @@
 # Chapter 036 — Immutable SRE/DBRE Telemetry Object Models Lab
 
+[Return to Chapter 036](../036-dataclasses-properties-python-object-models.md) · [Course directory](../../README.md)
+
+Use one folder per optional lab. Save the two program files, sample data and tests in that folder. Run all commands from there.
+
 **Python 3.10+ | Standard library | Offline, synthetic and read-only**
 
 ## Goal
@@ -21,13 +25,13 @@ ch036/
 ```python
 """Validated SRE telemetry value objects and bounded state."""
 from dataclasses import dataclass, field, FrozenInstanceError, replace
-import math
+import sys
 
 
 def nonnegative(value, name):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError(f"{name} must be finite and nonnegative")
     return float(value)
 
@@ -82,6 +86,8 @@ class MetricSnapshot:
         raw_labels = data["labels"]
         if not isinstance(raw_labels, dict):
             raise ValueError("labels must be a mapping")
+        if not all(isinstance(key, str) for key in raw_labels):
+            raise ValueError("label keys must be strings")
         labels = tuple(sorted(raw_labels.items()))
         return cls(data["service"], data["latency_ms"], data["errors"], data["requests"], labels)
 
@@ -160,14 +166,24 @@ from pathlib import Path
 from models import evaluate_batch
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def run(path):
     try:
         raw = Path(path).read_text(encoding="utf-8")
         rows = json.loads(
             raw,
+            object_pairs_hook=unique_fields,
             parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")),
         )
-    except (OSError, UnicodeError, ValueError) as exc:
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         raise ValueError("input file unreadable or invalid") from exc
     return evaluate_batch(rows)
 
@@ -338,4 +354,4 @@ Expected synthetic statuses: PostgreSQL healthy, Elasticsearch critical, API war
 - [ ] Output is deterministic, sanitized and schema-stable.
 - [ ] No network access, secrets or infrastructure mutations.
 
-**Execution status:** Tests are included in this published lab; local execution remains pending.
+Run the tests again after modifying the sample or implementation.

@@ -1,5 +1,7 @@
 # Chapter 053 — Decorators, Closures and Instrumentation SRE/DBRE Lab
 
+[Return to Chapter 053](../053-python-decorators-closures-operational-instrumentation.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline and read-only**
 
 ## Architecture and file layout
@@ -105,7 +107,7 @@ def read_only_retry(metrics: Metrics, name: str, *,
     operation = valid_operation(name)
     if type(max_attempts) is not int or not 1 <= max_attempts <= 4:
         raise ValueError("max_attempts must be 1..4")
-    if type(base_delay) not in (int, float) or not math.isfinite(base_delay) or not 0 <= base_delay <= 1:
+    if type(base_delay) not in (int, float) or not 0 <= base_delay <= 1:
         raise ValueError("base_delay must be finite in 0..1")
 
     def decorate(fn: Callable[P, R]) -> Callable[P, R]:
@@ -145,7 +147,7 @@ def classify(engine: str, metric: str, unit: str, value: object) -> str:
     expected_metric, expected_unit, warning, critical = POLICY[engine]
     if metric != expected_metric or unit != expected_unit:
         raise ValueError("metric/unit mismatch")
-    if type(value) not in (int, float):
+    if (type(value) is not int and type(value) is not float):
         raise ValueError("value must be numeric, not boolean")
     try:
         number = float(value)
@@ -174,7 +176,7 @@ def build_report(rows: list[dict[str, object]], metrics: Metrics) -> dict[str, o
         service, engine, metric, unit = (
             row["service"], row["engine"], row["metric"], row["unit"]
         )
-        if not all(isinstance(x, str) for x in (service, engine, metric, unit)):
+        if not (isinstance(engine, str) and isinstance(metric, str) and isinstance(unit, str)):
             raise ValueError("invalid text field")
         if not isinstance(service, str) or not service or len(service) > 64:
             raise ValueError("invalid service")
@@ -357,6 +359,8 @@ class DecoratorTests(unittest.TestCase):
     def test_retry_negative_delay(self):
         with self.assertRaises(ValueError): read_only_retry(self.metrics, "read", base_delay=-1)
     def test_retry_nan_delay(self):
+        with self.assertRaises(ValueError):
+            read_only_retry(self.metrics, "read", base_delay=10**400)
         with self.assertRaises(ValueError): read_only_retry(self.metrics, "read", base_delay=float("nan"))
     def test_retry_bool_delay(self):
         with self.assertRaises(ValueError): read_only_retry(self.metrics, "read", base_delay=True)

@@ -1,11 +1,20 @@
 """Deterministic, read-only SLI/SLO, burn-rate and operational readiness lab."""
 from __future__ import annotations
+from decimal import Decimal
 import argparse
 from dataclasses import asdict,dataclass
 from datetime import datetime,timezone
 import json,math
 
 class ReliabilityError(ValueError):pass
+
+def finite(value):
+    if type(value) not in (int,float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 @dataclass(frozen=True)
 class Event:
@@ -15,7 +24,7 @@ class Event:
     latency_ms:float=0
 
     def validate(self):
-        if not math.isfinite(self.at) or not math.isfinite(self.latency_ms) or self.latency_ms<0:
+        if not finite(self.at) or not finite(self.latency_ms) or self.latency_ms<0:
             raise ReliabilityError("invalid event timestamp/latency")
         if type(self.good) is not bool or type(self.eligible) is not bool:
             raise ReliabilityError("invalid event classification")
@@ -27,19 +36,18 @@ class Objective:
     min_events:int=20
 
     def validate(self):
-        if not math.isfinite(self.target) or not 0<self.target<1:
+        if not finite(self.target) or not 0<self.target<1:
             raise ReliabilityError("target must be between 0 and 1")
-        if not math.isfinite(self.latency_threshold_ms) or self.latency_threshold_ms<=0:
+        if not finite(self.latency_threshold_ms) or self.latency_threshold_ms<=0:
             raise ReliabilityError("invalid latency threshold")
         if type(self.min_events) is not int or self.min_events<1:
             raise ReliabilityError("invalid minimum events")
 
 def window(events:list[Event],start:float,end:float,objective:Objective)->dict:
     objective.validate()
-    if not all(math.isfinite(t) for t in (start,end)) or start>=end:
+    if not all(finite(t) for t in (start,end)) or start>=end:
         raise ReliabilityError("invalid window")
     rows=[]
-    seen=set()
     for e in events:
         e.validate()
         if start<=e.at<end and e.eligible:
@@ -52,17 +60,17 @@ def window(events:list[Event],start:float,end:float,objective:Objective)->dict:
     good=sum(e.good for e in rows)
     fast=sum(e.good and e.latency_ms<=objective.latency_threshold_ms for e in rows)
     bad=n-good
-    allowed=n*(1-objective.target)
+    allowed=float(n * (1 - Decimal(str(objective.target))))
     return {"total":n,"good":good,"bad":bad,"availability":good/n,
             "latency_sli":fast/n,"remaining_budget":allowed-bad,
             "budget_fraction":(allowed-bad)/allowed,
-            "burn_rate":(bad/n)/(1-objective.target),
+            "burn_rate":bad/allowed,
             "sufficient":n>=objective.min_events}
 
 def multiwindow_burn(events:list[Event],now:float,objective:Objective,
                      short_seconds:float=300,long_seconds:float=3600,
                      threshold:float=14.4)->dict:
-    if not all(math.isfinite(v) and v>0 for v in (short_seconds,long_seconds,threshold)):
+    if not finite(now) or not all(finite(v) and v>0 for v in (short_seconds,long_seconds,threshold)):
         raise ReliabilityError("invalid burn policy")
     if short_seconds>=long_seconds:raise ReliabilityError("short window must be shorter")
     short=window(events,now-short_seconds,now,objective)
@@ -75,7 +83,7 @@ REQUIRED_CHECKS=("telemetry_fresh","rollback_tested","owner_assigned",
                  "paging_route_tested","backup_restore_tested","capacity_reviewed")
 
 def readiness(checks:dict[str,bool],burn:dict,*,open_sev1:bool=False)->dict:
-    if any(type(checks.get(key)) is not bool for key in REQUIRED_CHECKS):
+    if not isinstance(checks, dict) or any(type(checks.get(key)) is not bool for key in REQUIRED_CHECKS):
         return {"ready":False,"reasons":["missing-or-invalid-readiness-evidence"]}
     reasons=[key for key in REQUIRED_CHECKS if not checks[key]]
     if type(open_sev1) is not bool:raise ReliabilityError("invalid incident flag")
@@ -83,13 +91,24 @@ def readiness(checks:dict[str,bool],burn:dict,*,open_sev1:bool=False)->dict:
     if not isinstance(burn,dict) or type(burn.get("active")) is not bool:
         reasons.append("missing-burn-evidence")
     elif burn["active"]:reasons.append("slo-fast-burn")
-    if not reasons and (not burn["short"]["sufficient"] or not burn["long"]["sufficient"]):
+    elif any(not isinstance(burn.get(label), dict)
+             or type(burn[label].get("sufficient")) is not bool
+             for label in ("short", "long")):
+        reasons.append("missing-burn-evidence")
+    elif not burn["short"]["sufficient"] or not burn["long"]["sufficient"]:
         reasons.append("insufficient-sli-samples")
+    else:
+        threshold=burn.get("threshold")
+        rates=[burn[label].get("burn_rate") for label in ("short","long")]
+        if not finite(threshold) or threshold<=0 or any(not finite(r) or r<0 for r in rates):
+            reasons.append("missing-burn-evidence")
+        elif all(r>=threshold for r in rates):
+            reasons.append("slo-fast-burn")
     return {"ready":not reasons,"reasons":reasons}
 
 def fake_events(now=3600.0,count=100,failures=0):
     if not 0<=failures<=count:raise ReliabilityError("invalid fixture")
-    return [Event(now-200+(i*1.0),i>=failures,True,150) for i in range(count)]
+    return [Event(now-200+i*200/count,i>=failures,True,150) for i in range(count)]
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description="Offline reliability and release-readiness evaluator")

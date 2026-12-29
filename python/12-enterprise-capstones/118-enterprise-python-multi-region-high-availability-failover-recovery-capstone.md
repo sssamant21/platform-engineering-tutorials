@@ -1,5 +1,40 @@
 # Chapter 118 — Enterprise Python Multi-Region High Availability, Failover and Recovery Capstone
 
+## Local exercise
+
+Simulate two branches with separate catalog copies. Reject a stale copy during a switch and accept it after synchronization.
+
+## Check the second branch
+
+```python
+from copy import deepcopy
+
+primary = {"version": 2, "books": {"Atlas": 1}}
+standby = {"version": 1, "books": {"Atlas": 2}}
+
+def ready(candidate):
+    return candidate == primary
+
+print(ready(standby))
+standby = deepcopy(primary)
+print(ready(standby))
+```
+
+Expected output
+
+```text
+False
+True
+```
+
+Both the revision and the data must match. Set only the version to 2 and try again. The deep copy keeps the two dictionaries independent. Actual failover also needs a way to prevent the old branch from accepting writes.
+
+[Python reference · copy](https://docs.python.org/3.12/library/copy.html) · [Community library](community-library/README.md)
+
+[Course directory](../README.md) · [Extended lab](labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.md) · [Next example](119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.md)
+
+## Optional engineering extension
+
 **Part 12 — Enterprise Capstone Projects | Chapter 118/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.md) · [Executable offline project](labs/118/README.md)
@@ -72,7 +107,7 @@ Order prerequisites: cloud identity/KMS -> network/DNS -> Kubernetes control pla
 
 ## 10. RPO, RTO and reconciliation
 
-RPO is measured data loss (e.g., missing acknowledged transactions or events); RTO is measured time to restore acceptable service. Replication lag is a useful proxy but not a complete measurement. Verify backup age, source/sink offsets, entity versions, CDC checkpoints, tombstones, counts and content hashes. Reconcile divergent writes before reintroducing old primary or enabling both regions. Define acceptance thresholds and immutable audit evidence.
+RPO sets the maximum acceptable interval of recent data loss. RTO sets the maximum acceptable interruption. Compare those objectives with the last verified recovery point and the elapsed time from disruption through validated service restoration. For example, restoring files in 20 minutes and spending 15 more minutes validating service misses a 30-minute RTO. Replication lag is a useful proxy but not a complete measurement. Verify backup age, source/sink offsets, entity versions, CDC checkpoints, tombstones, counts and content hashes. Reconcile divergent writes before reintroducing old primary or enabling both regions. Define acceptance thresholds and immutable audit evidence.
 
 ## 11. Chaos testing and fault injection
 
@@ -106,6 +141,8 @@ Track region health, synthetic probes, control-plane availability, write leader 
 
 The [complete lab](labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.md) and [offline Python project](labs/118/README.md) model regional health, leases/epochs, simple quorum decisions, recovery gates, DAG dependencies, reconciliation and synthetic chaos, with automated tests, 40 incident scenarios and 100-point assessment.
 
-**Validation boundary:** No real consensus, distributed locks, cloud services, failover, database promotion, chaos injection or production writes. Exact committed tests, CI, staging DR drills and operational acceptance remain pending.
+**Validation boundary:** No real consensus, distributed locks, cloud services, failover, database promotion, chaos injection or production writes. CI, staging DR drills and operational acceptance remain pending.
 
-**Next:** Chapter 119 — Enterprise Python Production Readiness, Chaos Engineering and Reliability Acceptance Capstone.
+---
+
+[Previous · 117](117-enterprise-python-capacity-planning-performance-finops-capstone.md) · [Part 12 directory](../README.md#part-12) · [Next · 119](119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.md)

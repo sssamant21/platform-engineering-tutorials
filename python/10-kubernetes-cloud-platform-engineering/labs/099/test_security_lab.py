@@ -4,6 +4,10 @@ from contextlib import redirect_stdout
 from io import StringIO
 from security_lab import SecretMetadata,PolicyError,evaluate,paginate,Plan,approval_gate,FakePager,sample,demo,main
 class Tests(unittest.TestCase):
+    def test_normalized_self_approval(self):
+        a=self.approved();a["approver"]=" " + a["owner"].upper() + " "
+        self.assertFalse(approval_gate(self.plan,a,100)["approval_valid"])
+
     def setUp(self):
         self.resources=sample()
         self.plan=Plan("aws","123456789012",self.resources[0].resource_id,"propose-rotation","INC-099","v17")
@@ -44,7 +48,10 @@ class Tests(unittest.TestCase):
         return {"approved":True,"digest":self.plan.digest(),"owner":"dbre","approver":"security",
                 "rollback_tested":True,"expires_at":200}
     def test_valid_approval(self):self.assertTrue(approval_gate(self.plan,self.approved(),100)["approval_valid"])
-    def test_expired(self):self.assertFalse(approval_gate(self.plan,self.approved(),200)["approval_valid"])
+    def test_expired(self):
+        self.assertFalse(approval_gate(self.plan,self.approved(),200)["approval_valid"])
+        self.assertFalse(approval_gate(self.plan,self.approved())["approval_valid"])
+        self.assertFalse(approval_gate(self.plan,dict(self.approved(),digest="é"),100)["approval_valid"])
     def test_self_approval(self):
         a=self.approved();a["approver"]="dbre"
         self.assertFalse(approval_gate(self.plan,a,100)["approval_valid"])

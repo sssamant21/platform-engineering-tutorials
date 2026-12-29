@@ -4,12 +4,23 @@ from contextlib import redirect_stdout
 from io import StringIO
 from observability_lab import TelemetryError,Span,traces,percentile,red,use,sli,error_budget,burn_rate,sanitize,log_event,fingerprint,incident,demo,main
 class Tests(unittest.TestCase):
+    def test_exact_target(self):
+        self.assertEqual(error_budget(10, .9, 9)["remaining"], 0)
+        self.assertEqual(burn_rate(144, 1000, 144, 1000, .99)["status"], "investigate")
+
     def setUp(self):
         self.root=Span("a"*32,"1"*16,None,"api","request",10,"ok")
         self.child=Span("a"*32,"2"*16,"1"*16,"postgres","query",8,"error")
     def reject(self,fn):
         with self.assertRaises(TelemetryError):fn()
-    def test_valid_span(self):self.root.validate()
+    def test_valid_span(self):
+        self.root.validate()
+        for fields in ({"trace_id":"0"*32},{"span_id":"0"*16},{"parent_span_id":"0"*16}):
+            self.reject(lambda:replace(self.root,**fields).validate())
+        self.reject(lambda:traces([self.root,replace(self.child,parent_span_id=None)]))
+        self.reject(lambda:sanitize({"trace_id":"0"*32}))
+        self.reject(lambda:burn_rate(2,10,1,100,.99))
+        self.assertEqual(incident(red(1,0,[1],1),error_budget(0,.99,0))["status"],"insufficient-data")
     def test_invalid_trace(self):self.reject(lambda:replace(self.root,trace_id="bad").validate())
     def test_invalid_span(self):self.reject(lambda:replace(self.root,span_id="bad").validate())
     def test_self_parent(self):self.reject(lambda:replace(self.root,parent_span_id="1"*16).validate())
@@ -50,7 +61,7 @@ class Tests(unittest.TestCase):
     def test_burn_invalid(self):self.reject(lambda:burn_rate(2,1,0,100,.99))
     def test_redaction(self):self.assertEqual(sanitize({"password":"abc"})["password"],"[REDACTED]")
     def test_token_redaction(self):self.assertEqual(sanitize({"api_key":"abc"})["api_key"],"[REDACTED]")
-    def test_log(self):self.assertEqual(log_event("api","INFO","ok",{"trace_id":"a"})["level"],"INFO")
+    def test_log(self):self.assertEqual(log_event("api","INFO","ok",{"trace_id":"a"*32})["level"],"INFO")
     def test_log_invalid(self):self.reject(lambda:log_event("api","DEBUG","ok",{}))
     def test_log_bad_value(self):self.reject(lambda:sanitize({"x":[]}))
     def test_fingerprint(self):self.assertEqual(fingerprint({"b":2,"a":1}),fingerprint({"a":1,"b":2}))

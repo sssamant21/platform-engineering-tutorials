@@ -1,5 +1,7 @@
 # Chapter 044 — Structured Logging and Correlation SRE/DBRE Lab
 
+[Return to Chapter 044](../044-python-logging-structured-logs-operational-observability.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, synthetic, read-only**
 
 Create `observability.py`, `cli.py`, and `test_observability.py` using the complete source below. Create a private `logs/` directory for output.
@@ -9,6 +11,7 @@ Create `observability.py`, `cli.py`, and `test_observability.py` using the compl
 ```python
 """Offline SRE/DBRE structured logging lab."""
 import contextvars
+import time
 import json
 import logging
 from logging.handlers import RotatingFileHandler
@@ -32,6 +35,10 @@ def valid_id(value):
     return value
 
 class JsonFormatter(logging.Formatter):
+    @staticmethod
+    def converter(seconds: float | None = None) -> time.struct_time:
+        return time.gmtime(seconds)
+
     def format(self, record):
         event = getattr(record, "event", "probe_failed")
         service = getattr(record, "service", "unknown")
@@ -39,7 +46,7 @@ class JsonFormatter(logging.Formatter):
         if event not in EVENTS or service not in SERVICES or status not in STATUSES:
             raise ValueError("invalid log metadata")
         return json.dumps({
-            "timestamp": self.formatTime(record, "%Y-%m-%dT%H:%M:%S"),
+            "timestamp": self.formatTime(record, "%Y-%m-%dT%H:%M:%SZ"),
             "level": record.levelname, "logger": record.name,
             "event": event, "service": service, "status": status,
             "correlation_id": valid_id(getattr(record, "correlation_id", CORRELATION_ID.get())),
@@ -49,7 +56,7 @@ class JsonFormatter(logging.Formatter):
 def configure(path, max_bytes=4096, backups=2):
     if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 128:
         raise ValueError("invalid max_bytes")
-    if isinstance(backups, bool) or not isinstance(backups, int) or not 0 <= backups <= 10:
+    if isinstance(backups, bool) or not isinstance(backups, int) or not 1 <= backups <= 10:
         raise ValueError("invalid backups")
     path = Path(path)
     if not path.parent.is_dir():
@@ -195,6 +202,7 @@ class LoggingTests(unittest.TestCase):
     def test_bad_maxbytes(self):
         with self.assertRaises(ValueError): configure(self.path,max_bytes=0)
     def test_bad_backups(self):
+        with self.assertRaises(ValueError): configure(self.path, backups=0)
         with self.assertRaises(ValueError): configure(self.path,backups=-1)
     def test_missing_dir(self):
         with self.assertRaises(ValueError): configure(self.path.parent/"missing"/"a.log")
@@ -210,7 +218,7 @@ class LoggingTests(unittest.TestCase):
         self.assertNotIn("topsecret",self.path.read_text())
     def test_timestamp(self):
         emit(self.logger,"probe_result","redis","healthy","ok")
-        self.assertIn("timestamp",self.records()[0])
+        self.assertTrue(self.records()[0]["timestamp"].endswith("Z"))
     def test_logger_field(self):
         emit(self.logger,"probe_result","redis","healthy","ok")
         self.assertEqual(self.records()[0]["logger"],"sre_ch044")
@@ -251,7 +259,9 @@ py -3 -m unittest -v test_observability.py
 py -3 cli.py --output logs/synthetic.jsonl --correlation-id incident_001
 ```
 
-**Expected:** three JSONL records, warning and error levels, one correlation ID, no literal `example-secret` in the log.
+Each run appends records. Start with an empty log directory for this check.
+
+**Expected:** three UTC JSONL records, warning and error levels, one correlation ID, no literal `example-secret` in the log.
 
 ## 5. Failure injection
 

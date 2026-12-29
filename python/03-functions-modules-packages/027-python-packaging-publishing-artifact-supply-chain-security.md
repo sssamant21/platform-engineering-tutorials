@@ -1,5 +1,65 @@
 # Chapter 027 — Python Packaging, Publishing and Artifact Supply-Chain Security
 
+## Inspect a distribution
+
+```python
+from importlib.metadata import version
+print(bool(version("pip")))
+```
+
+Expected output is `True`.
+
+Run in a fresh virtual environment with pip installed. Compare this metadata with python -m pip --version.
+
+## Turn the package into a wheel
+
+The import name is readclub. The distribution name used by pip will be reading-club-demo. A wheel is an installable archive. This exercise stays local and does not upload anything.
+
+Save as `pyproject.toml` beside the readclub folder. Use the package files from Chapter 025.
+
+```toml
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reading-club-demo"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools]
+packages = ["readclub"]
+```
+
+Run these commands from reading-project using the Chapter 026 interpreter. Start with a new or empty dist folder. The build step may fetch setuptools from your configured package index. If you already provisioned a compatible setuptools and wheel in a dedicated build environment, add `--no-build-isolation` to the wheel command for an offline build. The install step uses only the local wheel.
+
+```bash
+python -m pip wheel --no-deps --wheel-dir dist .
+python -m pip install --no-index --no-deps dist/reading_club_demo-0.1.0-py3-none-any.whl
+```
+
+Change to a different folder outside the project. Keep using the same interpreter by absolute path or through the activated environment. Run `python -m readclub` and expect 7. Then run the following as a script in that outside folder.
+
+```python
+from importlib.metadata import version
+from readclub.goals import daily_goal
+
+print(version("reading-club-demo"))
+print(daily_goal(31))
+```
+
+```text
+0.1.0
+5
+```
+
+This check catches a missing module that a run from the source folder might hide. A regular wheel installation is a snapshot. After editing source files, rebuild and reinstall to update that copy.
+
+[Python reference](https://docs.python.org/3.12/library/importlib.metadata.html) · [Packaging guide](https://packaging.python.org/en/latest/tutorials/packaging-projects/) · [Wheel format](https://packaging.python.org/en/latest/specifications/binary-distribution-format/) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/028-python-project-configuration-environment-variables-secrets-hygiene.md)
+
+## Optional engineering extension
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
 
 ## Learning objectives
@@ -36,12 +96,14 @@ name = "sre-artifact-audit-lab"
 version = "0.1.0"
 requires-python = ">=3.10"
 dependencies = []
-description = "Offline SRE packaging security lab"
+description = "Offline SRE artifact validation exercise"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 ```
 Build requirements are examples. In production pin vetted build tooling, use a controlled index, and record interpreter/backend versions. A `src/` layout reduces accidental imports from the checkout.
+
+When repeating a local exercise with the same version, pip may skip an already installed wheel. Use a fresh smoke-test environment or add `--force-reinstall` to the local wheel install. Check the installed version and import path from outside the source directory. For a release, give changed artifacts a new version.
 
 ## 5. Artifact verification
 Review:
@@ -103,6 +165,8 @@ Do not rebuild between staging and production; promote the exact validated bytes
 | Reproducibility differs | Timestamps/build environment | Record inputs; compare normalized contents |
 
 ## 12. Hands-on
-[Chapter 027 — SRE Artifact Provenance and Packaging Lab](labs/027-sre-artifact-provenance-packaging-lab.md) includes a complete package, wheel/sdist build instructions, an archive inspection and SHA-256 manifest tool, 24 unit tests, failure injection and a release checklist.
+[Chapter 027 — SRE Artifact Provenance and Packaging Lab](labs/027-sre-artifact-provenance-packaging-lab.md) includes a complete package, wheel/sdist build instructions, an archive inspection and SHA-256 manifest tool, 25 unit tests, failure injection and a release checklist.
 
-**Next: Chapter 028 — Python Project Configuration, Environment Variables and Secrets Hygiene.**
+---
+
+[Previous · 026](026-virtual-environments-dependency-management-reproducible-builds.md) · [Part 3 directory](../README.md#part-3) · [Next · 028](028-python-project-configuration-environment-variables-secrets-hygiene.md)

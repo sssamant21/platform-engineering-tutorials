@@ -1,5 +1,48 @@
 # Chapter 025 — Python Modules, Imports and Package Organization
 
+## Use a module
+
+```python
+import statistics
+print(statistics.median([2, 8, 4]))
+```
+
+Expected output is `4`.
+
+The module supplies a namespace. Compare importing median directly.
+
+## Create a small package
+
+Create a new folder named reading-project. Inside it create a folder named readclub with an empty `__init__.py`. Run commands from reading-project. Keep this project through Chapter 030. The [completed planner](reading-project/README.md) shows the final file layout. Use the Python interpreter you set up in Chapter 002.
+
+Save as `readclub/goals.py`.
+
+```python
+def daily_goal(pages, *, days=7):
+    if type(pages) is not int or type(days) is not int:
+        raise TypeError("Use whole numbers")
+    if pages < 0 or days < 1:
+        raise ValueError("Check pages and days")
+    return (pages + days - 1) // days
+```
+
+Save as `readclub/__main__.py`.
+
+```python
+from .goals import daily_goal
+
+if __name__ == "__main__":
+    print(daily_goal(31, days=5))
+```
+
+Run `python -m readclub`. Expect 7. The dot in .goals means “look inside this package.” The -m option gives Python that package context. Running the file directly by its path can break relative imports.
+
+Try `python -c "import readclub.goals"`. A clean import prints nothing. Then run `python -c "from readclub.goals import daily_goal; print(daily_goal(31))"` and expect 5. This separates reusable code from program startup.
+
+[Python reference](https://docs.python.org/3.12/tutorial/modules.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/026-virtual-environments-dependency-management-reproducible-builds.md)
+
+## Optional engineering extension
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
 
 ## Outcomes
@@ -9,7 +52,7 @@ Understand modules versus packages, absolute and relative imports, `sys.path`, `
 A single-file script is convenient for experiments, but copied scripts diverge across teams and environments. A package gives versionable interfaces, repeatable installation, isolated tests, explicit dependency boundaries and a consistent CLI. Treat package distribution as software supply chain: pin trusted sources, review artifacts and do not install unreviewed dependencies on production hosts.
 
 ## 2. Module, package and distribution
-- **Module:** an importable Python file, such as `policy.py`.
+- **Module:** a unit of code with its own namespace, often a file such as `policy.py`. Built-in and extension modules also exist.
 - **Regular package:** directory with `__init__.py`, containing modules/subpackages.
 - **Distribution:** an installable wheel/sdist, described by packaging metadata; distribution names can differ from import names.
 - **Namespace package:** a package without `__init__.py` supported by Python's import system; useful for coordinated namespaces, but regular packages are simpler for this lab.
@@ -32,7 +75,11 @@ sre-probe-kit/
 
 The **src layout** reduces accidental imports from the repository root and helps tests exercise the installed package.
 
+The planner is a regular package. Its empty `__init__.py` runs when the package first loads. Python also supports namespace packages whose portions can span directories without that file. To run the planner from source, start in the directory containing `readclub` and use `python -m readclub`. Running `readclub/__main__.py` by file path loses the package context needed by its relative imports.
+
 ## 3. Import mechanics and sys.path
+
+Install the optional lab package first. The next two blocks use that installed package.
 ```python
 import sre_probe_kit.policy
 from sre_probe_kit.policy import classify
@@ -42,7 +89,7 @@ Python resolves modules using import finders and search paths including `sys.pat
 Imports cache module objects in `sys.modules` within a process. Repeated imports do not rerun normal top-level code; however, import-time side effects can still create hidden coupling, and explicit reload has additional caveats.
 
 ## 4. Absolute and relative imports
-Inside a package:
+Inside the lab package, save this example as `src/sre_probe_kit/check_imports.py` in the editable installation and run `python -m sre_probe_kit.check_imports`. No output indicates both imports succeeded.
 ```python
 from .policy import classify
 from .reporting import build_report
@@ -114,4 +161,6 @@ Test from outside the package's source directory after installation. Exercise `p
 ## 13. Review and acceptance
 Explain the difference between module, package and distribution; why src layout matters; when to use `-m`; how to avoid circular imports; and how to build an artifact that does not execute cloud calls on import.
 
-**Next: Chapter 026 — Virtual Environments, Dependency Management and Reproducible Builds.**
+---
+
+[Previous · 024](024-decorators-functools-reusable-operational-instrumentation.md) · [Part 3 directory](../README.md#part-3) · [Next · 026](026-virtual-environments-dependency-management-reproducible-builds.md)

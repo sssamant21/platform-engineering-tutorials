@@ -1,5 +1,7 @@
 # Chapter 095 — Azure Infrastructure and Cloud Operations SRE/DBRE Lab
 
+[Return to Chapter 095](../095-python-azure-infrastructure-cloud-operations-automation.md) · [Course directory](../../README.md)
+
 [Executable project](095/README.md) · [Offline Python](095/azure_lab.py) · [Automated tests](095/test_azure_lab.py) · [Optional Azure SDK inventory](095/live_inventory.py)
 
 ## Mission and architecture
@@ -33,6 +35,8 @@ Compare `AzureCliCredential`, `ManagedIdentityCredential` and `DefaultAzureCrede
 ## Lab 3 — VM, AKS and PostgreSQL inventory
 
 Exercise synthetic paginated ARM responses with item/page budgets. Reject cross-subscription resources, duplicate IDs and missing state. Optionally execute read-only VM and AKS SDK listing using an explicitly approved staging subscription and resource group (see project README). Design PostgreSQL Flexible Server collection as an extension; the live adapter does not implement it.
+
+For a negative test, keep the same subscription and change the resource group segment in a VM ID. Expect `LabError`. A case-only change to the group still belongs to the approved scope.
 
 ## Lab 4 — Azure Monitor and capacity
 
@@ -115,4 +119,4 @@ Bind resource ID, subscription, resource group, incident and approved advisory a
 
 **Pass:** ≥90/100, independently executed offline tests, scope validation, no-write evidence and reviewed runbooks.
 
-**Validation:** Files are published; exact committed runtime tests, CI and live Azure SDK integration remain pending.
+**Local checks** · 37 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

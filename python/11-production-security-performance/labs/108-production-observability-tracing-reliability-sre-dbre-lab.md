@@ -1,5 +1,7 @@
 # Chapter 108 — Production Observability, Tracing and Reliability Engineering SRE/DBRE Lab
 
+[Return to Chapter 108](../108-python-production-observability-tracing-reliability-engineering.md) · [Course directory](../../README.md)
+
 [Python engine](108/observability_lab.py) · [Automated tests](108/test_observability_lab.py) · [Project README](108/README.md)
 
 ## Mission
@@ -32,6 +34,8 @@ Validate synthetic trace/span IDs, parent graph, orphan detection and error stat
 ## Lab 3 — Structured logs and Prometheus metrics
 
 Generate JSON logs with trace correlation and known-key redaction. Design stronger production privacy filters, log sampling and retention. Map synthetic RED/USE outputs to counters, histograms and gauges; derive PromQL queries for rate, errors and latency. Discuss histogram bucket boundaries and label cardinality.
+
+Use separate query inputs for each of the three PromQL examples. With no traffic the error fraction is absent. With missing telemetry first inspect collection health and series initialization. Trace fixtures reject all-zero IDs and require one root per complete trace.
 
 ## Lab 4 — SLI, SLO and error budgets
 
@@ -114,4 +118,4 @@ Join a slow Python trace with PostgreSQL query/pool wait, Elasticsearch shard fa
 
 **Pass:** ≥90 points, local tests executed, correct unknown-coverage behavior, no-write evidence and reviewed production instrumentation/rollback design.
 
-**Validation:** Test source published; exact committed execution, CI, real exporters and live SLO validation pending.
+**Local checks** · 51 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

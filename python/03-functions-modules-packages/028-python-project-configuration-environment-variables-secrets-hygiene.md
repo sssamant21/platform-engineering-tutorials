@@ -1,5 +1,58 @@
 # Chapter 028 — Python Project Configuration, Environment Variables and Secrets Hygiene
 
+## Choose a default
+
+```python
+settings = {"language": "es"}
+print(settings.get("theme", "light"))
+```
+
+Expected output is `light`.
+
+Add a theme key. Compare a missing key with an explicit None.
+
+## Choose a default from an environment variable
+
+Return to the project folder. Save as `readclub/settings.py`. A dictionary stands in for the environment during tests. The program will pass the real environment explicitly in Chapter 030.
+
+```python
+def get_days(options, override=None):
+    if override is not None:
+        if type(override) is not int:
+            raise TypeError("days must be an integer")
+        days = override
+    else:
+        try:
+            days = int(options.get("READCLUB_DAYS", "7"))
+        except ValueError as exc:
+            raise ValueError("READCLUB_DAYS must be a whole number") from exc
+    if days < 1:
+        raise ValueError("days must be positive")
+    return days
+```
+
+Save the following as `check_settings.py` beside the readclub folder. Run `python check_settings.py`.
+
+```python
+from readclub.settings import get_days
+
+print(get_days({}))
+print(get_days({"READCLUB_DAYS": "5"}))
+print(get_days({"READCLUB_DAYS": "5"}, override=3))
+```
+
+```text
+7
+5
+3
+```
+
+An explicit argument wins over the environment, which wins over the default. An override of zero must fail. Testing for None keeps zero distinct from an absent option. Try a blank environment value and then a valid override. Only the chosen value is parsed. Use strings for environment values and keep credentials out of these examples.
+
+[Python reference](https://docs.python.org/3.12/library/os.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/029-python-cli-design-argparse-operational-user-experience.md)
+
+## Optional engineering extension
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
 
 ## Learning objectives
@@ -20,6 +73,8 @@ Do not silently read every environment variable in the host process. Use a docum
 - `tomllib` (Python 3.11+): read-only TOML parser. For Python 3.10, install an approved, pinned `tomli` dependency or use JSON; this lab uses **JSON** so it runs on Python 3.10+ with no third-party dependencies.
 - `dataclasses`: immutable typed configuration objects.
 - Secret manager clients: separate, authenticated interfaces; not demonstrated with live credentials in this offline lab.
+
+Environment values in `os.environ` are strings. For the planner, a missing `READCLUB_DAYS` selects seven days. An empty string is present and fails integer conversion. An explicit `--days 5` takes priority even over a malformed environment value. Checking `override is not None` keeps zero visible for validation. Using `override or default` would silently replace zero.
 
 ## 3. Safe precedence example
 ```python
@@ -94,6 +149,8 @@ Treat configuration as versioned operational policy. Record which **sources** pr
 7. On failure, roll back the reviewed file or environment deployment, not a credential value copied into logs.
 
 ## 11. Lab and acceptance
-[Chapter 028 — Layered SRE Configuration and Secrets Hygiene Lab](labs/028-layered-sre-configuration-secrets-hygiene-lab.md) provides executable code, synthetic JSON fixtures, 28 unit tests, failure injection and CLI validation. The lab never contacts a secret manager or real cluster.
+[Chapter 028 — Layered SRE Configuration and Secrets Hygiene Lab](labs/028-layered-sre-configuration-secrets-hygiene-lab.md) provides executable code, synthetic JSON fixtures, 31 unit tests, failure injection and CLI validation. The lab never contacts a secret manager or real cluster.
 
-**Next: Chapter 029 — Python CLI Design, argparse and Operational User Experience.**
+---
+
+[Previous · 027](027-python-packaging-publishing-artifact-supply-chain-security.md) · [Part 3 directory](../README.md#part-3) · [Next · 029](029-python-cli-design-argparse-operational-user-experience.md)

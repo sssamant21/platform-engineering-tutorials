@@ -1,5 +1,39 @@
 # Chapter 090 — Python DevOps/SRE Automation Production Capstone
 
+## Local exercise
+
+Build a dry-run organizer for a list of photos. Group by month, reject missing dates and prove that a second run plans no duplicate moves.
+
+## Group photos by month
+
+```python
+from datetime import date
+
+def destination(name, taken):
+    day = date.fromisoformat(taken)
+    if day.isoformat() != taken or not name or name in (".","..") or "/" in name or "\\" in name:
+        raise ValueError("Use a simple filename and YYYY-MM-DD")
+    return f"{taken[:7]}/{name}"
+
+print(destination("lake.jpg", "2024-02-29"))
+```
+
+Expected output
+
+```text
+2024-02/lake.jpg
+```
+
+Start with a single bare filename. Try an impossible date. Then [run the photo planner](photo-plan/README.md) to detect naming collisions, simulate the moves in memory and check that a second pass has nothing left to do.
+
+[Reference for this lesson](https://docs.python.org/3.12/library/datetime.html) · [Photo planner](photo-plan/README.md)
+
+[Course directory](../README.md) · [Extended lab](labs/090-devops-sre-automation-production-capstone-lab.md) · [Next example](../10-kubernetes-cloud-platform-engineering/091-python-kubernetes-api-cloud-native-platform-engineering.md)
+
+In this lab the release check blocks when no error budget remains. One failure in 100 requests meets a 99% target exactly and consumes the entire budget. The lab treats zero remaining budget as a reason to pause changes. This is a policy choice.
+
+## Optional engineering extension
+
 **Part 09 — DevOps, SRE and Automation | Chapter 090 of 120 | Part 09 final capstone | Python 3.11+**
 
 [Executable lab](labs/090-devops-sre-automation-production-capstone-lab.md) · [Standalone source and tests](labs/090/README.md)
@@ -10,7 +44,7 @@ Integrate infrastructure inventory, synthetic monitoring, SLI/SLO and error-budg
 
 ## 1. Architecture and trust boundaries
 
-\`\`\`text
+```text
 synthetic inventory + metrics + request events
       | schema validation, freshness, provenance
       v
@@ -33,7 +67,7 @@ synthetic inventory + metrics + request events
       append-only local JSONL audit (educational)
                    |
        verification and readiness report
-\`\`\`
+```
 
 The code uses **only synthetic telemetry and inventory**. It does not access AWS, Azure, GCP, Kubernetes, Docker, databases, ticket systems, production metrics, or external incident managers. The sole apply action creates a marker file inside a user-created disposable sandbox. It cannot restart a Pod, delete an index, fail over a database, or modify infrastructure.
 
@@ -57,7 +91,7 @@ Inventory must be scoped by environment and namespace, validated against an allo
 
 ## 3. SLI, SLO and error budget
 
-Availability SLI = successful eligible requests / all eligible requests. For target \`T\`, allowed failures = \`N × (1-T)\`; remaining = allowed - observed bad requests. Burn rate = observed failure fraction / allowed failure fraction. A negative remaining budget means overspend. Unknown telemetry and zero eligible traffic must **not** be interpreted as perfect reliability.
+Availability SLI = successful eligible requests / all eligible requests. For target `T`, allowed failures = `N × (1-T)`; remaining = allowed - observed bad requests. Burn rate = observed failure fraction / allowed failure fraction. A negative remaining budget means overspend. Unknown telemetry and zero eligible traffic must **not** be interpreted as perfect reliability.
 
 For production, implement durable windows, late-event reconciliation, deduplication by event ID, minimum sample sizes and multiwindow/multiburn alert rules. This lab uses a single synthetic window with explicit minimum-event checks and a demonstration burn threshold.
 
@@ -65,9 +99,11 @@ For production, implement durable windows, late-event reconciliation, deduplicat
 
 The capstone combines SLI degradation, high CPU/disk, and inventory health to produce a *candidate* incident. Correlation is not proof of root cause. An Elasticsearch search regression with high disk utilization could be caused by IOPS saturation, excessive query concurrency, or an unrelated dependency. Database restart, force merge, index deletion, replica-set reconfiguration and cloud scaling remain manual, separately authorized workflows.
 
+Use an existing private sandbox with trusted parent directories and one writer. Approval must still be valid at the check, with at most one hour left. A matching digest binds the plan fields only. Anyone can supply the simulated approver name. A crash can leave an incomplete marker or a missing audit record. Stop and reconcile both before any retry.
+
 ## 5. Approval, idempotency and audit
 
-An action is represented by a canonical JSON plan and SHA-256 digest. Dry-run prints the digest and performs zero writes. Apply requires a matching digest, simulated approver and unexpired approval, and targets only a local sandbox. The marker is created using \`O_CREAT|O_EXCL\`; retrying the same plan returns \`already-applied\`, while a conflicting plan is rejected. The JSONL audit records applied and duplicate events with incident ID and digest.
+An action is represented by a canonical JSON plan and SHA-256 digest. Dry-run prints the digest and performs zero writes. Apply requires a matching digest, simulated approver and unexpired approval, and targets only a local sandbox. The marker is created using `O_CREAT|O_EXCL`; retrying the same plan returns `already-applied`, while a conflicting plan is rejected. The JSONL audit records applied and duplicate events with incident ID and digest.
 
 **Production gaps:** a CLI approver string is not authenticated authorization; JSONL is not tamper-evident, durable distributed audit; a local exclusive marker does not guarantee exactly-once cloud or database writes; a filesystem path check is not a security boundary against a malicious local actor. Production implementation requires signed approvals, separation of duties, a transactional idempotency ledger, fencing/reconciliation, immutable audit, policy-as-code, rate limiting, bounded retries, and postcondition SLO verification.
 
@@ -109,4 +145,6 @@ Require fresh monitoring, sufficient request samples, no active high-severity in
 
 [Hands-on lab](labs/090-devops-sre-automation-production-capstone-lab.md) includes real standalone Python source and offline unit tests, incident drills, a CI template and a 100-point acceptance rubric. Production readiness is **not** conferred by passing the offline lab.
 
-**Part 09 completed by publication of Chapters 081–090.** Next: Chapter 091 — Python Kubernetes API and Cloud-Native Platform Engineering (proposed; Part 10).
+---
+
+[Previous · 089](089-python-reliability-engineering-slo-automation-operational-readiness.md) · [Part 9 directory](../README.md#part-9) · [Next · 091](../10-kubernetes-cloud-platform-engineering/091-python-kubernetes-api-cloud-native-platform-engineering.md)

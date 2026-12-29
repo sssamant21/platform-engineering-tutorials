@@ -1,5 +1,7 @@
 # Chapter 051 — Typed SRE/DBRE Telemetry Analyzer Lab
 
+[Return to Chapter 051](../051-advanced-python-type-hints-protocols-static-analysis.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library runtime | Offline and read-only**
 
 ## Layout
@@ -17,7 +19,7 @@ ch051/
 ```python
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Generic, Iterable, Literal, Mapping, Protocol, TypeVar, TypedDict, runtime_checkable
+from typing import cast, Generic, Iterable, Literal, Mapping, Protocol, TypeVar, TypedDict, runtime_checkable
 import json
 import math
 
@@ -70,7 +72,7 @@ def parse_event(raw: Mapping[str, object]) -> Event:
         raise ValidationError("invalid service")
     if not isinstance(engine, str) or engine not in THRESHOLDS:
         raise ValidationError("invalid engine")
-    if type(value) not in (int, float):
+    if type(value) is not int and type(value) is not float:
         raise ValidationError("value must be numeric, not boolean")
     try:
         number = float(value)
@@ -78,7 +80,8 @@ def parse_event(raw: Mapping[str, object]) -> Event:
         raise ValidationError("invalid number") from exc
     if not math.isfinite(number) or number < 0:
         raise ValidationError("value must be finite and nonnegative")
-    return Event(service=service, engine=engine, value=number)  # type: ignore[arg-type]
+    # Membership above proves this string is one of the declared keys.
+    return Event(service=service, engine=cast(Engine, engine), value=number)
 
 def classify(event: Event) -> Severity:
     warning, critical = THRESHOLDS[event.engine]
@@ -114,15 +117,21 @@ def load_events_json(raw: str) -> Batch[Event]:
         raise ValidationError("nonfinite JSON number")
     try:
         data: object = json.loads(raw, object_pairs_hook=unique, parse_constant=reject_constant)
-    except json.JSONDecodeError as exc:
+    except ValidationError:
+        raise
+    except (ValueError, RecursionError) as exc:
         raise ValidationError("invalid JSON") from exc
-    if not isinstance(data, list) or len(data) > 1000:
+    if not isinstance(data, list):
+        raise ValidationError("expected bounded array")
+    items = cast(list[object], data)
+    if len(items) > 1000:
         raise ValidationError("expected bounded array")
     events: list[Event] = []
-    for item in data:
+    for item in items:
         if not isinstance(item, dict):
             raise ValidationError("expected event object")
-        events.append(parse_event(item))
+        # The JSON decoder supplies string keys. parse_event checks values.
+        events.append(parse_event(cast(dict[str, object], item)))
     return Batch(tuple(events))
 ```
 
@@ -177,6 +186,8 @@ class TypedOpsTests(unittest.TestCase):
     def test_load(self): self.assertEqual(load_events_json(json.dumps([GOOD])).count(), 1)
     def test_load_empty(self): self.assertEqual(load_events_json("[]").count(), 0)
     def test_load_invalid_json(self):
+        with self.assertRaises(ValidationError):
+            load_events_json("[" * 1500 + "]" * 1500)
         with self.assertRaises(ValidationError): load_events_json("{bad")
     def test_load_nonarray(self):
         with self.assertRaises(ValidationError): load_events_json("{}")
@@ -217,25 +228,31 @@ warn_unused_ignores = True
 
 ## 4. Execute
 
-Linux/macOS/WSL:
+Create a dedicated environment from the lab directory. The checks below use the interpreter inside it, so activation is optional. Installation can require access to a package index. The Python 3.10 setting controls type analysis independently of the interpreter running the tests.
+
+Linux, macOS or WSL
 
 ```bash
-python3 -m py_compile typed_ops.py test_typed_ops.py
-python3 -m unittest -v test_typed_ops.py
-python3 -m pip install mypy pyright
-python3 -m mypy --strict typed_ops.py
-python3 -m pyright typed_ops.py
+python3 -m venv .venv
+./.venv/bin/python -m py_compile typed_ops.py test_typed_ops.py
+./.venv/bin/python -m unittest -v test_typed_ops.py
+./.venv/bin/python -m pip install mypy pyright
+./.venv/bin/python -m mypy --strict typed_ops.py
+./.venv/bin/python -m pyright typed_ops.py
 ```
 
 Windows PowerShell:
 
 ```powershell
-py -3 -m unittest -v test_typed_ops.py
-py -3 -m mypy --strict typed_ops.py
-py -3 -m pyright typed_ops.py
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m py_compile typed_ops.py test_typed_ops.py
+.\.venv\Scripts\python.exe -m unittest -v test_typed_ops.py
+.\.venv\Scripts\python.exe -m pip install mypy pyright
+.\.venv\Scripts\python.exe -m mypy --strict typed_ops.py
+.\.venv\Scripts\python.exe -m pyright typed_ops.py
 ```
 
-The test suite was executed successfully against the local equivalent implementation: **40 tests passed**. Strict mypy and pyright results are **not yet verified**. The `type: ignore[arg-type]` in the example is a teaching point: remove it by implementing explicit `Literal` narrowing before claiming a strict static-analysis pass.
+Run both checkers against `typed_ops.py`. A cast only tells the checker what the surrounding checks establish. It does no validation at runtime. Try removing the engine membership check in a scratch copy and run the negative tests to see why it matters.
 
 ## 5. Incident simulations and troubleshooting
 

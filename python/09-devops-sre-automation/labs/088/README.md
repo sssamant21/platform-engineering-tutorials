@@ -4,33 +4,33 @@
 
 ## Safety boundary
 
-The only \`--apply\` operation creates an idempotent marker file in a local sandbox. No Kubernetes API, database, cloud service, network connection, subprocess, restart or deletion is performed. The approval flags **simulate** a gate and are **not proof of identity or authorization**. Do not adapt this directly to production writes.
+The only `--apply` operation creates an idempotent marker file in a local sandbox. No Kubernetes API, database, cloud service, network connection, subprocess, restart or deletion is performed. The approval flags **simulate** a gate and are **not proof of identity or authorization**. Do not adapt this directly to production writes.
 
 ## Lab 1 — Offline tests and dry-run
 
-\`\`\`bash
+```bash
 cd python/09-devops-sre-automation/labs/088
 python -m compileall -q incident.py test_incident.py
 python -m unittest -v test_incident.py
 python incident.py --incident INC-1001 --service postgres-health
-\`\`\`
+```
 
 The last command produces a JSON dry-run plan and plan digest. It does not write a marker or audit file.
 
-Windows PowerShell: \`py -3 -m unittest -v test_incident.py\`.
+Windows PowerShell: `py -3 -m unittest -v test_incident.py`.
 
 ## Lab 2 — Controlled sandbox-only apply
 
 Create an empty disposable directory first:
 
-\`\`\`bash
+```bash
 mkdir -p sandbox
 python incident.py --sandbox sandbox
-\`\`\`
+```
 
-Copy the \`plan_digest\` from the dry-run. Approval expiry must be a Unix timestamp within one hour of execution. For a cross-platform command that avoids manual time calculation:
+Inspect the `plan_digest` from the dry-run. Approval expiry must be a Unix timestamp within one hour of execution. In Bash, run the block below. In PowerShell save only the Python lines between the two shell delimiters as `demo.py` and run `py -3 demo.py`. The code recomputes the digest for the same plan.
 
-\`\`\`bash
+```bash
 python - <<'PY'
 import time
 from pathlib import Path
@@ -43,9 +43,9 @@ print(result)
 print(execute(plan,root,apply=True,approval_digest=plan.digest(),
               approver="oncall",approval_expires=time.time()+300))
 PY
-\`\`\`
+```
 
-The first call creates a sandbox marker; the second returns \`already-applied\`. Inspect \`sandbox/audit.jsonl\` and the marker. Never point \`--sandbox\` at a sensitive or shared directory.
+The first call creates a sandbox marker; the second returns `already-applied`. Inspect `sandbox/audit.jsonl` and the marker. Never point `--sandbox` at a sensitive or shared directory.
 
 ## Lab 3 — Approval and idempotency failure drills
 
@@ -60,7 +60,7 @@ The first call creates a sandbox marker; the second returns \`already-applied\`.
 
 ## Lab 4 — Correlation and audit
 
-The synthetic diagnostics report disk 94%, error rate 1%, CPU 38%; the deterministic rule proposes \`disk-pressure\`. This is a hypothesis, not proof of causality. Audit logs include plan digest, incident ID, actor reference and action status, but no diagnostic secrets. A real implementation must use a tamper-evident centralized audit system.
+The synthetic diagnostics report disk 94%, error rate 1%, CPU 38%; the deterministic rule proposes `disk-pressure`. This is a hypothesis, not proof of causality. Audit logs include plan digest, incident ID, actor reference and action status, but no diagnostic secrets. A real implementation must use a tamper-evident centralized audit system.
 
 ## Production extension checklist
 
@@ -75,7 +75,7 @@ The synthetic diagnostics report disk 94%, error rate 1%, CPU 38%; the determini
 
 ## CI template (not installed)
 
-\`\`\`yaml
+```yaml
 name: chapter-088-incident-safety
 on: workflow_dispatch
 jobs:
@@ -93,8 +93,8 @@ jobs:
           python-version: '3.11'
       - run: python -m compileall -q incident.py test_incident.py
       - run: python -m unittest -v test_incident.py
-\`\`\`
+```
 
 Pin reviewed action commit SHAs before enabling. Tests use only temporary directories.
 
-**Validation:** Source and tests are published. Execution of the final GitHub version and CI is pending. A simulated approval is not production authorization.
+Local Linux checks passed 29 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

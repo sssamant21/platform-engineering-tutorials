@@ -4,6 +4,8 @@
 
 Python 3.11+ standard library only. No external packages, network, OTel exporters, monitoring services, paging or production mutations.
 
+The simulated span names are local IDs. A real export has its own trace and span ID rules. Use nested windows over the same eligible requests. Neither failures nor successes in the shorter window can exceed the corresponding long-window counts. The lab returns unknown with no traffic. Its log filter masks unapproved values and assumes fixed, nonsensitive field names.
+
 ## Execute
 
 ```bash
@@ -19,7 +21,7 @@ PowerShell: `py -3 -m unittest -v test_observability_lab.py`.
 ## Implemented
 
 - Synthetic parent/child span graph validation, cycle/missing-parent checks and service correlation.
-- Key-based sample log redaction (not complete PII detection).
+- Fixed-value sample log filtering (not complete PII detection).
 - Interpolated p50/p95/p99 latency percentile helper.
 - RED request/error/latency and USE utilization/saturation/error summaries.
 - Availability SLI, remaining error budget and explicit no-traffic unknown state.
@@ -69,4 +71,4 @@ Pin reviewed action SHAs before enabling. This template does not create a CI wor
 
 **Safety:** No real alerts, production dashboards, collector, token handling or data mutations. The release gate is advisory only.
 
-**Validation:** Source and automated tests published; exact committed execution, CI, live OTel/Prometheus integrations and production acceptance pending.
+**Local checks** · 52 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

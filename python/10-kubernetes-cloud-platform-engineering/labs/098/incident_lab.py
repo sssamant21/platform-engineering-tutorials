@@ -1,4 +1,5 @@
 """Offline three-cloud incident lab. Python 3.11+. No network or mutations."""
+from decimal import Decimal
 from dataclasses import dataclass
 from collections import defaultdict
 import argparse,hashlib,json,math
@@ -21,7 +22,9 @@ class Signal:
             raise LabError("invalid value")
         if type(self.timestamp) is not int or self.timestamp<0 or self.severity not in ("warning","critical"):
             raise LabError("invalid timestamp/severity")
-        if self.trace_id and (len(self.trace_id)!=32 or any(c not in "0123456789abcdef" for c in self.trace_id.lower())):
+        if not isinstance(self.trace_id,str) or (self.trace_id and
+                (len(self.trace_id)!=32 or self.trace_id=="0"*32
+                 or any(c not in "0123456789abcdef" for c in self.trace_id))):
             raise LabError("invalid trace id")
 
 def normalize(raw,now,max_age=300):
@@ -37,7 +40,7 @@ def normalize(raw,now,max_age=300):
     return result
 
 def paginate(fetch,max_pages=20,max_items=1000):
-    if not 1<=max_pages<=100 or not 1<=max_items<=100000:raise LabError("invalid budget")
+    if type(max_pages) is not int or type(max_items) is not int or not 1<=max_pages<=100 or not 1<=max_items<=100000:raise LabError("invalid budget")
     token=None;seen=set();items=[]
     for _ in range(max_pages):
         page=fetch(token)
@@ -45,17 +48,18 @@ def paginate(fetch,max_pages=20,max_items=1000):
         items.extend(page["items"])
         if len(items)>max_items:raise LabError("item budget exceeded")
         token=page.get("next")
-        if not token:return items
+        if token is None or token == "":return items
         if not isinstance(token,str) or token in seen:raise LabError("pagination loop")
         seen.add(token)
     raise LabError("page budget exceeded")
 
 def slo(good,total,target=.999):
-    if any(type(x) not in (int,float) or not math.isfinite(x) for x in (good,total,target)) or not (0<=good<=total and total>0 and 0<target<1):
+    if (type(good) is not int or type(total) is not int or type(target) not in (int,float)
+            or not (0<=good<=total and total>0 and 0<target<1)):
         raise LabError("invalid SLO")
-    budget=total*(1-target);bad=total-good
-    return {"availability":round(good/total,6),"target":target,"budget_events":round(budget,3),
-            "bad_events":bad,"burn_ratio":round(bad/budget,3),"breached":good/total<target}
+    budget=total * (1 - Decimal(str(target)));bad=total-good
+    return {"availability":round(good/total,6),"target":target,"budget_events":float(budget),
+            "bad_events":bad,"burn_ratio":round(float(bad/budget),3),"breached":bad>budget}
 
 def correlate(signals,window_seconds=300):
     if type(window_seconds) is not int or window_seconds<=0:raise LabError("invalid window")
@@ -70,7 +74,7 @@ def correlate(signals,window_seconds=300):
         incident_id=hashlib.sha256(f"{service}|{bucket}".encode()).hexdigest()[:16]
         incidents.append({"id":incident_id,"service":service,"bucket":bucket,"severity":severity,
                           "alerts":len(unique),"providers":sorted({s.provider for s in unique.values()}),
-                          "trace_ids":sorted({s.trace_id for s in unique.values() if s.trace_id}),
+                          "trace_ids":sorted({s.trace_id for s in members if s.trace_id}),
                           "causality":"not-established"})
     return incidents
 
@@ -81,7 +85,7 @@ def plan(incident,action="investigate"):
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 def gate(incident,approval=None,dry_run=True):
-    digest=plan(incident);a=approval or {}
+    digest=plan(incident);a=approval if isinstance(approval,dict) else {}
     allowed=(a.get("approved") is True and a.get("digest")==digest and
              a.get("rollback_tested") is True and isinstance(a.get("owner"),str) and bool(a["owner"].strip()))
     return {"digest":digest,"approved":allowed,"action":"advisory-only" if allowed else "hold",
@@ -94,7 +98,7 @@ class FakePager:
         return {"items":self.items[i:i+self.size],"next":str(i+self.size) if i+self.size<len(self.items) else None}
 
 def demo():
-    raw=[{"provider":p,"scope":scope,"service":"patient-api","metric":metric,"value":value,
+    raw=[{"provider":p,"scope":scope,"service":"catalog-api","metric":metric,"value":value,
           "timestamp":1000,"severity":severity,"trace_id":"a"*32}
          for p,scope,metric,value,severity in [
              ("aws","123456789012","latency_ms",2200,"critical"),

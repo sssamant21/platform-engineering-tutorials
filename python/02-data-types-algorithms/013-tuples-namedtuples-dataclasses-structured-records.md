@@ -1,5 +1,54 @@
 # Chapter 013 — Tuples, NamedTuples, Dataclasses and Structured Records
 
+## Describe a book
+
+A class groups related values. The line starting with @ asks Python to generate the usual setup code for this record. The indented lines list its fields.
+
+```python
+from dataclasses import dataclass
+
+@dataclass
+class Book:
+    title: str
+    pages: int
+
+print(Book("Atlas", 80).pages)
+```
+
+Expected output is `80`.
+
+A field name explains what the number means. Add an author.
+
+## Describe a loan with named fields
+
+The pair ("Atlas", 7) leaves a question open. Does 7 mean pages, days, or copies? A field name records the meaning. A class defines a type. Calling it makes one instance. The dataclass decorator supplies a constructor and other standard methods.
+
+```python
+# Reading club
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Loan:
+    title: str
+    days_left: int
+
+loan = Loan("Atlas", 7)
+tomorrow = Loan(loan.title, loan.days_left - 1)
+print(loan.title, loan.days_left)
+print(tomorrow.title, tomorrow.days_left)
+```
+
+```text
+Atlas 7
+Atlas 6
+```
+
+Creating a second record leaves the first intact. A frozen record rejects ordinary field assignment. Type annotations describe the intended values. Python does not automatically check them. Try constructing a loan with "seven" and predict which line fails when you subtract 1.
+
+[Python reference](https://docs.python.org/3.12/library/dataclasses.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/014-stacks-queues-deques-operational-workflows.md)
+
+## Optional engineering extension
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes**
 
 ## Learning objectives
@@ -39,7 +88,7 @@ class Node:
 node = Node("node-a", 4)
 print(node.name, node)
 ```
-Dataclasses generate an initializer, representation and equality comparison. Ordinary dataclasses are mutable and generally unhashable by default.
+By default, a dataclass generates an initializer, representation and equality comparison. Generated equality requires identical classes and compares participating fields in definition order. A named tuple follows tuple equality, so a plain tuple with the same values can compare equal. Ordinary dataclasses are mutable and generally unhashable by default.
 
 ## 4. Frozen dataclasses and validation
 ```python
@@ -51,7 +100,7 @@ class Service:
     replicas: int
 
     def __post_init__(self):
-        if not self.name.strip():
+        if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("service name cannot be empty")
         if isinstance(self.replicas, bool) or not isinstance(self.replicas, int) or self.replicas < 0:
             raise ValueError("replicas must be a nonnegative integer")
@@ -89,7 +138,7 @@ print(json.dumps(asdict(Metric("api", 120))))
 | tuple | Positional | No (shallow) | Small fixed keys |
 | NamedTuple | Named + positional | No (shallow) | Lightweight immutable records |
 | dataclass | Named | Yes by default | Rich domain objects |
-| frozen dataclass | Named | No normal reassignment | Validated immutable-ish records |
+| frozen dataclass | Named | No normal reassignment | Records with fixed field bindings |
 | dict | Dynamic keys | Yes | Raw JSON and flexible payloads |
 
 For SRE/DBRE automation, prefer explicit schemas for infrastructure inventory. Composite identifiers such as `(environment, name)` prevent collisions across environments.
@@ -109,7 +158,7 @@ Python 3.10+ supports structural pattern matching. Use it when branches are genu
 | Symptom | Cause | Resolution |
 |---|---|---|
 | `FrozenInstanceError` | Assigning frozen field | Create replacement via `dataclasses.replace` |
-| `TypeError: unhashable type` | Mutable dataclass or nested field | Use immutable hashable fields |
+| `TypeError: unhashable type` | Mutable dataclass or nested field | For a value record use frozen=True with hashable comparison fields, or use an immutable identity tuple as the key |
 | Shared labels unexpectedly | Mutable default aliasing | Use `default_factory` |
 | Invalid type accepted | Hints only | Validate in `__post_init__` |
 | JSON output fails | Custom object not serializable | Use `asdict` or explicit mapping |
@@ -123,6 +172,8 @@ Complete [Chapter 013 — Typed SRE Infrastructure Inventory Lab](labs/013-typed
 2. Demonstrate frozen dataclass behavior.
 3. Explain shallow versus deep immutability.
 4. Compare `NamedTuple` and `dataclass` ergonomics.
-5. Add a unit test for invalid boolean replica counts.
+5. Find the existing Boolean replica test. Extend it to check both True and False, then confirm that the integer 0 remains valid.
 
-**Next:** Chapter 014 — Stacks, Queues and Deques for Operational Workflows.
+---
+
+[Previous · 012](012-advanced-dictionaries-sets-data-modeling.md) · [Part 2 directory](../README.md#part-2) · [Next · 014](014-stacks-queues-deques-operational-workflows.md)

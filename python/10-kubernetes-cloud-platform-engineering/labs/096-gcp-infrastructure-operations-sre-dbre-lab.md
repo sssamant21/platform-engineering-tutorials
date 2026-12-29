@@ -1,5 +1,7 @@
 # Chapter 096 — Google Cloud Infrastructure and Operations SRE/DBRE Lab
 
+[Return to Chapter 096](../096-python-google-cloud-infrastructure-operations-automation.md) · [Course directory](../../README.md)
+
 [Executable project](096/README.md) · [Offline simulator](096/gcp_lab.py) · [Automated tests](096/test_gcp_lab.py) · [Optional GCP SDK inventory](096/live_inventory.py)
 
 ## Objective
@@ -30,6 +32,8 @@ Compare ADC, attached service accounts and Workload Identity Federation for GKE.
 ## Lab 3 — Compute/GKE/Cloud SQL inventory
 
 Paginate fake resource responses, reject malformed pages and duplicate IDs, enforce budgets. Optionally run approved staging read-only Compute and GKE SDK inventory; see project README. Design a Cloud SQL Admin API collector as an extension; no live Cloud SQL API calls are implemented.
+
+The adapter reads one zone. A GKE response with `missing_zones` stops the scan. A missing location cannot establish that its clusters are absent.
 
 ## Lab 4 — Cloud Monitoring and capacity
 
@@ -101,4 +105,4 @@ Create a canonical SHA-256 advisory plan digest. Reject destructive action names
 
 **Pass:** ≥90/100 plus independent test execution, scope review and zero-write evidence.
 
-**Validation:** Files are published; committed runtime tests, CI and live GCP integration remain pending.
+**Local checks** · 37 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

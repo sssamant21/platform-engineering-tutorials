@@ -4,6 +4,10 @@ from io import StringIO
 from contextlib import redirect_stdout
 from audit_lab import AuditError,Evidence,ExceptionRecord,Plan,assess,drift,paginate,Pager,approval_gate,samples,demo,main,digest
 class Tests(unittest.TestCase):
+    def test_normalized_self_approval(self):
+        a=self.approval();a["approver"]=" " + a["owner"].upper() + " "
+        self.assertFalse(approval_gate(self.plan,a,100)["approval_valid"])
+
     def setUp(self):
         self.rows=samples()
         self.report=assess(self.rows,now=1100)
@@ -21,7 +25,12 @@ class Tests(unittest.TestCase):
     def test_pass(self):self.assertEqual(self.report["passed"],2)
     def test_fail(self):self.assertIn("fail",{f["status"] for f in self.report["findings"]})
     def test_owner(self):self.assertIn("owner-required",{f["control"] for f in self.report["findings"] if f["status"]=="fail"})
-    def test_stale(self):self.assertEqual(assess([self.rows[0]],now=5000)["findings"][0]["status"],"unknown")
+    def test_stale(self):
+        stale=assess(self.rows,now=5000)
+        self.assertEqual({f["status"] for f in stale["findings"]},{"unknown"})
+        self.assertIsNone(drift(stale,self.report)["new_failures"])
+        self.assertNotEqual(self.report["report_sha256"],assess(self.rows,now=1100,complete=False)["report_sha256"])
+        self.assertEqual(assess([self.rows[0]],now=5000)["findings"][0]["status"],"unknown")
     def test_future(self):self.assertEqual(assess([self.rows[0]],now=900)["findings"][0]["status"],"unknown")
     def test_partial(self):self.assertEqual(assess(self.rows,now=1100,complete=False)["coverage"],"unknown")
     def test_not_certified(self):self.assertFalse(self.report["compliance_certified"])
@@ -61,7 +70,10 @@ class Tests(unittest.TestCase):
     def approval(self):return {"approved":True,"digest":self.plan.fingerprint(),"owner":"platform","approver":"security","expires_at":200,"rollback_tested":True}
     def test_hold(self):self.assertEqual(approval_gate(self.plan)["decision"],"hold")
     def test_approved(self):self.assertEqual(approval_gate(self.plan,self.approval(),100)["decision"],"advisory-only")
-    def test_expired(self):self.assertFalse(approval_gate(self.plan,self.approval(),200)["approval_valid"])
+    def test_expired(self):
+        self.assertFalse(approval_gate(self.plan,self.approval(),200)["approval_valid"])
+        self.assertEqual(approval_gate(self.plan,self.approval())["decision"],"hold")
+        self.assertEqual(approval_gate(self.plan,dict(self.approval(),digest="é"),100)["decision"],"hold")
     def test_self_approval(self):
         a=self.approval();a["approver"]="platform"
         self.assertFalse(approval_gate(self.plan,a,100)["approval_valid"])

@@ -1,5 +1,44 @@
 # Chapter 064 — Python Property-Based Testing and Hypothesis
 
+## Check a property
+
+```python
+samples = ["", " A ", "a b"]
+print(all(s.strip().strip() == s.strip() for s in samples))
+```
+
+Expected output is `True`.
+
+This checks idempotence for three samples. Extend it to generated Unicode strings.
+
+## Generate examples for a rule
+
+The opening example checked three strings. Now ask Hypothesis to try many strings. Cleaning a title twice should give the same result as cleaning it once. This property is called idempotence.
+
+Save this block as `test_example.py`. Run `python -m pytest -q test_example.py` after the [one-time setup](reading-goal/README.md).
+
+```python
+from hypothesis import given, strategies as st
+
+def clean(title):
+    return " ".join(title.split())
+
+@given(st.text())
+def test_clean_twice(title):
+    assert clean(clean(title)) == clean(title)
+
+def test_known_title():
+    assert clean("  Blue   Hills ") == "Blue Hills"
+```
+
+Expect two tests to pass. Try returning an empty string for every title. The property still holds, but the second test catches the lost words. Generated examples complement specific expected answers.
+
+[Reference for this lesson](https://hypothesis.readthedocs.io/en/latest/quickstart.html) · [Reading goal project](reading-goal/README.md)
+
+[Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/065-python-integration-testing-testcontainers.md)
+
+## Optional engineering extension
+
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+**
 
 ## Learning objectives
@@ -9,6 +48,8 @@ Use Hypothesis strategies to generate structured SRE/DBRE telemetry, assert inva
 Example tests check selected inputs; property tests express contracts across generated inputs. Use `@given` with `st.integers`, `st.floats`, `st.text`, `st.sampled_from`, `st.lists` and `@st.composite`. Constrain valid inputs by construction; use separate invalid-input strategies to check rejection. Hypothesis shrinks failing inputs into smaller counterexamples. Preserve important counterexamples using `@example` and regression tests. The example database is a convenience, not a CI reproducibility guarantee.
 
 Core invariants: severity counts sum to total; reversing input preserves a sorted report; increasing a nonnegative metric cannot lower severity; valid records round-trip; malformed records fail closed. Use `math.nextafter` to test values immediately below floating-point boundaries. Test stateful upsert/remove operations with `RuleBasedStateMachine`, checking invariants after each transition. No randomized test should modify production infrastructure.
+
+Shrinking tries to simplify a failure. It does not guarantee the smallest possible input. `max_examples` is a budget for generated examples. Explicit `@example` cases run separately. The lab disables the per-example deadline, so give the whole job a timeout. The state machine checks the summary after operations on its own dictionary.
 
 ## SRE/DBRE architecture
 ```text
@@ -46,4 +87,6 @@ These are synthetic thresholds, not production SLO recommendations.
 ## Hands-on lab
 [Chapter 064 — Hypothesis SRE/DBRE Lab](labs/064-property-based-testing-hypothesis-sre-dbre-lab.md) includes executable Python, generated tests, a stateful model, incident simulations, runbooks and a 100-point acceptance rubric.
 
-**Next:** Chapter 065 — Python Integration Testing and Testcontainers (provisional).
+---
+
+[Previous · 063](063-python-test-fixtures-parameterization-coverage-engineering.md) · [Part 7 directory](../README.md#part-7) · [Next · 065](065-python-integration-testing-testcontainers.md)

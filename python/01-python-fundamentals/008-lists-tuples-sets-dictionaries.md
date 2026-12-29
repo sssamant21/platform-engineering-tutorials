@@ -1,19 +1,50 @@
 # Chapter 008 — Lists, Tuples, Sets and Dictionaries
 
+## Count distinct choices
+
+```python
+votes = ["tea", "juice", "tea"]
+print(len(votes), len(set(votes)))
+```
+
+Expected output is `3 2`.
+
+The list preserves repeats. A set retains distinct values. Add "Tea" and compare.
+
+## Keep one count per book
+
+A list can hold several sessions for the same book. A dictionary associates each unique key with a value. Use the title as a key for this small project. In a larger catalog, different books might share a title.
+
+```python
+sessions = [("Atlas", 12), ("Poems", 5), ("Atlas", 8)]
+books = {}
+for title, pages in sessions:
+    books[title] = books.get(title, 0) + pages
+print(books)
+```
+
+The pairs are tuples. The loop unpacks each into two names. The first time a title appears, `get` supplies zero. The third entry adds 8 to the existing 12. Expect `{'Atlas': 20, 'Poems': 5}`. A plain assignment of `pages` would overwrite the first session.
+
+Add `("Stories", 0)`. Compare `"Stories" in books` with `books["Stories"] > 0`. Which question tells you whether a record exists?
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/tutorial/datastructures.html) · [Next chapter](009-user-input-output-formatting.md)
+
+## Optional extension
+
 **Part 01 — Python Fundamentals | Python 3.10+ | Study: 75–100 minutes**
 
 ## Learning objectives
-Choose the appropriate collection for an operational workload; understand mutability, iteration, membership, sorting, comprehensions, shallow copying, dictionary keys and sets; build a deterministic SRE inventory validator with tests.
+Choose the appropriate collection for a task; understand mutability, iteration, membership, sorting, comprehensions, shallow copying, dictionary keys and sets; build an inventory validator with tests.
 
 ## 1. Choosing a collection
-| Type | Ordered? | Mutable? | Duplicate elements? | Typical SRE use |
+| Type | Ordered? | Mutable? | Duplicate elements? | Example use |
 |---|---|---|---|---|
 | `list` | Yes | Yes | Yes | Ordered node inventory |
 | `tuple` | Yes | No | Yes | Fixed host/port pair |
 | `set` | No guaranteed order | Yes | No | Deduplicate service names |
 | `dict` | Insertion ordered | Yes | Keys unique | Node name → metadata |
 
-Membership in a list is typically O(n); dictionary and set membership are typically O(1) average, with worst cases dependent on hashing. Lists support O(1) amortized append, but insertion at the front shifts elements.
+These are typical CPython costs for inexpensive comparisons and hashes. Membership in a list is typically O(n); dictionary and set membership are typically O(1) average, with worst cases dependent on hashing. Lists support O(1) amortized append, but insertion at the front shifts elements.
 
 ## 2. Lists
 ```python
@@ -38,9 +69,9 @@ Tuple immutability does not freeze mutable objects stored inside a tuple.
 ```python
 expected = {"api", "worker", "scheduler"}
 observed = {"api", "worker", "worker"}
-print(expected - observed)  # {'scheduler'}
-print(expected & observed)  # common elements
-print(expected | observed)  # union
+print(sorted(expected - observed))  # ['scheduler']
+print(sorted(expected & observed))  # common elements
+print(sorted(expected | observed))  # union
 ```
 Do not rely on set iteration order for reports. Sort before emitting deterministic results.
 
@@ -81,7 +112,7 @@ for node in sorted(nodes, key=lambda item: item["name"]):
 ```
 Deterministic output makes CI diffs, incident evidence and audits easier to review.
 
-## 9. Operational design: inventory reconciliation
+## 9. Inventory reconciliation
 A reconciliation process compares expected versus observed resources, identifies missing/unexpected entries, validates unique identifiers, and reports discrepancies. Do not automatically delete unexpected resources: reconcile with owners and approved change controls first.
 
 ## 10. Troubleshooting
@@ -96,13 +127,15 @@ A reconciliation process compares expected versus observed resources, identifies
 | Slow repeated membership | Linear list scans | Use set/dict for lookup |
 
 ## 11. Hands-on lab
-Complete [Chapter 008 — SRE Inventory Reconciliation Lab](labs/008-sre-inventory-reconciliation-lab.md). It uses local JSON fixtures, validates schema and duplicates, reports missing/unexpected resources, and includes ten unit tests.
+Complete [Chapter 008 — Inventory Reconciliation Lab](labs/008-sre-inventory-reconciliation-lab.md). It uses local JSON fixtures, validates schema and duplicates, reports missing/unexpected resources, and includes ten unit tests.
 
 ## Exercises
-1. Add environment filtering to the inventory.
+1. Extend the inventory comparison with an optional environment filter.
 2. Compare the runtime cost of list versus set membership.
 3. Explain why dict key uniqueness requires explicit duplicate detection.
 4. Sort reconciliation results for stable CI output.
 5. Design a safe owner-approval step before any remediation.
 
-**Next:** Chapter 009 — User Input, Output and Formatting.
+---
+
+[Previous · 007](007-strings-text-processing.md) · [Part 1 directory](../README.md#part-1) · [Next · 009](009-user-input-output-formatting.md)

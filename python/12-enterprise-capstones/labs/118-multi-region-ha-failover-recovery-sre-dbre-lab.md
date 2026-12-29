@@ -1,5 +1,7 @@
 # Chapter 118 — Multi-Region HA, Failover and Recovery SRE/DBRE Lab
 
+[Return to Chapter 118](../118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.md) · [Course directory](../../README.md)
+
 [Offline simulator](118/failover_lab.py) · [Tests](118/test_failover_lab.py) · [Project guide](118/README.md)
 
 ## Mission
@@ -26,7 +28,7 @@ python failover_lab.py --failure
 
 **Lab 4 — Recovery DAG:** order identity, networking, PostgreSQL, Kafka, API and derived services; reject cycles/missing prerequisites.
 
-**Lab 5 — Chaos and reconciliation:** label synthetic region outage/partition, compare source-target records, design staged fault injection and define measured RPO/RTO evidence.
+**Lab 5 — Chaos and reconciliation:** label synthetic region outage/partition, compare source-target records, design staged fault injection and compare measured data loss and elapsed recovery time with the RPO and RTO.
 
 ## Forty production incident simulations
 
@@ -107,4 +109,4 @@ python failover_lab.py --failure
 
 Pass at 90+ with locally executed tests, a reviewed fencing plan, measurable RPO/RTO, staged chaos plan, owner approval and rollback evidence.
 
-**Validation:** Offline source and tests published; exact committed execution, CI, staging DR drills and production acceptance pending.
+**Local checks** · 43 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

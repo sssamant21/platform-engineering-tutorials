@@ -1,5 +1,7 @@
 # Chapter 087 — Infrastructure Monitoring, Metrics and Alert Automation SRE/DBRE Lab
 
+[Return to Chapter 087](../087-python-infrastructure-monitoring-metrics-alert-automation.md) · [Course directory](../../README.md)
+
 **Standalone executable project:** [labs/087/README.md](087/README.md). Includes [monitor.py](087/monitor.py), [24 offline tests](087/test_monitor.py), [Prometheus exporter](087/exporter.py) and [OpenTelemetry SDK demonstration](087/otel_demo.py).
 
 ## Mission
@@ -8,50 +10,50 @@ Build a safe monitoring pipeline for CPU, memory, disk, alert state transitions,
 
 ## Architecture
 
-\`\`\`text
+```text
 psutil -> validated Sample -> Prometheus gauges / OTEL instruments
                          -> threshold/hysteresis/cooldown engine
 request outcomes -> rolling SLO window -> budget remaining
                          -> JSON report / local metrics endpoint
                          -> production Alertmanager (design extension)
-\`\`\`
+```
 
 ## Exercise 1 — Test without dependencies
 
-\`\`\`bash
+```bash
 cd python/09-devops-sre-automation/labs/087
 python -m compileall -q monitor.py test_monitor.py exporter.py otel_demo.py
 python -m unittest -v test_monitor.py
 python monitor.py --dry-run
-\`\`\`
+```
 
 Tests use synthetic host samples and no live network connections. They cover input validation, warning/critical/clear, alert dedup, cooldown, hysteresis, SLO windows, budget exhaustion and Prometheus text output.
 
 ## Exercise 2 — Inspect live host metrics locally
 
-\`\`\`bash
+```bash
 python -m pip install -r requirements.txt
 python monitor.py --format json
 python monitor.py --format prometheus
-\`\`\`
+```
 
-This reads only local host metrics. On Windows choose a valid disk path using \`--disk-path C:\\\` where appropriate. Disk utilization percent is not a measure of storage latency, throughput or IOPS.
+This reads only local host metrics. On Windows choose a valid disk path using `--disk-path C:\\` where appropriate. Disk utilization percent is not a measure of storage latency, throughput or IOPS.
 
 ## Exercise 3 — Prometheus Python client exporter
 
-\`\`\`bash
+```bash
 python exporter.py --dry-run
 python exporter.py --port 9109 --interval 15
 curl http://127.0.0.1:9109/metrics
-\`\`\`
+```
 
-The exporter listens only on loopback and emits \`sre_host_cpu_usage_percent\`, \`sre_host_memory_usage_percent\`, \`sre_host_disk_usage_percent\`, \`sre_monitor_sample_errors_total\` and \`sre_monitor_last_success_timestamp_seconds\`. Production deployments require approved authentication/network controls, resource budgets, scraping and alerting rules.
+The exporter listens only on loopback and emits `sre_host_cpu_usage_percent`, `sre_host_memory_usage_percent`, `sre_host_disk_usage_percent`, `sre_monitor_sample_errors_total` and `sre_monitor_last_success_timestamp_seconds`. Production deployments require approved authentication/network controls, resource budgets, scraping and alerting rules.
 
 ## Exercise 4 — OpenTelemetry
 
-\`\`\`bash
+```bash
 python otel_demo.py
-\`\`\`
+```
 
 The SDK demo records a counter using an in-memory reader and prints local metadata; it does **not** export to an OTLP collector. For production add reviewed OTLP exporter packages, endpoint TLS, authentication, batch readers and collector retry policies.
 
@@ -117,4 +119,4 @@ The SDK demo records a counter using an in-memory reader and prints local metada
 
 **Acceptance:** ≥90/100, independently executed tests, reviewed dependency pins, and approved network/telemetry controls before any production deployment.
 
-**Validation:** 24 offline prototype tests passed in a working container; the GitHub-committed version and optional live exporters still require separate execution and CI validation.
+Local Linux checks passed 24 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

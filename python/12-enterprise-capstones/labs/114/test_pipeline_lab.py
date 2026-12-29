@@ -3,6 +3,22 @@ from io import StringIO
 from contextlib import redirect_stdout
 from pipeline_lab import PipelineError,event,key,Checkpoints,Projection,Pipeline,diff,plan_backfill,dag,gate,demo,main
 class Tests(unittest.TestCase):
+    def test_conflicting_replay(self):
+        projection = Projection()
+        projection.apply(self.ev())
+        self.reject(lambda: projection.apply(self.ev(operation="delete")))
+        self.assertTrue(projection.records)
+
+    def test_cannot_skip_failed_record(self):
+        pipe = Pipeline()
+        pipe.ingest("postgres", 0, self.ev(), "search")
+        other = event("postgres", "other", 1, "upsert", {})
+        self.reject(lambda: pipe.ingest("postgres", 1, other))
+        self.reject(lambda: pipe.ingest("postgres", 0, other))
+        self.assertEqual(pipe.checkpoints.offsets, {})
+        pipe.ingest("postgres", 0, self.ev())
+        self.assertTrue(pipe.ingest("postgres", 1, other)["checkpointed"])
+
     def reject(self,fn):
         with self.assertRaises(PipelineError):fn()
     def ev(self,seq=1,operation="upsert"):return event("postgres","patient_001",seq,operation,{"name":"Example"})
@@ -38,6 +54,10 @@ class Tests(unittest.TestCase):
     def test_ingest_warehouse_failure(self):
         p=Pipeline();self.assertFalse(p.ingest("postgres",0,self.ev(),"warehouse")["checkpointed"]);self.assertEqual(p.checkpoints.offsets,{})
     def test_repair(self):
+        with self.assertRaises(PipelineError):
+            Pipeline().repair(self.ev())
+        self.assertIn("extra_records",gate(0,0,0,10,True,1)["blockers"])
+        self.assertIn("missing_records",demo(True)["gate"]["blockers"])
         p=Pipeline();p.ingest("postgres",0,self.ev(),"warehouse");p.repair(self.ev());self.assertEqual(p.canonical.snapshot(),p.warehouse.snapshot())
     def test_replay_after_failure(self):
         p=Pipeline();p.ingest("postgres",0,self.ev(),"warehouse");self.assertTrue(p.ingest("postgres",0,self.ev())["checkpointed"])

@@ -1,4 +1,82 @@
-# Chapter 020 — Data Structures and Algorithms Capstone: SRE Telemetry Analyzer
+# Chapter 020 — Reading Club Project — Collections and Algorithms
+
+## Summarize a poll
+
+A Counter maps items to their frequencies. The call to `most_common(1)` selects one item and its count.
+
+```python
+from collections import Counter
+votes = ["Red", " blue", "red"]
+counts = Counter(v.strip().casefold() for v in votes)
+print(counts.most_common(1))
+```
+
+Expected output is `[('red', 2)]`.
+
+Normalize before counting. Extend the report to show all tied winners and ignore blank votes.
+
+## Project — Choose the next club book
+
+Each reader has one vote. Keep the first valid vote from a reader, skip blank fields and count later votes from that reader as repeats. Ignore differences in capitalization and surrounding spaces. Report every tied winner in Python’s default string order after case folding. This compares Unicode code points and may differ from the order in a local dictionary.
+
+Save the program as `club.py` and run `python club.py`. Each input row must be a pair of strings.
+
+```python
+# Reading club
+from collections import Counter
+
+def summarize(rows):
+    seen = set()
+    counts = Counter()
+    blank = repeated = 0
+    for reader, title in rows:
+        reader = reader.strip().casefold()
+        title = title.strip().casefold()
+        if not reader or not title:
+            blank += 1
+            continue
+        if reader in seen:
+            repeated += 1
+            continue
+        seen.add(reader)
+        counts[title] += 1
+
+    best = max(counts.values(), default=0)
+    winners = sorted(title for title, n in counts.items() if n == best)
+    return winners, best, blank, repeated
+
+votes = [
+    ("Ana", " Atlas "), ("Bo", "Poems"), ("ana", "Stories"),
+    ("Cy", " "), ("Cy", "ATLAS"), ("Dee", "poems"),
+]
+print(summarize(iter(votes)))
+```
+
+```text
+(['atlas', 'poems'], 2, 1, 1)
+```
+
+Read the result as winners, votes per winner, blank rows and repeated votes. Ana's second vote is ignored. Cy's blank vote leaves Cy eligible to vote later. The first example in this chapter used most_common(1), which returns just one result in a tie.
+
+### Check the rules
+
+Replace the votes list with each input and compare the returned tuple.
+
+| Votes | Expected result |
+|---|---|
+| `[]` | `([], 0, 0, 0)` |
+| `[("A", " ")]` | `([], 0, 1, 0)` |
+| `[("A", "X"), ("a", "Y")]` | `(["x"], 1, 0, 1)` |
+| `[("A", "Y"), ("B", "X")]` | `(["x", "y"], 1, 0, 0)` |
+| `[("A", "X"), ("B", "x")]` | `(["x"], 2, 0, 0)` |
+
+For n rows, r distinct accepted readers, b distinct accepted books and t tied winners, the expected running time is O(n + b + t log t) and the extra storage is O(r + b). These bounds assume short strings of bounded length. The loop accepts a one-pass iterator, but the set and counter grow as new names appear.
+
+Try changing the rule to allow one vote per reader per book. Which key needs to change? Explain why using a display name as a reader ID could merge two different people.
+
+[Python reference](https://docs.python.org/3.12/library/json.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.md)
+
+## Optional engineering extension — Telemetry analyzer
 
 **Part 02 — Data Types, Collections and Algorithms | Python 3.10+ | 2–3 hours**
 
@@ -35,7 +113,7 @@ severity    identity    rolling error window
 ```
 
 ## Functional requirements
-1. Parse one JSON object per line using a generator, without `readlines()` or materializing all events.
+1. Parse one JSON object per nonblank line using a generator, without `readlines()` or materializing all events.
 2. Require `timestamp`, `environment`, `service`, `severity`, `latency_ms`, and `is_error`.
 3. Reject booleans in numeric fields, negative/non-finite numbers, unknown severities, malformed JSON, out-of-order timestamps and unexpected fields.
 4. Use `(environment, service)` as the composite service identity; reject excessive identity cardinality.
@@ -43,7 +121,7 @@ severity    identity    rolling error window
 6. Use a trailing inclusive time window `[t - window_seconds, t]` to calculate error rates.
 7. Report rolling windows **as of each service's last event**, not as a synchronized global snapshot.
 8. Generate stable ordering by environment then service; do not emit a success report if any line fails.
-9. Bound retained events per window and physical line length; reject overflow rather than silently drop events.
+9. Limit the combined retained event count across all service windows and the byte length of each physical line. Reject overflow. A quiet service retains its last window until its next event.
 10. Include automated tests, failure injection, and a production-readiness discussion.
 
 ## Data structures and why they fit
@@ -58,7 +136,7 @@ severity    identity    rolling error window
 | Sliding error window | deque | O(1) append and left eviction |
 | Final ranking | sorted list | Deterministic O(k log k) output |
 
-For n records, k unique services, and maximum retained window occupancy w across services, expected processing is O(n), final sorting O(k log k), and auxiliary memory O(k + w). Window duration does not by itself cap memory: a burst can contain many events. The lab enforces a configurable event-capacity limit.
+Assume bounded record and numeric sizes and ordinary hash behavior. For n records, k unique services, and maximum retained window occupancy w across services, expected processing is O(n), final sorting O(k log k), and auxiliary memory O(k + w). Window duration does not by itself cap memory: a burst can contain many events. The lab enforces a configurable event-capacity limit.
 
 ## Algorithm: streaming event-time window
 For each event in nondecreasing timestamp order:
@@ -76,7 +154,7 @@ Each event enters and leaves its deque at most once. A record exactly on the lef
 - **Rolling error rate:** errors / events in the service's current window.
 - **Candidate alert:** window sample count >= `min_samples` and error rate >= `alert_rate`.
 - **Freshness:** each service's report is anchored to its last observed timestamp. A stale service must not be interpreted as healthy.
-- **Percentiles:** not calculated in this streaming capstone; exact percentiles require retaining/sorting samples or a separate quantile data structure/sketch.
+- **Percentiles:** not calculated in this streaming capstone; exact ranks can be obtained by sorting retained samples or using exact frequency counts over a bounded domain. Common streaming quantile sketches approximate ranks and have an error bound that depends on the algorithm.
 - **No actual paging:** `would_alert` is a simulation flag.
 
 ## Production SRE/DBRE scenarios
@@ -119,4 +197,6 @@ Follow the complete [Chapter 020 — SRE Telemetry Analyzer Capstone Lab](labs/0
 5. What is the distinction between a batch-local simulated alert and a production SLO alert?
 6. How would you incorporate late events without changing prior reports silently?
 
-**Part 02 completed with Chapter 020. Next: Chapter 021 — Functions as Reusable Interfaces: Parameters, Return Values and Contracts.**
+---
+
+[Previous · 019](019-two-pointers-sliding-windows-frequency-maps.md) · [Part 2 directory](../README.md#part-2) · [Next · 021](../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.md)

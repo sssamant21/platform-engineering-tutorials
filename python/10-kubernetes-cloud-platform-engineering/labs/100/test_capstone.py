@@ -4,6 +4,15 @@ from io import StringIO
 from contextlib import redirect_stdout
 from capstone import Resource,Signal,PolicyError,paginate,FakePager,inventory,drift,policies,slo,incidents,finops,Plan,gate,samples,demo,main
 class Tests(unittest.TestCase):
+    def test_incomplete_baseline(self):
+        self.assertIsNone(drift(inventory([], False), inventory(self.rs))["added"])
+
+    def test_normalized_self_approval(self):
+        a=self.approved();a["approver"]=" " + a["owner"].upper() + " ";self.assertFalse(gate(self.p,a,100)["approved"])
+
+    def test_exact_target(self):
+        self.assertFalse(slo([replace(self.sig, total_requests=10, bad_requests=1)], 1100, .9)["breached"])
+
     def setUp(self):
         self.rs=samples();self.sig=Signal("aws","123","svc",2,1000,1000)
         self.p=Plan("aws","123","rds-pg","review-capacity","INC-100","sha256:a1")
@@ -13,7 +22,7 @@ class Tests(unittest.TestCase):
     def test_resource(self):self.rs[0].validate()
     def test_provider(self):self.reject(lambda:replace(self.rs[0],provider="unknown").validate())
     def test_identity(self):self.reject(lambda:replace(self.rs[0],scope="../bad").validate())
-    def test_cost(self):self.reject(lambda:replace(self.rs[0],cost_monthly_usd=-1).validate())
+    def test_reject_negative_cost(self):self.reject(lambda:replace(self.rs[0],cost_monthly_usd=-1).validate())
     def test_nan(self):self.reject(lambda:replace(self.rs[0],cost_monthly_usd=float("nan")).validate())
     def test_capacity(self):self.reject(lambda:replace(self.rs[0],storage_free_pct=101).validate())
     def test_rotation(self):self.reject(lambda:replace(self.rs[0],secret_age_days=-1).validate())
@@ -41,7 +50,12 @@ class Tests(unittest.TestCase):
     def test_signal_stale(self):self.reject(lambda:self.sig.validate(1400))
     def test_signal_future(self):self.reject(lambda:self.sig.validate(999))
     def test_signal_bad(self):self.reject(lambda:replace(self.sig,bad_requests=1001).validate(1100))
-    def test_slo(self):self.assertTrue(slo([self.sig],1100)["breached"])
+    def test_slo(self):
+        self.assertTrue(slo([self.sig],1100)["breached"])
+        self.assertEqual(slo(iter([self.sig,self.sig]),1100)["total"],1000)
+        self.reject(lambda:slo([self.sig,replace(self.sig,bad_requests=0)],1100))
+        self.reject(lambda:slo([self.sig,replace(self.sig,service="other")],1100))
+        self.assertEqual(incidents([replace(self.sig,bad_requests=0)],1100),[])
     def test_slo_missing(self):self.reject(lambda:slo([],1100))
     def test_slo_target(self):self.reject(lambda:slo([self.sig],1100,target=1))
     def test_incident_dedup(self):self.assertEqual(incidents([self.sig,self.sig],1100)[0]["signals"],1)

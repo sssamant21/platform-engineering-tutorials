@@ -1,5 +1,36 @@
 # Chapter 117 — Enterprise Python Capacity Planning, Performance Engineering and FinOps Capstone
 
+## Local exercise
+
+Estimate monthly storage for 1000 photos of 2 MB each. Use decimal units and compare the result with twice as many photos.
+
+## Estimate storage growth
+
+```python
+from decimal import Decimal
+
+def gigabytes(photos, mb_each):
+    return Decimal(photos) * Decimal(mb_each) / 1000
+
+for count in (1000, 2000):
+    print(count, gigabytes(count, "2"), "GB")
+```
+
+Expected output
+
+```text
+1000 2 GB
+2000 4 GB
+```
+
+One decimal GB equals 1,000 MB. At 1,000 new photos per month, six months adds 12 GB if nothing is deleted. The estimate excludes thumbnails, backups and replicas. Try a mean size of 2.5 MB.
+
+[Python reference · decimal](https://docs.python.org/3.12/library/decimal.html) · [Community library](community-library/README.md)
+
+[Course directory](../README.md) · [Extended lab](labs/117-capacity-performance-finops-sre-dbre-lab.md) · [Next example](118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.md)
+
+## Optional engineering extension
+
 **Part 12 — Enterprise Capstone Projects | Chapter 117/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/117-capacity-performance-finops-sre-dbre-lab.md) · [Executable offline project](labs/117/README.md)
@@ -60,7 +91,7 @@ Translate transactions/sec into IO operations/sec and bytes/sec using observed r
 
 ## 8. Snowflake and data pipeline cost
 
-Attribute Snowflake warehouse credits, cloud services, storage, Time Travel, fail-safe, tasks, streams and data transfer by owner/workload. Use query history and warehouse load to distinguish concurrency pressure from inefficient SQL. Compare warehouse size vs runtime, auto-suspend/resume, multi-cluster policy, materialization and pruning. For data pipelines, measure CDC freshness and cost per processed GB/event; throttling cost cannot violate agreed freshness SLOs.
+Allocate compute, storage and data transfer by owner and workload. Account for retained data such as Time Travel and Fail-safe where applicable. Trace tasks to warehouse or serverless usage and check whether streams extend retention. Avoid counting these costs twice. Use query history and warehouse load to distinguish concurrency pressure from inefficient SQL. Compare warehouse size vs runtime, auto-suspend/resume, multi-cluster policy, materialization and pruning. For data pipelines, measure CDC freshness and cost per processed GB/event; throttling cost cannot violate agreed freshness SLOs.
 
 ## 9. FinOps attribution and optimization
 
@@ -98,6 +129,8 @@ Require sufficient CPU headroom, safe disk IO, database connection reserve, pass
 
 The [complete lab](labs/117-capacity-performance-finops-sre-dbre-lab.md) and [offline Python project](labs/117/README.md) implement growth forecasting, CPU sizing, replica saturation, retention/replica storage, disk IOPS, connection budgets, cost attribution, load-test SLO evaluation and advisory production gates. Automated tests and 40 incident exercises cover failure boundaries.
 
-**Validation boundary:** No real cloud APIs, profilers, load generators, Kubernetes clusters, billing exports or production changes are included. Actual costs require current rate cards and measured utilization; simulated costs are examples. Exact committed tests, CI, live load tests and production acceptance remain pending.
+**Validation boundary:** No real cloud APIs, profilers, load generators, Kubernetes clusters, billing exports or production changes are included. Actual costs require current rate cards and measured utilization; simulated costs are examples. CI, live load tests and production acceptance remain pending.
 
-**Next:** Chapter 118 — Enterprise Python Multi-Region High Availability, Failover and Recovery Capstone.
+---
+
+[Previous · 116](116-enterprise-python-security-compliance-disaster-recovery-operations.md) · [Part 12 directory](../README.md#part-12) · [Next · 118](118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.md)

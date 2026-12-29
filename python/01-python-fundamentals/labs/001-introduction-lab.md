@@ -1,7 +1,11 @@
 # Chapter 001 — Hands-on Lab: System Information CLI
 
+[Return to Chapter 001](../001-introduction-to-python.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.
+
 ## Goal
-Build a dependency-free, read-only Python command-line tool for SRE inventory. No elevated privileges or cloud credentials are required.
+Build a dependency-free, read-only Python command-line tool that describes your Python installation. No elevated privileges or cloud credentials are required.
 
 ## Prerequisites
 Python 3.10+ on Windows, macOS or Linux. Check with `python --version` (or `py -3 --version` on Windows).
@@ -11,7 +15,6 @@ Python 3.10+ on Windows, macOS or Linux. Check with `python --version` (or `py -
 import argparse
 import json
 import platform
-import sys
 from datetime import datetime, timezone
 
 
@@ -54,7 +57,7 @@ Create `test_system_info.py` alongside the script:
 
 ```python
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from system_info import collect_info
 
 
@@ -66,7 +69,7 @@ class SystemInfoTests(unittest.TestCase):
             {"timestamp_utc", "python_version", "platform", "architecture"},
         )
         self.assertTrue(data["python_version"])
-        self.assertIsNotNone(datetime.fromisoformat(data["timestamp_utc"]).tzinfo)
+        self.assertEqual(datetime.fromisoformat(data["timestamp_utc"]).utcoffset(), timedelta(0))
 
 
 if __name__ == "__main__":
@@ -87,7 +90,7 @@ Expected: one passing test and successful compilation. JSON mode should produce 
 - Run from a different directory without a path to the file: observe a file-not-found error, then correct the path.
 
 ## Step 5 — Operational review
-This utility performs no writes, does not collect credentials and needs no third-party packages. It intentionally avoids hostnames, usernames and environment variables, which can contain sensitive information.
+This utility writes its report to standard output, leaves the input files unchanged, does not collect credentials and needs no third-party packages. It intentionally avoids hostnames, usernames and environment variables, which can contain sensitive information.
 
 ## Completion checklist
 - [ ] Interpreter version verified

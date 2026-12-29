@@ -1,5 +1,9 @@
 # Chapter 005 — Hands-on Lab: SRE Alert Classification Engine
 
+[Return to Chapter 005](../005-conditional-statements-decision-making.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.
+
 ## Scenario
 Build a deterministic, read-only command-line tool that classifies CPU, memory, and application error-rate percentages. It simulates telemetry input and does not connect to production monitoring systems.
 
@@ -11,7 +15,6 @@ Python 3.10+, a terminal, and a writable lab directory. No third-party dependenc
 """SRE alert classification simulation. No external side effects."""
 import argparse
 import json
-import math
 from typing import Any
 
 SEVERITY_EXIT = {"healthy": 0, "warning": 1, "critical": 2, "unknown": 3}
@@ -25,7 +28,7 @@ def classify(cpu: float | None, memory: float | None,
             return {"severity": "unknown", "reason": f"missing {name}", "metrics": metrics}
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return {"severity": "unknown", "reason": f"invalid {name}", "metrics": metrics}
-        if not math.isfinite(value) or not 0 <= value <= 100:
+        if not 0 <= value <= 100:
             return {"severity": "unknown", "reason": f"out-of-range {name}", "metrics": metrics}
 
     if cpu >= 95 or memory >= 95 or error_rate >= 10:
@@ -43,7 +46,7 @@ def percentage(raw: str) -> float:
         value = float(raw)
     except ValueError as exc:
         raise argparse.ArgumentTypeError("expected numeric percentage") from exc
-    if not math.isfinite(value) or not 0 <= value <= 100:
+    if not 0 <= value <= 100:
         raise argparse.ArgumentTypeError("expected finite percentage from 0 to 100")
     return value
 

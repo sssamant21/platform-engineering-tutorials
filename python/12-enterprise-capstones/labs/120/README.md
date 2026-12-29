@@ -4,6 +4,8 @@
 
 **Requirements:** Python 3.11+, standard library only. No cloud account, database, Kafka, Kubernetes cluster, credentials or network access required.
 
+Both writer and admin are tenant-scoped here. Reconciliation checks the entire event, including its tenant and key, in both projections. Lag includes the unpublished outbox as well as unread partition entries. The nine checks are binary and mandatory, so only 100/100 can pass. Approval, security, telemetry, rollback and test flags are simulated inputs. A passing report cannot authorize a release.
+
 ## Run locally
 
 ```bash
@@ -20,7 +22,7 @@ Windows PowerShell: `py -3 -m unittest -v test_platform_lab.py`.
 
 - `Event`: tenant-scoped typed envelope, monotonic version, SHA-256 payload digest.
 - `authorized`: illustrative role/tenant metadata check; not real authentication.
-- `Pipeline.submit`: bounded in-memory source and outbox, revision rejection, admission.
+- `Pipeline.submit`: supply the simulated caller separately, for example `pipeline.submit(event, principal_tenant="tenant-a")`. Missing caller information is rejected. The simulator trusts the role supplied by the exercise.
 - `Pipeline.publish`: stable partition mapping and synthetic broker logs.
 - `Pipeline.consume`: version-aware idempotent projections and no offset advance on simulated sink failure.
 - `Pipeline.reconcile`: missing/extra/mismatched record and version/hash detection.
@@ -75,4 +77,4 @@ Pin reviewed immutable action SHAs before enabling. The template is not an insta
 
 Record commit SHA, Python version, compilation/test output, normal/failure CLI reports, security review, staging architecture validation, Kafka/CDC replay, PostgreSQL/MongoDB recovery, Elasticsearch/Snowflake reconciliation, Redis cache failover, Kubernetes capacity/rollout, SLO burn-rate analysis, approved restore drill, rollback and incident game day. The offline simulator cannot replace any of these production checks.
 
-**Validation status:** Published source/tests; exact committed runtime execution, CI, live integrations, security audit, staging DR and production acceptance pending.
+**Local checks** · 57 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

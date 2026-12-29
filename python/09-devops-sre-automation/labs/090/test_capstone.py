@@ -7,6 +7,16 @@ from io import StringIO
 from capstone import Resource,Metrics,Plan,PolicyError,inventory,slo,assess,apply_marker,fixtures,main
 
 class Tests(unittest.TestCase):
+    def test_exact_budget(self):
+        result = slo([True]*99+[False], target=.99)
+        self.assertEqual(result["remaining_budget"], 0)
+        self.assertTrue(result["exhausted"])
+        self.assertEqual(result["burn_rate"], 1)
+
+    def test_invalid_minimum(self):
+        with self.assertRaises(PolicyError):
+            slo([True], min_events=True)
+
     def setUp(self):
         self.temp=TemporaryDirectory();self.root=Path(self.temp.name)
         self.now=1000.;self.rows,self.metrics,self.events,self.checks=fixtures(self.now)
@@ -79,7 +89,7 @@ class Tests(unittest.TestCase):
             apply_marker(self.plan,self.root,apply=True,approval_digest="bad",approver="oncall",expires=1200,now=self.now)
     def test_expired(self):
         with self.assertRaises(PolicyError):
-            apply_marker(self.plan,self.root,apply=True,approval_digest=self.plan.digest(),approver="oncall",expires=999,now=self.now)
+            apply_marker(self.plan,self.root,apply=True,approval_digest=self.plan.digest(),approver="oncall",expires=self.now,now=self.now)
     def test_apply(self):self.assertEqual(self.apply()["status"],"applied")
     def test_duplicate(self):
         self.apply()
@@ -112,6 +122,10 @@ class Tests(unittest.TestCase):
         with redirect_stdout(out):self.assertEqual(main(["--failures","20","--pressure"]),0)
         self.assertFalse(json.loads(out.getvalue())["readiness"]["ready"])
     def test_cli_reject(self):
+        from contextlib import redirect_stderr
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as result:
+            main(["--apply","--dry-run"])
+        self.assertEqual(result.exception.code,2)
         out=StringIO()
         with redirect_stdout(out):self.assertEqual(main(["--apply"]),2)
         self.assertEqual(json.loads(out.getvalue())["status"],"rejected")

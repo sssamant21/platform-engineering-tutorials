@@ -4,6 +4,17 @@ from io import StringIO
 from contextlib import redirect_stdout
 from incident_lab import Signal,LabError,normalize,paginate,slo,correlate,plan,gate,FakePager,demo,main
 class Tests(unittest.TestCase):
+    def test_empty_page_and_invalid_cursor(self):
+        data = {None: {"items": [], "next": "more"}, "more": {"items": [42]}}
+        self.assertEqual(paginate(data.get), [42])
+        with self.assertRaises(LabError):
+            paginate(lambda _: {"items": [], "next": False})
+        with self.assertRaises(LabError):
+            paginate(data.get, max_pages=True)
+
+    def test_exact_target(self):
+        self.assertFalse(slo(9, 10, .9)["breached"])
+
     def setUp(self):self.s=Signal("aws","123","api","errors",5,1000,"critical","a"*32)
     def reject(self,fn):
         with self.assertRaises(LabError):fn()
@@ -11,7 +22,12 @@ class Tests(unittest.TestCase):
     def test_provider(self):self.reject(lambda:replace(self.s,provider="bad").validate())
     def test_nan(self):self.reject(lambda:replace(self.s,value=float("nan")).validate())
     def test_negative(self):self.reject(lambda:replace(self.s,value=-1).validate())
-    def test_trace(self):self.reject(lambda:replace(self.s,trace_id="bad").validate())
+    def test_trace(self):
+        for bad in ("bad","0"*32,None):
+            self.reject(lambda:replace(self.s,trace_id=bad).validate())
+        signals=[self.s,replace(self.s,trace_id="b"*32)]
+        self.assertEqual(correlate(signals)[0]["trace_ids"],["a"*32,"b"*32])
+        self.reject(lambda:slo(1.5,2))
     def test_severity(self):self.reject(lambda:replace(self.s,severity="unknown").validate())
     def test_normalize(self):self.assertEqual(len(normalize([vars(self.s)],1100)),1)
     def test_stale(self):self.reject(lambda:normalize([vars(self.s)],1400))

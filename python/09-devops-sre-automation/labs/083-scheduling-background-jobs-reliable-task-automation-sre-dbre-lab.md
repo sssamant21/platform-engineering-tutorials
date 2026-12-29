@@ -1,25 +1,27 @@
 # Chapter 083 — Scheduling, Background Jobs and Reliable Task Automation Lab
 
+[Return to Chapter 083](../083-python-scheduling-background-jobs-reliable-task-automation.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | SQLite | sched | asyncio | APScheduler 3.x**
 
 ## Safety, files and prerequisites
-This is a disposable, local-only scheduler simulation. It does not launch production cron jobs or alter system services. Code blocks are complete source files; extract them into one \`ch083/\` directory before execution.
+This is a disposable, local-only scheduler simulation. It does not launch production cron jobs or alter system services. Code blocks are complete source files; extract them into one `ch083/` directory before execution.
 
-\`\`\`text
+```text
 ch083/
   requirements.txt
   scheduler_lab.py
   test_scheduler_lab.py
-\`\`\`
+```
 
 ### requirements.txt
-\`\`\`text
+```text
 APScheduler>=3.10,<4
-\`\`\`
+```
 APScheduler 3.x is explicitly required; version 4 APIs differ. For production, pin a reviewed exact version and dependency hashes.
 
 ## scheduler_lab.py
-\`\`\`python
+```python
 """Local-only reliable job ledger and scheduler demonstration."""
 from __future__ import annotations
 
@@ -30,6 +32,9 @@ from pathlib import Path
 import sched
 import sqlite3
 import time
+import math
+import uuid
+from contextlib import closing
 from typing import Callable
 
 SCHEMA = """
@@ -57,6 +62,9 @@ def connect(path: Path) -> sqlite3.Connection:
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
+def valid_time(value):
+    return type(value) in (int,float) and -1e12 < value < 1e12 and math.isfinite(value)
+
 def claim(conn: sqlite3.Connection, run_key: str, owner: str,
           *, now: float, lease_seconds: float=30) -> bool:
     """Claim a run; False means already completed. Lease expiry permits recovery.
@@ -66,7 +74,7 @@ def claim(conn: sqlite3.Connection, run_key: str, owner: str,
     """
     if not run_key or len(run_key)>128 or not owner or len(owner)>64:
         raise ValueError("invalid run key or owner")
-    if lease_seconds<=0 or lease_seconds>3600:
+    if not valid_time(now) or not valid_time(lease_seconds) or lease_seconds<=0 or lease_seconds>3600:
         raise ValueError("invalid lease")
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -98,6 +106,7 @@ def claim(conn: sqlite3.Connection, run_key: str, owner: str,
 def finish(conn: sqlite3.Connection, run_key: str, owner: str,
            result: str, *, now: float) -> bool:
     """Conditional completion while the worker still owns an unexpired lease."""
+    if not valid_time(now): raise ValueError("invalid time")
     cur=conn.execute("""
       UPDATE jobs SET status='succeeded',result=?,lease_until=0,updated_at=?
       WHERE run_key=? AND owner=? AND status='running' AND lease_until>?
@@ -106,6 +115,7 @@ def finish(conn: sqlite3.Connection, run_key: str, owner: str,
 
 def fail(conn: sqlite3.Connection, run_key: str, owner: str,
          *, now: float) -> bool:
+    if not valid_time(now): raise ValueError("invalid time")
     cur=conn.execute("""
       UPDATE jobs SET status='failed',lease_until=0,updated_at=?
       WHERE run_key=? AND owner=? AND status='running' AND lease_until>?
@@ -113,18 +123,22 @@ def fail(conn: sqlite3.Connection, run_key: str, owner: str,
     return cur.rowcount==1
 
 def run_idempotent(conn: sqlite3.Connection, run_key: str, owner: str,
-                   operation: Callable[[], str], *, now: float) -> str:
-    if not claim(conn,run_key,owner,now=now):
+                   operation: Callable[[], str], *, clock: Callable[[], float]=time.time) -> str:
+    if not isinstance(owner,str) or not 1<=len(owner)<=64:
+        raise ValueError("invalid worker")
+    # A restarted worker can reuse its name but must never reuse a claim.
+    owner = owner[:31] + "-" + uuid.uuid4().hex
+    if not claim(conn,run_key,owner,now=clock()):
         return "duplicate"
     try:
         result=operation()
         if not isinstance(result,str):
             raise PermanentFailure("operation must return a string")
-        if not finish(conn,run_key,owner,result,now=now):
+        if not finish(conn,run_key,owner,result,now=clock()):
             raise LeaseBusy("lease lost before commit")
         return "succeeded"
     except Exception:
-        fail(conn,run_key,owner,now=now)
+        fail(conn,run_key,owner,now=clock())
         raise
 
 def retry_transient(fn: Callable[[], str], *, attempts: int=3,
@@ -163,7 +177,7 @@ async def asyncio_demo() -> list[int]:
     return sorted(results)
 
 def apscheduler_demo() -> str:
-    """Inspect a pinned APScheduler 3.x job without starting background threads."""
+    """Inspect an APScheduler 3.x job without starting background threads."""
     from apscheduler.schedulers.background import BackgroundScheduler
     scheduler=BackgroundScheduler(timezone="UTC")
     scheduler.add_job(
@@ -186,16 +200,16 @@ if __name__=="__main__":
     args=parser.parse_args()
     if not args.database.parent.is_dir():
         parser.error("database parent directory must exist")
-    with connect(args.database) as conn:
+    with closing(connect(args.database)) as conn:
         outcome=run_idempotent(
             conn,args.run_key,"local-worker",
-            lambda:"verified",now=time.time()
+            lambda:"verified"
         )
         print(json.dumps({"outcome":outcome,"counts":summarize(conn)},sort_keys=True))
-\`\`\`
+```
 
 ## test_scheduler_lab.py
-\`\`\`python
+```python
 import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -237,12 +251,15 @@ class SchedulerTests(unittest.TestCase):
         self.assertFalse(finish(self.conn,"job-1","worker-a","bad",now=107))
         self.assertTrue(finish(self.conn,"job-1","worker-b","ok",now=107))
     def test_success_idempotent(self):
-        self.assertEqual(run_idempotent(self.conn,"job-1","worker",lambda:"ok",now=100),"succeeded")
-        self.assertEqual(run_idempotent(self.conn,"job-1","worker",lambda:"again",now=101),"duplicate")
+        with self.assertRaises(LeaseBusy):
+            run_idempotent(self.conn,"late","worker",lambda:"late",
+                           clock=iter((100,130,131)).__next__)
+        self.assertEqual(run_idempotent(self.conn,"job-1","worker",lambda:"ok",clock=lambda:100),"succeeded")
+        self.assertEqual(run_idempotent(self.conn,"job-1","worker",lambda:"again",clock=lambda:101),"duplicate")
     def test_failed_job_recoverable(self):
         with self.assertRaises(PermanentFailure):
-            run_idempotent(self.conn,"job-1","worker",lambda:(_ for _ in ()).throw(PermanentFailure()),now=100)
-        self.assertEqual(run_idempotent(self.conn,"job-1","worker",lambda:"ok",now=101),"succeeded")
+            run_idempotent(self.conn,"job-1","worker",lambda:(_ for _ in ()).throw(PermanentFailure()),clock=lambda:100)
+        self.assertEqual(run_idempotent(self.conn,"job-1","worker",lambda:"ok",clock=lambda:101),"succeeded")
     def test_invalid_run_key(self):
         with self.assertRaises(ValueError):
             claim(self.conn,"","worker",now=100)
@@ -259,7 +276,7 @@ class SchedulerTests(unittest.TestCase):
         claim(self.conn,"job","worker",now=100)
         self.assertTrue(fail(self.conn,"job","worker",now=101))
     def test_summary(self):
-        run_idempotent(self.conn,"job","worker",lambda:"ok",now=100)
+        run_idempotent(self.conn,"job","worker",lambda:"ok",clock=lambda:100)
         self.assertEqual(summarize(self.conn),{"succeeded":1})
     def test_retry_transient(self):
         calls=[]
@@ -285,10 +302,10 @@ class SchedulerTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
-\`\`\`
+```
 
 ## Run locally
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -298,8 +315,8 @@ mkdir -p ./ch083-workspace
 python scheduler_lab.py --database ./ch083-workspace/jobs.db
 python scheduler_lab.py --database ./ch083-workspace/jobs.db
 # First run: succeeded; second: duplicate
-\`\`\`
-Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, \`New-Item -ItemType Directory -Force ch083-workspace\`, \`py -m unittest -v test_scheduler_lab.py\`.
+```
+Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, `New-Item -ItemType Directory -Force ch083-workspace`, `py -m unittest -v test_scheduler_lab.py`.
 
 ## Incident drills
 **Automated:** schedule ordering; asyncio fan-out; APScheduler configuration; active lease contention; expired lease recovery; stale owner rejection; duplicate replay; permanent failure; transient retry; retry exhaustion; invalid run key; invalid lease; invalid retry budget; conditional completion; SQL injection-safe binding.
@@ -307,10 +324,10 @@ Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, \
 **Guided only:** DST skip/repeat; clock skew; multiple scheduler nodes; database crash during commit; ambiguous external side effect; persistent PostgreSQL job store; Kubernetes CronJob duplicate execution; missed-run catch-up storm; stuck lease recovery; poison queue; graceful SIGTERM; telemetry alerts.
 
 ## Production limitations
-The SQLite ledger demonstrates transactional claims on one local database. A lease expiry can allow a second worker while the first is still executing. \`finish\` validates owner and expiry but **does not implement a monotonically increasing fencing token**. Do not use this lab to control destructive or externally non-idempotent operations. APScheduler's in-memory job store is deliberately not persisted; only the business run ledger is persisted. The lab does not start the APScheduler background scheduler or verify real cron/DST behavior.
+The worker samples wall time again on completion and failure. A fresh ID distinguishes attempts by the same worker. Clock changes and lock waits can still distort the expiry check. After an uncertain result, reconcile the external effect before reclaiming a run. The SQLite ledger demonstrates transactional claims on one local database. A lease expiry can allow a second worker while the first is still executing. `finish` validates owner and expiry but **does not implement a monotonically increasing fencing token**. Do not use this lab to control destructive or externally non-idempotent operations. APScheduler's in-memory job store is deliberately not persisted; only the business run ledger is persisted. The lab does not start the APScheduler background scheduler or verify real cron/DST behavior.
 
 ## CI template (not installed)
-\`\`\`yaml
+```yaml
 name: chapter-083-scheduler
 on: workflow_dispatch
 jobs:
@@ -325,7 +342,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest -v test_scheduler_lab.py
-\`\`\`
+```
 Extract source files into the expected working directory, pin reviewed dependency versions and action SHAs, then enable in approved CI.
 
 ## Troubleshooting and runbooks

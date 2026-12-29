@@ -1,10 +1,11 @@
 """Chapter 120 offline enterprise platform capstone. Python 3.11+ stdlib only.
 
 Models API admission, CDC outbox, Kafka-like partitions, idempotent projections,
-SLO/capacity/DR/security checks and an audit-safe release decision.
-No real network, databases, Kubernetes, cryptography or production mutations.
+SLO/capacity/DR/security checks and an advisory release decision.
+No real network, databases, Kubernetes, signature checks or production mutations.
 """
 from __future__ import annotations
+from decimal import Decimal
 import argparse,hashlib,json,math
 from dataclasses import dataclass
 
@@ -25,13 +26,13 @@ class Event:
         require(type(self.key) is str and bool(self.key) and len(self.key)<=100,"key")
         require(type(self.version) is int and self.version>=1,"version")
         require(type(self.payload) is str and len(self.payload)<=4096,"payload")
-        require(type(self.tenant) is str and bool(self.tenant),"tenant")
+        require(type(self.tenant) is str and bool(self.tenant.strip()),"tenant")
     @property
     def digest(self):return hashlib.sha256(self.payload.encode()).hexdigest()
 
 def authorized(role,principal_tenant,event):
     require(type(role) is str and type(principal_tenant) is str and type(event) is Event,"identity")
-    return role in ("writer","admin") and (role=="admin" or principal_tenant==event.tenant)
+    return role in ("writer","admin") and principal_tenant==event.tenant
 
 class Pipeline:
     def __init__(self,partitions=4,queue_limit=100):
@@ -43,7 +44,7 @@ class Pipeline:
         self.dlq=[];self.metrics={"accepted":0,"published":0,"applied":0,"duplicates":0,"stale":0,"rejected":0}
     def submit(self,event,role="writer",principal_tenant=None):
         require(type(event) is Event,"event")
-        if not authorized(role,event.tenant if principal_tenant is None else principal_tenant,event):
+        if not principal_tenant or not authorized(role, principal_tenant, event):
             self.metrics["rejected"]+=1;return False
         key=(event.tenant,event.key)
         current=self.source.get(key)
@@ -83,8 +84,8 @@ class Pipeline:
     def lag(self):return sum(len(p)-o for p,o in zip(self.log,self.offsets))+len(self.outbox)
     def reconcile(self):
         missing=sorted(str(k) for k in self.source.keys()-self.search.keys())
-        mismatch=sorted(str(k) for k in self.source.keys()&self.search.keys() if self.source[k].version!=self.search[k].version or self.source[k].digest!=self.search[k].digest or self.warehouse.get(k)!=self.search[k])
-        extra=sorted(str(k) for k in self.search.keys()-self.source.keys())
+        mismatch=sorted(str(k) for k in self.source.keys()&self.search.keys() if self.source[k]!=self.search[k] or self.warehouse.get(k)!=self.search[k])
+        extra=sorted(str(k) for k in (self.search.keys() | self.warehouse.keys()) - self.source.keys())
         return {"missing":missing,"mismatched":mismatch,"extra":extra,"consistent":not(missing or mismatch or extra)}
     def report(self):return {"metrics":dict(self.metrics),"lag":self.lag(),"reconciliation":self.reconcile(),"partitions":self.partitions,"network_calls":0,"production_changes":0}
 
@@ -98,7 +99,7 @@ def slo(good,total,target=.999):
     require(type(good) is int and type(total) is int and 0<=good<=total,"counts")
     numeric(target,"target",True);require(target<1,"target")
     if not total:return {"status":"unknown","availability":None,"budget_remaining":None}
-    allowed=(1-target)*total
+    allowed=float(total * (1 - Decimal(str(target))))
     return {"status":"pass" if good/total>=target else "breach","availability":good/total,"budget_remaining":max(0,allowed-(total-good))}
 def dr(lag_seconds,rpo_seconds,restore_minutes,rto_minutes,fenced,approved,verified):
     for name,v in (("lag",lag_seconds),("rpo",rpo_seconds),("restore",restore_minutes),("rto",rto_minutes)):numeric(v,name)
@@ -117,10 +118,10 @@ def acceptance(reconciled,lag,capacity_ok,slo_ok,dr_ok,security_ok,observability
     weights={"reconciliation":15,"capacity":10,"slo":15,"disaster_recovery":15,"security":15,"observability":10,"tests":10,"rollback":5,"approval":5}
     score=sum(weights[k] for k,ok in flags.items() if ok)
     failed=sorted(k for k,ok in flags.items() if not ok)
-    return {"score":score,"max_score":100,"failed":failed,"decision":"advisory-ready" if score>=90 and not failed else "hold","production_changes":0}
+    return {"score":score,"max_score":100,"failed":failed,"decision":"advisory-ready" if not failed else "hold","production_changes":0}
 def demo(failure=False):
     p=Pipeline()
-    for i in range(5):p.submit(Event(f"patient-{i}",1,f"synthetic-{i}","demo"))
+    for i in range(5):p.submit(Event(f"patient-{i}",1,f"synthetic-{i}","demo"), principal_tenant="demo")
     p.publish()
     p.consume(fail_keys={"patient-2"} if failure else set())
     r=p.report()

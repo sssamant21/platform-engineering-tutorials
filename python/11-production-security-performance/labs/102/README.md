@@ -68,4 +68,4 @@ jobs:
       - run: python -m unittest -v test_identity_lab.py
 ```
 
-Pin reviewed GitHub Actions SHAs before enabling. **Validation:** Test code is published, but execution of the exact committed revision, CI and live IdP/cloud integration are pending.
+Pin reviewed GitHub Actions SHAs before enabling. **Local checks** · 30 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

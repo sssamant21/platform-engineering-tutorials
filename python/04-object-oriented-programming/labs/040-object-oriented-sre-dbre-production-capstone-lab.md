@@ -1,5 +1,9 @@
 # Chapter 040 — Integrated Object-Oriented SRE/DBRE Production Capstone Lab
 
+[Return to Chapter 040](../040-object-oriented-sre-dbre-production-capstone.md) · [Course directory](../../README.md)
+
+Use one folder per optional lab. Save the two program files, sample data and tests in that folder. Run all commands from there.
+
 **Python 3.10+ | Standard library | Synthetic, offline, read-only**
 
 ## Deliverables
@@ -12,10 +16,12 @@ Create `capstone.py`, `cli.py`, `sample.jsonl`, and `test_capstone.py` in one lo
 """Synthetic, read-only SRE/DBRE production-style capstone."""
 from abc import ABC, abstractmethod
 from collections import Counter
+from copy import deepcopy
+from itertools import islice
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 import json
-import math
+import sys
 from typing import Protocol
 
 MAX_LINE = 4096
@@ -25,7 +31,7 @@ MAX_PREVIEW = 10
 def finite(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError("metric must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError("metric must be finite and nonnegative")
     return float(value)
 
@@ -55,7 +61,8 @@ class Observation:
     def __post_init__(self):
         if not isinstance(self.service, str) or not self.service.strip() or len(self.service) > 64:
             raise ValueError("invalid service")
-        if not isinstance(self.kind, str) or not isinstance(self.unit, str):
+        if (not isinstance(self.kind, str) or not self.kind.strip()
+                or not isinstance(self.unit, str) or not self.unit.strip()):
             raise ValueError("invalid kind or unit")
         object.__setattr__(self, "value", finite(self.value))
 
@@ -127,30 +134,35 @@ class ReportSink(Protocol):
 
 class MemorySink:
     def __init__(self):
-        self.reports = []
+        self._reports = []
+
+    @property
+    def reports(self):
+        return tuple(deepcopy(self._reports))
 
     def publish(self, report):
-        if not isinstance(report, dict) or report.get("schema_version") != 1:
+        version = report.get("schema_version") if isinstance(report, dict) else None
+        if type(version) is not int or version != 1:
             raise ValueError("invalid report")
-        self.reports.append(report)
+        self._reports.append(deepcopy(report))
 
 
 class IncidentPreview:
-    """Immutable, bounded incident collection with sequence protocols."""
+    """Bounded incident collection with copy-on-read sequence operations."""
     def __init__(self, items=()):
-        values = tuple(items)
+        values = tuple(islice(items, MAX_PREVIEW + 1))
         if len(values) > MAX_PREVIEW:
             raise ValueError("preview too large")
-        self._items = values
+        self._items = deepcopy(values)
 
     def __len__(self):
         return len(self._items)
 
     def __iter__(self):
-        return iter(self._items)
+        return iter(deepcopy(self._items))
 
     def __getitem__(self, index):
-        return self._items[index]
+        return deepcopy(self._items[index])
 
     def __repr__(self):
         return f"IncidentPreview(count={len(self)})"
@@ -196,8 +208,27 @@ def audit_scope(events):
         events.append("audit_end")
 
 
-def parse_jsonl(lines):
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
+def limited_lines(handle):
+    """Read at most the character limit plus one, including any newline."""
+    while True:
+        line = handle.readline(MAX_LINE + 1)
+        if not line:
+            return
+        yield line
+
+
+def parse_jsonl(lines, adapters=None):
     """Single-pass validated generator; no full-file materialization."""
+    registry = ADAPTERS if adapters is None else adapters
     for line_number, line in enumerate(lines, 1):
         if not isinstance(line, str) or len(line) > MAX_LINE:
             raise ValueError(f"line {line_number}: invalid or oversized")
@@ -206,14 +237,18 @@ def parse_jsonl(lines):
         try:
             row = json.loads(
                 line,
+                object_pairs_hook=unique_fields,
                 parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite JSON")),
             )
-        except (ValueError, TypeError) as exc:
+        except (ValueError, TypeError, RecursionError) as exc:
             raise ValueError(f"line {line_number}: malformed JSON") from exc
         if not isinstance(row, dict) or set(row) != {"service", "kind", "unit", "value"}:
             raise ValueError(f"line {line_number}: invalid schema")
-        observation = Observation(**row)
-        adapter = ADAPTERS.get(observation.kind)
+        try:
+            observation = Observation(**row)
+        except ValueError as exc:
+            raise ValueError(f"line {line_number}: invalid observation") from exc
+        adapter = registry.get(observation.kind)
         if adapter is None:
             raise ValueError(f"line {line_number}: unknown kind")
         if observation.unit != adapter.unit:
@@ -238,8 +273,8 @@ class HealthEngine:
 
     def run(self, observations, events=None):
         events = [] if events is None else events
-        counts = Counter()
-        incidents = []
+        counts: Counter[str] = Counter()
+        incidents: list[dict] = []
         total = 0
         with ExitStack() as stack:
             stack.enter_context(audit_scope(events))
@@ -274,19 +309,21 @@ class HealthEngine:
         return result
 ```
 
+The CLI and parser work together. The reader caps each read at 4,097 decoded characters. The parser rejects a result longer than 4,096 including the normalized newline, then stops the batch. This is a character limit, not a byte limit.
+
 ## 2. cli.py
 
 ```python
 import argparse
 import json
 from pathlib import Path
-from capstone import HealthEngine, parse_jsonl
+from capstone import HealthEngine, parse_jsonl, limited_lines
 
 
 def run(path, preview=5):
     try:
         with Path(path).open("r", encoding="utf-8") as handle:
-            return HealthEngine(preview_limit=preview).run(parse_jsonl(handle))
+            return HealthEngine(preview_limit=preview).run(parse_jsonl(limited_lines(handle)))
     except (OSError, UnicodeError) as exc:
         raise ValueError("input file unreadable") from exc
 
@@ -310,7 +347,7 @@ if __name__ == "__main__":
 
 ## 3. sample.jsonl
 
-```json
+```jsonl
 {"service":"pg-replica","kind":"postgresql_lag","unit":"seconds","value":5}
 {"service":"pg-replica","kind":"postgresql_lag","unit":"seconds","value":45}
 {"service":"search-api","kind":"elasticsearch_latency","unit":"milliseconds","value":650}
@@ -318,7 +355,7 @@ if __name__ == "__main__":
 {"service":"consumer-a","kind":"kafka_lag","unit":"messages","value":10000}
 ```
 
-## 4. test_capstone.py — 40 automated tests
+## 4. test_capstone.py — 46 automated tests
 
 ```python
 import json
@@ -393,6 +430,11 @@ class CapstoneTests(unittest.TestCase):
     def test_preview_cap(self):
         with self.assertRaises(ValueError): IncidentPreview(range(11))
     def test_sink(self):
+        rejected = MemorySink()
+        for version in (True, 1.0, "1", None):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                rejected.publish({"schema_version": version})
+        self.assertEqual(rejected.reports, ())
         sink=MemorySink()
         HealthEngine(sink=sink).run([self.obs()])
         self.assertEqual(len(sink.reports),1)
@@ -427,7 +469,66 @@ class CapstoneTests(unittest.TestCase):
         events=[]
         with self.assertRaises(ValueError):
             HealthEngine().run(parse_jsonl([row(),"{bad"]),events)
-        self.assertEqual(events[-2:],["scope_close","audit_end"])
+        self.assertEqual(events, ["audit_start", "scope_open", "scope_close",
+                                  "audit_failure", "audit_end"])
+        self.assertEqual(RunScope.active, 0)
+
+        class BrokenAdapter(PostgreSQLAdapter):
+            def evaluate(self, observation):
+                raise RuntimeError("adapter unavailable")
+
+        sink = MemorySink()
+        engine = HealthEngine({"postgresql_lag": BrokenAdapter()}, sink)
+        events = []
+        with self.assertRaisesRegex(RuntimeError, "adapter unavailable"):
+            engine.run([self.obs()], events)
+        self.assertEqual(events, ["audit_start", "scope_open", "scope_close",
+                                  "audit_failure", "audit_end"])
+        self.assertEqual(RunScope.active, 0)
+        self.assertEqual(sink.reports, ())
+
+    def test_sink_failure_cleanup(self):
+        class BrokenSink:
+            def publish(self, report):
+                raise RuntimeError("sink unavailable")
+        events = []
+        with self.assertRaisesRegex(RuntimeError, "sink unavailable"):
+            HealthEngine(sink=BrokenSink()).run([self.obs()], events)
+        self.assertEqual(events, ["audit_start", "scope_open", "scope_close",
+                                  "audit_failure", "audit_end"])
+        self.assertEqual(RunScope.active, 0)
+
+    def test_stored_report_is_independent(self):
+        sink = MemorySink()
+        result = HealthEngine(sink=sink).run([self.obs(120)])
+        result["preview"].clear()
+        sink.reports[0]["preview"].clear()
+        self.assertEqual(len(sink.reports[0]["preview"]), 1)
+
+    def test_preview_copies_and_bounded_consumption(self):
+        item = {"service": "pg"}
+        preview = IncidentPreview([item])
+        item.clear()
+        preview[0].clear()
+        next(iter(preview)).clear()
+        self.assertEqual(preview[0], {"service": "pg"})
+        items = iter(range(100))
+        with self.assertRaises(ValueError):
+            IncidentPreview(items)
+        self.assertEqual(next(items), 11)
+
+    def test_duplicate_field(self):
+        line = row().replace("{", '{"service":"other",', 1)
+        with self.assertRaisesRegex(ValueError, "line 1"):
+            list(parse_jsonl([line]))
+
+    def test_custom_registry(self):
+        class Wait(BaseAdapter):
+            kind, unit, thresholds = "wait", "seconds", Thresholds(2, 5)
+        engine = HealthEngine({"wait": Wait()})
+        events = parse_jsonl([row(kind="wait", value=3)], engine.adapters)
+        self.assertEqual(engine.run(events)["counts"]["warning"], 1)
+
     def test_cli_fixture(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/"sample.jsonl"
@@ -466,6 +567,8 @@ py -3 -m venv .venv
 
 Expected sample: `total=5`, `healthy=2`, `warning=1`, `critical=2`. The report contains only approved fields and a bounded incident preview.
 
+The memory sink checks that the schema version is the integer `1` before saving a copy. It relies on the reporting code to validate the other fields. Try calling `MemorySink().publish({"schema_version": True})` directly. It should raise `ValueError` even though `True == 1` in Python.
+
 ## 6. Incident game days
 
 1. **PostgreSQL lag spike:** change a synthetic lag value to 120 seconds; verify critical classification.
@@ -501,4 +604,4 @@ Expected sample: `total=5`, `healthy=2`, `warning=1`, `critical=2`. The report c
 - [ ] Four or more incident game days documented.
 - [ ] Assessment score at least 85/100 with all safety gates met.
 
-**Execution status:** Tests and acceptance steps are published; local execution is required before claiming they pass.
+Run the tests again after modifying the sample or implementation.

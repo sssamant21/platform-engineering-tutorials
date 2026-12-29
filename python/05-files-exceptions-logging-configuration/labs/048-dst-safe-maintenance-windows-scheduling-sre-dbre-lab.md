@@ -1,5 +1,7 @@
 # Chapter 048 — DST-Safe Maintenance Windows and Scheduling SRE/DBRE Lab
 
+[Return to Chapter 048](../048-python-dates-times-time-zones-scheduling-fundamentals.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, read-only**
 
 ## Goal
@@ -36,7 +38,7 @@ class TimeError(ValueError):
 
 def parse_instant(value):
     if not isinstance(value, str) or len(value) > 40 or not re.fullmatch(
-        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|[+-][0-9]{2}:[0-9]{2})", value
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])", value
     ):
         raise TimeError("expected offset-aware ISO timestamp")
     try:
@@ -45,7 +47,10 @@ def parse_instant(value):
         raise TimeError("invalid timestamp") from exc
     if result.utcoffset() is None:
         raise TimeError("naive timestamp")
-    return result.astimezone(UTC)
+    try:
+        return result.astimezone(UTC)
+    except OverflowError as exc:
+        raise TimeError("timestamp outside UTC range") from exc
 
 def zone(name):
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_+./-]{1,80}", name) or ".." in name:
@@ -60,7 +65,7 @@ def local_instant(day, clock, zone_name, fold=None):
         raise TimeError("invalid local date")
     if not isinstance(clock, str) or not re.fullmatch(r"[0-9]{2}:[0-9]{2}", clock):
         raise TimeError("invalid local time")
-    if fold is not None and (isinstance(fold, bool) or fold not in (0, 1)):
+    if fold is not None and (type(fold) is not int or fold not in (0, 1)):
         raise TimeError("fold must be 0 or 1")
     try:
         naive = datetime.combine(date.fromisoformat(day), time.fromisoformat(clock))
@@ -70,8 +75,12 @@ def local_instant(day, clock, zone_name, fold=None):
     candidates = []
     for f in (0, 1):
         aware = naive.replace(tzinfo=tz, fold=f)
-        instant = aware.astimezone(UTC)
-        if instant.astimezone(tz).replace(tzinfo=None) == naive:
+        try:
+            instant = aware.astimezone(UTC)
+            restored = instant.astimezone(tz).replace(tzinfo=None)
+        except OverflowError as exc:
+            raise TimeError("local instant outside supported range") from exc
+        if restored == naive:
             if instant not in candidates:
                 candidates.append(instant)
     if not candidates:
@@ -106,15 +115,16 @@ def window(day, start, end, zone_name, start_fold=None, end_fold=None):
 def next_daily(after, clock, zone_name, fold=None):
     current = parse_instant(after)
     tz = zone(zone_name)
-    local_day = current.astimezone(tz).date()
-    for offset in range(3):
-        day = (local_day + timedelta(days=offset)).isoformat()
+    try:
+        local_day = current.astimezone(tz).date()
+    except OverflowError as exc:
+        raise TimeError("instant outside local date range") from exc
+    for offset in (0, 1):
         try:
-            candidate = local_instant(day, clock, zone_name, fold)
-        except TimeError as exc:
-            if "nonexistent local time" in str(exc):
-                raise
-            raise
+            day = (local_day + timedelta(days=offset)).isoformat()
+        except OverflowError as exc:
+            raise TimeError("next occurrence outside date range") from exc
+        candidate = local_instant(day, clock, zone_name, fold)
         if candidate > current:
             return {"schema_version": 1, "dry_run": True, "zone": zone_name,
                     "next_utc": iso(candidate), "local_date": day, "local_time": clock}
@@ -141,7 +151,9 @@ def load_request(path):
     try:
         data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_pairs,
                           parse_constant=lambda _: (_ for _ in ()).throw(TimeError("nonfinite JSON")))
-    except (UnicodeError, json.JSONDecodeError) as exc:
+    except TimeError:
+        raise
+    except (ValueError, RecursionError) as exc:
         raise TimeError("invalid UTF-8 or JSON") from exc
     if not isinstance(data, dict):
         raise TimeError("expected JSON object")
@@ -193,7 +205,7 @@ if __name__ == "__main__":
 
 Expected result: 2026-11-01 01:00 EDT to 02:00 EST corresponds to **05:00Z–07:00Z**, a two-hour elapsed window despite one hour of wall-clock labels.
 
-## 3. test_time_lab.py — 50 automated tests
+## 3. test_time_lab.py — 53 automated tests
 
 ```python
 import io
@@ -211,6 +223,19 @@ class TimeTests(unittest.TestCase):
         self.path=Path(self.tmp.name)/"request.json"
         self.write({"operation":"elapsed","start":"2026-10-17T12:00:00Z","end":"2026-10-17T12:00:30Z"})
     def write(self, data): self.path.write_text(json.dumps(data), encoding="utf-8")
+    def test_offset_minutes(self):
+        with self.assertRaises(TimeError):
+            parse_instant("2024-01-01T00:00:00+01:60")
+    def test_float_fold(self):
+        with self.assertRaises(TimeError):
+            local_instant("2024-11-03", "01:30", NY, 1.0)
+    def test_utc_underflow(self):
+        with self.assertRaises(TimeError):
+            local_instant("0001-01-01", "00:00", "Asia/Tokyo")
+        with self.assertRaises(TimeError):
+            next_daily("9999-12-31T23:59:59Z", "00:00", "UTC")
+        with self.assertRaises(TimeError):
+            parse_instant("0001-01-01T00:00:00+01:00")
     def test_utc(self): self.assertEqual(iso(parse_instant("2026-10-17T12:00:00Z")),"2026-10-17T12:00:00Z")
     def test_offset(self): self.assertEqual(iso(parse_instant("2026-10-17T08:00:00-04:00")),"2026-10-17T12:00:00Z")
     def test_naive(self):
@@ -353,7 +378,7 @@ If `ZoneInfoNotFoundError` occurs on Windows or a minimal container, install the
 
 | Check | Points |
 |---|---:|
-| 50 automated tests pass | 30 |
+| 53 automated tests pass | 30 |
 | UTC and offset correctness | 20 |
 | DST gap/fold handling | 20 |
 | Half-open windows and daily recurrence | 15 |

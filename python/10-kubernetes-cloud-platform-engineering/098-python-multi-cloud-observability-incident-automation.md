@@ -1,5 +1,38 @@
 # Chapter 098 — Python Multi-Cloud Observability and Incident Automation
 
+## Local exercise
+
+Convert delivery times in seconds and milliseconds to a common unit. Show that 1.5 seconds and 1500 milliseconds give equal results.
+
+## Compare delivery times
+
+```python
+from decimal import Decimal
+
+def milliseconds(text, unit):
+    factors = {"s": 1000, "ms": 1}
+    value = Decimal(text)
+    if not value.is_finite() or value < 0 or unit not in factors:
+        raise ValueError("Expected a nonnegative duration in s or ms")
+    return value * factors[unit]
+
+print(milliseconds("1.5", "s") == milliseconds("1500", "ms"))
+```
+
+Expected output
+
+```text
+True
+```
+
+Convert units before comparing values. An unknown unit raises `ValueError`. Use a finite, nonnegative decimal string. Try comparing 0.25 seconds with 250 milliseconds. Equal durations alone cannot tell you why two deliveries were delayed.
+
+[Python reference · decimal](https://docs.python.org/3.12/library/decimal.html)
+
+[Course directory](../README.md) · [Extended lab](labs/098-multi-cloud-observability-incident-sre-dbre-lab.md) · [Next example](099-python-cloud-platform-security-secrets-compliance-automation.md)
+
+## Optional engineering extension
+
 **Part 10 | Chapter 098/120 | Python 3.11+**
 
 [Hands-on lab](labs/098-multi-cloud-observability-incident-sre-dbre-lab.md) · [Executable project](labs/098/README.md)
@@ -31,11 +64,11 @@ OpenTelemetry traces ────┘                       SLI/SLO + burn-rate c
 
 **AWS CloudWatch:** Use boto3 `cloudwatch.get_metric_data` for metrics with namespace, dimensions, period and time window. CloudWatch Logs Insights and X-Ray provide related logs/traces. Use explicit account and region; STS verifies identity. Handle delayed/missing datapoints.
 
-**Azure Monitor:** Use `azure-monitor-query` MetricsQueryClient/LogsQueryClient with `azure-identity`. Select the resource URI, metric namespace, aggregation, time grain and scope. Monitor diagnostic settings and Log Analytics ingestion latency. Azure subscription and Entra ID identity must be checked.
+**Azure Monitor:** Use `azure-monitor-querymetrics` for `MetricsClient` and `azure-monitor-query` for `LogsQueryClient` with `azure-identity`. Select the resource URI, metric namespace, aggregation, time grain and scope. Monitor diagnostic settings and Log Analytics ingestion latency. Azure subscription and Entra ID identity must be checked.
 
 **Google Cloud Monitoring:** Use `google-cloud-monitoring` MetricServiceClient.list_time_series, scoped to `projects/PROJECT`, filter and interval. Cloud Logging and Cloud Trace supply related evidence. Verify ADC project, quota project and IAM.
 
-**OpenTelemetry:** Instrument services with trace/span context, stable service/resource attributes and semantic conventions. Preserve valid 32-hex trace IDs and 16-hex span IDs. Propagate W3C traceparent where applicable. Traces show temporal relationships and dependencies, but **correlation is not proof of causation**.
+**OpenTelemetry:** Instrument services with trace/span context, stable service/resource attributes and semantic conventions. In W3C traceparent, use 32 lowercase hexadecimal digits for the trace ID and 16 for the parent ID. Neither may be all zeros. An empty trace ID in the lab means no trace was supplied. Propagate W3C traceparent where applicable. Traces show temporal relationships and dependencies, but **correlation is not proof of causation**.
 
 These SDK calls are **design references**; the executable lab is offline and does not query live cloud services.
 
@@ -54,6 +87,8 @@ Example: 9,980 good of 10,000 at 99.9% target yields 20 bad requests against 10 
 Use stable service identity and bounded time buckets to group related alerts. Deduplicate repeated provider/scope/metric/severity signals. Preserve original timestamps, trace IDs, provider scopes and source IDs for audit. A common incident group is a **hypothesis**, not an RCA. Do not automatically merge unrelated tenants or production and staging: production collectors must include environment/tenant in grouping keys.
 
 Use topology, deploy events, logs and traces to investigate root cause. Keep incidents open while missing telemetry or partial collector results prevent reliable conclusions.
+
+The fixture assumes a single environment and embeds units in its metric names. Use an environment-qualified service key in a shared system. Fixed 300-second buckets put seconds 299 and 300 in different groups. Deduplication preserves the distinct trace IDs inside a group. Two observations sharing a trace ID still need investigation.
 
 ## 5. Retries, pagination and backpressure
 
@@ -97,8 +132,10 @@ The lab deliberately supports only the advisory action `investigate`, even with 
 
 ## 9. Hands-on lab
 
-The [Chapter 098 lab](labs/098-multi-cloud-observability-incident-sre-dbre-lab.md) includes a Python 3.11+ offline simulator, **36 independently executed unit tests**, synthetic three-cloud telemetry, SLO/error-budget calculation, deduplication, incident correlation, advisory plan fingerprint and no-write approval gate. The project also includes a 100-point assessment.
+The [Chapter 098 lab](labs/098-multi-cloud-observability-incident-sre-dbre-lab.md) includes a Python 3.11+ offline simulator, **38 local unit tests**, synthetic three-cloud telemetry, SLO/error-budget calculation, deduplication, incident correlation, advisory plan fingerprint and no-write approval gate. The project also includes a 100-point assessment.
 
-**Validation:** The offline Python code passed 36 local unit tests and syntax compilation before GitHub publication. Real CloudWatch/Azure Monitor/GCP Monitoring/OpenTelemetry ingestion and GitHub CI are not executed.
+**Validation:** The offline Python code passed 38 local unit tests and syntax compilation on Linux. Real CloudWatch/Azure Monitor/GCP Monitoring/OpenTelemetry ingestion and GitHub CI are not executed.
 
-**Next proposed:** Chapter 099 — Python Cloud Platform Security, Secrets and Compliance Automation.
+---
+
+[Previous · 097](097-python-multi-cloud-infrastructure-inventory-governance.md) · [Part 10 directory](../README.md#part-10) · [Next · 099](099-python-cloud-platform-security-secrets-compliance-automation.md)

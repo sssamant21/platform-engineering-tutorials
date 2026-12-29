@@ -2,6 +2,7 @@
 No network, exporters, production mutations, paging or credentials.
 """
 from __future__ import annotations
+from decimal import Decimal
 from dataclasses import dataclass,field
 import argparse,hashlib,json,math,re
 class EvidenceError(ValueError):pass
@@ -13,8 +14,10 @@ def percentile(samples,p):
     a=sorted(samples);x=(len(a)-1)*p/100;i=math.floor(x);return a[i]+(a[min(i+1,len(a)-1)]-a[i])*(x-i)
 def redact(record):
     require(type(record) is dict,"log")
-    secret=re.compile(r"(token|secret|password|authorization|api_key|patient|email)",re.I)
-    return {str(k):"[REDACTED]" if secret.search(str(k)) else v for k,v in record.items()}
+    # Only these fixed fields and values are safe in this teaching fixture.
+    safe={"status":("ok","reviewed"),"message":("timeout",)}
+    return {k:v if type(v) is str and v in safe.get(k,()) else "[REDACTED]"
+            for k,v in record.items() if type(k) is str}
 def validate_trace(spans):
     require(type(spans) is list and len(spans)>0,"spans")
     ids=set();parents={};names=set()
@@ -38,16 +41,17 @@ def sli(good,total,target=.999):
     require(type(good) is int and type(total) is int and 0<=good<=total,"counts")
     require(type(target) in (int,float) and math.isfinite(target) and 0<target<1,"target")
     if total==0:return {"status":"unknown","ratio":None,"budget_events":None,"remaining_events":None}
-    ratio=good/total;budget=total*(1-target)
+    ratio=good/total;budget=float(total * (1 - Decimal(str(target))))
     return {"status":"pass" if ratio>=target else "breach","ratio":ratio,"budget_events":budget,"remaining_events":budget-(total-good)}
 def burn(bad,total,target=.999):
     require(type(bad) is int and type(total) is int and 0<=bad<=total,"counts")
     require(type(target) in (int,float) and math.isfinite(target) and 0<target<1,"target")
-    return None if total==0 else (bad/total)/(1-target)
+    return None if total==0 else float(Decimal(bad) / (total * (1 - Decimal(str(target)))))
 def multiwindow(short_bad,short_total,long_bad,long_total,target=.999,threshold=14.4):
     require(type(threshold) in (int,float) and math.isfinite(threshold) and threshold>0,"threshold")
     a=burn(short_bad,short_total,target);b=burn(long_bad,long_total,target)
-    return {"status":"unknown" if a is None or b is None else "page" if a>=threshold and b>=threshold else "observe","short_burn":a,"long_burn":b}
+    require(short_bad<=long_bad and short_total-short_bad<=long_total-long_bad,"nested_windows")
+    return {"status":"unknown" if a is None or b is None else "page" if a>threshold and b>threshold else "observe","short_burn":a,"long_burn":b}
 def red(requests,errors,latencies):
     require(type(requests) is int and type(errors) is int and 0<=errors<=requests,"requests")
     require(type(latencies) is list and len(latencies)==requests,"latency_count")

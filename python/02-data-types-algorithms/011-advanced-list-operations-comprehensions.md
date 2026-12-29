@@ -1,5 +1,43 @@
 # Chapter 011 — Advanced List Operations and Comprehensions
 
+## Select and square even numbers
+
+```python
+print([n * n for n in range(6) if n % 2 == 0])
+```
+
+Expected output is `[0, 4, 16]`.
+
+The filter applies before squaring. Rewrite it as a loop.
+
+## Choose days for a reading club
+
+Keep the page counts for days when the club read at least ten pages. Start with a loop. Then read the comprehension as “keep each count from days if it reaches ten.”
+
+```python
+# Reading club
+days = [0, 12, 8, 10, 12]
+selected = []
+for pages in days:
+    if pages >= 10:
+        selected.append(pages)
+
+short_form = [pages for pages in days if pages >= 10]
+print(selected)
+print(short_form)
+```
+
+```text
+[12, 10, 12]
+[12, 10, 12]
+```
+
+Both versions look at every item once. For n days and m matches, each takes O(n) time and stores O(m) results. O(n) means the work grows at most linearly here. Repeated counts stay in order. Change >= to > in both versions. The day with exactly ten pages should disappear.
+
+[Python reference](https://docs.python.org/3.12/tutorial/datastructures.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/012-advanced-dictionaries-sets-data-modeling.md)
+
+## Optional engineering extension
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes**
 
 ## Learning objectives
@@ -78,14 +116,17 @@ good = [[] for _ in range(3)]
 Avoid modifying a list while iterating over it; build a new list or iterate over a deliberate snapshot.
 
 ## 9. Complexity and operational considerations
+The table models CPython lists. Assume constant-cost element comparisons and key extraction. Amortized cost spreads an occasional resize across many appends. Searching for a missing item can visit the entire list.
+
 | Operation | Typical cost |
 |---|---|
 | Index access | O(1) |
 | Append | Amortized O(1) |
 | Membership | O(n) |
 | Front insert/delete | O(n) |
-| Sort | O(n log n) |
-| Full copy or slice | O(n) |
+| Sort | O(n log n) worst case, O(n) for an already ordered run |
+| Full copy | O(n) |
+| Slice containing k items | O(k) time and extra space |
 
 For large metrics files, streaming iteration and bounded memory may be preferable to constructing intermediate lists. Use deterministic sorting for reproducible CI and incident reports.
 
@@ -117,9 +158,11 @@ Validate missing, non-finite or out-of-range values **before** calculating ranki
 
 ## Exercises
 1. Compare `append` and `extend`.
-2. Add a secondary sort key to break metric ties.
+2. Remove the node-name tie breaker, reverse the input and compare the order of equal CPU readings. Restore the secondary key and run both inputs again.
 3. Explain why `all([])` should not mean healthy fleet.
 4. Refactor a complex comprehension into a loop.
 5. Analyze time and memory costs for one million samples.
 
-**Next:** Chapter 012 — Advanced Dictionaries, Sets and Data Modeling.
+---
+
+[Previous · 010](../01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.md) · [Part 2 directory](../README.md#part-2) · [Next · 012](012-advanced-dictionaries-sets-data-modeling.md)

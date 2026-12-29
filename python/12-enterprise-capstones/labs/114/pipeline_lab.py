@@ -31,16 +31,18 @@ class Checkpoints:
 class Projection:
     records:dict=field(default_factory=dict)
     versions:dict=field(default_factory=dict)
-    applied:set=field(default_factory=set)
+    applied:dict=field(default_factory=dict)
     def apply(self,e):
         validate=event(e["source"],e["entity"],e["seq"],e["operation"],e["value"])
         k=key(validate);eid=(k,validate["seq"])
-        if eid in self.applied:return "duplicate"
+        if eid in self.applied:
+            check(self.applied[eid] == validate, "conflicting_replay")
+            return "duplicate"
         prior=self.versions.get(k,0)
         check(validate["seq"]==prior+1,"gap_or_reorder")
         if validate["operation"]=="delete":self.records.pop(k,None)
         else:self.records[k]=dict(validate["value"])
-        self.versions[k]=validate["seq"];self.applied.add(eid)
+        self.versions[k]=validate["seq"];self.applied[eid]=validate
         return "applied"
     def snapshot(self):return {k:dict(v) for k,v in sorted(self.records.items())}
 @dataclass
@@ -50,13 +52,17 @@ class Pipeline:
     search:Projection=field(default_factory=Projection)
     warehouse:Projection=field(default_factory=Projection)
     dlq:list=field(default_factory=list)
+    pending:dict=field(default_factory=dict)
     def ingest(self,source,offset,e,fail_sink=None):
         check(fail_sink in (None,"search","warehouse"),"sink")
         check(source==e["source"],"source_mismatch")
         check(type(offset) is int and offset>=0,"offset")
-        check(offset>self.checkpoints.offsets.get(source,-1),"offset_replay")
+        # This simulator numbers input records consecutively from zero.
+        check(offset == self.checkpoints.offsets.get(source, -1) + 1, "unexpected_offset")
         # Model a preflight stage, then sink application, then checkpoint.
         # Not atomic across real external systems.
+        if source in self.pending:
+            check(self.pending[source] == e, "retry_changed_event")
         canonical_result=self.canonical.apply(e)
         try:
             if fail_sink=="search":raise PipelineError("search_unavailable")
@@ -64,12 +70,15 @@ class Pipeline:
             if fail_sink=="warehouse":raise PipelineError("warehouse_unavailable")
             self.warehouse.apply(e)
         except PipelineError as ex:
+            self.pending[source] = event(source, e["entity"], e["seq"], e["operation"], e["value"])
             self.dlq.append({"source":source,"offset":offset,"entity":e["entity"],"reason":str(ex)})
             return {"status":"retry_required","checkpointed":False}
         self.checkpoints.advance(source,offset)
+        self.pending.pop(source, None)
         return {"status":canonical_result,"checkpointed":True}
     def repair(self,e):
         # Safe replay to projections after a previously failed sink.
+        check(self.pending.get(e["source"]) == e,"unverified_repair")
         self.search.apply(e);self.warehouse.apply(e)
         return {"search":self.search.snapshot(),"warehouse":self.warehouse.snapshot()}
 def diff(expected,actual):
@@ -91,9 +100,10 @@ def dag(tasks):
         visiting.remove(node);visited.add(node);order.append(node)
     for name in sorted(tasks):visit(name)
     return order
-def gate(missing,mismatched,lag,lag_limit,approved):
-    check(all(type(x) is int and x>=0 for x in (missing,mismatched,lag,lag_limit)) and type(approved) is bool,"gate")
+def gate(missing,mismatched,lag,lag_limit,approved,extra=0):
+    check(all(type(x) is int and x>=0 for x in (missing,mismatched,lag,lag_limit,extra)) and type(approved) is bool,"gate")
     blockers=[]
+    if extra:blockers.append("extra_records")
     if missing:blockers.append("missing_records")
     if mismatched:blockers.append("mismatched_records")
     if lag>lag_limit:blockers.append("cdc_lag")
@@ -102,7 +112,9 @@ def gate(missing,mismatched,lag,lag_limit,approved):
 def demo(partial=False):
     p=Pipeline();e=event("postgres","patient_001",1,"upsert",{"name":"Example","amount":7})
     outcome=p.ingest("postgres",0,e,"warehouse" if partial else None)
-    report={"mode":"offline","dag":dag({"extract":[],"normalize":["extract"],"project":["normalize"],"reconcile":["project"]}),"outcome":outcome,"checkpoint":dict(p.checkpoints.offsets),"search_diff":diff(p.canonical.snapshot(),p.search.snapshot()),"warehouse_diff":diff(p.canonical.snapshot(),p.warehouse.snapshot()),"backfill":plan_backfill(0,9,4),"gate":gate(0,len(diff(p.canonical.snapshot(),p.warehouse.snapshot())["missing"]),0,10,True),"dlq":p.dlq,"network_calls":0,"production_mutations":0}
+    diffs=[diff(p.canonical.snapshot(),sink.snapshot()) for sink in (p.search,p.warehouse)]
+    counts={k:sum(len(result[k]) for result in diffs) for k in diffs[0]}
+    report={"mode":"offline","dag":dag({"extract":[],"normalize":["extract"],"project":["normalize"],"reconcile":["project"]}),"outcome":outcome,"checkpoint":dict(p.checkpoints.offsets),"search_diff":diff(p.canonical.snapshot(),p.search.snapshot()),"warehouse_diff":diff(p.canonical.snapshot(),p.warehouse.snapshot()),"backfill":plan_backfill(0,9,4),"gate":gate(counts["missing"],counts["mismatched"],len(p.pending),0,True,counts["extra"]),"dlq":p.dlq,"network_calls":0,"production_mutations":0}
     report["fingerprint"]=hashlib.sha256(json.dumps(report,sort_keys=True).encode()).hexdigest()
     return report
 def main(argv=None):

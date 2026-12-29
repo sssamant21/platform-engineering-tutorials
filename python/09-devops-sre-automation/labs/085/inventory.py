@@ -50,10 +50,10 @@ def azure_resources(client,subscription):
         yield Record("azure",subscription,kind,rid)
 
 def gcp_projects(client,organization):
-    if not organization or not organization.isdigit():
+    if not organization or not organization.isascii() or not organization.isdigit():
         raise ValueError("invalid GCP organization")
-    request={"query":"parent.type:organization parent.id:"+organization}
-    for project in client.search_projects(request=request,timeout=10):
+    request={"parent":"organizations/"+organization}
+    for project in client.list_projects(request=request,timeout=10):
         rid=getattr(project,"name",None)
         if not isinstance(rid,str) or not rid.startswith("projects/"):
             raise InventoryError("invalid GCP project")
@@ -80,7 +80,7 @@ def offline_fake(provider):
         return azure_resources(Client(),"lab-subscription")
     if provider=="gcp":
         class Client:
-            def search_projects(self,**kwargs):
+            def list_projects(self,**kwargs):
                 return iter([SimpleNamespace(name="projects/123"),SimpleNamespace(name="projects/456")])
         return gcp_projects(Client(),"123456789")
     raise ValueError("unknown provider")

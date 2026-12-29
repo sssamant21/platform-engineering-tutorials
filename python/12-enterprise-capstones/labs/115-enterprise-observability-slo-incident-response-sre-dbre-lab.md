@@ -1,5 +1,7 @@
 # Chapter 115 — Enterprise Observability, SLO and Incident Response Lab
 
+[Return to Chapter 115](../115-enterprise-python-observability-slos-incident-response-reliability-operations.md) · [Course directory](../../README.md)
+
 [Offline simulator](115/observability_lab.py) · [Automated tests](115/test_observability_lab.py) · [Project guide](115/README.md)
 
 ## Scenario
@@ -19,7 +21,7 @@ python observability_lab.py --partial
 ## Hands-on sequence
 
 1. Validate parent/child spans, detect cycles, missing parents and duplicate IDs; design OTel propagation.
-2. Redact sample log fields; design JSON logs, privacy controls and trace IDs.
+2. Test that a nested value under `message` is masked. Design JSON logs, privacy controls and trace IDs.
 3. Calculate RED request/error/p99 and USE utilization/saturation/error signals.
 4. Compute availability SLI, remaining error budget and no-traffic unknown state.
 5. Evaluate multiwindow burn-rate page/observe decisions.
@@ -108,4 +110,4 @@ python observability_lab.py --partial
 
 Pass at 90+ with executed tests, no-live-write evidence, an SLO specification, incident timeline and rollback design.
 
-**Validation:** Source and tests published; exact committed execution, CI, live telemetry and production acceptance pending.
+**Local checks** · 52 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

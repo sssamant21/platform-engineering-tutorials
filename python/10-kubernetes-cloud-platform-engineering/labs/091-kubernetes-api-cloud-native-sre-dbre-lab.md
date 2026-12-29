@@ -1,5 +1,7 @@
 # Chapter 091 — Kubernetes API and Cloud-Native Platform Engineering SRE/DBRE Lab
 
+[Return to Chapter 091](../091-python-kubernetes-api-cloud-native-platform-engineering.md) · [Course directory](../../README.md)
+
 **Executable project:** [091/README.md](091/README.md) · [Python source](091/kube_lab.py) · [offline tests](091/test_kube_lab.py)
 
 ## Mission
@@ -8,7 +10,7 @@ Implement safe Kubernetes inventory, pagination, retries, Pod/Deployment health 
 
 ## Architecture
 
-\`\`\`text
+```text
 explicit context + namespace -> Kubernetes client (optional)
                                       |
 fake CoreV1Api (default) -> bounded list/pagination -> Pod summary
@@ -18,17 +20,17 @@ fake CoreV1Api (default) -> bounded list/pagination -> Pod summary
                           synthetic watch replay
                                       |
                         JSON diagnosis + runbook
-\`\`\`
+```
 
 ## Lab 1 — Offline environment and tests
 
-\`\`\`bash
+```bash
 cd python/10-kubernetes-cloud-platform-engineering/labs/091
 python -m compileall -q kube_lab.py test_kube_lab.py
 python -m unittest -v test_kube_lab.py
 python kube_lab.py --dry-run
 python kube_lab.py
-\`\`\`
+```
 
 No cluster, cloud identity, credentials, or third-party dependencies are needed.
 
@@ -36,18 +38,18 @@ No cluster, cloud identity, credentials, or third-party dependencies are needed.
 
 Install a reviewed Kubernetes Python SDK and run only against a dedicated nonproduction namespace:
 
-\`\`\`bash
+```bash
 python -m pip install "kubernetes>=29,<35"
 kubectl config get-contexts
 kubectl auth can-i list pods -n sre-lab --context YOUR_STAGING_CONTEXT
 python kube_lab.py --live --context YOUR_STAGING_CONTEXT --namespace sre-lab
-\`\`\`
+```
 
-The live adapter uses \`config.load_kube_config(context=...)\` and \`CoreV1Api.list_namespaced_pod\`. It does not write or watch cluster resources. Inspect namespace RBAC and certificate trust before running. Never use cluster-admin credentials for an inventory lab.
+The live adapter uses `config.load_kube_config(context=...)` and `CoreV1Api.list_namespaced_pod`. It does not write or watch cluster resources. Inspect namespace RBAC and certificate trust before running. Never use cluster-admin credentials for an inventory lab.
 
 ## Lab 3 — Discovery and RBAC design
 
-Review \`CoreV1Api\`, \`AppsV1Api\`, \`AuthorizationV1Api\`, \`ApisApi\` and \`CustomObjectsApi\`. Compare API discovery with resource discovery. Design a namespace-scoped Role and RoleBinding for get/list/watch of Pods, Events and Deployments. Explain SelfSubjectAccessReview and the difference between authentication and authorization. This exercise is design-only: the sample code does not create RBAC objects or invoke a live SelfSubjectAccessReview.
+Review `CoreV1Api`, `AppsV1Api`, `AuthorizationV1Api`, `ApisApi` and `CustomObjectsApi`. Compare API discovery with resource discovery. Design a namespace-scoped Role and RoleBinding for get/list/watch of Pods, Events and Deployments. Explain SelfSubjectAccessReview and the difference between authentication and authorization. This exercise is design-only: the sample code does not create RBAC objects or invoke a live SelfSubjectAccessReview.
 
 ## Lab 4 — Pagination, watch and reconciliation
 
@@ -55,7 +57,7 @@ Exercise fake continuation tokens and budget limits. HTTP 410 on a watch or list
 
 ## Lab 5 — Deployment health
 
-Compare desired, updated and available replicas, \`metadata.generation\` and \`status.observed_generation\`. A rollout may be pending, degraded or healthy. Inspect events and dependencies before suggesting rollback. Never restart a stateful primary solely because a Pod is not Ready.
+Compare desired, updated and available replicas, `metadata.generation` and `status.observed_generation`. A rollout may be pending, degraded or healthy. Inspect events and dependencies before suggesting rollback. Never restart a stateful primary solely because a Pod is not Ready.
 
 ## Production incident simulations
 
@@ -120,4 +122,4 @@ Compare desired, updated and available replicas, \`metadata.generation\` and \`s
 
 **Pass target:** ≥90/100 plus independent offline tests and review of optional live-cluster permissions.
 
-**Validation:** The GitHub source and tests are published. Runtime/CI execution and live Kubernetes SDK testing remain pending.
+**Local checks** · 32 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

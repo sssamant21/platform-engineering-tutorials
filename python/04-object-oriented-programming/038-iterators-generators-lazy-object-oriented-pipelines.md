@@ -1,5 +1,60 @@
 # Chapter 038 — Iterators, Generators and Lazy Object-Oriented Pipelines
 
+## Repeat an iteration
+
+```python
+class Countdown:
+    def __iter__(self):
+        yield from range(3, 0, -1)
+
+c = Countdown()
+print(list(c), list(c))
+```
+
+Expected output is `[3, 2, 1] [3, 2, 1]`.
+
+Each call creates a new generator. Compare reusing a single iterator.
+
+## Visit available titles one at a time
+
+An iterable supplies an iterator. An iterator remembers where it stopped. A generator function uses yield to produce an item and pause. This catalog creates a fresh generator for each traversal.
+
+```python
+class Catalog:
+    def __init__(self, titles):
+        self._titles = tuple(titles)
+
+    def __iter__(self):
+        yield from self._titles
+
+    def matching(self, prefix):
+        for title in self:
+            if title.startswith(prefix):
+                yield title
+
+catalog = Catalog(["Atlas", "Poems", "Art"])
+matches = catalog.matching("A")
+print(next(matches))
+print(list(matches))
+print(list(matches))
+print(list(catalog.matching("A")))
+```
+
+```text
+Atlas
+['Art']
+[]
+['Atlas', 'Art']
+```
+
+The second list call sees an exhausted generator. The last line requests a new one. Try next(matches, "No more books") after exhaustion.
+
+Filtering is lazy. The catalog itself stores all the titles in a tuple. For a large input file you would also need to read incrementally at the source.
+
+[Python reference](https://docs.python.org/3.12/library/stdtypes.html#iterator-types) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/039-context-managers-resource-management-exception-safe-operations.md)
+
+## Optional engineering extension
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Learning outcomes
@@ -16,16 +71,17 @@ def valid_lines(lines):
         if line.strip():
             yield line
 
-with open("telemetry.jsonl", encoding="utf-8") as source:
-    for line in valid_lines(source):
-        process(line)
+from io import StringIO
+
+with StringIO("first\n\nsecond\n") as source:
+    print([line.strip() for line in valid_lines(source)])
 ```
 
-This uses memory proportional to one line plus pipeline state rather than the entire input file. The lab also caps individual line size to avoid pathological records.
+This short demonstration stores both the input string and the output list. The lab reads a file incrementally and counts results without collecting every row. Its reader limits the size of each line.
 
 ## 2. Iterator protocol
 
-An **iterable** supplies `__iter__()`; an **iterator** supplies `__next__()` and normally returns itself from `__iter__()`. `next(iterator)` raises `StopIteration` when exhausted.
+An **iterable** works with `iter()`, usually through `__iter__()` or through indexed sequence access. An **iterator** supplies `__next__()` and returns itself from `__iter__()`. `next(iterator)` raises `StopIteration` when exhausted.
 
 ```python
 class Counter:
@@ -47,14 +103,14 @@ This iterator is **single-use**. A reusable iterable can create a fresh iterator
 
 ## 3. Generator functions
 
-A function containing `yield` creates a generator object when called; its body runs when advanced. Local variables persist between yields. Generator expressions are concise for simple transforms:
+A regular `def` containing `yield` in its own body creates a generator object when called; its body runs when advanced. Local variables persist between yields. Generator expressions are concise for simple transforms:
 
 ```python
 squared = (x * x for x in range(1000))
 first = next(squared)
 ```
 
-`yield from other_iterable` delegates iteration to another iterable and propagates values. Generator exceptions surface during consumption, not creation.
+`yield from other_iterable` delegates iteration to another iterable and propagates values. Errors in a generator function body appear when it advances. In a generator expression, Python evaluates the leftmost iterable expression and obtains its iterator immediately. For example, `(x for x in None)` raises `TypeError` immediately. End a generator with `return`. An escaping `StopIteration` becomes `RuntimeError`.
 
 ## 4. Lazy composition
 
@@ -68,7 +124,9 @@ def services(records):
     for record in records:
         yield record["service"]
 
+source = [{"service": "api", "severity": "warning"}]
 pipeline = services(warnings(source))
+assert list(pipeline) == ["api"]
 ```
 
 Avoid `list(pipeline)` on unbounded sources. For a bounded summary, retain counters and a capped preview. A lazy pipeline is only as memory efficient as its most eager stage.
@@ -77,11 +135,11 @@ Avoid `list(pipeline)` on unbounded sources. For a bounded summary, retain count
 
 Synchronous pull-based iteration naturally advances upstream only when downstream requests another item. It does **not** provide distributed queue backpressure, retries, delivery guarantees or checkpointing. Real Kafka consumers require explicit offset/commit semantics and replay strategy.
 
-File handles should be owned by a `with` block. Generator `close()` triggers generator cleanup, but do not rely on garbage collection timing. If a consumer exits early, close generators that own resources or keep resources scoped to the outer context.
+File handles should be owned by a `with` block. Closing a suspended generator raises `GeneratorExit` at its yield point so active `finally` blocks can run. Closing a generator before its first iteration never enters its body. A loop that breaks early does not automatically call `close()`, but do not rely on garbage collection timing. If a consumer exits early, close generators that own resources or keep resources scoped to the outer context.
 
 ## 6. Validation and security boundaries
 
-A JSON Lines reader must reject malformed JSON, oversized lines, unknown fields, invalid units, negative metrics, NaN/infinity and booleans. Treat incoming records as untrusted. Do not evaluate expressions from input or dynamically import arbitrary handlers. Include line numbers in sanitized errors without echoing secrets.
+The telemetry contract in this lab requires the reader to reject malformed JSON, oversized lines, unknown fields, invalid units, negative metrics, NaN/infinity and booleans. Treat incoming records as untrusted. Do not evaluate expressions from input or dynamically import arbitrary handlers. Include line numbers in sanitized errors without echoing secrets.
 
 ## 7. Architecture
 
@@ -143,4 +201,6 @@ Synthetic thresholds in the lab are examples, not universal SLOs. Production int
 
 [Chapter 038 — Streaming SRE/DBRE Telemetry Pipeline Lab](labs/038-streaming-sre-dbre-telemetry-pipeline-lab.md) includes executable source, synthetic JSONL fixture, **32 unit tests**, failure injection and runbooks.
 
-**Next: Chapter 039 — Context Managers, Resource Management and Exception-Safe Operations.**
+---
+
+[Previous · 037](037-magic-methods-dunder-protocols-operator-overloading.md) · [Part 4 directory](../README.md#part-4) · [Next · 039](039-context-managers-resource-management-exception-safe-operations.md)

@@ -1,5 +1,9 @@
 # Chapter 029 — Hands-on Lab: Operational SRE CLI with argparse
 
+[Chapter 029](../029-python-cli-design-argparse-operational-user-experience.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.
+
 **Python 3.10+ | Standard library only | Offline/read-only**
 
 ## 1. Design
@@ -18,7 +22,7 @@ CLI → argparse → validation → pure classifier/planner → JSON stdout + ex
 """Read-only SRE CLI lab: no network calls or mutations."""
 import argparse
 import json
-import math
+import sys
 from pathlib import Path
 
 VERSION = "0.1.0"
@@ -37,7 +41,7 @@ class SafetyBlocked(Exception):
 def finite_nonnegative(value, field):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{field} must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError(f"{field} must be finite and nonnegative")
     return float(value)
 
@@ -52,6 +56,15 @@ def classify(service, latency_ms, warning_ms=200, critical_ms=500):
         raise ValueError("thresholds must satisfy 0 < warning < critical")
     status = "critical" if latency >= critical else "warning" if latency >= warning else "healthy"
     return {"service": service, "latency_ms": latency, "status": status}
+
+
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
 
 
 def batch_report(records):
@@ -74,9 +87,9 @@ def batch_report(records):
 
 
 def plan(environment, target, *, execute=False):
-    if environment not in {"dev", "staging", "prod"}:
+    if not isinstance(environment, str) or environment not in {"dev", "staging", "prod"}:
         raise ValueError("invalid environment")
-    if target not in TARGETS:
+    if not isinstance(target, str) or target not in TARGETS:
         raise ValueError("invalid target")
     if execute:
         raise SafetyBlocked("execution is disabled in this read-only lab")
@@ -87,22 +100,23 @@ def plan(environment, target, *, execute=False):
 
 def parser_factory():
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         prog="srectl", description="Offline operational SRE CLI"
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    check = sub.add_parser("check", help="classify one synthetic service")
+    check = sub.add_parser("check", allow_abbrev=False, help="classify one synthetic service")
     check.add_argument("--service", required=True)
     check.add_argument("--latency-ms", type=float, required=True)
     check.add_argument("--warning-ms", type=float, default=200)
     check.add_argument("--critical-ms", type=float, default=500)
-    batch = sub.add_parser("batch", help="classify a JSON file")
+    batch = sub.add_parser("batch", allow_abbrev=False, help="classify a JSON file")
     batch.add_argument("--input", type=Path, required=True)
-    maintenance = sub.add_parser("plan", help="preview an operation (never executes)")
+    maintenance = sub.add_parser("plan", allow_abbrev=False, help="preview an operation (never executes)")
     maintenance.add_argument("--environment", choices=("dev", "staging", "prod"), required=True)
     maintenance.add_argument("--target", choices=TARGETS, required=True)
     maintenance.add_argument("--execute", action="store_true",
                              help="deliberately blocked; demonstrates safety control")
-    sub.add_parser("version", help="print CLI version")
+    sub.add_parser("version", allow_abbrev=False, help="print CLI version")
     return parser
 
 
@@ -121,8 +135,8 @@ def main(argv=None):
         elif args.command == "batch":
             try:
                 raw = args.input.read_text(encoding="utf-8")
-                records = json.loads(raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
-            except (OSError, UnicodeError, ValueError) as exc:
+                records = json.loads(raw, object_pairs_hook=unique_fields, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
+            except (OSError, UnicodeError, ValueError, RecursionError) as exc:
                 raise InputFailure("input file could not be read or parsed") from exc
             result = batch_report(records)
             exit_code = 3 if result["breach_count"] else 0
@@ -264,10 +278,12 @@ python -m py_compile srectl.py
 **Expected:** healthy check exits 0; warning/critical check and batch breach exit 3; blocked execute exits 4; bad file exits 5. The plan always contains `"dry_run": true` and `"mutations": []`. **30 unit tests** are included. On PowerShell inspect the last exit with `$LASTEXITCODE`; on Bash use `echo $?` immediately after the command.
 
 ## 6. Failure injection
+Run `python srectl.py plan --environment staging --target kafka --exec`. Expect usage error 2 and empty standard output. The complete option `--execute` reaches the safety check and returns 4.
+
 1. `--latency-ms nan`: usage failure (2).
-2. `batch --input missing.json`: input failure (5).
+2. `python srectl.py batch --input missing.json`: input failure (5).
 3. Duplicate service in JSON: validation failure (2).
-4. `plan --execute`: policy block (4), no mutation.
+4. `python srectl.py plan --environment prod --target kafka --execute`: policy block (4), no mutation.
 5. Malformed JSON: input failure (5).
 6. Run warning check in CI: confirm JSON stdout and code 3 are both preserved.
 

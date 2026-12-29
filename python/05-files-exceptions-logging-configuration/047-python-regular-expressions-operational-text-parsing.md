@@ -1,5 +1,44 @@
 # Chapter 047 — Python Regular Expressions and Operational Text Parsing
 
+## Extract references
+
+```python
+import re
+print(re.findall(r"\bBK-[0-9]{3}\b", "BK-012 BK-45 BK-1234"))
+```
+
+Expected output is `['BK-012']`.
+
+The boundary prevents a partial match on four digits. Try a trailing letter.
+
+## Check the whole book ID
+
+Finding an ID inside a sentence and validating a single field are different jobs. A field must match from beginning to end.
+
+```python
+import re
+
+for code in ["BK-012", "oldBK-012", "BK-0123", "BK-１２３"]:
+    print(code, bool(re.fullmatch(r"BK-[0-9]{3}", code)))
+```
+
+Expected output
+
+```text
+BK-012 True
+oldBK-012 False
+BK-0123 False
+BK-１２３ False
+```
+
+The last ID uses full-width digits. Replace `[0-9]` with `\d` and run again. Python accepts Unicode decimal digits with that shorthand on strings by default.
+
+[Python reference · re](https://docs.python.org/3.12/library/re.html) · [Loan report project](loan-report/README.md)
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/048-python-dates-times-time-zones-scheduling-fundamentals.md)
+
+## Optional engineering extension
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 
 ## Objectives
@@ -14,7 +53,7 @@ SRE/DBRE engineers often receive PostgreSQL slow-query logs, Elasticsearch searc
 
 | Construct | Meaning | Example |
 |---|---|---|
-| `^...` and `\Z` | Start/end anchors | Whole log record |
+| `\A` and `\Z` | Absolute start and end of the string | Whole log record |
 | `\d+` | One or more digits | Numeric field |
 | `[A-Za-z0-9_-]+` | Allowed identifier | Service name |
 | `(?P<name>...)` | Named capture | Extract field |
@@ -24,6 +63,8 @@ SRE/DBRE engineers often receive PostgreSQL slow-query logs, Elasticsearch searc
 | `re.compile` | Reuse a pattern | Hot-path parsing |
 
 Use raw string literals `r"\d+"` so Python string escaping does not interfere with regex syntax. `re.MULTILINE` changes anchor behavior; avoid enabling flags without a reason.
+
+In Python 3.12, `$` also matches just before a final newline. With `re.MULTILINE`, `^` and `$` can match internal line boundaries. For one field, use `fullmatch` after handling the intended line ending. The lab first checks the file size in bytes and then limits each decoded line to 512 characters excluding the line break. It keeps parsed records in memory for sorting.
 
 ## 3. Contract-first parsing
 
@@ -104,4 +145,6 @@ These are lab thresholds, not production SLOs.
 
 [Chapter 047 — Regex-Based Operational Log Parser and SRE/DBRE Lab](labs/047-regex-operational-log-parser-sre-dbre-lab.md) includes complete source code, synthetic fixtures, automated tests, CLI, failure injection, troubleshooting and runbooks.
 
-**Next:** Chapter 048 — Python Dates, Times, Time Zones and Scheduling Fundamentals (provisional).
+---
+
+[Previous · 046](046-python-command-line-arguments-argparse-operations.md) · [Part 5 directory](../README.md#part-5) · [Next · 048](048-python-dates-times-time-zones-scheduling-fundamentals.md)

@@ -4,6 +4,9 @@ from contextlib import redirect_stdout
 from dataclasses import replace
 from enterprise_lab import ArchitectureError,Dependency,topology,capacity,admission,percentile,slo,policy,failure,demo,main
 class Tests(unittest.TestCase):
+    def test_exact_budget(self):
+        self.assertEqual(slo(9,10,.9)["remaining_budget"], 0)
+
     def reject(self,fn):
         with self.assertRaises(ArchitectureError):fn()
     def edge(self):return Dependency("api","postgres",500,5,1)
@@ -12,7 +15,9 @@ class Tests(unittest.TestCase):
     def test_timeout(self):self.reject(lambda:replace(self.edge(),timeout_ms=0).validate())
     def test_inflight(self):self.reject(lambda:replace(self.edge(),max_inflight=0).validate())
     def test_retry(self):self.reject(lambda:replace(self.edge(),retries=4).validate())
-    def test_topology(self):self.assertEqual(topology([self.edge()])["count"],1)
+    def test_topology(self):
+        self.reject(lambda:topology([]))
+        self.assertEqual(topology([self.edge()])["count"],1)
     def test_topology_duplicate(self):self.reject(lambda:topology([self.edge(),self.edge()]))
     def test_topology_type(self):self.reject(lambda:topology([{}]))
     def test_topology_digest(self):self.assertEqual(topology([self.edge()])["fingerprint"],topology([self.edge()])["fingerprint"])

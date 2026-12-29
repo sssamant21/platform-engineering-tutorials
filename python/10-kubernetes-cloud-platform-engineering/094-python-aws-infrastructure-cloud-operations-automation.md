@@ -1,5 +1,40 @@
 # Chapter 094 — Python AWS Infrastructure and Cloud Operations Automation
 
+## Local exercise
+
+Model a paged library catalog as two lists and a next-page token. Stop on the final page and detect a repeated token.
+
+## Follow a page token
+
+```python
+pages = {None: (["Atlas"], "more"), "more": (["Poems"], None)}
+token = None
+seen = set()
+while True:
+    titles, token = pages[token]
+    print(titles)
+    if token is None:
+        break
+    if token in seen:
+        raise ValueError("Repeated token")
+    seen.add(token)
+```
+
+Expected output
+
+```text
+['Atlas']
+['Poems']
+```
+
+The initial request has no token. Each response tells you how to continue. Replace the final None with `"more"` to see the loop check. Real clients also need a page limit to stop an endless sequence of new tokens.
+
+[Python reference · tracking visited tokens with sets](https://docs.python.org/3.12/library/stdtypes.html#set-types-set-frozenset)
+
+[Course directory](../README.md) · [Extended lab](labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.md) · [Next example](095-python-azure-infrastructure-cloud-operations-automation.md)
+
+## Optional engineering extension
+
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 094/120 | Python 3.11+**
 
 [Complete hands-on lab](labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.md) · [Executable project](labs/094/README.md)
@@ -30,7 +65,9 @@ boto3 sessions resolve identity via explicit profiles, environment credentials, 
 
 Use `boto3.Session(profile_name=...,region_name=...)` and service clients: `sts`, `ec2`, `eks`, `rds`, `cloudwatch` and `ce` (Cost Explorer). `sts.get_caller_identity()` confirms the current account and ARN; do not infer permission from successful authentication. Cross-account `AssumeRole` requires explicit trust and least-privilege role policy. Restrict approved account IDs and regions.
 
-Use botocore `Config(retries={"mode":"standard","max_attempts":...},connect_timeout=...,read_timeout=...)` and application-level deadlines. Never stack uncontrolled retries.
+Use botocore `Config(retries={"mode":"standard","total_max_attempts":3},connect_timeout=3,read_timeout=10)` and application-level deadlines. Never stack uncontrolled retries.
+
+In a botocore `Config` object, `total_max_attempts=3` allows the initial request and up to two retries for one SDK operation. In that same object `max_attempts=3` allows three retries after the initial request. The shared AWS configuration file and `AWS_MAX_ATTEMPTS` count the initial call. Each page can require another request, so budget the entire scan separately.
 
 ## 2. Inventory and pagination
 
@@ -42,11 +79,15 @@ Use botocore `Config(retries={"mode":"standard","max_attempts":...},connect_time
 
 All collectors should enforce account, region, page and record budgets; detect malformed responses and duplicate identifiers. Pagination consistency is not a transactional snapshot.
 
+The live exercise checks an account number before inventory. Confirm the expected role separately. Its read calls need `ec2:DescribeInstances`, `eks:ListClusters`, `eks:DescribeCluster` and `rds:DescribeDBInstances`. EKS listing returns names, so each name costs a separate describe call for status. The item limit stops an oversized scan with an error. The offline page limit does not apply to SDK iterators. Restrict output access because the ARN and resource IDs identify infrastructure.
+
 ## 3. Monitoring and CloudWatch
 
 CloudWatch `get_metric_data` retrieves metric time series. EC2 CPUUtilization, RDS CPUUtilization, FreeStorageSpace, DatabaseConnections, ReadLatency and WriteLatency can help diagnose incidents. Check dimensions, unit, statistic, period, timestamp freshness, datapoint count and missing-data policy. EKS control-plane metrics and container/node metrics require appropriate add-ons and telemetry setup.
 
 Use Prometheus/OpenTelemetry for app-level latency, errors and SLOs. Do not treat absent CloudWatch data as zero utilization or a healthy service. Correlate CloudWatch with Kubernetes events, PostgreSQL replication/locks, MongoDB WiredTiger, Elasticsearch disk IOPS, and Kafka lag.
+
+RDS FreeStorageSpace is in bytes. Divide by 1,000,000,000 for the exercise’s decimal GB or by 1,073,741,824 for GiB and adjust the threshold accordingly. RDS ReadLatency and WriteLatency use seconds per operation. Multiply by 1,000 before comparing with milliseconds.
 
 ## 4. Capacity and FinOps
 
@@ -67,7 +108,7 @@ Default to read-only and dry-run. For high-risk DBRE actions (RDS failover, clus
 ## 7. AWS IAM and STS security
 
 - Use dedicated roles with least-privilege actions and resource conditions where supported.
-- Scope `ec2:Describe*`, `eks:ListClusters`, `eks:DescribeCluster`, `rds:DescribeDBInstances`, `cloudwatch:GetMetricData` and `sts:GetCallerIdentity` as narrowly as AWS permits.
+- Grant `ec2:DescribeInstances`, `eks:ListClusters`, `eks:DescribeCluster` and `rds:DescribeDBInstances` only where needed. Add `cloudwatch:GetMetricData` for the separate metrics exercise. `sts:GetCallerIdentity` requires no explicit allow.
 - Be aware that many Describe/List APIs require `Resource:"*"`; compensate with account/region boundaries, SCPs, permission boundaries and output filtering.
 - Log role ARN and request IDs, never session tokens or secrets.
 - Validate assumed account ID and role ARN before collecting cross-account inventory.
@@ -109,4 +150,6 @@ The [hands-on lab](labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.md)
 
 **Validation boundary:** Source publication and offline tests are distinct from live AWS validation. No cloud account access or production changes are required for the default lab.
 
-**Next proposed:** Chapter 095 — Python Azure Infrastructure and Cloud Operations Automation.
+---
+
+[Previous · 093](093-python-kubernetes-deployment-gitops-release-automation.md) · [Part 10 directory](../README.md#part-10) · [Next · 095](095-python-azure-infrastructure-cloud-operations-automation.md)

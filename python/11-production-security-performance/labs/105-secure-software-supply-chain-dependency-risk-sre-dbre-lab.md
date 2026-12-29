@@ -1,5 +1,7 @@
 # Chapter 105 — Secure Software Supply Chain and Dependency Risk SRE/DBRE Lab
 
+[Return to Chapter 105](../105-python-secure-software-supply-chain-dependency-risk-automation.md) · [Course directory](../../README.md)
+
 [Python simulator](105/supply_chain_lab.py) · [Automated tests](105/test_supply_chain_lab.py) · [Project README](105/README.md)
 
 ## Mission
@@ -37,6 +39,8 @@ Match a synthetic advisory to a package/version. Demonstrate why incomplete inve
 ## Lab 4 — GitHub Actions and CI/CD hardening
 
 Design a GitHub Actions pipeline with least-privilege `GITHUB_TOKEN`, pinned actions, untrusted PR isolation, protected environments, OIDC federation, dependency scanning, SBOM generation, signed provenance and immutable release promotion. Include Kubernetes/GitOps deployment gates and DBRE rollback.
+
+Omit the test clock to evaluate approval against current Unix time. For repeatable tests pass an explicit timestamp. An approval expires exactly at its stated time. The names and approval flags in these fixtures are synthetic. A real service must authenticate the participants independently.
 
 ## Lab 5 — Approval and incident response
 
@@ -115,4 +119,4 @@ Bind release plan to repository, immutable commit, artifact SHA-256, SBOM digest
 
 **Pass:** ≥90 points, local tests executed, no-write evidence, reviewed release trust chain, valid production SBOM/signature design and independently reviewed CI policy.
 
-**Validation:** Test code published; exact committed runtime execution, live vulnerability scans, actual SBOM generation, signing and CI remain pending.
+**Local checks** · 46 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

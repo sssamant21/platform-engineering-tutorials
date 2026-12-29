@@ -1,5 +1,48 @@
 # Chapter 049 — Python Serialization, Data Validation and Configuration Integration
 
+## Check a record
+
+```python
+import json
+record = json.loads('{"pages": 12}')
+n = record.get("pages")
+print(type(n) is int and n >= 0)
+```
+
+Expected output is `True`.
+
+Try true in the JSON. A Boolean is an int subclass but is inappropriate here.
+
+## Save a date as JSON text
+
+JSON has no date type. Agree on a string format and restore the date when reading the record.
+
+```python
+from datetime import date
+import json
+
+due = date(2024, 2, 29)
+text = json.dumps({"due": due.isoformat()})
+record = json.loads(text)
+print(text)
+print(date.fromisoformat(record["due"]) == due)
+```
+
+Expected output
+
+```text
+{"due": "2024-02-29"}
+True
+```
+
+Try replacing the date in the decoded dictionary with `"2024-02-31"` before conversion. The text fits in JSON but the calendar rejects it.
+
+[Python reference · json](https://docs.python.org/3.12/library/json.html) · [Loan report project](loan-report/README.md)
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.md)
+
+## Optional engineering extension
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 
 ## Learning outcomes
@@ -30,6 +73,8 @@ The configuration object has exactly `schema_version`, `environment`, `max_event
 | Kafka | consumer_lag | messages | 10,000 |
 
 These are educational thresholds, **not production SLOs**. Validate metric/unit pairs before interpreting numeric values.
+
+Chapter 049 uses `normal` and `critical`. Chapter 050 adds a warning threshold and calls the lowest level `healthy`. The two exercises have different report contracts. In this lab the digest covers the compact UTF-8 encoding of the inner `report` only. Preserve array order when re-encoding. Sorting object keys does not sort lists.
 
 ## 5. Configuration integration
 A frozen `dataclass` represents validated configuration. The report exposes only `secret_configured`, not `secret_ref`; it never resolves or retrieves a real credential. A secret reference may reveal internal resource names, so do not log it.
@@ -82,4 +127,6 @@ The lab performs **no live infrastructure calls or mutations**.
 ## 10. Hands-on lab
 [Chapter 049 — Safe Serialization and Configuration Contract SRE/DBRE Lab](labs/049-safe-serialization-configuration-contract-sre-dbre-lab.md) contains full source, CLI, synthetic fixtures, **54 automated tests**, failure injection and a 100-point acceptance rubric.
 
-**Next:** Chapter 050 — Files, Exceptions, Logging and Configuration Production Capstone.
+---
+
+[Previous · 048](048-python-dates-times-time-zones-scheduling-fundamentals.md) · [Part 5 directory](../README.md#part-5) · [Next · 050](050-files-exceptions-logging-configuration-production-capstone.md)

@@ -1,5 +1,7 @@
 # Chapter 065 — Integration Testing and Testcontainers SRE/DBRE Lab
 
+[Return to Chapter 065](../065-python-integration-testing-testcontainers.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | pytest + Docker + PostgreSQL + Redis | Disposable resources only**
 
 ## File layout
@@ -58,7 +60,7 @@ def validate(raw: object) -> Sample:
     except (OverflowError, ValueError) as exc: raise InputError("invalid value") from exc
     if not math.isfinite(value) or value < 0:
         raise InputError("invalid value")
-    return Sample(source, engine, metric, value)
+    return Sample(source, engine, metric, 0.0 if value == 0 else value)
 
 def event_key(sample: Sample) -> str:
     canonical = json.dumps(sample.__dict__, sort_keys=True, separators=(",", ":"), allow_nan=False)
@@ -159,6 +161,8 @@ class UnitTests(unittest.TestCase):
     def test_threshold(self):
         self.assertEqual(severity(validate({**PG,"value":120})),"critical")
     def test_key_deterministic(self):
+        self.assertEqual(event_key(validate({**PG,"value":-0.0})),
+                         event_key(validate({**PG,"value":0})))
         self.assertEqual(event_key(validate(PG)),event_key(validate(PG)))
     def test_idempotency(self):
         store=InMemoryStore()
@@ -188,11 +192,13 @@ if __name__=="__main__": unittest.main()
 
 ```
 
+Use `driver=None` to get a plain PostgreSQL URL for Psycopg. Run these tests serially because they share a table. The disposable database uses a random password and the Redis fixture closes the client even when cleanup fails.
+
 ## 3. Disposable-container integration tests: test_integration.py
 ```python
 """Real disposable PostgreSQL/Redis integration tests. Requires Docker and opt-in."""
 import os
-import time
+import secrets
 import uuid
 import pytest
 
@@ -209,7 +215,8 @@ def require_opt_in():
 def pg_container(require_opt_in):
     from testcontainers.postgres import PostgresContainer
     # Training tags; pin image digests in an enterprise-controlled registry.
-    with PostgresContainer("postgres:16-alpine") as container:
+    with PostgresContainer("postgres:16-alpine", username="reader", dbname="practice",
+                           password=secrets.token_hex(16), driver=None) as container:
         yield container
 
 @pytest.fixture(scope="session")
@@ -221,8 +228,8 @@ def redis_container(require_opt_in):
 @pytest.fixture
 def postgres(pg_container):
     import psycopg
-    # Each test uses its own DB transaction and truncates only disposable table.
-    with psycopg.connect(pg_container.get_connection_url()) as conn:
+    # Each test gets its own connection. Setup commits before the test.
+    with psycopg.connect(pg_container.get_connection_url(), connect_timeout=5) as conn:
         with conn.cursor() as cursor:
             cursor.execute("CREATE TABLE IF NOT EXISTS telemetry_events ("
                            "event_id TEXT PRIMARY KEY, source TEXT NOT NULL,"
@@ -240,13 +247,17 @@ def redis(redis_container):
                               port=int(redis_container.get_exposed_port(6379)),
                               decode_responses=True, socket_connect_timeout=3,
                               socket_timeout=3)
-    client.ping()
-    prefix=f"ch065:{uuid.uuid4().hex}:"
-    yield client,prefix
-    # Only delete keys owned by this test; never FLUSHDB.
-    for key in client.scan_iter(match=prefix+"*", count=100):
-        client.delete(key)
-    client.close()
+    try:
+        client.ping()
+        prefix = f"ch065:{uuid.uuid4().hex}:"
+        try:
+            yield client, prefix
+        finally:
+            # Only remove keys from this test.
+            for key in client.scan_iter(match=prefix+"*", count=100):
+                client.delete(key)
+    finally:
+        client.close()
 
 @pytest.fixture
 def service(postgres,redis):
@@ -264,11 +275,15 @@ def service(postgres,redis):
 PG={"source":"pg-replica","engine":"postgresql","metric":"replication_lag_seconds","value":45}
 REDIS={"source":"redis-cache","engine":"redis","metric":"used_memory_bytes","value":1200000}
 
-def test_postgres_persistence(service):
+def test_postgres_persistence(service, pg_container):
+    import psycopg
+    from telemetry_service import PostgresStore
     event=service.ingest(PG)
     assert event["inserted"]
     assert service.store.count()==1
     assert service.lookup(event["event_id"]).source=="pg-replica"
+    with psycopg.connect(pg_container.get_connection_url(), connect_timeout=5) as reader:
+        assert PostgresStore(reader).fetch(event["event_id"]) == service.lookup(event["event_id"])
 
 def test_idempotency(service):
     first=service.ingest(PG)
@@ -283,7 +298,7 @@ def test_redis_cache(service,redis):
     result=service.ingest(REDIS)
     key=prefix+"event:"+result["event_id"]
     assert client.exists(key)==1
-    assert client.ttl(key)>0
+    assert 0 < client.ttl(key) <= 60
     assert service.store.count()==1
 
 def test_cache_outage_degrades_safely(service):
@@ -312,7 +327,7 @@ markers =
 ## 5. requirements-dev.txt
 ```text
 pytest>=8,<10
-testcontainers[postgres,redis]>=4,<5
+testcontainers[postgres,redis]>=4.13.3,<5
 psycopg[binary]>=3,<4
 redis>=5,<7
 ```
@@ -327,6 +342,8 @@ python -m py_compile telemetry_service.py test_unit.py test_integration.py
 python -m pytest -v test_unit.py
 ```
 
+On Windows, create the environment with `py -3 -m venv .venv` and activate it with `.\.venv\Scripts\Activate.ps1`. Run the same installation and test commands using `python`.
+
 ## 7. Run integration tests (explicit Docker opt-in)
 **Only on a trusted local machine or isolated CI runner with Docker installed.** Images may be downloaded. The fixtures create and remove containers and modify only disposable container data.
 
@@ -337,14 +354,16 @@ export CH065_ALLOW_DOCKER=I_UNDERSTAND
 python -m pytest -v -m integration test_integration.py
 ```
 
-PowerShell:
+PowerShell in the active environment after confirming `docker info` succeeds:
 ```powershell
 $env:CH065_RUN_CONTAINERS="1"
 $env:CH065_ALLOW_DOCKER="I_UNDERSTAND"
-py -3 -m pytest -v -m integration test_integration.py
+python -m pytest -v -m integration test_integration.py
 ```
 
-Unset both variables afterward. Do not use production PostgreSQL or Redis endpoints. If no Docker access, run offline unit tests; integration tests skip by default.
+Do not use production PostgreSQL or Redis endpoints. If no Docker access, run offline unit tests; integration tests skip by default.
+
+After testing, unset both opt-in variables or close the shell. A skipped test does not establish that Docker worked. Require five passes with zero skips on the integration runner. The TTL assertion checks remaining lifetime at one instant. It does not wait for expiration.
 
 ## 8. CI template (trusted runner only)
 ```yaml
@@ -374,7 +393,14 @@ jobs:
         env:
           CH065_RUN_CONTAINERS: '1'
           CH065_ALLOW_DOCKER: I_UNDERSTAND
-        run: python -m pytest -v -m integration test_integration.py
+        run: |
+          python -m pytest -v -m integration test_integration.py --junitxml=integration.xml
+          python - <<'PYTHON'
+          from xml.etree import ElementTree
+          cases = ElementTree.parse("integration.xml").findall(".//testcase")
+          if len(cases) != 5 or any(case.find("skipped") is not None for case in cases):
+              raise SystemExit("Expected five executed integration cases")
+          PYTHON
 ```
 **Fail-closed scaffold:** This workflow intentionally stops until Markdown code blocks have been materialized into real files and the workflow has been reviewed. It is not a ready-to-run CI pipeline.
 
@@ -395,7 +421,7 @@ jobs:
 ## 10. Runbooks
 **Docker failure:** inspect daemon, permissions and image registry; retry only on trusted runners.
 
-**PostgreSQL readiness:** inspect container logs and connection string, confirm correct driver and startup wait.
+**PostgreSQL readiness:** check redacted logs, host, mapped port, driver and readiness. Never copy the connection URL into a ticket or test report.
 
 **Redis connectivity:** check mapped port and PING, confirm scoped key cleanup.
 

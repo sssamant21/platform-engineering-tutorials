@@ -1,5 +1,9 @@
 # Chapter 009 — Hands-on Lab: SRE CLI Report Generator
 
+[Return to Chapter 009](../009-user-input-output-formatting.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.
+
 ## Scenario
 Build a read-only CLI that accepts a local JSON list of services and latency measurements and emits deterministic JSON, CSV or text reports. No cloud, Kubernetes or production API access.
 
@@ -22,7 +26,7 @@ import argparse
 import csv
 import io
 import json
-import math
+import sys
 from pathlib import Path
 
 ENVIRONMENTS = {"dev", "staging", "prod"}
@@ -37,14 +41,14 @@ def validate(records: object) -> list[dict]:
         if not isinstance(row, dict):
             raise ValueError(f"entry {number} must be an object")
         name, env, latency = row.get("service"), row.get("environment"), row.get("latency_ms")
-        if not isinstance(name, str) or not name or not name.replace("-", "").replace("_", "").isalnum():
+        if not isinstance(name, str) or not name or not name[0].isalnum() or not name.replace("-", "").replace("_", "").isalnum():
             raise ValueError(f"entry {number}: invalid service")
-        if env not in ENVIRONMENTS:
+        if not isinstance(env, str) or env not in ENVIRONMENTS:
             raise ValueError(f"entry {number}: invalid environment")
         if isinstance(latency, bool) or not isinstance(latency, (int, float)):
             raise ValueError(f"entry {number}: invalid latency")
-        if not math.isfinite(latency) or latency < 0:
-            raise ValueError(f"entry {number}: latency must be finite and nonnegative")
+        if not 0 <= latency <= sys.float_info.max:
+            raise ValueError(f"entry {number}: latency must be nonnegative and fit in a finite float")
         key = (env, name)
         if key in seen:
             raise ValueError(f"duplicate service in environment: {env}/{name}")
@@ -80,7 +84,7 @@ def main() -> int:
         if args.environment:
             rows = [row for row in rows if row["environment"] == args.environment]
         output = render(rows, args.format)
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         parser.error(str(exc))
     print(output, end="")
     return 0
@@ -112,7 +116,9 @@ class ServiceReportTests(unittest.TestCase):
     def test_invalid_root(self):
         with self.assertRaises(ValueError):
             validate({})
-    def test_missing_name(self):
+    def test_invalid_service_names(self):
+        with self.assertRaises(ValueError):
+            validate([entry("-2")])
         with self.assertRaises(ValueError):
             validate([entry(name="")])
     def test_invalid_environment(self):
@@ -130,6 +136,10 @@ class ServiceReportTests(unittest.TestCase):
     def test_duplicate(self):
         with self.assertRaises(ValueError):
             validate([entry(), entry()])
+    def test_bad_environment_and_latency(self):
+        for env, value in [([], 5), ({}, 5), ("prod", 10**400)]:
+            with self.assertRaises(ValueError):
+                validate([{"service": "api", "environment": env, "latency_ms": value}])
     def test_json_output(self):
         self.assertEqual(json.loads(render(validate([entry()]), "json"))["count"], 1)
     def test_csv_output(self):
@@ -154,7 +164,7 @@ python service_report.py --input services.json --format json --environment prod
 python -m unittest -v test_service_report.py
 python -m py_compile service_report.py
 ```
-Expected: three services overall, two for prod, and fourteen passing tests. All successful commands exit 0.
+Expected: three services overall, two for prod, and fifteen passing tests. All successful commands exit 0.
 
 ## Step 5 — Failure injection
 1. Change latency to `-1`: rejected.
@@ -167,13 +177,13 @@ Expected: three services overall, two for prod, and fourteen passing tests. All 
 - No production system calls or writes.
 - JSON and CSV are deterministic and machine-readable.
 - Missing telemetry is a validation error, not a healthy result.
-- The fixture uses trusted service identifiers. If exporting arbitrary strings to spreadsheets, address CSV formula injection explicitly.
+- The lab requires a letter or digit first and allows letters, digits, hyphens and underscores afterward. This excludes leading formula characters. If exporting arbitrary strings to spreadsheets, address CSV formula injection explicitly.
 - Empty input currently produces an empty report; production monitoring should define a separate no-data policy.
 
 ## Acceptance checklist
 - [ ] JSON, CSV and text outputs work
 - [ ] Environment filter works
-- [ ] Fourteen unit tests pass
+- [ ] Fifteen unit tests pass
 - [ ] Invalid data rejected
 - [ ] Output contains no diagnostics on stdout
 - [ ] No infrastructure changed

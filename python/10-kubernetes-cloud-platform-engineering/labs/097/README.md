@@ -65,4 +65,4 @@ jobs:
       - run: python -m unittest -v test_multicloud.py
 ```
 
-Pin reviewed GitHub Actions SHAs before enabling. **Validation:** source/tests published; committed runtime execution, CI and live provider integration remain pending.
+Pin reviewed GitHub Actions SHAs before enabling. **Local checks** · 43 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

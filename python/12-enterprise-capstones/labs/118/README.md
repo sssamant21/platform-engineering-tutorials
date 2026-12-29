@@ -4,6 +4,8 @@
 
 Python 3.11+ standard library only. No cloud accounts, database clients, actual leader election, network calls, region failover, traffic changes or production mutations.
 
+The tally needs exactly one candidate at the supplied threshold. A conflicting tally returns no winner. The caller must establish voter membership and majority independently. The healthy demo compares equal records. Run `--failure` to see a mismatch block recovery. The comparison and lag checks are a rehearsal. Verify the last recoverable commit and elapsed outage in a real drill.
+
 ## Execute
 
 ```bash
@@ -68,4 +70,4 @@ Pin reviewed action SHAs before enabling. This is a template, not an installed C
 
 **Safety:** Real quorum, leader election and fencing must be implemented with proven consensus and authoritative storage controls; this offline simulator does not guarantee split-brain prevention.
 
-**Validation:** Source/tests published; exact committed execution, CI, staging DR drills and production acceptance pending.
+**Local checks** · 43 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

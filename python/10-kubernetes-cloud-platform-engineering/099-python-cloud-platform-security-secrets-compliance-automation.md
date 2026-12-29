@@ -1,5 +1,44 @@
 # Chapter 099 — Python Cloud Platform Security, Secrets and Compliance Automation
 
+## Local exercise
+
+Create a sharing policy for draft and published articles. Reject public access to a draft and test an unknown visibility setting.
+
+## Check article visibility
+
+```python
+from enum import Enum
+
+class Visibility(Enum):
+    PRIVATE = "private"
+    PUBLIC = "public"
+
+def allowed(state, value):
+    try:
+        visibility = Visibility(value)
+    except ValueError:
+        return False
+    return state == "published" or (state == "draft" and visibility is Visibility.PRIVATE)
+
+print(allowed("draft", "public"), allowed("published", "public"))
+print(allowed("published", "unknown"))
+```
+
+Expected output
+
+```text
+False True
+False
+```
+
+Check the visibility first so an unknown value never slips through for a published article. Try a private draft. For real approval records use verified account identifiers. The lab compares simulated names after trimming and case folding.
+
+[Python reference · enum](https://docs.python.org/3.12/library/enum.html)
+
+[Course directory](../README.md) · [Extended lab](labs/099-cloud-security-secrets-compliance-sre-dbre-lab.md) · [Next example](100-python-cloud-native-platform-engineering-production-capstone.md)
+
+## Optional engineering extension
+
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 099/120 | Python 3.11+**
 
 [Complete hands-on lab](labs/099-cloud-security-secrets-compliance-sre-dbre-lab.md) · [Executable project](labs/099/README.md)
@@ -36,11 +75,13 @@ Kubernetes RBAC / Secrets metadata ───┘          v
 
 **GCP:** Use ADC with Workload Identity Federation and least-privilege Secret Manager roles. Metadata listing through Secret Manager API is distinct from `access_secret_version`, which returns secret payloads and is excluded. Use Cloud Audit Logs and project/service-account allowlists.
 
-**Kubernetes:** Native Secrets are base64-encoded data, **not encryption by default**. Enable encryption at rest, least-privilege RBAC, audit logs and workload identities. Kubernetes API read permission for Secret objects may reveal sensitive data. Prefer metadata-only access through a carefully reviewed controller or inventory mechanism, or use external secrets operators with an explicit threat model. Do not run `kubectl get secret -o yaml` as a routine diagnostic.
+**Kubernetes:** The `data` values in Secret JSON are base64 encoded. Anyone who can read them can decode them. Verify at-rest encryption separately for your cluster. Enable encryption at rest, least-privilege RBAC, audit logs and workload identities. Kubernetes API read permission for Secret objects may reveal sensitive data. Prefer metadata-only access through a carefully reviewed controller or inventory mechanism, or use external secrets operators with an explicit threat model. Do not run `kubectl get secret -o yaml` as a routine diagnostic.
 
 ## 2. Metadata-only normalized model
 
 Track provider, scope/account/project, native resource ID, owner, environment, rotation policy, age, workload identity, public exposure indicator and audit status. Retain provider-native IDs and raw evidence references; do not store credentials, access tokens, secret values or plaintext configuration in inventory. Do not treat missing age as zero. Account for key vault version expiry, AWS rotation scheduling, GCP secret version lifecycle and Kubernetes external-secret sync.
+
+Choose metadata operations deliberately. AWS `DescribeSecret` returns properties, Azure `list_properties_of_secrets` returns properties without values, and Google Secret Manager lists secrets and versions separately. A Kubernetes Secret list can expose every returned payload. Never grant Secret list or watch to this lab. Start with synthetic records or an approved upstream metadata export. Even names and tags can reveal sensitive context.
 
 ## 3. Policy-as-code and compliance
 
@@ -53,6 +94,8 @@ Frameworks such as CIS Benchmarks, NIST 800-53 and SOC 2 can inform controls, bu
 Plan **discover → dependency map → issue new version → dual-credential overlap where supported → validate consumers → revoke old version → monitor → rollback**. The exact process depends on provider and credential type. For PostgreSQL/RDS/Azure PostgreSQL/Cloud SQL, validate connection pools, application reloads, replica credentials, failover behavior and recovery access before revocation. MongoDB, Elasticsearch and Kafka may have separate application/service-account rotation mechanisms. Never rotate production database credentials from an unreviewed example.
 
 AWS Secrets Manager rotation Lambda workflows, Azure Key Vault Event Grid/automation, GCP Secret Manager version updates and Kubernetes External Secrets Operator each require provider-specific implementation and failure handling.
+
+A Google Secret Manager rotation schedule publishes a notification. A separate worker must create, distribute and verify the new credential. If a consumer fails before revocation, stop and restore its previous reference only if the previous credential is still valid and safe. After revocation, issue a replacement for recovery. For a suspected leak, follow the incident policy for urgent revocation.
 
 ## 5. Least privilege, retries and audit
 
@@ -96,8 +139,10 @@ Bind each advisory plan to provider, scope, resource ID, action, incident ticket
 
 ## 9. Hands-on lab and assessment
 
-The [full lab](labs/099-cloud-security-secrets-compliance-sre-dbre-lab.md) includes an offline Python 3.11+ metadata-only simulator, 36 local automated tests, policy checks, rotation advisory planning, pagination, audit boundaries, incident drills, runbooks and a 100-point assessment.
+The [full lab](labs/099-cloud-security-secrets-compliance-sre-dbre-lab.md) includes an offline Python 3.11+ metadata-only simulator, 37 local automated tests, policy checks, rotation advisory planning, pagination, audit boundaries, incident drills, runbooks and a 100-point assessment.
 
-**Validation boundary:** Local Python syntax compilation and 36 tests passed on an equivalent implementation before publication. No real AWS, Azure, GCP or Kubernetes secret API integration, credential rotation or CI run has been performed.
+**Validation boundary:** Local Python syntax compilation and 37 tests passed on Linux. No real AWS, Azure, GCP or Kubernetes secret API integration, credential rotation or CI run has been performed.
 
-**Next proposed:** Chapter 100 — Python Cloud-Native Platform Engineering Production Capstone.
+---
+
+[Previous · 098](098-python-multi-cloud-observability-incident-automation.md) · [Part 10 directory](../README.md#part-10) · [Next · 100](100-python-cloud-native-platform-engineering-production-capstone.md)

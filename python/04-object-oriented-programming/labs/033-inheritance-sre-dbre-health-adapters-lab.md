@@ -1,5 +1,9 @@
 # Chapter 033 — Inheritance and SRE/DBRE Health Adapters Lab
 
+[Return to Chapter 033](../033-inheritance-method-overriding-super.md) · [Course directory](../../README.md)
+
+Use one folder per optional lab. Save the two program files, sample data and tests in that folder. Run all commands from there.
+
 **Python 3.10+ · Standard library only · Synthetic data · Read-only**
 
 ## Objectives
@@ -20,20 +24,21 @@ ch033/
 
 ```python
 from abc import ABC, abstractmethod
-import math
+from collections.abc import Callable
+import sys
 
 
 def finite_nonnegative(value, field):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{field} must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError(f"{field} must be finite and nonnegative")
     return float(value)
 
 
 class BaseHealthCheck(ABC):
-    kind = None
-    unit = None
+    kind: str | None = None
+    unit: str | None = None
 
     def __init__(self, service, warning, critical):
         if not isinstance(service, str) or not service.strip() or len(service) > 64:
@@ -108,7 +113,7 @@ class KafkaConsumerLagCheck(BaseHealthCheck):
         return self._severity(value)
 
 
-KINDS = {
+KINDS: dict[str, Callable[..., BaseHealthCheck]] = {
     "postgresql": PostgreSQLLagCheck,
     "elasticsearch": ElasticsearchLatencyCheck,
     "kafka": KafkaConsumerLagCheck,
@@ -116,7 +121,7 @@ KINDS = {
 
 
 def make_check(kind, service, warning=None, critical=None):
-    if kind not in KINDS:
+    if not isinstance(kind, str) or kind not in KINDS:
         raise ValueError("unknown check kind")
     kwargs = {}
     if warning is not None:
@@ -134,6 +139,8 @@ def report(rows):
     for row in rows:
         if not isinstance(row, dict) or set(row) != {"kind", "service", "value"}:
             raise ValueError("invalid record schema")
+        if not isinstance(row["kind"], str) or not isinstance(row["service"], str):
+            raise ValueError("kind and service must be strings")
         identity = (row["kind"], row["service"])
         if identity in seen:
             raise ValueError("duplicate check")
@@ -172,14 +179,24 @@ from pathlib import Path
 from checks import report
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def run(path):
     try:
         raw = Path(path).read_text(encoding="utf-8")
         rows = json.loads(
             raw,
+            object_pairs_hook=unique_fields,
             parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")),
         )
-    except (OSError, UnicodeError, ValueError) as exc:
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         raise ValueError("input file unreadable or invalid") from exc
     return report(rows)
 
@@ -306,7 +323,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m py_compile checks.py cli.py
 ```
 
-Expected synthetic statuses: PostgreSQL warning, Elasticsearch critical, Kafka healthy. Tests are provided but have not been independently executed.
+Expected synthetic statuses: PostgreSQL warning, Elasticsearch critical, Kafka healthy.
 
 ## 6. Failure injection and troubleshooting
 

@@ -1,5 +1,63 @@
 # Chapter 035 — Abstract Base Classes, Interfaces and Composition Patterns
 
+## Compose a report
+
+```python
+class Report:
+    def __init__(self, formatter):
+        self.formatter = formatter
+
+print(Report(str.upper).formatter("draft"))
+```
+
+Expected output is `DRAFT`.
+
+Swap in str.title without changing Report.
+
+## Give a library a loan policy
+
+Abstraction lets the library ask for a loan length without knowing how it is chosen. Composition lets us supply a separate object that chooses the length. The library needs a duration. It can leave the choice of duration to a policy object.
+
+```python
+from abc import ABC, abstractmethod
+
+class LoanPolicy(ABC):
+    @abstractmethod
+    def days(self) -> int:
+        pass
+
+class Standard(LoanPolicy):
+    def days(self):
+        return 14
+
+class Short(LoanPolicy):
+    def days(self):
+        return 3
+
+class Library:
+    def __init__(self, policy):
+        self.policy = policy
+
+    def loan_days(self):
+        return self.policy.days()
+
+print(Library(Standard()).loan_days())
+print(Library(Short()).loan_days())
+```
+
+```text
+14
+3
+```
+
+Standard is a kind of LoanPolicy. Library has a policy. Keeping these relationships separate avoids creating one library subclass for every lending rule. Try constructing LoanPolicy() directly. Python raises TypeError because days is abstract.
+
+A subclass can still implement days incorrectly. In the final project the shared due-date calculation also checks the returned value.
+
+[Python reference](https://docs.python.org/3.12/library/abc.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/036-dataclasses-properties-python-object-models.md)
+
+## Optional engineering extension
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Learning objectives
@@ -21,7 +79,7 @@ class MetricSource(ABC):
         """Return a finite, nonnegative metric."""
 ```
 
-A subclass must implement `read`. The base class can also provide shared concrete methods. Unlike a Protocol, an ABC requires explicit inheritance (or virtual registration); an ABC is not a security boundary.
+A subclass can remain abstract. To instantiate it, supply a concrete implementation of `read` directly or inherit one. The base class can also provide shared concrete methods. This ABC uses explicit inheritance. An ABC can also recognize virtual subclasses through registration or a custom subclass hook. Registration alone does not install methods or enforce the abstract method checks.
 
 ## 2. Interfaces versus structural protocols
 
@@ -50,6 +108,8 @@ Prefer a `HealthService` that **has a** metric source, policy and sink to a sing
 ```
 
 Each component has one responsibility and can be replaced independently. Constructor injection makes tests deterministic, prevents implicit production connections, and clarifies resource ownership.
+
+The lab checks `isinstance(source, MetricSource)`. A plain object with a matching `read` method alone fails this check. Chapter 034 demonstrates structural typing instead. The library example uses composition to change loan rules without changing how the library stores books.
 
 ## 4. Strategy and adapter patterns
 
@@ -110,4 +170,6 @@ Thresholds in this lab are illustrative; production SLOs require workload-specif
 
 [Chapter 035 — Composable SRE/DBRE Health Service Lab](labs/035-composable-sre-dbre-health-service-lab.md) contains complete source, CLI, synthetic fixtures, **32 unit tests**, failure injection and acceptance criteria.
 
-**Next: Chapter 036 — Dataclasses, Properties and Python Object Models.**
+---
+
+[Previous · 034](034-polymorphism-duck-typing-protocol-based-design.md) · [Part 4 directory](../README.md#part-4) · [Next · 036](036-dataclasses-properties-python-object-models.md)

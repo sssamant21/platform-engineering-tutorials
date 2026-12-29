@@ -1,6 +1,163 @@
 # Python curriculum status
 
-Last updated: 2026-10-19
+## General Python route · December 29, 2026
+
+The [course directory](README.md) lists all 120 chapters and all 120 lab guides. The publication notes below describe the original engineering course.
+
+Local checks used CPython 3.12 on Linux.
+
+- Ran all three Chapter 001 programs and compared the output of all 118 opening examples in Chapters 003–120 with their stated results.
+- Extracted the source and tests from the first ten lab guides into a fresh virtual environment. All 94 tests passed after the fundamentals revision.
+- Ran unittest discovery separately in each of the 36 project directories for Chapters 085–120. All 1,473 tests passed in the final local regression run, including the Chapter 097 Azure ID checks.
+- Checked relative Markdown link destinations and compiled the Python files and fenced Python examples. Compilation alone does not verify behavior.
+
+### Fundamentals review · Chapters 001–010
+
+The [section review](quality/fundamentals.csv) maps 152 lesson sections and 102 lab sections to 60 distinct source URLs. Each row identifies the topic, evidence type and relevant documentation. Runtime checks establish the sample behavior. Thresholds, exercise choices and scoring rules belong to the course. The sources describe underlying APIs and tools. A section entry does not establish independent proof of every sentence.
+
+On Linux with CPython 3.12.16, ran all 79 lesson blocks and extracted the 20 lab Python blocks into isolated project folders. All 94 tests passed. Checked the eight opening outputs in 003–010, the six-line capstone transcript and its five summary cases. Verified the documented CLI exit sequences and ran 54 additional checks including invalid inputs, malformed files, missing paths, threshold rounding and alternate reading sessions. The additional checks overlap some lab scenarios and are excluded from the course test count.
+
+Verified virtual environment creation, activation, direct interpreter invocation, pip discovery, Git staging and ignore behavior in temporary projects. Parsed the project TOML. Windows, macOS, OS package installation and VS Code were reviewed from documentation only. No infrastructure was contacted by the lab programs.
+
+Corrections cover Python release support, the two Chapter 001 scripts, project-relative paths, exact integer capacity comparisons, missing data precedence, generator timing, UTC log parsing, stable set displays, service identifiers and Boolean page counts. The JSON labs assume small local fixtures. A critical report and an argument error can both return status 2. Check for a valid report before interpreting the alert.
+
+### Collections and algorithms review · Chapters 011–020
+
+The [section review](quality/collections.csv) covers 160 lesson sections and 98 lab sections with 37 distinct source URLs. The register links language behavior to Python 3.12 documentation and implementation details to CPython source. The algorithm costs follow from the operations in each example, with bounded comparisons, keys and numeric sizes unless indicated. The lab thresholds, grading criteria and operational recommendations are local teaching choices.
+
+On Linux with CPython 3.12.16, ran all 72 Python lesson blocks independently. The ten opening examples and ten follow-up examples matched their output. Extracted ten standalone exercises from the lab guides, compiled the applications, ran 15 CLI examples including the intentional drift and depth-limit exits, and passed all 178 unit tests. All 63 invalid-input CLI checks returned usage errors with empty stdout. These include incomplete records, repeated IDs, invalid thresholds, excessive retained state and malformed data. These counts overlap previous course checks.
+
+In 200 seeded rounds (seed 1120), compared duplicate-preserving intersection with Counter intersection, rolling sums with direct slices, six nearest ranks with ceiling calculations and iterative preorder paths with a recursive reference. Compared rolling error counts with independent scans using integer tenths of seconds. Verified all five vote summaries.
+
+**Window correction.** With events at 0.1 and 0.4 seconds and a 0.3-second window, direct floating-point subtraction incorrectly discarded the first event. Chapters 019 and 020 now use rational comparisons of decimal spellings. Existing boundary tests also cover 0.4001 seconds, where the first event must expire. This cannot restore precision lost during input conversion. The capstone limits total retained events across all services and reports each window at its own last event time.
+
+The earlier pass also exercised a 1,201-node in-memory chain and a batch of 1,000 occurrences of one identity. JSON decoding has separate limits. Native Windows and macOS behavior, live ingestion, recovery and production performance remain unverified.
+
+### Functions, packages and CLI review · Chapters 021–030
+
+The [section register](quality/functions.csv) maps 168 lesson sections, 118 lab sections and two [reading planner](03-functions-modules-packages/reading-project/README.md) sections to references and review methods. Sources cover language and tool behavior. Thresholds, exit codes 3–5, deployment policies and assessment criteria belong to the examples.
+
+On Linux with CPython 3.12.16, ran 57 lesson Python blocks in their intended contexts and checked three TOML blocks. All ten opening outputs matched. All 289 extended lab tests and three planner tests passed. Checked 31 lab command invocations and 20 installed planner cases. Verified the rounding rule for 15,531 combinations of 0–500 pages and 1–31 days. The updated labs reject oversized retry delays, incorrectly typed manifest fields and abbreviated options in the two operational CLIs.
+
+Built six wheels locally with preinstalled build requirements and isolation disabled. Installed both planner versions and the wheels for labs 025, 026, 027 and 030 offline. Tested outside the project trees, including an upgrade from 0.1.0 to 0.2.0. All four lab environments passed `pip check`. Chapter 027 used `python -m build --no-isolation`, created a source distribution, built the wheel from it and verified the local manifest. The earlier pass recorded 40 lab invocations. Counts from the two passes overlap.
+
+PowerShell, macOS, online resolution, isolated build dependency downloads, registry publication, independent publisher verification and live deployment procedures remain untested.
+
+### Object-oriented programming review · Chapters 031–040
+
+The [section register](quality/objects.csv) covers 153 lesson sections, 97 lab sections and two lending library guide sections. Python documentation and typing specifications support the language and library behavior. The lab thresholds, preview sizes, scoring and operational procedures are local design choices.
+
+On Linux with CPython 3.12.16, ran all 51 lesson blocks, including the two Chapter 037 imports from the lab. All ten opening outputs matched. All 332 lab tests and 16 library project tests passed. The project output matched the walkthrough. The 100 lab CLI runs included repeated fixtures, missing files, malformed inputs, invalid encodings, preview boundaries and two large runs. These overlap earlier checks. Mypy 2.5.0 with `--check-untyped-defs` passed on 20 lab implementation and CLI files plus `library_demo.py` after correcting 25 findings. This check excludes tests and permits dynamic types.
+
+Chapters 038 and 040 each processed 100,000 synthetic rows with 40,000 healthy, 20,000 warning and 40,000 critical observations and five preview items. Checked both readers at 4,096, 4,097 and 100,000 decoded characters. These checks verify the read limit and counts without measuring peak memory. Exercised all eight Chapter 040 lab scenarios, including adapter failure, sink failure and cleanup order. The lending library assumes one user and stores data in memory. Windows, macOS, live services and deployment runbooks remain untested.
+
+### Files, errors and configuration review · Chapters 041–050
+
+The [section register](quality/files.csv) covers 143 lesson sections, 91 lab sections and the overdue report project guide. References describe Python behavior, formats and operational guidance. File limits, alert thresholds and exit codes are choices made in these exercises.
+
+On Linux with CPython 3.12.16, all 29 lesson blocks ran and all 20 introductory outputs matched. The ten labs passed 482 tests and the loan report passed eight. Mypy 2.5.0 with `--check-untyped-defs` passed on the 15 lab implementation and CLI files plus the loan report. This permits dynamic types and excludes tests.
+
+Ran the 19 documented lab CLI invocations plus 72 additional CLI checks covering invalid inputs, output formats, digest consistency and loan report behavior. Chapter 046 accepts CSV only for `check`. Chapters 046 and 047 use status 2 for critical results as well as parser usage errors. Chapter 050 successfully published a local report with one warning and two critical observations.
+
+Additional Linux checks covered the New York fall-back hour, duplicate keys, large numbers, malformed CSV and bounded JSON Lines reads. Simulated pre-replacement failures preserved earlier reports and left no pending files. Checked the capstone's retry causes, handler cleanup and input/output collisions. These are synthetic checks in private directories. Windows, macOS, live services, crash durability and hostile filesystem races remain unverified.
+
+### Typing and concurrency review · Chapters 051–060
+
+The [section register](quality/concurrency.csv) covers 151 lesson sections, 72 lab sections and three reading club guide sections. Python documentation and typing specifications describe API behavior. The tutorial chooses the worker limits, deadlines, thresholds and runbook procedures.
+
+On CPython 3.12.16 on Linux, all 47 lesson scripts ran and the 20 introductory outputs matched. All 521 lab tests, nine lab CLI examples and eight reading club tests passed. The project returned identical reports for one through four workers. Another 31 CLI checks covered batch sizes, invalid timeouts and malformed files.
+
+Mypy 2.5.0 passed on all ten implementation modules and the reading club program after correcting 11 diagnostics. Chapter 051 and the project used strict mode with Python 3.10 as the analysis target. Other lab modules used `--check-untyped-defs`. Pyright 1.1.414 also passed on `typed_ops.py` in strict mode. Both tools rejected a deliberately incompatible reader in a separate negative test.
+
+Chapter 052 processed 100,000 events in batches of 100 and rejected an extra record. Chapter 054 checked SQLite rollback separately from closure and preserved input and prior report bytes on simulated replacement failure. Spawned pool results matched direct computation. The 100-event queue and 40-event capstone produced stable sorted results for worker/queue settings 1/1, 3/2 and 4/16. Injected reader and CPU worker failures, cancellation, timeouts and missing acknowledgements were tested locally. No pending child tasks, active child processes or additional threads remained at the end of the combined cleanup check.
+
+The environment denied the local socket required by `forkserver`. Only `spawn` was verified for the explicit process-pool start methods. Windows, macOS, other Python runtimes, free-threaded execution, production throughput under CPU quotas and live services remain unverified.
+
+### Testing and code quality review · Chapters 061–070
+
+The [section register](quality/testing.csv) maps 145 lesson sections, 93 lab sections and three reading-goal sections to 71 official sources. The sources describe API behavior. Alert thresholds, scoring, release rules and recovery decisions are training policies. Review of a runbook does not certify a deployment.
+
+On Linux with CPython 3.12.16, ran 25 lesson blocks separately and matched all ten opening outputs. Seven deliberate changes to separate lesson copies each caused one expected test failure. The altered comparison in 068 still passed Ruff and strict mypy. The ten extracted suites passed 299 tests. Five more Chapter 065 cases skipped without Docker. Counts exclude repeated runs and nested subtests. Tools shared an isolated environment with pytest 9.2.0, pytest-cov 7.1.0, coverage 7.18.1 and Hypothesis 6.179.0.
+
+- **061–063** — The mock now exercises the lookup in main, including a sanitized overflow failure. Combined statement and branch coverage reached 98% for 061. Malformed targets fail before any read in 062. File reads in 063 stop after 65,537 bytes to detect oversized input. The single-test run exited 1 at 26.72% coverage. All 42 tests together covered 88 statements and 28 branches under the supplied exclusions.
+- **064–065** — Exercised JSON round trips, ordering and the state machine. The SQLite file round trip passed. With startup mocked, Psycopg parsed the Testcontainers 4.13.3 URL. Three simulated failures checked Redis client closure. The workflow guard rejected skipped tests and accepted a synthetic five-case success report. Real container startup, second-connection visibility, Redis TTL and teardown still require Docker.
+- **066–067** — Inspected synthetic inputs in pdb, ran cProfile and tracemalloc, and observed a scheduled traceback. Checked allowed fields, canary suppression, invalid IDs and context propagation. No live exporter was used.
+- **068–070** — Ruff 0.14.14 and strict mypy 1.20.2 passed on configured targets. Three local pre-commit hooks passed in an isolated Git repository. Bandit reported no medium or high findings in the 069 and 070 application files. pip-audit reported no known vulnerabilities for both lab requirement sets and the reading project at review time. Ranges can resolve differently later. The capstone now checks twelve boundary subcases and the exact counter keys.
+- **Reading goal** — 11 tests passed with all 18 statements and six branches covered. Changing >= to > in a scratch copy failed only the equality case among the three boundary examples. The debugger showed count 2 and expected True.
+
+Parsed six workflow templates and checked shell syntax. Hosted CI, repository protection, secret scanning, Windows and macOS were outside the executed checks. The workflow templates require the specified files and working directories before use.
+
+### APIs, networking and databases · Chapters 071–080
+
+The [section register](quality/networking.csv) covers 159 lesson sections, 104 lab sections and two catalog exercises. It links to 124 distinct official references. Protocol and library behavior comes from those references. Retry budgets, grading thresholds and release decisions are course policies. Runbooks were reviewed as procedures.
+
+On Linux with CPython 3.12.16, all 20 beginner transcripts matched and the Chapter 077 locking helper returned 1000. All **174 distinct lab tests passed** including 23 PostgreSQL cases that skip by default. The catalog passed eight separate tests. A repeated page stopped the catalog before printing rows. The lab directories shared a virtual environment with Requests 2.34.2, HTTPX 0.29.0, SQLAlchemy 2.1.10, Psycopg 3.3.11 and Alembic 1.20.1.
+
+- **071–073** — Loopback checks exercised status handling, cursor loops, body limits and rejected content encodings. Both urllib clients bypassed a synthetic proxy and rejected a truncated body containing valid JSON. Ruff lint and formatting passed for 071 and 072. Bandit reported no medium or high findings for the 072 application.
+- **074–075** — Verified concurrency limits, failure cleanup, cancellation, TCP framing, UDP timeouts, localhost address filtering and TLS context settings. No external resolver or certificate behavior was certified.
+- **076–077** — Verified compound lookup keys, pool exhaustion and recovery. Direct Psycopg and pooled SQLAlchemy both returned 42. Two connections showed the difference between Read Committed and Repeatable Read. Concurrent duplicate transfers changed balances once. Additional contention exercises reproduced deadlock 40P01 and serialization failure 40001.
+- **078** — Exercised EXPLAIN ANALYZE with buffers, COPY, statement cancellation, early cursor closure and rollback across batches. Executed the six diagnostic queries in 077 and 078. These are functional checks without production throughput targets.
+- **079–080** — Ran migration and backfill tests including zero and negative keys. Restored the schema after teardown, built the index concurrently and verified validity and definition. The capstone rolled back a real constraint failure in SQLite. The PostgreSQL smoke test upgraded, inserted and read back a row. Separate checks confirmed exact replay, conflicting payload rejection and export.
+
+PostgreSQL 16.2 ran on loopback with temporary credentials and separate disposable databases for 076–080. The server was stopped after testing. Parsed ten workflow templates, checked shell syntax and verified the required files in extracted directories. Hosted runners, native Windows and macOS, remote TLS and OAuth providers, packet capture, failover, ambiguous commit recovery and production-scale load were outside the executed checks.
+
+### Automation and reliability · Chapters 081–090
+
+The [section register](quality/automation.csv) maps 160 lesson sections, 94 lab sections, 30 project README sections and the photo planner to 96 distinct documentation URLs. The register separates source review, course policy and local execution. It covers sections, not individual assertions or live certification.
+
+On Linux with CPython 3.12.16, all ten worked outputs matched, 258 lab tests and eight photo-planner tests passed, and the planner printed the expected transcript. The 32 local command checks included 30 CLI invocations, an environment override and a loopback exporter with a successful scrape. Ten workflow examples parsed and their shell syntax and referenced inputs were checked locally.
+
+The scheduler rechecks the lease with a fresh timestamp and unique attempt ID. Configuration drift still reports an endpoint change without printing its value. Google Cloud inventory lists direct children of the specified organization. Kubernetes checks distinguish a terminating Pod and a rollout with extra replicas. The incident labs reject expired approvals, recognize duplicate writes and stop on malformed prior markers. The capstone rejects conflicting execution modes. At 99% with one failure in 100, Chapter 089 has a burn rate of 1 and Chapter 090 pauses at zero budget.
+
+Cloud and Kubernetes checks used SDK interfaces, stubs, fake objects and dry runs. Docker used fixtures. The Prometheus listener ran on loopback and OpenTelemetry used an in-memory reader. No live infrastructure, secret rotation, production paging or remediation, real cron/DST transition, hosted CI, Windows or macOS run was performed.
+
+### Kubernetes and cloud concepts · Chapters 091–100
+
+The [section register](quality/cloud-platform.csv) covers 148 lesson sections, 98 lab sections, 48 standalone README sections and the stock-report project. Its 140 documentation URLs support the underlying APIs and concepts. Thresholds, approval simulations and operational scenarios are course choices. A section entry does not certify every statement or environment.
+
+All ten introductory programs matched their expected outputs on Linux with CPython 3.12.16. All 387 lab tests, 17 offline CLI scenarios and eight stock-report tests passed. The stock report distinguished zero stock from a timed-out supplier. Four abbreviated live flags were rejected. Parsed one CRD and three Role examples, checked permissions and required fields, and checked ten workflow templates for YAML, shell syntax and referenced files.
+
+- **091–093** checked Pod readiness gates, replica counts during surge, controller status, Lease scope, Git sync versus health and canary decisions. Kubernetes client list parameters were checked with a mocked response.
+- **094–096** exercised AWS STS, EC2, EKS and RDS through Botocore stubs. Azure VM and AKS list operations and Google Compute and GKE responses used mocked SDK methods. The Azure and Google Cloud client construction examples ran. Verified the separate MetricsClient and LogsQueryClient imports with azure-monitor-querymetrics 1.0.0 and azure-monitor-query 2.0.0. Checked scope mismatch and incomplete coverage.
+- **097–100** checked Azure ID normalization, partial snapshots, trace identifiers, synthetic approval expiry and SLO aggregation. Duplicate counts do not inflate traffic. Contradictory samples and mixed services stop the calculation.
+
+No real cluster admission, GitOps synchronization, provider authentication or authorization, cloud inventory, telemetry ingestion, credential rotation, production changes or hosted CI were exercised. Windows and macOS remain untested.
+
+### Security, performance and reliability · Chapters 101–110
+
+The [section register](quality/security-performance.csv) covers 160 lesson sections, 92 lab sections, 49 project README sections and the text importer. It maps 302 entries to 185 distinct source URLs. These are section-level checks. The sources document APIs, standards and guidance. Local policy thresholds and exercise decisions are examples.
+
+On Linux with CPython 3.12.16, all ten opening outputs matched. Both additional snippets ran locally. The ten lab suites passed 442 tests, the importer passed eight tests and 17 offline commands ran, including process workers and incomplete evidence scenarios. Ten workflow examples passed local YAML, referenced-file and shell syntax checks.
+
+- **101–105** checked environment labels, role and scope restrictions, simulated self-approval, expiry with and without a supplied clock, and stale evidence. Report fingerprints now include coverage. Git object IDs and artifact checksums have separate validation rules.
+- **106–107** ran cProfile and read the saved profile in pstats. Verified existing tracemalloc sessions remain active, task batches have bounded submission, and serial, thread and process results agree for the sample inputs.
+- **108–110** parsed three separate PromQL expressions with promql-parser 0.12.0. The OpenTelemetry snippet had no remote exporter. Tested trace identifier validity, missing traffic, nested windows, retry timing and the release hold for missing or incorrectly typed evidence.
+
+The project uses synthetic identities, metadata, advisories and incident scenarios. No live identity verification, secret or key rotation, external audit, package vulnerability scan, artifact signing, remote telemetry, production load test or fault injection was performed. Hosted CI, Windows, macOS and free-threaded Python remain untested.
+
+### Enterprise capstones and community library · Chapters 111–120
+
+The [capstone register](quality/capstones.csv) maps 171 lesson sections, 68 lab sections, 39 project README sections, three community library sections and seven library functions to 85 distinct source URLs. The 288 entries record section-level review. Product documentation supports the underlying behavior. Scores, age limits and simulated service contracts are local teaching choices.
+
+All ten opening examples matched. The ten CI templates passed local YAML, path, permission and shell syntax checks. Three separate Chapter 115 PromQL queries parsed successfully. No live series were queried.
+
+- Chapters 111–114 cover connection budgets, create and update responses, publication acknowledgement, next-offset commits and reconciliation of both sinks.
+- Chapters 115–118 cover fractional request rates, nested windows, authorization expiry, complete latency samples and ambiguous votes. Recovery targets are distinguished from observations.
+- Chapters 119–120 cover evidence freshness, tenant-scoped administration and the difference between a weighted score with critical controls and nine mandatory binary gates.
+
+The general route now has worked examples through Chapter 120. The [community library](12-enterprise-capstones/community-library/README.md) passed 12 tests and the seven-line demo matched its expected output. After restoring a temporary SQLite backup the demo rejected a replayed return and compared every record in all three tables.
+
+Ran 475 tests and 18 CLI examples in the ten engineering capstones. Checked exact error-budget boundaries, conflicting replays, checkpoint progression after a sink failure, invalid recovery evidence, missing caller identity and extra warehouse records. Chapter 120’s healthy simulation scored 100 and the failure simulation scored 45. Both reported zero production changes. These are simulator results only. External identity, hosted workflows, production services, staging load, chaos, failover and real restore drills remain unverified.
+
+### Course-wide local regression
+
+The December 29 rerun passed 4,021 tests. Five Chapter 065 Docker tests were skipped. The total includes 23 PostgreSQL integration tests on an isolated loopback server. The separate Chapter 080 migration and readback check also passed. The local Markdown preview reached all 289 pages. The consolidated source audit covers 619 URLs. See the quality report for the scope, methods and remaining limits. These counts supersede earlier snapshots below.
+
+All 120 chapters and their 120 lab guides are linked from the course directory. Ran 1,473 tests across the 36 standalone engineering labs in Chapters 085–120 and 90 tests in ten general projects. These totals include the Chapter 111–120 tests above. The earlier embedded lab results are recorded by part. Compiled the Python files and fenced Python snippets and checked relative Markdown destinations. A destination check does not verify the contents of an external reference or rendered page.
+
+The detailed content pass covers 120 of 120 chapters. The draft remains under review. Hosted CI, native Windows and macOS runs, remaining live integrations, production load and recovery drills, external reference review and publication acceptance remain separate.
+
+## Original publication record · October 19, 2026
 
 - Planned: **120 chapters**
 - Published: **120 chapters**
@@ -235,10 +392,6 @@ Published: **10/10** (Chapters 091–100; Part 10 complete). Chapter 091 — [Ku
 
 - Chapter 120 — [Enterprise Python Final SRE/DevOps/DBRE Capstone, Operational Assessment and Curriculum Completion](12-enterprise-capstones/120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.md) · [SRE/DBRE lab](12-enterprise-capstones/labs/120-enterprise-final-platform-sre-dbre-assessment-lab.md) · [Executable project](12-enterprise-capstones/labs/120/README.md). End-to-end offline API/event/CDC/Kafka-like simulator, PostgreSQL/MongoDB source architecture, Elasticsearch/Snowflake reconciliation, Redis/Kubernetes design, security, SLOs, capacity, DR, 40 incidents, automated tests, runbooks and final 100-point acceptance. Exact committed execution, CI, staging integration and production acceptance pending.
 
-## Curriculum publication completion and audit status
+## Current review
 
-- **Publication:** 120/120 planned chapters (100%); Part 12 10/10; 0 planned chapters remaining.
-- **Current-turn spot-check:** Chapter 120 tutorial, lab, project README, simulator and automated test source were committed; master README chapter-number reference scan showed 101 distinct numbered chapter references before the Chapter 120 index update, with 002–019 not explicitly enumerated. This is a README index coverage gap, **not proof that files are missing**.
-- **Full repository audit:** NOT VERIFIED. Enumerate the actual GitHub tree, check 120 chapter files, all lab links, duplicates, file naming, Markdown link targets, code imports, safety caveats and status consistency.
-- **Runtime validation:** PENDING. Execute exact committed source/tests locally, capture outputs, configure CI, review security, run authorized staging integrations, load/soak/chaos tests, restore/DR drills and get owner acceptance.
-- **Completion definition:** The chapter **publication** milestone is complete. Technical validation and production readiness are **not** certified.
+See the [quality report](QUALITY.md) for the latest checks and remaining limits. The milestones above record authoring history. They do not establish deployment or production acceptance.

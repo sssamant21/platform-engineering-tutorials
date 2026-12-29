@@ -1,6 +1,8 @@
 # Chapter 100 — Cloud-Native Platform Engineering Production Capstone Lab
 
-[Project README](100/README.md) · [Python engine](100/capstone.py) · [51 automated tests](100/test_capstone.py)
+[Return to Chapter 100](../100-python-cloud-native-platform-engineering-production-capstone.md) · [Course directory](../../README.md)
+
+[Project README](100/README.md) · [Python engine](100/capstone.py) · [55 automated tests](100/test_capstone.py)
 
 ## Scenario
 
@@ -40,6 +42,8 @@ Validate AWS account, Azure subscription, GCP project and Kubernetes namespace; 
 
 Use synthetic AWS/Azure/GCP request counters. Calculate availability and budget consumption at a 99.9% target; verify stale/future and invalid counters fail closed. Deduplicate repeated signals, correlate by service/time and explicitly retain `causality=not-established`. Design a production OpenTelemetry trace and multi-window burn-rate alert.
 
+Replay a duplicate aggregate. The request count should stay at 30,000. Change its failure count without changing its identity and expect a conflict. Keep each service and environment in its own SLO calculation.
+
 ## Lab 4 — IAM, secrets and compliance
 
 Detect static workload identity, disabled audit, overdue rotation and missing production owner. Discuss AWS IAM roles/Secrets Manager, Azure Entra/Key Vault, GCP IAM/Secret Manager and Kubernetes RBAC/Secrets. Plan a PostgreSQL password rotation with version overlap, consumer verification and rollback; **do not retrieve or rotate credentials**.
@@ -47,6 +51,8 @@ Detect static workload identity, disabled audit, overdue rotation and missing pr
 ## Lab 5 — Capacity and FinOps
 
 Investigate simulated RDS storage headroom at 12%. Build a DBRE checklist for PostgreSQL WAL, connection pools, replication, backups, disk IOPS and latency. Compare with Elasticsearch shard/merge pressure. Reconcile synthetic costs against actual AWS CUR, Azure Cost Management and GCP Billing Export in a future production integration.
+
+The approval check uses current Unix time when no test clock is provided. An approval expiring at the evaluation time is already invalid. The exercise compares normalized names. Only an authenticated identity system can establish who actually approved a change.
 
 ## Lab 6 — Approval, dry-run and idempotency
 
@@ -132,6 +138,8 @@ Bind a safe advisory action to provider, scope, resource ID, incident ticket and
 | Automated tests, simulations and runbooks | 15 |
 | **Total** | **100** |
 
-**Pass:** ≥90 points, 51 offline tests passing, no-write evidence, incident runbook review and explicit statement of missing live integration acceptance.
+**Pass:** ≥90 points, all offline tests passing, no-write evidence, incident runbook review and explicit statement of missing live integration acceptance.
 
 **Part 10 acceptance:** Theory, hands-on lab and executable project are published for Chapters 091–100. Live SDKs, CI and production readiness require separate engineering and security sign-off.
+
+**Local checks** · 55 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

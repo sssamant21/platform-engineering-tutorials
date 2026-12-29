@@ -38,7 +38,7 @@ def evaluate(resources):
         key=r.key()
         if key in seen:raise PolicyError("duplicate")
         seen.add(key);label="/".join(key)
-        if r.environment=="prod" and not (r.owner or "").strip():out.append(Finding(label,"production-owner-required","high"))
+        if r.environment.casefold() in ("prod","production") and not (r.owner or "").strip():out.append(Finding(label,"production-owner-required","high"))
         if r.public_access:out.append(Finding(label,"public-access-review","critical"))
         if not r.workload_identity:out.append(Finding(label,"workload-identity-preferred","medium"))
         if not r.audit_enabled:out.append(Finding(label,"audit-required","high"))
@@ -70,14 +70,17 @@ class Plan:
         if self.provider not in PROVIDERS or self.action not in ACTIONS:raise PolicyError("unsafe action")
         if any(not isinstance(x,str) or not ID.fullmatch(x) for x in (self.scope,self.resource_id,self.ticket,self.expected_version)):raise PolicyError("plan")
         return hashlib.sha256(json.dumps(asdict(self),sort_keys=True,separators=(",",":")).encode()).hexdigest()
-def approval_gate(plan,approval=None,now_epoch=0,dry_run=True):
+def approval_gate(plan,approval=None,now_epoch=None,dry_run=True):
+    if now_epoch is None:
+        import time
+        now_epoch=int(time.time())
     if type(now_epoch) is not int or now_epoch<0 or type(dry_run) is not bool:raise PolicyError("clock/mode")
-    digest=plan.digest();a=approval or {}
+    digest=plan.digest();a={} if approval is None else approval
     if not isinstance(a,dict):raise PolicyError("approval")
-    valid=(a.get("approved") is True and isinstance(a.get("digest"),str) and hmac.compare_digest(a["digest"],digest)
+    valid=(a.get("approved") is True and isinstance(a.get("digest"),str) and a["digest"].isascii() and hmac.compare_digest(a["digest"],digest)
            and isinstance(a.get("owner"),str) and bool(a["owner"].strip())
            and isinstance(a.get("approver"),str) and bool(a["approver"].strip())
-           and a["approver"]!=a["owner"] and a.get("rollback_tested") is True
+           and a["approver"].strip().casefold()!=a["owner"].strip().casefold() and a.get("rollback_tested") is True
            and type(a.get("expires_at")) is int and a["expires_at"]>now_epoch)
     return {"plan_digest":digest,"approval_valid":valid,"decision":"advisory-only" if valid else "hold",
             "dry_run":dry_run,"mutations":0,"network_calls":0}

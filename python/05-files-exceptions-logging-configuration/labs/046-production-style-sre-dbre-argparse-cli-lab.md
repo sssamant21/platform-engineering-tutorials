@@ -1,5 +1,7 @@
 # Chapter 046 — Production-Style SRE/DBRE argparse CLI Lab
 
+[Return to Chapter 046](../046-python-command-line-arguments-argparse-operations.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, read-only**
 
 ## Objectives
@@ -43,7 +45,9 @@ def parse_json(text):
     try:
         return json.loads(text, object_pairs_hook=unique_pairs,
             parse_constant=lambda _: (_ for _ in ()).throw(InputError("nonfinite JSON")))
-    except json.JSONDecodeError as exc:
+    except InputError:
+        raise
+    except (ValueError, RecursionError) as exc:
         raise InputError("malformed JSON") from exc
 
 def load_inventory(path):
@@ -69,9 +73,9 @@ def load_inventory(path):
         service,engine,value=row["service"],row["engine"],row["value"]
         if not isinstance(service,str) or not 1<=len(service)<=64 or not all(c.isalnum() or c in "-_" for c in service):
             raise InputError("invalid service")
-        if engine not in LIMITS:
+        if not isinstance(engine,str) or engine not in LIMITS:
             raise InputError("unknown engine")
-        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<0:
+        if isinstance(value,bool) or not isinstance(value,(int,float)) or (isinstance(value,float) and not math.isfinite(value)) or value<0:
             raise InputError("invalid metric")
         if (engine,service) in seen:
             raise InputError("duplicate service")
@@ -101,19 +105,22 @@ def render(report,fmt):
     return output.getvalue()
 
 def build_parser():
-    parser=argparse.ArgumentParser(prog="sre-cli",description="Offline datastore inventory checks")
+    parser=argparse.ArgumentParser(prog="sre-cli",allow_abbrev=False,description="Offline datastore inventory checks")
     parser.add_argument("--inventory",required=True,type=Path)
     parser.add_argument("--format",choices=("json","csv"),default="json")
     sub=parser.add_subparsers(dest="command",required=True)
     sub.add_parser("validate")
     for command in ("check","plan"):
-        sub.add_parser(command).add_argument("--engine",choices=tuple(LIMITS))
+        sub.add_parser(command, allow_abbrev=False).add_argument("--engine",choices=tuple(LIMITS))
     return parser
 
 def run(argv=None,out=None,err=None):
     out=sys.stdout if out is None else out
     err=sys.stderr if err is None else err
-    args=build_parser().parse_args(argv)
+    parser=build_parser()
+    args=parser.parse_args(argv)
+    if args.format=="csv" and args.command!="check":
+        parser.error("CSV output is available only for check")
     try:
         rows=load_inventory(args.inventory)
         if args.command=="validate":
@@ -197,6 +204,11 @@ class CLITests(unittest.TestCase):
     def test_engine(self):
         self.write([{"service":"pg","engine":"mysql","value":1}])
         with self.assertRaises(InputError): load_inventory(self.path)
+    def test_invalid_json_shapes(self):
+        for field, value in (("engine", []), ("engine", {})):
+            with self.subTest(field=field, value=value):
+                self.write([{**ROWS[0], field:value}])
+                self.assertEqual(self.invoke("validate")[0], 3)
     def test_negative(self):
         self.write([{**ROWS[0],"value":-1}])
         with self.assertRaises(InputError): load_inventory(self.path)
@@ -269,6 +281,10 @@ class CLITests(unittest.TestCase):
     def test_missing_subcommand(self):
         with self.assertRaises(SystemExit): build_parser().parse_args(["--inventory",str(self.path)])
     def test_invalid_engine_arg(self):
+        for command in ("validate", "plan"):
+            with self.subTest(command=command), self.assertRaises(SystemExit) as error:
+                self.invoke("--format", "csv", command)
+            self.assertEqual(error.exception.code, 2)
         with self.assertRaises(SystemExit): build_parser().parse_args(["--inventory",str(self.path),"check","--engine","unknown"])
     def test_no_password(self): self.assertNotIn("password",render(summarize(ROWS),"json"))
     def test_exit_codes(self): self.assertEqual((self.invoke("validate")[0],self.invoke("check")[0]),(0,2))
@@ -307,7 +323,7 @@ Expected: **healthy 1, warning 1, critical 2**. `validate` returns 0; `check` re
 5. Supply negative, boolean or string metric values.
 6. Supply invalid UTF-8 or a file exceeding 1 MiB.
 7. Point to a symlink inventory file.
-8. Compare JSON and CSV classification results.
+8. Compare JSON and CSV classification results for `check`. Try `--format csv plan` and expect a usage error with exit code 2. Plans require JSON to include the advice.
 9. Confirm warning-only versus critical exit codes.
 10. Confirm `plan` leaves the input file byte-for-byte unchanged.
 

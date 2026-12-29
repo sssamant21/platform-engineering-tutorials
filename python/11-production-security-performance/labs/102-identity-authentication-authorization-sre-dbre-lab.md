@@ -1,5 +1,7 @@
 # Chapter 102 — Identity, Authentication and Authorization SRE/DBRE Lab
 
+[Return to Chapter 102](../102-python-identity-authentication-authorization-production-systems.md) · [Course directory](../../README.md)
+
 [Executable project](102/README.md) · [Python source](102/identity_lab.py) · [Automated tests](102/test_identity_lab.py)
 
 ## Mission
@@ -38,6 +40,8 @@ Draw the authorization code + PKCE flow. Explain authorization server, resource 
 ## Lab 3 — RBAC and ABAC
 
 Inspect the role matrix (viewer, operator, dbre, security). Test role permission, action scope and resource tenant independently. Deny cross-tenant object access even when role and scope match. Require a change ticket, separate approver, expiry and rollback evidence for production deployment and database failover.
+
+Try the same request with `prod`, `staging` and an unrecognized environment label. The production request needs approval, the staging fixture permits deployment with its assigned role and scope, and the unknown label raises `IdentityError` before policy evaluation.
 
 ## Lab 4 — AWS/Azure/GCP/Kubernetes identity
 
@@ -112,4 +116,4 @@ Hash the subject for sample audit output; never log bearer tokens. Exercise toke
 
 **Pass:** ≥90/100, offline test execution, zero-write evidence and independent security review of production integration design.
 
-**Validation:** Offline tests are published. Real JWT verification, identity-provider integrations, CI and execution of the exact committed code are pending.
+**Local checks** · 30 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

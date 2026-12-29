@@ -1,5 +1,52 @@
 # Chapter 022 — Function Scope, Closures and Higher-Order Functions
 
+## Remember a setting
+
+```python
+def multiplier(factor):
+    return lambda x: x * factor
+
+double = multiplier(2)
+print(double(6))
+```
+
+Expected output is `12`.
+
+The returned function retains access to factor. Create a second function for tripling.
+
+## Make a reusable goal checker
+
+A closure is a function that retains access to names from the surrounding function. Here each call to make_checker creates a separate target. A callback is a function another function receives and calls.
+
+```python
+def make_checker(target):
+    def reached(pages):
+        return pages >= target
+    return reached
+
+def count_days(page_counts, check):
+    return sum(1 for pages in page_counts if check(pages))
+
+regular = make_checker(10)
+stretch = make_checker(20)
+days = [8, 10, 22]
+print(count_days(days, regular))
+print(count_days(days, stretch))
+```
+
+```text
+2
+1
+```
+
+The line return reached hands back the function itself. Inside count_days, check(pages) calls it. The inner function reads target from its enclosing scope. It needs no global variable. Change 10 to 11 in the first call. Only the first result changes.
+
+A closure keeps access to a binding. If the enclosing code changes that binding, the inner function can see the change. Use nonlocal when the inner function must reassign an existing name in its enclosing function.
+
+[Python reference](https://docs.python.org/3.12/reference/executionmodel.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/023-lambda-map-filter-reduce-functional-composition.md)
+
+## Optional engineering extension
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 90–120 minutes**
 
 ## Learning outcomes
@@ -9,7 +56,7 @@ Understand LEGB name resolution, local/global/nonlocal scope, lexical closures, 
 A script that relies on mutable module-level state can mix results between environments or incident investigations. Hidden state makes concurrency, testing and retries difficult. Explicit parameters and function-local state keep operational tools predictable.
 
 ## 2. LEGB: local, enclosing, global, built-in
-Python resolves an unqualified name by searching **L**ocal, **E**nclosing, **G**lobal and **B**uilt-in scopes, in that order.
+For ordinary nested functions, the LEGB mnemonic describes how Python looks up names. Class scopes have special rules and methods do not automatically capture class attributes. For the example below, search **L**ocal, **E**nclosing, **G**lobal and **B**uilt-in scopes, in that order.
 
 ```python
 label = "global"
@@ -41,7 +88,7 @@ b = counter_factory()
 assert (a(), a(), b()) == (1, 2, 1)
 ```
 
-`nonlocal` rebinds a variable in the nearest enclosing function scope. `global` rebinds a module variable. Prefer explicit dependency injection or isolated closures over mutable globals in operational tooling.
+`nonlocal count` directs assignments to the nearest enclosing function scope that already binds `count`. It can skip an intermediate function. Without such a binding the declaration raises `SyntaxError`, even if a module variable exists. `global count` directs assignment to the module namespace. Calling `items.append(value)` changes a list without rebinding `items`, so that call alone needs neither declaration. Prefer explicit dependency injection or isolated closures over mutable globals in operational tooling.
 
 ## 4. Closures and function factories
 A closure retains references to values from its lexical environment after the outer function returns.
@@ -158,4 +205,6 @@ For n events, a predicate-based filter evaluates each event once: O(n) time. Str
 4. Describe when `nonlocal` is appropriate and when a dataclass is clearer.
 5. Explain why a closure cannot coordinate incident counts across replicas.
 
-**Next: Chapter 023 — Lambda Expressions, map, filter, reduce and Functional Composition.**
+---
+
+[Previous · 021](021-functions-reusable-interfaces-parameters-returns-contracts.md) · [Part 3 directory](../README.md#part-3) · [Next · 023](023-lambda-map-filter-reduce-functional-composition.md)

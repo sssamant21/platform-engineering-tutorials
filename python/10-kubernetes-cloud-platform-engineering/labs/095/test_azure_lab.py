@@ -4,6 +4,14 @@ from io import StringIO
 from azure_lab import Scope,LabError,pages,inventory,observation,pressure,cost_proxy,Plan,gate,FakePager,demo,main
 
 class Tests(unittest.TestCase):
+    def test_empty_page_and_invalid_cursor(self):
+        data = {None: {"items": [], "next": "more"}, "more": {"items": [42]}}
+        self.assertEqual(pages(data.get), [42])
+        with self.assertRaises(LabError):
+            pages(lambda _: {"items": [], "next": False})
+        with self.assertRaises(LabError):
+            pages(data.get, max_pages=True)
+
     def setUp(self):
         self.s=Scope("11111111-2222-3333-4444-555555555555","sre-staging")
         self.r=f"/subscriptions/{self.s.subscription}/resourceGroups/{self.s.resource_group}/providers/Microsoft.Compute/virtualMachines/vm01"
@@ -26,8 +34,15 @@ class Tests(unittest.TestCase):
     def test_bad_page_budget(self):
         with self.assertRaises(LabError):pages(FakePager([]).fetch,max_pages=0)
     def test_inventory(self):
+        for args in [(float("nan"),10,5),(1,float("inf"),5),(1,2,False)]:
+            with self.assertRaises(LabError):
+                observation(5,args[0],args[1],max_age=args[2])
         self.assertEqual(inventory(self.s,vms=[{"id":self.r,"state":"Succeeded"}])["total"],1)
     def test_wrong_subscription(self):
+        wrong=self.r.replace(self.s.resource_group,"different-group")
+        with self.assertRaises(LabError):
+            inventory(self.s,vms=[{"id":wrong,"state":"Succeeded"}])
+        self.assertEqual(inventory(self.s,vms=[{"id":self.r.upper(),"state":"Succeeded"}])["total"],1)
         with self.assertRaises(LabError):inventory(self.s,vms=[{"id":"/subscriptions/other/vm","state":"Succeeded"}])
     def test_duplicate(self):
         x={"id":self.r,"state":"Succeeded"}

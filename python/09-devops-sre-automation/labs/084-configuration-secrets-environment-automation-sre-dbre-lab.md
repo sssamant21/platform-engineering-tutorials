@@ -1,50 +1,52 @@
 # Chapter 084 — Configuration, Secrets and Environment Automation SRE/DBRE Lab
 
+[Return to Chapter 084](../084-python-configuration-management-secrets-environment-automation.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Pydantic v2 | pydantic-settings v2 | PyYAML | TOML | unittest**
 
 ## Safety and execution
 
-This lab is local-only. All credentials are synthetic, all URLs use reserved \`.invalid\` domains, and the CLI makes **no network requests**. Extract the following code blocks into a directory called \`ch084\`. No production secret manager is accessed. Tests are supplied but **have not been executed as part of publication**.
+This lab is local-only. All credentials are synthetic, all URLs use reserved `.invalid` domains, and the CLI makes **no network requests**. Extract the following code blocks into a directory called `ch084`. No production secret manager is accessed. Use trusted input files. YAML safe loading restricts constructors but does not enforce unique keys. Reject duplicate keys upstream. Keep secrets out of endpoint paths and all ordinary settings.
 
-\`\`\`text
+```text
 ch084/
   requirements.txt
   settings.toml
   settings.yaml
   config_lab.py
   test_config_lab.py
-\`\`\`
+```
 
 ## 1. requirements.txt
-\`\`\`text
+```text
 pydantic>=2.7,<3
 pydantic-settings>=2.3,<3
 PyYAML>=6.0,<7
-\`\`\`
+```
 For deployment, pin exact reviewed versions and hashes.
 
 ## 2. settings.toml
-\`\`\`toml
+```toml
 service_name = "postgres-health"
 environment = "lab"
 endpoint = "https://db-monitor.example.invalid/health"
 timeout_seconds = 3.0
 max_retries = 2
 tls_verify = true
-\`\`\`
+```
 
 ## 3. settings.yaml
-\`\`\`yaml
+```yaml
 service_name: postgres-health
 environment: lab
 endpoint: https://db-monitor.example.invalid/health
 timeout_seconds: 3.0
 max_retries: 2
 tls_verify: true
-\`\`\`
+```
 
 ## 4. config_lab.py — complete application
-\`\`\`python
+```python
 """Validated, redacted configuration with explicit precedence and no network I/O."""
 from __future__ import annotations
 
@@ -88,6 +90,13 @@ class Settings(BaseModel):
     max_retries: int = Field(default=2, ge=0, le=5)
     tls_verify: bool = True
 
+    @field_validator("timeout_seconds","max_retries",mode="before")
+    @classmethod
+    def reject_boolean(cls, value):
+        if isinstance(value,bool):
+            raise ValueError("expected a number")
+        return value
+
     @field_validator("service_name")
     @classmethod
     def validate_name(cls, value: str) -> str:
@@ -103,10 +112,10 @@ class Settings(BaseModel):
             port = parts.port  # reject invalid ports
         except ValueError as exc:
             raise ValueError("invalid endpoint URL") from exc
-        if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
+        if (parts.scheme != "https" or not parts.hostname or parts.username is not None
+                or port == 0 or "?" in value or "#" in value or "\\" in value
+                or any(c.isspace() or not c.isprintable() for c in value)):
             raise ValueError("HTTPS endpoint without embedded credentials required")
-        if parts.fragment:
-            raise ValueError("URL fragments are forbidden")
         if len(value) > 512:
             raise ValueError("endpoint too long")
         return value
@@ -128,15 +137,18 @@ def _file_dict(path: Path) -> dict:
     if path.stat().st_size > MAX_CONFIG_BYTES:
         raise ConfigError("configuration file too large")
     try:
-        data = path.read_bytes()
+        with path.open("rb") as stream:
+            data = stream.read(MAX_CONFIG_BYTES+1)
+        if len(data)>MAX_CONFIG_BYTES:
+            raise ConfigError("configuration file too large")
         if path.suffix.lower() == ".toml":
             parsed = tomllib.loads(data.decode("utf-8"))
         elif path.suffix.lower() in (".yaml", ".yml"):
             parsed = yaml.safe_load(data)
         else:
             raise ConfigError("supported extensions: .toml, .yaml, .yml")
-    except (UnicodeError, ValueError, yaml.YAMLError) as exc:
-        raise ConfigError("configuration parse failure") from exc
+    except (UnicodeError, ValueError, yaml.YAMLError, RecursionError):
+        raise ConfigError("configuration parse failure") from None
     if not isinstance(parsed, dict) or not set(parsed).issubset(ALLOWED_KEYS):
         raise ConfigError("unexpected keys or non-mapping configuration")
     return parsed
@@ -159,15 +171,15 @@ def load_settings(path: Path | None = None, *,
         merged.update({key:value for key,value in overrides.items() if value is not None})
     try:
         return Settings.model_validate(merged)
-    except ValidationError as exc:
-        raise ConfigError("configuration validation failed") from exc
+    except ValidationError:
+        raise ConfigError("configuration validation failed") from None
 
 def redacted_snapshot(settings: Settings) -> dict:
     """Contains no token, secret source, or credential."""
-    return settings.model_dump(mode="json")
+    return settings.model_dump(mode="json",exclude={"endpoint"})
 
 def fingerprint(settings: Settings) -> str:
-    payload = json.dumps(redacted_snapshot(settings),sort_keys=True,separators=(",",":"))
+    payload = json.dumps(settings.model_dump(mode="json"),sort_keys=True,separators=(",",":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 def validate_synthetic_secret(value: str) -> SecretInput:
@@ -177,8 +189,8 @@ def validate_synthetic_secret(value: str) -> SecretInput:
     return SecretInput(api_token=SecretStr(value))
 
 def plan(old: Settings, new: Settings) -> dict:
-    previous = redacted_snapshot(old)
-    current = redacted_snapshot(new)
+    previous = old.model_dump()
+    current = new.model_dump()
     changed = sorted(k for k in current if previous[k] != current[k])
     return {
         "changed_keys": changed,
@@ -215,12 +227,12 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-\`\`\`
+```
 
-**Security boundary:** the CLI intentionally does not read a secret or print a token. \`SecretInput\` demonstrates \`pydantic-settings\` and \`SecretStr\` using an explicitly injected synthetic token; it does not implement a real secret-provider client. File-size and symlink checks are teaching controls, not a complete defense against concurrent filesystem races or malicious YAML resource exhaustion.
+**Security boundary:** the CLI intentionally does not read a secret or print a token. `SecretInput` demonstrates `pydantic-settings` and `SecretStr` using an explicitly injected synthetic token; it does not implement a real secret-provider client. File-size and symlink checks are teaching controls, not a complete defense against concurrent filesystem races or malicious YAML resource exhaustion.
 
 ## 5. test_config_lab.py — automated tests
-\`\`\`python
+```python
 import json
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -289,12 +301,12 @@ tls_verify: true
             load_settings(self.toml,env={})
 
     def test_invalid_yaml_root(self):
-        self.yaml.write_text("- item\\n- item2\\n")
+        self.yaml.write_text("- item\n- item2\n")
         with self.assertRaises(ConfigError):
             load_settings(self.yaml,env={})
 
     def test_unknown_file_key(self):
-        self.toml.write_text(BASE+'password = "not-allowed"\\n')
+        self.toml.write_text(BASE+'password = "not-allowed"\n')
         with self.assertRaises(ConfigError):
             load_settings(self.toml,env={})
 
@@ -364,6 +376,8 @@ tls_verify: true
 
     def test_plan_detects_change(self):
         before=load_settings(env={})
+        moved=load_settings(env={"APP_ENDPOINT":"https://other.invalid"})
+        self.assertEqual(plan(before,moved)["changed_keys"],["endpoint"])
         after=load_settings(env={"APP_TIMEOUT_SECONDS":"4"})
         self.assertEqual(plan(before,after)["changed_keys"],["timeout_seconds"])
 
@@ -388,14 +402,18 @@ tls_verify: true
     def test_no_secret_in_snapshot(self):
         snapshot=redacted_snapshot(load_settings(env={}))
         self.assertNotIn("api_token",snapshot)
+        self.assertNotIn("endpoint",snapshot)
+        for suffix in ("?key=hidden",":0","/a b"):
+            with self.assertRaises(ConfigError):
+                load_settings(env={"APP_ENDPOINT":"https://example.invalid"+suffix})
 
 if __name__=="__main__":
     unittest.main()
-\`\`\`
+```
 
 ## 6. Run the lab
 
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -405,11 +423,11 @@ python -m unittest -v test_config_lab.py
 python config_lab.py --config settings.toml
 python config_lab.py --config settings.yaml --timeout-seconds 5
 APP_MAX_RETRIES=3 python config_lab.py --config settings.toml
-\`\`\`
+```
 
 Windows PowerShell:
 
-\`\`\`powershell
+```powershell
 py -3 -m venv .venv
 .venv\\Scripts\\Activate.ps1
 python -m pip install -r requirements.txt
@@ -417,7 +435,7 @@ python -m unittest -v test_config_lab.py
 $env:APP_MAX_RETRIES="3"
 python config_lab.py --config settings.toml
 Remove-Item Env:APP_MAX_RETRIES
-\`\`\`
+```
 
 ## 7. Incident simulation matrix
 
@@ -458,7 +476,7 @@ Remove-Item Env:APP_MAX_RETRIES
 
 ## 9. CI example (not enabled)
 
-\`\`\`yaml
+```yaml
 name: chapter-084-config-validation
 on: workflow_dispatch
 jobs:
@@ -475,7 +493,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m compileall -q config_lab.py test_config_lab.py
       - run: python -m unittest -v test_config_lab.py
-\`\`\`
+```
 
 Extract files to the working directory and pin reviewed action SHAs and dependency hashes before enabling CI.
 

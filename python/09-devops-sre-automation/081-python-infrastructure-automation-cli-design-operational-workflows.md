@@ -1,23 +1,57 @@
 # Chapter 081 — Python Infrastructure Automation, CLI Design and Operational Workflows
 
+## Local exercise
+
+Plan a photo rename. Given ["a.jpg", "b.jpg"], return two proposed names without touching disk. Reject two files that would receive the same name.
+
+## Preview a rename
+
+```python
+from pathlib import PurePath
+
+def propose(names):
+    targets = ["trip-" + PurePath(name).name for name in names]
+    if len(set(targets)) != len(targets):
+        raise ValueError("Two photos share a destination")
+    return targets
+
+print(propose(["a.jpg", "b.jpg"]))
+```
+
+Expected output
+
+```text
+['trip-a.jpg', 'trip-b.jpg']
+```
+
+`PurePath` manipulates names without reading files. Try `["lake/a.jpg", "park/a.jpg"]`. Removing both directory names creates a collision. A real rename would also need to check existing files.
+
+[Reference for this lesson](https://docs.python.org/3.12/library/pathlib.html) · [Photo planner](photo-plan/README.md)
+
+[Course directory](../README.md) · [Extended lab](labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.md) · [Next example](082-python-operating-system-process-service-automation.md)
+
+## Optional engineering extension
+
 **Part 09 — DevOps, SRE and Automation | Python 3.11+ | SRE/DevOps/DBRE**
 
 ## Objectives
-Build auditable, safe command-line automation using \`argparse\`, subprocess execution without shell injection, layered configuration, idempotent state reconciliation, dry-run previews, structured logging, bounded retries, tests and production runbooks.
+Build auditable, safe command-line automation using `argparse`, subprocess execution without shell injection, layered configuration, idempotent state reconciliation, dry-run previews, structured logging, bounded retries, tests and production runbooks.
 
 ## 1. Operational architecture
-\`\`\`text
+```text
 operator/CI -> argparse CLI -> validated config -> explicit plan
  -> policy gate / dry-run -> bounded subprocess or file action
  -> verify postcondition -> JSON audit event -> exit status
-\`\`\`
+```
 A production automation tool should expose a clear desired state, preconditions, execution budget, idempotency guarantee and rollback strategy. Prefer declarative reconciliation to ad hoc command sequences. Never silently run destructive commands.
 
 ## 2. argparse and CLI contracts
-Use \`ArgumentParser\` with subcommands such as \`plan\`, \`apply\` and \`status\`. Document exit codes: 0 success, 2 usage/configuration error, 3 policy violation, 4 transient dependency failure, 5 operation failed. Prefer explicit \`--apply\` for mutation; default to dry-run. Keep stdout machine-readable and diagnostics on stderr where appropriate. Support \`--json\`, \`--timeout\`, \`--max-attempts\` and scoped targets; validate bounds.
+Use `ArgumentParser` with subcommands such as `plan`, `apply` and `status`. Document exit codes: 0 success, 2 usage/configuration error, 3 policy violation, 4 transient dependency failure, 5 operation failed. Prefer explicit `--apply` for mutation; default to dry-run. Keep stdout machine-readable and diagnostics on stderr where appropriate. Support `--json`, `--timeout`, `--max-attempts` and scoped targets; validate bounds.
+
+The lab accepts only the full `--apply` flag. By default, argparse accepts unambiguous long-option prefixes, so disable abbreviation on the parser that owns an approval flag. Exit status 3 for a missing approval is a convention of this CLI. Use a private, single-writer workspace.
 
 ## 3. subprocess safety
-Use \`subprocess.run(["program", "arg", ...], shell=False, check=True, timeout=...)\` with an explicit allowlist and a controlled environment. Do not pass user input into shell strings, \`shell=True\`, \`eval\`, or \`os.system\`. Avoid executing untrusted binaries via \`PATH\`; in production use a reviewed absolute executable path. Limit stdout/stderr capture and redact secrets. \`timeout\` terminates the direct child; process groups and descendants may need separate platform-specific cleanup. A subprocess can partially mutate state before timing out: reconcile postconditions before retry.
+Use `subprocess.run(["program", "arg", ...], shell=False, check=True, timeout=...)` with an explicit allowlist and a controlled environment. Do not pass user input into shell strings, `shell=True`, `eval`, or `os.system`. Avoid executing untrusted binaries via `PATH`; in production use a reviewed absolute executable path. Limit stdout/stderr capture and redact secrets. `timeout` terminates the direct child; process groups and descendants may need separate platform-specific cleanup. A subprocess can partially mutate state before timing out: reconcile postconditions before retry.
 
 ## 4. Configuration and secrets
 Use defaults, a validated configuration file and explicit CLI overrides. Do not assume environment variables are safe: they may leak through diagnostics or process inspection. Use secret providers for credentials, least privilege and approved token rotation. Treat JSON/YAML input as untrusted and enforce schema, path constraints, maximum file size and no implicit code execution.
@@ -36,7 +70,7 @@ Retry only known transient conditions, using capped exponential backoff, jitter 
 
 ## 9. Production use cases
 - Kubernetes: verify deployment rollout and compare desired image digest; apply through reviewed GitOps changes.
-- PostgreSQL: validate backups, replication lag and maintenance preconditions; never run \`DROP\` by default.
+- PostgreSQL: validate backups, replication lag and maintenance preconditions; never run `DROP` by default.
 - Elasticsearch: inspect shard count/size and create a maintenance recommendation without deleting indices.
 - Kafka/MSK: audit topic configuration and consumer lag before change.
 - AWS/Azure: perform read-only inventory and scoped resource reconciliation with least privilege.
@@ -88,6 +122,8 @@ Retry only known transient conditions, using capped exponential backoff, jitter 
 **Rollback:** restore previous managed state from verified backup or reapply prior desired configuration; confirm SLO and document change.
 
 ## 13. Lab and assessment
-[Chapter 081 — Safe Infrastructure CLI Automation SRE/DevOps/DBRE Lab](labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.md) includes executable \`argparse\` CLI, JSON config, safe subprocess execution, atomic file reconciliation, dry-run, structured logging, bounded retry, automated tests, incident drills and a 100-point assessment. No cloud or production access is required.
+[Chapter 081 — Safe Infrastructure CLI Automation SRE/DevOps/DBRE Lab](labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.md) includes executable `argparse` CLI, JSON config, safe subprocess execution, atomic file reconciliation, dry-run, structured logging, bounded retry, automated tests, incident drills and a 100-point assessment. No cloud or production access is required.
 
-**Next proposed:** Chapter 082 — Python Operating System, Process and Service Automation.
+---
+
+[Previous · 080](../08-apis-networking-databases/080-python-apis-networking-databases-production-integration-capstone.md) · [Part 9 directory](../README.md#part-9) · [Next · 082](082-python-operating-system-process-service-automation.md)

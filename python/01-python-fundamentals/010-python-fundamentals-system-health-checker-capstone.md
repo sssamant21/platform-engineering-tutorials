@@ -1,4 +1,91 @@
-# Chapter 010 — Python Fundamentals Capstone: System Health Checker
+# Chapter 010 — Python Fundamentals Project — A Reading Report
+
+## Build a reading report
+
+```python
+books = {"Poems": 20, "Atlas": 0, "Stories": 35}
+total = 0
+for title, pages in books.items():
+    if pages > 0:
+        total += pages
+print(f"Pages read = {total}")
+```
+
+Expected output is `Pages read = 55`.
+
+Add a count of books started. Expect 2 for this sample and 0 for an empty dictionary. Extend the program to flag negative counts.
+
+## Finish the reading log
+
+The opening example assumes clean data. Its `if` skips a negative number without explaining the mistake. Build a version that validates each session before counting it. Keep a list of sessions so one book can appear more than once.
+
+Save this as `reading.py`. Each pair contains a title and the pages read in that session. Each entry must unpack into two values. Reject a non-text title, a blank title or a page count that is negative or not an integer. Exclude Booleans even though `bool` is a subclass of `int`.
+
+```python
+sessions = [
+    (" Poems ", 12),
+    ("Atlas", 0),
+    ("Stories", 35),
+    ("Poems", 8),
+    ("Draft", -2),
+    ("   ", 9),
+]
+
+books = {}
+rejected = 0
+for raw_title, pages in sessions:
+    if not isinstance(raw_title, str) or type(pages) is not int:
+        rejected += 1
+        continue
+    title = " ".join(raw_title.split())
+    if not title or pages < 0:
+        rejected += 1
+        continue
+    books[title] = books.get(title, 0) + pages
+
+total = 0
+started = 0
+for title, pages in books.items():
+    print(f"{title} = {pages}")
+    total += pages
+    if pages > 0:
+        started += 1
+
+print(f"Pages read = {total}")
+print(f"Books started = {started}")
+print(f"Rejected sessions = {rejected}")
+```
+
+Run `python reading.py`. Compare all six lines.
+
+```text
+Poems = 20
+Atlas = 0
+Stories = 35
+Pages read = 55
+Books started = 2
+Rejected sessions = 2
+```
+
+The first loop cleans each title and adds the session to its book. `continue` skips the rest of the current iteration. The second loop visits each book once, so two sessions for Poems count as one book started. Dictionary order follows the first accepted appearance of each title. Capitalization still matters.
+
+### Check your solution
+
+Replace only the `sessions` list for each test. Predict the summary before running it.
+
+| Sessions | Pages | Started | Rejected |
+|---|---:|---:|---:|
+| `[]` | 0 | 0 | 0 |
+| `[("Atlas", 0)]` | 0 | 0 | 0 |
+| `[("A", 4), (" A ", 6)]` | 10 | 1 | 0 |
+| `[("", 3), ("B", -1)]` | 0 | 0 | 2 |
+| `[("A", 1), ("a", 2)]` | 3 | 2 | 0 |
+
+You have completed the general project when the five summaries match and you can explain why repeated titles and zero counts behave differently. For an extra challenge, combine titles without regard to case while keeping the first spelling for display.
+
+[Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/library/json.html) · [Next chapter](../02-data-types-algorithms/011-advanced-list-operations-comprehensions.md)
+
+## Optional extension — System health checker
 
 **Part 01 — Python Fundamentals | Python 3.10+ | Capstone | 2–3 hours**
 
@@ -13,7 +100,7 @@ Combine Python fundamentals from Chapters 001–009 into a **read-only, cross-pl
 - Test threshold boundaries, invalid inputs, duplicates and failure behavior.
 - Distinguish a simulated capacity report from live system observability.
 
-## 1. Architecture
+## 1. Program flow
 
 ```text
 local fixture (JSON)
@@ -37,7 +124,7 @@ documented process exit code
 The design separates validation, classification and presentation so each component can be tested independently. The fixture contains synthetic telemetry; the program does not query actual host metrics.
 
 ## 2. Data contract
-Each host has a unique `name` and numeric `cpu_pct`, `memory_pct`, `disk_pct` values in the closed interval [0, 100]. All fields are required. Booleans, nulls, non-finite values, negative values and percentages above 100 are invalid.
+Use a small, trusted UTF-8 JSON file containing a nonempty list. Names are trimmed before duplicate checks and are case-sensitive. Extra fields are ignored. The default JSON decoder keeps the last occurrence of a repeated field name within one object. Each host has a unique `name` and numeric `cpu_pct`, `memory_pct`, `disk_pct` values in the closed interval [0, 100]. All fields are required. Booleans, nulls, non-finite values, negative values and percentages above 100 are invalid.
 
 Example:
 ```json
@@ -81,7 +168,7 @@ Successful report generation returns 0 for healthy, 1 for warning, 2 for critica
 ## 6. Reliability and security
 - Never execute commands from untrusted fixture content.
 - Never auto-remediate or delete infrastructure.
-- Do not put secrets, credentials or patient information in fixtures.
+- Do not put secrets, credentials or personal information in fixtures.
 - Reject duplicates and missing telemetry.
 - Use stable sorting for reproducible incident evidence.
 - Do not confuse a single sampled percentage with a sustained service incident.
@@ -115,4 +202,6 @@ Add a `--format text` output, explicit telemetry timestamps with freshness check
 ## Part 01 completion
 This capstone concludes **Chapters 001–010 — Python Fundamentals**. Next, Part 02 deepens collection and algorithmic skills.
 
-**Next:** Chapter 011 — Advanced List Operations and Comprehensions.
+---
+
+[Previous · 009](009-user-input-output-formatting.md) · [Part 1 directory](../README.md#part-1) · [Next · 011](../02-data-types-algorithms/011-advanced-list-operations-comprehensions.md)

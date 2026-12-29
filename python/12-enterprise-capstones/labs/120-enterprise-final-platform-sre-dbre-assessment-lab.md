@@ -122,15 +122,17 @@ Collect commit SHA, Python version, test output, reports and reviewer sign-off. 
 | Owner approval/evidence | 5 |
 | **Total** | **100** |
 
-**Passing threshold:** 90+ and all mandatory domain gates passing. Real operational acceptance additionally requires executed tests, security review, staging integration, backup/restore drills, game days, and accountable sign-off.
+The simulator requires 100/100 because all nine domain gates are mandatory. Real operational acceptance additionally requires executed tests, security review, staging integration, backup/restore drills, game days, and accountable sign-off.
 
 ## Curriculum audit checklist
 
-- [x] Chapter 120 tutorial and offline executable project published
-- [x] Automated test source and incident/runbook lab published
-- [ ] Execute exact committed code and capture local test results
+- [x] Chapter 120 tutorial and offline executable project included in the course
+- [x] Automated test source and incident response lab included in the course
+- [x] Run the offline Python capstones locally and [record the results](../../STATUS.md)
 - [ ] Configure and run CI across supported Python versions
-- [ ] Audit all 120 chapter links, code paths, tests and formatting against GitHub tree
+- [x] Check the course directory for all 120 chapter and lab targets
+- [x] Check local HTML navigation and retrieve external references
+- [ ] Verify the deployed site and remaining integration procedures
 - [ ] Conduct security/dependency review and cloud staging integrations
 - [ ] Complete live load, restore, DR, failover and chaos drills
 - [ ] Obtain production owner acceptance

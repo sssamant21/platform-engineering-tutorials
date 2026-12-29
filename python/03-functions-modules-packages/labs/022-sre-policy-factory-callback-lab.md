@@ -1,5 +1,9 @@
 # Chapter 022 — Hands-on Lab: SRE Policy Factories and Higher-Order Callbacks
 
+[Chapter 022](../022-function-scope-closures-higher-order-functions.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.
+
 **Python 3.10+ | Standard library only | Read-only, offline**
 
 ## Scenario
@@ -21,13 +25,13 @@ Analyze sanitized synthetic SRE events using environment-specific closure polici
 """Pure closure policies and callback-driven SRE event evaluation."""
 from collections.abc import Callable, Iterable
 from functools import wraps
-import math
+import sys
 
 
 def nonnegative(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"{name} must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError(f"{name} must be finite and nonnegative")
     return float(value)
 
@@ -78,7 +82,10 @@ def evaluate(events: Iterable[dict], policies: dict[str, Callable[[dict], bool]]
             raise TypeError("policy must be callable")
         key = (environment, event["service"])
         counts[key] = counts.get(key, 0) + 1
-        slow[key] = slow.get(key, 0) + int(policy(event))
+        matched = policy(event)
+        if not isinstance(matched, bool):
+            raise TypeError("policy must return a Boolean")
+        slow[key] = slow.get(key, 0) + int(matched)
     groups = [
         {"environment": env, "service": service,
          "events": counts[(env, service)], "slow_events": slow[(env, service)]}
@@ -113,7 +120,7 @@ def main() -> int:
         report["policy_invocations"] = {
             env: policies[env].call_count() for env in sorted(policies)
         }
-    except (OSError, ValueError, TypeError, UnicodeError) as exc:
+    except (OSError, ValueError, TypeError, RecursionError, UnicodeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
     return 0
@@ -134,6 +141,10 @@ def row(env="prod", service="api", latency=300):
 
 
 class PolicyFactoryTests(unittest.TestCase):
+    def test_callback_contract(self):
+        with self.assertRaises(TypeError):
+            evaluate([row()], {"prod": lambda event: 2})
+
     def test_threshold_below(self):
         self.assertFalse(make_latency_policy(250)(row(latency=249)))
     def test_threshold_inclusive(self):
@@ -227,7 +238,7 @@ python -m unittest -v test_policy_factory.py
 python -m py_compile policy_factory.py evaluate_events.py
 ```
 
-Expected: five events, three prod policy invocations, two staging policy invocations. Slow matches: `prod/api` 1, `prod/db` 1, `prod/worker` 1; staging groups 0. The lab includes **26 unit tests**.
+Expected: five events, three prod policy invocations, two staging policy invocations. Slow matches: `prod/api` 1, `prod/db` 1, `prod/worker` 1; staging groups 0. The lab includes **27 unit tests**.
 
 ## 6. Failure injection
 1. Add an unknown environment: fail with missing-policy error.
@@ -246,5 +257,5 @@ A closure counter is local to one Python process and is not thread-safe. It is n
 - [ ] Higher-order evaluator accepts injectable callbacks.
 - [ ] Inputs remain unchanged.
 - [ ] Deterministic report and fail-closed validation.
-- [ ] All 26 tests pass locally.
+- [ ] All 27 tests pass locally.
 - [ ] No infrastructure mutations or alert delivery.

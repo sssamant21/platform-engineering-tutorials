@@ -1,5 +1,40 @@
 # Chapter 116 — Enterprise Python Security, Compliance and Disaster Recovery Operations
 
+## Local exercise
+
+Back up a fictional catalog in a temporary directory. Restore into a new location and compare every record before declaring recovery.
+
+## Restore and compare every record
+
+```python
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+original = {"Atlas": 2, "Poems": 1}
+with TemporaryDirectory() as directory:
+    backup = Path(directory) / "backup.json"
+    restored = Path(directory) / "restored.json"
+    backup.write_text(json.dumps(original), encoding="utf-8")
+    restored.write_bytes(backup.read_bytes())
+    recovered = json.loads(restored.read_text(encoding="utf-8"))
+    print(recovered == original)
+```
+
+Expected output
+
+```text
+True
+```
+
+Compare the dictionaries before the temporary directory closes. Change a recovered count and check again. A matching number of titles alone could miss the change.
+
+[Python reference · tempfile](https://docs.python.org/3.12/library/tempfile.html) · [Community library](community-library/README.md)
+
+[Course directory](../README.md) · [Extended lab](labs/116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.md) · [Next example](117-enterprise-python-capacity-planning-performance-finops-capstone.md)
+
+## Optional engineering extension
+
 **Part 12 — Enterprise Capstone Projects | Chapter 116/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.md) · [Executable offline project](labs/116/README.md)
@@ -63,7 +98,7 @@ Map organizational requirements (SOC 2, HIPAA where applicable, ISO 27001, inter
 
 ## 6. Backup and recovery design
 
-Define recovery scope by workload, dependency, data classification and region. RPO = maximum tolerable data loss; RTO = maximum tolerable service recovery time. Design retention, encryption, immutability, offsite/isolated copies, independent identity/key access and restoration sequencing. Validate **restorability**, not merely backup job success.
+Define recovery scope by workload, dependency, data classification and region. The recovery point objective (RPO) sets the maximum tolerable loss of recent data expressed in time. The recovery time objective (RTO) sets the maximum acceptable service interruption. Design retention, encryption, immutability, offsite/isolated copies, independent identity/key access and restoration sequencing. Validate **restorability**, not merely backup job success.
 
 - **PostgreSQL:** physical base backups plus WAL/PITR, logical backups for selected use cases, replication slots, roles/extensions and transaction consistency.
 - **MongoDB:** operator/Ops Manager snapshots or reviewed backup tools, replica consistency, oplog coverage, sharded-cluster considerations and point-in-time recovery.
@@ -116,6 +151,8 @@ Measure last verified recoverable point, backup age, failed jobs, immutable-copy
 
 The [complete lab](labs/116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.md) and [offline Python project](labs/116/README.md) provide role/tenant policy decisions, secret rotation metadata, backup freshness/integrity/encryption checks, RPO/RTO recovery gates, supply-chain evidence checks, compliance checklist, redacted sample logs and automated tests.
 
-**Validation boundary:** No actual IAM tokens, cryptographic operations, secrets, cloud resources, backup/restore, network access or production mutations. The simulator is an advisory teaching aid, not a security enforcement engine. Exact committed tests, CI, live recovery drills, penetration testing and production acceptance remain pending.
+**Validation boundary:** No actual IAM tokens, cryptographic operations, secrets, cloud resources, backup/restore, network access or production mutations. The simulator is an advisory teaching aid, not a security enforcement engine. CI, live recovery drills, penetration testing and production acceptance remain pending.
 
-**Next:** Chapter 117 — Enterprise Python Capacity Planning, Performance Engineering and FinOps Capstone.
+---
+
+[Previous · 115](115-enterprise-python-observability-slos-incident-response-reliability-operations.md) · [Part 12 directory](../README.md#part-12) · [Next · 117](117-enterprise-python-capacity-planning-performance-finops-capstone.md)

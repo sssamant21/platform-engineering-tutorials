@@ -4,20 +4,20 @@ Standalone files: [monitor.py](monitor.py), [test_monitor.py](test_monitor.py), 
 
 ## Run offline tests
 
-\`\`\`bash
+```bash
 cd python/09-devops-sre-automation/labs/087
 python3 -m venv .venv
 . .venv/bin/activate
 python -m compileall -q monitor.py test_monitor.py exporter.py otel_demo.py
 python -m unittest -v test_monitor.py
 python monitor.py --dry-run
-\`\`\`
+```
 
-Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, \`py -m unittest -v test_monitor.py\`.
+Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, `py -m unittest -v test_monitor.py`.
 
 ## Optional local host sampling and exporters
 
-\`\`\`bash
+```bash
 python -m pip install -r requirements.txt
 python monitor.py --format json
 python monitor.py --format prometheus
@@ -26,7 +26,7 @@ python exporter.py --port 9109 --interval 15
 # In another terminal:
 curl http://127.0.0.1:9109/metrics
 python otel_demo.py
-\`\`\`
+```
 
 The Prometheus HTTP server binds **127.0.0.1 only**. Do not expose the exporter externally without an approved access boundary. The OTEL demonstration uses an in-memory metric reader, **not** a remote OTLP endpoint. Avoid interpreting a host sample as container cgroup telemetry.
 
@@ -45,7 +45,7 @@ The Prometheus HTTP server binds **127.0.0.1 only**. Do not expose the exporter 
 
 ## CI template (not enabled)
 
-\`\`\`yaml
+```yaml
 name: chapter-087-offline-monitoring
 on: workflow_dispatch
 jobs:
@@ -63,8 +63,8 @@ jobs:
           python-version: '3.11'
       - run: python -m compileall -q monitor.py test_monitor.py exporter.py otel_demo.py
       - run: python -m unittest -v test_monitor.py
-\`\`\`
+```
 
 Pin action SHAs before enabling. No credentials or production systems are needed for tests.
 
-**Validation status:** The repository contains standalone code and test files. Offline code was also independently prototyped in a working container with 24 passing tests; the final committed version should be executed again in CI. Prometheus listener, OTEL integration and production monitoring are not live-validated.
+Local Linux checks passed 24 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.

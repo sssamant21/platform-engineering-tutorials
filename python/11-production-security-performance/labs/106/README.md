@@ -46,8 +46,14 @@ PowerShell: `py -3 -m unittest -v test_performance_lab.py`.
 
 ```bash
 python -m pip install py-spy pyperf
-py-spy top --pid <PID>
-py-spy record --pid <PID> -o profile.svg
+read -r -p "PID of your approved staging Python process: " target_pid
+if [[ "$target_pid" =~ ^[1-9][0-9]*$ ]]; then
+    py-spy top --pid "$target_pid"
+    # Stop the interactive view with Ctrl+C before recording a sample.
+    py-spy record --pid "$target_pid" --duration 15 -o profile.svg
+else
+    echo "Expected a positive numeric PID" >&2
+fi
 ```
 
 Use approved permissions and isolated staging workloads. Avoid profiling arbitrary production processes or changing security privileges without review.
@@ -74,4 +80,4 @@ jobs:
       - run: python -m unittest -v test_performance_lab.py
 ```
 
-Pin reviewed action commit SHAs before enabling. **Validation:** Test source is published; execution of exact committed revision, CI, py-spy, live DB/cloud profiling and production load testing remain pending.
+Pin reviewed action commit SHAs before enabling. **Local checks** · 40 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

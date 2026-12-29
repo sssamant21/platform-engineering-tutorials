@@ -1,5 +1,49 @@
 # Chapter 026 — Virtual Environments, Dependency Management and Reproducible Builds
 
+## Identify the interpreter
+
+```python
+import sys
+print(bool(sys.executable))
+```
+
+Expected output is `True`.
+
+In a local CPython installation, inspect sys.executable before and after creating a virtual environment.
+
+## Give the project its own interpreter
+
+Open a terminal in reading-project, the folder containing readclub. Create the environment once. The two columns show equivalent commands. Choose one column.
+
+| Task | Windows PowerShell | macOS or Linux |
+|---|---|---|
+| Create | `py -3 -m venv .venv` | `python3 -m venv .venv` |
+| Check pip | `.\.venv\Scripts\python.exe -m pip --version` | `./.venv/bin/python -m pip --version` |
+| Run | `.\.venv\Scripts\python.exe -m readclub` | `./.venv/bin/python -m readclub` |
+
+Expect 7 as before. In Chapters 027–030, use the path in the last row wherever you see python, or activate this environment first. Activation changes shell command lookup. It is optional.
+
+Save as `check_env.py` beside the readclub folder and run it with the new interpreter.
+
+```python
+import sys
+from pathlib import Path
+
+print(sys.prefix != sys.base_prefix)
+print(Path(sys.prefix).resolve() == Path(".venv").resolve())
+```
+
+```text
+True
+True
+```
+
+The first check detects a virtual environment. The second checks that it is this project's environment when run from the project root. If only the first is true, check your working folder and interpreter path. Keep the environment out of version control. Recreate it from documented inputs on another computer.
+
+[Python reference](https://docs.python.org/3.12/library/venv.html) · [Building wheels](https://pip.pypa.io/en/stable/cli/pip_wheel/) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/027-python-packaging-publishing-artifact-supply-chain-security.md)
+
+## Optional engineering extension
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
 
 ## Learning objectives
@@ -56,16 +100,20 @@ Activation is optional: calling the environment's interpreter directly is often 
 | `pip check` | Detect installed dependency conflicts | Does not prove runtime correctness |
 | Wheelhouse | Local artifact set | Must match Python ABI and platform |
 
+On Python 3.12 a fresh `venv` normally includes pip. Provision setuptools explicitly when building without isolation. On this Python version `python -m pip freeze` omits pip by default. Use `--all` for an inventory that includes it. A snapshot describes one environment. A lock file records a resolved dependency selection for the supported targets. Use `python -m pip check` to detect missing or incompatible declared requirements and run the application tests separately.
+
 ## 5. Locking strategies
 Pip's requirements format is widely used but is not a universal, cross-platform lock standard. Use a project-approved resolver/lock workflow (for example pip-tools or uv) with reviewed versions and hashes. For strict pip hash checking, every requirement—including transitives—must have hashes for all artifacts used in the target matrix.
 
 **Do not invent hashes or copy example digests into production.** Generate them from verified downloaded artifacts. A `--hash=sha256:...` line is meaningful only for the exact artifact bytes.
 
+`--no-deps` skips installing or resolving project dependencies. An isolated build may still download build requirements. For this local example, preinstall the backend and its requirements, then use `python -m pip wheel --no-index --no-deps --no-build-isolation --wheel-dir dist .`. Check that the environment has the required tools before going offline. These pip options do not sandbox the build backend.
+
 ## 6. Deterministic offline-first lab
-The accompanying lab intentionally uses **zero third-party runtime dependencies**. It demonstrates venv isolation, a local wheel build, an artifact manifest with SHA-256, and repeatable offline installation. This avoids relying on external package indexes during the exercise and distinguishes artifact integrity from publisher trust.
+The accompanying lab intentionally uses **zero third-party runtime dependencies**. It builds a local wheel, prints a SHA-256 digest and compares it with an expected value you supply. Installing the wheel in the smoke-test environment works offline. Preparing the build tools can require an index. Chapter 027 creates the manifest file.
 
 ## 7. Build isolation and wheels
-A `pyproject.toml` build backend can install build dependencies into an isolated build environment. CI should use a controlled package index and pin/approve build tooling. A wheel is a distribution artifact; it is not a standalone executable or an isolation boundary. Build artifacts should be tested after installation into a fresh environment, not only from the source checkout.
+A build frontend such as pip normally sets up an isolated build environment, installs build requirements and invokes the backend declared in pyproject.toml. With --no-build-isolation you must supply the build tools yourself. CI should use a controlled package index and pin/approve build tooling. A wheel is a distribution artifact; it is not a standalone executable or an isolation boundary. Build artifacts should be tested after installation into a fresh environment, not only from the source checkout.
 
 ## 8. Security controls
 - Prefer organization-approved indexes and internal mirrors.
@@ -132,4 +180,6 @@ Build once, test that exact wheel, and promote the same immutable artifact. Avoi
 
 [Chapter 026 — Reproducible SRE Wheel Build Lab](labs/026-reproducible-sre-wheel-build-lab.md)
 
-**Next: Chapter 027 — Python Packaging, Publishing and Artifact Supply-Chain Security.**
+---
+
+[Previous · 025](025-python-modules-imports-package-organization.md) · [Part 3 directory](../README.md#part-3) · [Next · 027](027-python-packaging-publishing-artifact-supply-chain-security.md)

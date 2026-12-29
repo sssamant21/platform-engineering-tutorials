@@ -1,30 +1,32 @@
 # Chapter 081 — Safe Infrastructure CLI Automation SRE/DevOps/DBRE Lab
 
+[Return to Chapter 081](../081-python-infrastructure-automation-cli-design-operational-workflows.md) · [Course directory](../../README.md)
+
 **Python 3.11+; standard library only; isolated local workspace**
 
 ## Architecture and safety
-\`\`\`text
+```text
 argparse -> validated JSON config -> plan/dry-run -> explicit apply approval
  -> atomic replace of a local state marker -> JSON audit output
  -> bounded, allowlisted subprocess probe -> unittest fault injection
-\`\`\`
+```
 No production access, cloud credentials or external services are required. Create a disposable workspace and never point the tool at valuable files. This lab intentionally does not implement cross-process locking.
 
 ## Project layout
-\`\`\`text
+```text
 ch081/
   config.json
   infra_cli.py
   test_infra_cli.py
-\`\`\`
+```
 
 ### config.json
-\`\`\`json
+```json
 {"target":"lab-service","desired_state":"healthy","generation":1}
-\`\`\`
+```
 
 ## Complete application: infra_cli.py
-\`\`\`python
+```python
 """Local-only, idempotent infrastructure CLI lab."""
 import argparse
 from datetime import datetime, timezone
@@ -43,8 +45,15 @@ class TransientError(Exception): pass
 def load_config(path):
     if not path.is_file() or path.stat().st_size > 4096:
         raise ValueError("invalid config size or path")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if set(data) != {"target","desired_state","generation"}:
+    with path.open("rb") as stream:
+        raw = stream.read(4097)
+    if len(raw)>4096:
+        raise ValueError("configuration too large")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except RecursionError:
+        raise ValueError("configuration too deep") from None
+    if not isinstance(data,dict) or set(data) != {"target","desired_state","generation"}:
         raise ValueError("unexpected keys")
     target = data["target"]
     if not isinstance(target,str) or not 1 <= len(target) <= 40:
@@ -80,7 +89,7 @@ def plan(workspace, config):
             "current_sha256":hashlib.sha256(current).hexdigest() if current is not None else None}
 
 def apply(workspace, config, approved=False):
-    if not approved:
+    if approved is not True:
         raise PolicyError("explicit --apply required")
     result = plan(workspace,config)
     if result["action"] == "noop":
@@ -132,7 +141,7 @@ def main(argv=None):
     parser.add_argument("--config",type=Path)
     subs = parser.add_subparsers(dest="command",required=True)
     subs.add_parser("plan")
-    apply_cmd = subs.add_parser("apply")
+    apply_cmd = subs.add_parser("apply",allow_abbrev=False)
     apply_cmd.add_argument("--apply",action="store_true")
     subs.add_parser("status")
     probe_cmd = subs.add_parser("probe")
@@ -165,10 +174,10 @@ def main(argv=None):
 
 if __name__ == "__main__":
     raise SystemExit(main())
-\`\`\`
+```
 
 ## Automated tests: test_infra_cli.py
-\`\`\`python
+```python
 import json
 from contextlib import redirect_stdout
 from io import StringIO
@@ -214,6 +223,10 @@ class TestInfraCLI(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_config(self.path)
     def test_invalid_state(self):
+        for raw in ("null", "[]", "42"):
+            self.path.write_text(raw)
+            with self.assertRaises(ValueError):
+                load_config(self.path)
         self.cfg["desired_state"]="delete"
         self.path.write_text(json.dumps(self.cfg))
         with self.assertRaises(ValueError):
@@ -279,10 +292,10 @@ class TestInfraCLI(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
-\`\`\`
+```
 
 ## Runbook and validation
-\`\`\`bash
+```bash
 python -m compileall -q infra_cli.py test_infra_cli.py
 python -m unittest -v test_infra_cli.py
 mkdir -p ./lab-workspace
@@ -291,8 +304,8 @@ python infra_cli.py --workspace ./lab-workspace --config ./config.json apply
 python infra_cli.py --workspace ./lab-workspace --config ./config.json apply --apply
 python infra_cli.py --workspace ./lab-workspace --config ./config.json status
 python infra_cli.py --workspace ./lab-workspace probe
-\`\`\`
-Windows: \`py -m unittest -v test_infra_cli.py\` and create the workspace with \`New-Item -ItemType Directory -Force lab-workspace\`.
+```
+Windows: `py -m unittest -v test_infra_cli.py` and create the workspace with `New-Item -ItemType Directory -Force lab-workspace`.
 
 ### Incident drills
 1. Path traversal; 2. Invalid state; 3. Invalid generation; 4. Oversized config; 5. Symlink attack; 6. Dry-run no mutation; 7. Approval missing; 8. Atomic write; 9. Idempotent replay; 10. Drift; 11. Safe subprocess; 12. Timeout validation; 13. Transient retry; 14. Retry exhaustion; 15. Permanent failure; 16. JSON output; 17. CLI exit code; 18. Disk-full write (guided); 19. Concurrent writers (guided); 20. Credentials in logs (guided).
@@ -301,7 +314,7 @@ Windows: \`py -m unittest -v test_infra_cli.py\` and create the workspace with \
 **Preflight:** verify scope, workspace, target, dry-run and approval. **Subprocess failure:** inspect sanitized exit code and actual state before retry. **Drift:** re-plan and reapprove changed state. **Secrets:** rotate exposed credentials and review audit logs. **Rollback:** restore previously verified desired state, validate checksum and SLO.
 
 ### CI template
-\`\`\`yaml
+```yaml
 name: chapter-081-infra-cli
 on: workflow_dispatch
 jobs:
@@ -315,7 +328,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest -v test_infra_cli.py
-\`\`\`
+```
 Template only: extract source files, pin reviewed action SHAs and enable through approved CI.
 
 ### 100-point assessment

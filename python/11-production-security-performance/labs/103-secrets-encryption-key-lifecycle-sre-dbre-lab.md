@@ -1,5 +1,7 @@
 # Chapter 103 — Secrets Management, Encryption and Key Lifecycle SRE/DBRE Lab
 
+[Return to Chapter 103](../103-python-secrets-management-encryption-key-lifecycle-automation.md) · [Course directory](../../README.md)
+
 [Python simulator](103/secrets_lab.py) · [Automated tests](103/test_secrets_lab.py) · [Project guide](103/README.md)
 
 ## Mission
@@ -12,7 +14,7 @@ Synthetic AWS/Azure/GCP/Kubernetes secret + key metadata
    -> policy-as-code and completeness checks
    -> version-bound SHA-256 advisory rotation plan
    -> independent approval, expiry, consumer and rollback checks
-   -> JSON report / zero secret reads / zero crypto / zero writes
+   -> JSON report / zero secret reads / zero KMS calls / zero writes
 ```
 
 ## Lab 1 — Execute
@@ -27,7 +29,7 @@ python secrets_lab.py --partial
 
 ## Lab 2 — Encryption architecture
 
-Draw an envelope-encryption workflow: KMS KEK wraps a randomly generated DEK; AES-GCM encrypts data using a unique nonce and authenticated associated data; ciphertext and wrapped DEK are stored. Explain why KEK rotation does not necessarily re-encrypt data. Map encryption at rest, TLS in transit and backup key dependencies. This lab intentionally performs **no cryptography**.
+Draw an envelope-encryption workflow: KMS KEK wraps a randomly generated DEK; AES-GCM encrypts data using a unique nonce and authenticated associated data; ciphertext and wrapped DEK are stored. Explain why KEK rotation does not necessarily re-encrypt data. Map encryption at rest, TLS in transit and backup key dependencies. The simulator computes a local plan fingerprint. It never encrypts data, accesses keys or contacts KMS.
 
 ## Lab 3 — AWS, Azure, GCP and Kubernetes
 
@@ -36,6 +38,8 @@ Inspect synthetic AWS KMS/Secrets Manager, Azure Key Vault, GCP Cloud KMS/Secret
 ## Lab 4 — Rotation and policy-as-code
 
 Detect overdue rotation, unknown age, missing production owner, disabled audit, unverified at-rest encryption, TLS gap and static identity. Design dual-credential overlap, application connection-pool refresh, database authentication checks, rollback and audit. For Kubernetes, compare etcd encryption-at-rest configuration and external secret synchronization.
+
+Omit the test clock to evaluate approval against current Unix time. For repeatable tests pass an explicit timestamp. An approval expires exactly at its stated time. The names and approval flags in these fixtures are synthetic. A real service must authenticate the participants independently.
 
 ## Lab 5 — Safe change governance
 
@@ -114,4 +118,4 @@ Bind provider, scope, resource, expected secret version, expected key version an
 
 **Pass:** ≥90 points, independent execution of offline tests, no-secret-read/no-write evidence, reviewed rotation rollback and clear distinction between simulated policy checks and live cryptographic acceptance.
 
-**Validation:** Test source published; runtime execution, CI and real cryptographic/provider integration tests remain pending.
+**Local checks** · 44 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

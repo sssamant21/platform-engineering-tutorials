@@ -1,5 +1,36 @@
 # Chapter 102 — Python Identity, Authentication and Authorization for Production Systems
 
+## Local exercise
+
+Give authors and readers different permissions in a notebook app. Verify that a reader cannot edit and an unknown role receives no permissions.
+
+## Decide who may edit
+
+```python
+permissions = {"author": {"read", "edit"}, "reader": {"read"}}
+
+def allowed(role, action):
+    return action in permissions.get(role, set())
+
+print(allowed("author", "edit"), allowed("reader", "edit"))
+print(allowed("unknown", "read"))
+```
+
+Expected output
+
+```text
+True False
+False
+```
+
+An unknown role gets an empty set. A real application must establish the user’s role from a trusted source. Try checking an unknown action for the author.
+
+[Python reference · stdtypes](https://docs.python.org/3.12/library/stdtypes.html)
+
+[Course directory](../README.md) · [Extended lab](labs/102-identity-authentication-authorization-sre-dbre-lab.md) · [Next example](103-python-secrets-management-encryption-key-lifecycle-automation.md)
+
+## Optional engineering extension
+
 **Part 11 — Production Security and Performance | Chapter 102/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/102-identity-authentication-authorization-sre-dbre-lab.md) · [Executable offline project](labs/102/README.md)
@@ -48,15 +79,19 @@ OIDC adds an identity layer, including an ID token intended for the client. Veri
 
 ## 4. JWT validation
 
-Production JWT verification must use a maintained library and a trusted JWKS endpoint, never a home-grown cryptographic parser. Enforce signature verification with an allowlisted asymmetric algorithm, exact issuer, audience, `exp`, `nbf`, expected token type and `kid` key selection. Do not accept `alg=none`, algorithm confusion, untrusted `jku` URLs, unsigned payloads or tokens for another service. Handle clock skew narrowly, rotate keys and cache JWKS with bounded TTL. Validate revocation/session state where required; signature validity alone does not prove authorization.
+Production JWT verification must use a maintained library and trusted verification keys from a configured source such as a JWKS endpoint, never a home-grown cryptographic parser. For this service profile, require an approved asymmetric signing algorithm, signature verification, exact issuer, the intended audience, `exp` and the expected token type. Check `nbf` when supplied and require it if the profile mandates it. Use `kid` only to select from trusted keys. These fields vary across JWT profiles. Do not accept `alg=none`, algorithm confusion, untrusted `jku` URLs, unsigned payloads or tokens for another service. Handle clock skew narrowly, rotate keys and cache JWKS with bounded TTL. Validate revocation/session state where required; signature validity alone does not prove authorization.
 
 **Offline exercise:** the simulator consumes a synthetic `VerifiedPrincipal` object that represents claims already verified by an upstream trusted verifier. It is **not** a JWT verification implementation.
+
+Choose verification rules for the expected token type. Configure allowed algorithms and the trusted issuer independently of token contents. Require claims mandated by your profile. For example, PyJWT can validate an expiry when present while a missing expiry needs an explicit requirement. The lab consumes a verified identity with one audience. Production token formats can represent several audiences. A trusted key can also be provisioned locally.
 
 ## 5. RBAC and ABAC
 
 RBAC maps roles to actions; ABAC adds trusted context such as tenant, environment, resource ownership, sensitivity and change-ticket state. Combine both for sensitive operations: role permission AND tenant match AND scope AND environmental policy. Separate operator from approver. Default deny on missing attributes. Keep permission checks centralized, versioned and tested against privilege escalation.
 
 For DBRE, read-only observability can be broadly delegated while credential rotation, PostgreSQL failover, Elasticsearch index deletion and Kubernetes deployment changes require additional approvals and blast-radius constraints.
+
+Only `dev`, `staging` and `prod` are valid lab environment labels. An unknown label stops evaluation. Case folding is a rule for simulated approval names only. Preserve the issuer’s exact subject identifier in production. The optional in-memory replay set models one use per issuer and token ID for sensitive operations. It cannot coordinate multiple processes, and ordinary access tokens can be reusable.
 
 ## 6. AWS, Azure, GCP and Kubernetes workload identity
 
@@ -105,4 +140,6 @@ The [complete lab](labs/102-identity-authentication-authorization-sre-dbre-lab.m
 
 **Validation boundary:** This is an offline policy simulator, **not** a JWT cryptographic verifier or cloud IAM integration. GitHub CI, live identity-provider tests and production security review remain pending.
 
-**Next proposed:** Chapter 103 — Python Secrets Management, Encryption and Key Lifecycle Automation.
+---
+
+[Previous · 101](101-python-production-security-architecture-secure-coding.md) · [Part 11 directory](../README.md#part-11) · [Next · 103](103-python-secrets-management-encryption-key-lifecycle-automation.md)

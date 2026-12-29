@@ -22,6 +22,7 @@ def replicas(rps,per_pod_rps,min_replicas=2,max_replicas=30):
 def storage(ingest_gb_day,retention_days,replicas_count,compression=.7,headroom=.25):
     for n,v in (("ingest",ingest_gb_day),("retention",retention_days),("replicas",replicas_count)):number(v,n)
     number(compression,"compression",True);number(headroom,"headroom");check(headroom<1,"headroom")
+    check(type(replicas_count) is int,"replicas")
     raw=ingest_gb_day*retention_days*(1+replicas_count)*compression
     return {"used_gb":round(raw,3),"provisioned_gb":round(raw/(1-headroom),3)}
 def iops(ops_sec,io_per_op,limit,target=.7):
@@ -48,6 +49,7 @@ def loadtest(samples,errors,requests,latency_slo_ms,error_slo=.001):
     check(type(samples) is list and bool(samples) and all(type(v) in (int,float) and math.isfinite(v) and v>=0 for v in samples),"samples")
     check(type(errors) is int and type(requests) is int and 0<=errors<=requests and requests>0,"requests")
     number(latency_slo_ms,"latency",True);number(error_slo,"error_slo");check(error_slo<1,"error_slo")
+    check(len(samples)==requests,"one_latency_per_request")
     sorted_samples=sorted(samples);p99=sorted_samples[math.ceil(.99*len(samples))-1]
     return {"p99_ms":p99,"error_rate":errors/requests,"pass":p99<=latency_slo_ms and errors/requests<=error_slo}
 def gate(cpu_ok,iops_ok,pool_ok,load_ok,budget_ok,approved):
@@ -59,8 +61,8 @@ def demo(overload=False):
     pods=replicas(500 if overload else 120,40,2,8)
     io=iops(3000 if overload else 600,2,5000)
     connections=pool(pods["desired"],12,160,20)
-    lt=loadtest([20,35,60,90],2 if overload else 0,1000,100)
-    r={"mode":"offline","forecast":forecast(100,0.01,30),"cpu_cores":cpu_cores(120,4),"pods":pods,"storage":storage(20,30,1),"iops":io,"connections":connections,"cost":cost([{"team":"data-platform","units":4,"hours":730,"usd_per_unit_hour":.18}]),"loadtest":lt,"gate":gate(not pods["saturated"],io["safe"],connections["safe"],lt["pass"],True,True),"network_calls":0,"production_changes":0}
+    lt=loadtest([20,35,60,90]*250,2 if overload else 0,1000,100)
+    r={"mode":"offline","forecast":forecast(100,0.01,30),"cpu_cores":cpu_cores(500 if overload else 120,4),"pods":pods,"storage":storage(20,30,1),"iops":io,"connections":connections,"cost":cost([{"team":"data-platform","units":4,"hours":730,"usd_per_unit_hour":.18}]),"loadtest":lt,"gate":gate(not pods["saturated"],io["safe"],connections["safe"],lt["pass"],True,True),"network_calls":0,"production_changes":0}
     r["fingerprint"]=hashlib.sha256(json.dumps(r,sort_keys=True).encode()).hexdigest()
     return r
 def main(argv=None):

@@ -2,6 +2,8 @@
 
 [Offline API simulator](api_lab.py) · [Automated unit tests](test_api_lab.py) · [Full SRE/DBRE lab](../112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md)
 
+In `handle` the search dictionary represents URL query parameters. A real request would use `GET /v1/search?q=Example`. Creation returns 201. Updating an existing record or replaying the same request returns 200. The single-client example keeps keys in memory and uses a fixed cache clock. Real deployments need caller-scoped, durable idempotency records and a policy for expiry and concurrent requests. The p99 here uses nearest rank.
+
 ## Run
 
 Python 3.11+ standard library only. No packages, listening sockets, cloud credentials, databases, network calls or production writes.
@@ -69,4 +71,4 @@ Pin reviewed GitHub Action SHAs before enabling. The CI workflow is an example o
 
 **Production extension:** Add a reviewed API framework, OpenAPI schemas, OIDC/JWT verification, tenant isolation, real drivers, TLS, migrations, transactional outbox, distributed cache invalidation, OTel and integration/load/security tests in an approved staging environment.
 
-**Validation:** Tests published; exact committed execution, CI, live integrations and production acceptance pending.
+**Local checks** · 47 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

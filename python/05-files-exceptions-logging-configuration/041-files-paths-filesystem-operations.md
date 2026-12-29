@@ -1,5 +1,47 @@
 # Chapter 041 — Files, Paths and Filesystem Operations
 
+## Rename a draft on paper
+
+```python
+from pathlib import Path
+path = Path("notes") / "draft.txt"
+print(path.with_suffix(".md").as_posix())
+```
+
+Expected output is `notes/draft.md`.
+
+The new path is a value. Check that the original path still ends in .txt.
+
+## Write and read a small file
+
+A path describes a location. Writing creates the file. Use a temporary folder so you can repeat this experiment without replacing your own notes.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as folder:
+    path = Path(folder) / "book.txt"
+    path.write_text("Atlas", encoding="utf-8")
+    print(path.read_text(encoding="utf-8"))
+print(path.exists())
+```
+
+Expected output
+
+```text
+Atlas
+False
+```
+
+The folder and file disappear when the block ends. Move the last line inside the block and predict the second result.
+
+[Python reference · pathlib](https://docs.python.org/3.12/library/pathlib.html) · [Loan report project](loan-report/README.md)
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/042-file-formats-csv-json-structured-data-processing.md)
+
+## Optional engineering extension
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+**
 
 ## Outcomes
@@ -24,11 +66,16 @@ Use `Path.resolve()` to normalize a trusted directory, but **do not** assume a r
 Prefer `with` for owned handles, explicit `encoding="utf-8"`, bounded input sizes and validated JSON types. For untrusted JSON, reject non-finite constants using `parse_constant`; Python's default decoder otherwise accepts NaN and Infinity. Validate the report schema after parsing.
 
 ```python
+from pathlib import Path
+
+# Use the small fixture from the lab.
 with Path("fixture.json").open("r", encoding="utf-8") as handle:
     raw = handle.read()
 ```
 
 Do not read unbounded files into memory. The lab caps payloads at **1 MiB** and uses binary reading to enforce the byte limit.
+
+A text stream counts decoded characters, while a binary stream counts bytes. For a 1 MiB file limit, read at most 1,048,577 bytes and reject the extra byte before decoding. The lab applies this rule to both the source fixture and stored reports. A short JSON number such as `1e500` can decode to infinity even with `parse_constant` set. The lab also checks the decoded object with `allow_nan=False`.
 
 ## 3. Permissions and least privilege
 
@@ -98,4 +145,6 @@ Examples: PostgreSQL backup validation reports, Elasticsearch index-maintenance 
 
 [Chapter 041 — Safe Filesystem and Atomic SRE Report Lab](labs/041-safe-filesystem-atomic-sre-report-lab.md) includes complete Python code, CLI, synthetic fixtures, **35 automated unit tests**, failure injection and runbooks. The test suite was executed in a Linux sandbox (35 passed); learners should rerun on their own platform.
 
-**Next: Chapter 042 — File Formats, CSV, JSON and Structured Data Processing.**
+---
+
+[Previous · 040](../04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.md) · [Part 5 directory](../README.md#part-5) · [Next · 042](042-file-formats-csv-json-structured-data-processing.md)

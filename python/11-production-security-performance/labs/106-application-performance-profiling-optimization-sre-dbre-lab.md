@@ -1,5 +1,7 @@
 # Chapter 106 — Python Application Performance Profiling and Optimization SRE/DBRE Lab
 
+[Return to Chapter 106](../106-python-application-performance-profiling-optimization.md) · [Course directory](../../README.md)
+
 [Python source](106/performance_lab.py) · [Automated tests](106/test_performance_lab.py) · [Project guide](106/README.md)
 
 ## Mission
@@ -29,6 +31,8 @@ python performance_lab.py --profile
 ## Lab 2 — CPU and memory
 
 Run `cpu_profile(slow_count,...)` and `cpu_profile(fast_count,...)`; compare call counts and cumulative time. Explain asymptotic complexity, profiler overhead and why small synthetic benchmarks are not production performance evidence. Use `memory_profile` to observe Python traced allocations and discuss RSS, native allocations, cache pressure and Kubernetes OOM events.
+
+If another component is tracing allocations, the memory helper returns `None` for its isolated peak and leaves tracing active. Repeat in a fresh interpreter for a numeric measurement.
 
 ## Lab 3 — Benchmarking and latency percentiles
 
@@ -115,4 +119,4 @@ Correlate application traces with PostgreSQL locks/query plans, Elasticsearch se
 
 **Pass:** ≥90 points, offline tests executed, baseline/optimized correctness preserved, explicit profiler limitations, and production change plan with SLO guardrails and rollback.
 
-**Validation:** Offline test source published; execution of exact committed revision, CI, py-spy and production workload validation pending.
+**Local checks** · 40 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

@@ -1,5 +1,67 @@
 # Chapter 032 — Instance Methods, Class Methods, Static Methods and Object Lifecycle
 
+## Construct from text
+
+```python
+class Ticket:
+    def __init__(self, seat):
+        self.seat = seat
+
+    @classmethod
+    def parse(cls, text):
+        return cls(int(text))
+
+print(Ticket.parse("07").seat)
+```
+
+Expected output is `7`.
+
+The class method calls the receiving class. Try an invalid seat.
+
+## Choose the right kind of method
+
+A new library card needs a name. Sometimes you receive the name directly and sometimes it arrives as a line of text. Keep the rule for valid names in one place.
+
+```python
+class Card:
+    def __init__(self, name):
+        if not self.valid(name):
+            raise ValueError("Name required")
+        self.name = name.strip()
+
+    @staticmethod
+    def valid(name):
+        return isinstance(name, str) and bool(name.strip())
+
+    @classmethod
+    def from_line(cls, line):
+        return cls(line)
+
+    def greeting(self):
+        return f"Welcome, {self.name}"
+
+card = Card.from_line("  Ana  ")
+print(Card.valid(" "))
+print(card.greeting())
+```
+
+```text
+False
+Welcome, Ana
+```
+
+| Method | Python supplies | Use it when |
+|---|---|---|
+| greeting | The card instance as self | You need this object's name |
+| from_line | The receiving class as cls | You want a named way to create an instance |
+| valid | No implicit argument | The helper only needs its input |
+
+Try Card.from_line(" "). Validation still runs because cls(line) calls the constructor. When a class owns an open file, use an explicit lifetime as shown in Chapter 039.
+
+[Python reference](https://docs.python.org/3.12/library/functions.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/033-inheritance-method-overriding-super.md)
+
+## Optional engineering extension
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Objectives
@@ -10,9 +72,9 @@ Distinguish bound instance methods, class methods, and static methods; use alter
 
 | Method | First argument | Primary purpose | Example |
 |---|---|---|---|
-| Instance method | `self` | Work with one object's state | `probe.sample()` |
+| Instance method | `self` | Work with one object's state | `probe.describe()` |
 | Class method | `cls` | Alternate constructors and polymorphic factories | `Probe.from_mapping(data)` |
-| Static method | None injected | Pure helper logically grouped with class | `Probe.validate_name(name)` |
+| Static method | None injected | Pure helper logically grouped with class | `Probe.is_valid_name(name)` |
 
 ```python
 class Probe:
@@ -31,16 +93,23 @@ class Probe:
         return isinstance(name, str) and bool(name.strip())
 ```
 
-Instance methods are descriptors: accessing `obj.describe` produces a bound method that supplies `self`. Class methods bind `cls` and preserve subclass construction. Static methods do not automatically receive either object.
+A function stored on the class acts as a descriptor. Reading `obj.describe` produces a bound method that supplies `obj` as `self`. A class method receives the class used for lookup. An inherited factory that calls `cls(...)` constructs the subclass if its constructor accepts those arguments. Hard-coding `Probe(...)` would always construct a Probe. A static method receives no automatic first argument and can still have side effects.
 
 ## 2. Factory methods and validation
 
 Factories provide named construction paths such as `from_mapping`, `from_json`, and `for_staging`. Validate inputs before opening a resource; fail with safe error messages that never echo credentials. A class method calling `cls(...)` respects subclasses better than hard-coding the base class.
 
 ```python
-@classmethod
-def for_staging(cls, service):
-    return cls(service=service, environment="staging")
+class ProbeConfig:
+    def __init__(self, service, environment):
+        self.service = service
+        self.environment = environment
+
+    @classmethod
+    def for_staging(cls, service):
+        return cls(service=service, environment="staging")
+
+assert ProbeConfig.for_staging("api").environment == "staging"
 ```
 
 Factories are not dependency injection by themselves: pass a transport, clock, or data source explicitly when external interactions are introduced.
@@ -59,12 +128,16 @@ Do **not** depend on `__del__` for timely cleanup. Reference cycles, interpreter
 ## 4. Context managers
 
 ```python
+from io import StringIO
+
+resource = StringIO("example")
 with resource as handle:
-    handle.read()
+    assert handle.read() == "example"
+assert resource.closed
 # __exit__ runs even if body raises
 ```
 
-`__enter__` returns the managed object; `__exit__` performs cleanup. Returning `False` (or `None`) does not suppress exceptions. Cleanup should be idempotent, including repeated `close()`. If resource acquisition fails before entering the context, the factory/acquisition method must clean up partial state.
+`__enter__` supplies the value bound by `as`, which can differ from the manager itself. After a successful entry, `__exit__` performs cleanup. Returning `False` (or `None`) does not suppress exceptions. Cleanup should be idempotent, including repeated `close()`. If resource acquisition fails before entering the context, the factory/acquisition method must clean up partial state.
 
 ## 5. SRE/DBRE architecture
 
@@ -77,7 +150,7 @@ ProbeConfig.from_mapping()  [classmethod]
       v
 ProbeSession(config, source) [instance state]
       |
-      +-- validate_service() [staticmethod]
+      +-- ProbeConfig.valid_service() [staticmethod]
       +-- sample()           [instance method]
       +-- __enter__/__exit__ [lifecycle]
       |
@@ -124,6 +197,8 @@ The lab's source is an in-memory sequence; it never contacts PostgreSQL, Elastic
 
 ## 9. Hands-on lab
 
-[Chapter 032 — SRE/DBRE Probe Factories and Lifecycle Lab](labs/032-sre-dbre-probe-factories-lifecycle-lab.md) includes a complete offline package, sample data, 32 automated unit tests, exception-injection exercises, troubleshooting and acceptance.
+[Chapter 032 — SRE/DBRE Probe Factories and Lifecycle Lab](labs/032-sre-dbre-probe-factories-lifecycle-lab.md) includes offline Python scripts, sample data, 32 automated unit tests, exception-injection exercises, troubleshooting and acceptance.
 
-**Next: Chapter 033 — Inheritance, Method Overriding and super().**
+---
+
+[Previous · 031](031-python-classes-objects-encapsulation.md) · [Part 4 directory](../README.md#part-4) · [Next · 033](033-inheritance-method-overriding-super.md)

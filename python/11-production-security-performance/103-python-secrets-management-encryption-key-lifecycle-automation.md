@@ -1,5 +1,41 @@
 # Chapter 103 — Python Secrets Management, Encryption and Key Lifecycle Automation
 
+## Local exercise
+
+Use a placeholder token in a fake settings object. Verify that neither normal output nor an error message reveals the placeholder.
+
+## Keep a placeholder out of messages
+
+```python
+from dataclasses import dataclass, field
+
+@dataclass
+class Settings:
+    token: str = field(repr=False)
+
+settings = Settings("DEMO_ONLY")
+try:
+    raise ValueError("Settings unavailable")
+except ValueError as error:
+    message = str(error)
+assert settings.token not in repr(settings) + message
+print(settings, message)
+```
+
+Expected output
+
+```text
+Settings() Settings unavailable
+```
+
+The generated representation omits the field. The attribute is still accessible and a dictionary conversion could expose it. Use only the fake value here and log a small set of approved fields.
+
+[Python reference · dataclasses](https://docs.python.org/3.12/library/dataclasses.html)
+
+[Course directory](../README.md) · [Extended lab](labs/103-secrets-encryption-key-lifecycle-sre-dbre-lab.md) · [Next example](104-python-security-auditing-compliance-automation-policy-as-code.md)
+
+## Optional engineering extension
+
 **Part 11 — Production Security and Performance | Chapter 103/120 | Python 3.11+**
 
 [Complete hands-on lab](labs/103-secrets-encryption-key-lifecycle-sre-dbre-lab.md) · [Executable offline project](labs/103/README.md)
@@ -56,6 +92,8 @@ KMS-managed key-encryption key (KEK)
 
 Decrypt only within an authorized service boundary; use KMS to unwrap the DEK, then authenticated-decrypt the data. Avoid plaintext DEK logging, caching beyond necessity or storing it alongside ciphertext without wrapping. Distinguish **KEK rotation**, **DEK rewrapping**, and **data re-encryption**; changing the KEK version does not necessarily re-encrypt existing data. Design key revocation carefully to avoid irreversible data loss.
 
+Associated data is authenticated but remains visible. Use only nonsecret metadata there. Keep the nonce, authentication tag or combined ciphertext, algorithm and key reference needed by the supported decrypt operation. Before retiring a key version, verify restore access for older backups as well as current data.
+
 ## 4. AWS KMS and Secrets Manager
 
 Use IAM roles/STS and least-privilege resource/key policies. AWS KMS supports key policies, grants, encryption context, rotation configurations and CloudTrail audit. Secrets Manager supports version staging and managed rotation patterns, including Lambda workflows. Distinguish `DescribeSecret` metadata from `GetSecretValue` payload retrieval. Encryption context is authenticated associated metadata, not a secret.
@@ -73,6 +111,8 @@ Use Workload Identity Federation or GKE Workload Identity and least-privilege IA
 ## 7. Kubernetes Secrets and encryption
 
 Kubernetes Secret `data` is base64-encoded, **not inherently encrypted**. Enable encryption at rest for API-server-managed resources, control etcd and backup access, restrict RBAC and avoid unnecessarily mounting tokens/secrets. External Secrets Operator, Secrets Store CSI Driver and workload identity can reduce static secret distribution, but each adds reconciliation, refresh and failure-mode considerations. Secret volume updates and environment-variable updates have different refresh behavior; application reload may be required.
+
+A key version change and a database password change have different consumers. Google Cloud KMS rotation selects a new primary for future symmetric encryption. Google Secret Manager rotation schedules send notifications to a separate workflow. For Kubernetes, verify the API server storage configuration and migration of existing records. Enabling a provider alone leaves older records unchanged.
 
 ## 8. Credential and key lifecycle
 
@@ -115,4 +155,6 @@ The [full lab](labs/103-secrets-encryption-key-lifecycle-sre-dbre-lab.md) and [o
 
 **Critical distinction:** This lab **does not implement cryptographic encryption/decryption, live KMS/Secrets Manager calls, secret payload access or real key rotation**. Its purpose is to safely practice lifecycle governance and incident decisions. Runtime test execution, CI, live integration and security acceptance remain pending.
 
-**Next proposed:** Chapter 104 — Python Security Auditing, Compliance Automation and Policy-as-Code.
+---
+
+[Previous · 102](102-python-identity-authentication-authorization-production-systems.md) · [Part 11 directory](../README.md#part-11) · [Next · 104](104-python-security-auditing-compliance-automation-policy-as-code.md)

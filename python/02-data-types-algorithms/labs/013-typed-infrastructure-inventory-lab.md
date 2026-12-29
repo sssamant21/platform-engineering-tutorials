@@ -1,5 +1,9 @@
 # Chapter 013 — Hands-on Lab: Typed SRE Infrastructure Inventory
 
+[Chapter 013](../013-tuples-namedtuples-dataclasses-structured-records.md) · [Course directory](../../README.md)
+
+Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.
+
 ## Scenario
 Convert local JSON inventory records into validated frozen dataclasses, detect duplicate composite identifiers, and generate deterministic aggregate reports. This is a read-only educational lab.
 
@@ -94,7 +98,7 @@ def main() -> int:
         with args.input.open(encoding="utf-8") as source:
             records = json.load(source)
         report = summarize(records)
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0

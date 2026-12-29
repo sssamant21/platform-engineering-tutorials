@@ -1,5 +1,56 @@
 # Chapter 044 — Python Logging, Structured Logs and Operational Observability
 
+## Capture a log
+
+```python
+import io, logging
+buffer = io.StringIO()
+logger = logging.Logger("books")
+logger.addHandler(logging.StreamHandler(buffer))
+logger.warning("Missing page %d", 3)
+print(buffer.getvalue().strip())
+```
+
+Expected output is `Missing page 3`.
+
+Logging can target a stream. Change the minimum level to ERROR.
+
+## Keep progress messages out of the report
+
+Someone may want to load the report as JSON. Use a separate stream for progress. Here a text buffer stands in for that stream so we can inspect it.
+
+```python
+import io
+import logging
+
+progress = io.StringIO()
+logger = logging.getLogger("loan_demo")
+logger.setLevel(logging.INFO)
+logger.propagate = False
+handler = logging.StreamHandler(progress)
+logger.addHandler(handler)
+try:
+    logger.debug("Opening file")
+    logger.info("Read %d loans", 3)
+finally:
+    logger.removeHandler(handler)
+print(progress.getvalue().strip())
+```
+
+Expected output
+
+```text
+Read 3 loans
+```
+
+Change INFO to DEBUG to see both messages. The project sends progress to standard error and the report to standard output.
+
+[Python reference · logging](https://docs.python.org/3.12/library/logging.html) · [Loan report project](loan-report/README.md)
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/045-python-configuration-management-environment-variables.md)
+
+## Optional engineering extension
+
 **Part 05 | Python 3.10+ | SRE/DBRE | 4–6 hours**
 
 ## Objectives
@@ -26,10 +77,10 @@ logger.warning("synthetic replication lag threshold exceeded")
 A stable allowlisted schema is easier to query than free-form messages. This chapter emits timestamp, level, logger, event, service, status, correlation_id and message. A JSON formatter ensures each event is one parseable line. Reject unknown event types and services instead of accepting arbitrary untrusted `extra` fields.
 
 ```json
-{"timestamp":"2026-10-17T12:00:00","level":"WARNING","logger":"sre_ch044","event":"probe_result","service":"postgresql","status":"warning","correlation_id":"incident_001","message":"synthetic lag exceeded threshold"}
+{"timestamp":"2026-10-17T12:00:00Z","level":"WARNING","logger":"sre_ch044","event":"probe_result","service":"postgresql","status":"warning","correlation_id":"incident_001","message":"synthetic lag exceeded threshold"}
 ```
 
-The example timestamp is illustrative. The lab uses the host's local timezone; production should emit explicit UTC timestamps with timezone offsets.
+The timestamp is illustrative. The formatter uses `time.gmtime` before writing the UTC marker `Z`. Adding `Z` to a local clock reading would mislabel the time.
 
 ## 3. Correlation IDs and context propagation
 Use `contextvars.ContextVar` to carry request identity across asynchronous task contexts. Validate IDs (length and characters) and always reset the token in `finally`. Do not use PHI, credentials or user secrets as correlation IDs. Trace IDs and span IDs remain separate distributed tracing concepts.
@@ -38,7 +89,7 @@ Use `contextvars.ContextVar` to carry request identity across asynchronous task 
 Prefer **never logging sensitive values**. The lab demonstrates basic redaction for assignments such as `password=...`, `token:...`, `secret=...` and `api_key=...`. Regex-based redaction is incomplete for encoded, nested or unusual secrets; it is not a production guarantee. Avoid raw SQL parameters, connection URLs, patient records, bearer tokens and unreviewed exception strings.
 
 ## 5. Rotation and retention
-`RotatingFileHandler(maxBytes=..., backupCount=...)` bounds individual file size and number of backups. It is not multiprocess-safe when multiple processes rotate the same file. Prefer stdout with centralized collection in containers. Enforce least-privilege filesystem permissions, disk alerts and retention policies.
+`RotatingFileHandler` uses `maxBytes` as a rollover threshold. A single large record can exceed it. Use positive `maxBytes` and `backupCount` values for size-based rotation. The lab keeps up to two backups plus the active file by default. It is not multiprocess-safe when multiple processes rotate the same file. Prefer stdout with centralized collection in containers. Enforce least-privilege filesystem permissions, disk alerts and retention policies.
 
 ## 6. Logs, metrics and traces
 Logs explain events; metrics quantify behavior and SLOs; traces connect operations across components. Use correlation IDs to link signals, but do not replace metrics and tracing with logs alone.
@@ -79,4 +130,6 @@ The executable lab is offline and never connects to these systems.
 ## 10. Lab and assessment
 [Chapter 044 — Structured Logging and Correlation SRE/DBRE Lab](labs/044-structured-logging-correlation-sre-dbre-lab.md) contains complete executable modules, 40 unit tests, synthetic scenarios, failure injection, troubleshooting and acceptance checklist. **All 40 tests passed in the authoring Linux sandbox.**
 
-**Next:** Chapter 045 — Python Configuration Management and Environment Variables.
+---
+
+[Previous · 043](043-python-exceptions-custom-errors-resilient-failure-handling.md) · [Part 5 directory](../README.md#part-5) · [Next · 045](045-python-configuration-management-environment-variables.md)

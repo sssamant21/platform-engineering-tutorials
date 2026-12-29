@@ -1,5 +1,59 @@
 # Chapter 033 — Inheritance, Method Overriding and `super()`
 
+## Extend a message
+
+```python
+class Card:
+    def text(self):
+        return "Welcome"
+
+class PartyCard(Card):
+    def text(self):
+        return super().text() + "!"
+
+print(PartyCard().text())
+```
+
+Expected output is `Welcome!`.
+
+super() delegates to the next implementation. Change the base message.
+
+## Extend a loan with inheritance
+
+A standard loan lasts fourteen days. A member with an extension gets seven more. The subclass overrides one method and reuses the date calculation.
+
+```python
+from datetime import date, timedelta
+
+class StandardLoan:
+    def days(self):
+        return 14
+
+    def due_date(self, start):
+        return start + timedelta(days=self.days())
+
+class ExtendedLoan(StandardLoan):
+    def days(self):
+        return super().days() + 7
+
+start = date(2026, 5, 1)
+print(StandardLoan().due_date(start))
+print(ExtendedLoan().due_date(start))
+```
+
+```text
+2026-05-15
+2026-05-22
+```
+
+Both objects use the inherited due_date method. Inside it, self.days() selects the implementation on the current object. In ExtendedLoan, super() continues method lookup after ExtendedLoan in the method resolution order. In this example that finds StandardLoan.
+
+Try changing fourteen to ten in StandardLoan. Both dates move. Would you want that coupling for a fixed three-day loan?
+
+[Python reference](https://docs.python.org/3.12/library/functions.html#super) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/034-polymorphism-duck-typing-protocol-based-design.md)
+
+## Optional engineering extension
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Objectives
@@ -38,6 +92,8 @@ class PostgreSQLCheck(BaseCheck):
 
 The subclass inherits the base constructor unless it overrides it. `super()` delegates to the next implementation in the class's MRO; it is **not always equivalent to calling the direct parent by name**.
 
+If a subclass defines its own `__init__`, Python does not automatically call the base initializer. In a cooperative hierarchy, each participating initializer passes the remaining arguments to `super()`. By the time the chain reaches `object.__init__`, there should be no extra arguments.
+
 ## 3. Method overriding and contracts
 
 An override replaces inherited behavior for instances of the subclass. Preserve input and output contracts, exception behavior, safety guarantees and the base class's documented invariants. Do not make a subclass require unexpected credentials, perform mutations, or change JSON field types.
@@ -57,7 +113,7 @@ class BaseCheck(ABC):
         raise NotImplementedError
 ```
 
-Instantiating an abstract class before implementing required methods raises `TypeError`. An ABC enforces interface presence, not correctness or authorization. Tests must validate behavioral contracts.
+Instantiating an abstract class before implementing required methods raises `TypeError`. Python tracks unresolved abstract names. Replacing an abstract method with a noncallable value can make the class instantiable even though calling the method then fails. Check the signature with a type checker and exercise each override with contract tests. Tests must validate behavioral contracts.
 
 ## 5. `super()` and method resolution order
 
@@ -138,4 +194,6 @@ These thresholds are **illustrative**, not universal production SLOs. Actual val
 
 [Chapter 033 — Inheritance and Health Adapter Lab](labs/033-inheritance-sre-dbre-health-adapters-lab.md) includes complete code, executable synthetic fixtures, 32 unit tests, failure injection, operational runbooks and acceptance criteria.
 
-**Next: Chapter 034 — Polymorphism, Duck Typing and Protocol-Based Design.**
+---
+
+[Previous · 032](032-instance-class-static-methods-object-lifecycle.md) · [Part 4 directory](../README.md#part-4) · [Next · 034](034-polymorphism-duck-typing-protocol-based-design.md)

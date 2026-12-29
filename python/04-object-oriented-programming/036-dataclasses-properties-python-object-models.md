@@ -1,5 +1,64 @@
 # Chapter 036 — Dataclasses, Properties and Python Object Models
 
+## Compute a property
+
+```python
+from dataclasses import dataclass
+
+@dataclass
+class Square:
+    side: int
+
+    @property
+    def area(self):
+        return self.side ** 2
+
+print(Square(5).area)
+```
+
+Expected output is `25`.
+
+The property derives area on access. Change side after construction.
+
+## Store facts and calculate a property
+
+A dataclass generates routine methods such as an initializer. Keep pages and pages_read as stored facts. Calculate the remainder when someone asks for it.
+
+```python
+from dataclasses import dataclass, replace
+
+@dataclass(frozen=True)
+class Progress:
+    pages: int
+    pages_read: int = 0
+
+    def __post_init__(self):
+        if type(self.pages) is not int or type(self.pages_read) is not int:
+            raise TypeError("Use integer page counts")
+        if not 0 <= self.pages_read <= self.pages:
+            raise ValueError("Invalid page count")
+
+    @property
+    def remaining(self):
+        return self.pages - self.pages_read
+
+before = Progress(80, 15)
+after = replace(before, pages_read=20)
+print(before.remaining, after.remaining)
+```
+
+```text
+65 60
+```
+
+Read remaining like an attribute, without parentheses. replace constructs another instance and runs initialization checks again. Try pages_read=81 and explain why the original is unchanged.
+
+Freezing prevents ordinary attribute assignment. A list stored inside a frozen object could still change. These fields contain integers, so that issue does not arise here.
+
+[Python reference](https://docs.python.org/3.12/library/dataclasses.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/037-magic-methods-dunder-protocols-operator-overloading.md)
+
+## Optional engineering extension
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Learning outcomes
@@ -41,7 +100,6 @@ Avoid `observations=[]` or other shared mutable defaults. `default_factory` crea
 
 ```python
 from dataclasses import dataclass
-import math
 
 @dataclass(frozen=True, slots=True)
 class Thresholds:
@@ -50,7 +108,7 @@ class Thresholds:
 
     def __post_init__(self):
         for value in (self.warning, self.critical):
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value < float("inf"):
                 raise ValueError("invalid threshold")
         if not 0 < self.warning < self.critical:
             raise ValueError("thresholds must be ordered")
@@ -58,11 +116,15 @@ class Thresholds:
 
 With frozen dataclasses, use `object.__setattr__` only when essential for normalized derived fields during `__post_init__`; do not use it to bypass invariants later.
 
+The generated initializer calls `__post_init__`. If you write your own initializer, call the validation yourself. `dataclasses.replace(before, pages_read=20)` constructs a new instance through its initializer, so the example checks the range again. Try `pages_read=81` for an 80-page book and expect `ValueError`. A `default_factory=list` gives each instance a fresh list.
+
 ## 4. Shallow versus deep immutability
 
 A frozen dataclass prevents ordinary attribute reassignment, but does not recursively freeze nested lists and dictionaries.
 
 ```python
+from dataclasses import dataclass
+
 @dataclass(frozen=True)
 class UnsafeSnapshot:
     labels: dict[str, str]  # mutable even though outer instance is frozen
@@ -75,10 +137,18 @@ Use tuples of immutable pairs or defensive copies. Avoid claiming that `frozen=T
 `@property` exposes computed information through an attribute-like interface. Prefer computed properties when derivation is cheap and deterministic.
 
 ```python
+from dataclasses import dataclass
+
 @dataclass(frozen=True)
 class ErrorStats:
     errors: int
     requests: int
+
+    def __post_init__(self):
+        if type(self.requests) is not int or type(self.errors) is not int:
+            raise TypeError("expected integer counts")
+        if self.requests <= 0 or not 0 <= self.errors <= self.requests:
+            raise ValueError("invalid counts")
 
     @property
     def error_rate(self):
@@ -112,7 +182,7 @@ The lab uses immutable value objects for configuration and measurements and a mu
 
 ## 7. Object representation, equality and serialization
 
-`repr` is useful for debugging but must be sanitized. `dataclasses.asdict` recursively copies dataclass fields, which can unintentionally include credentials or large payloads. Prefer an explicit `to_public_dict()` method with an allowlist and a schema version. Equality of dataclasses compares fields by value; do not confuse equality with identity (`is`).
+`repr` is useful for debugging but must be sanitized. `dataclasses.asdict` recursively copies dataclass fields, which can unintentionally include credentials or large payloads. Prefer an explicit `to_public_dict()` method with an allowlist and a schema version. Generated equality compares the fields marked `compare=True` in declaration order and requires identical concrete types. Two different instances can compare equal. Use `is` to check identity.
 
 ## 8. SRE/DBRE use cases
 
@@ -153,4 +223,6 @@ Units, timestamps, freshness, ownership and environment must be explicit in real
 
 [Chapter 036 — Immutable SRE/DBRE Telemetry Object Models Lab](labs/036-immutable-sre-dbre-telemetry-object-models-lab.md) contains full source code, CLI, synthetic fixture, **32 automated tests**, failure injection and operational runbooks.
 
-**Next: Chapter 037 — Magic Methods, Dunder Protocols and Operator Overloading.**
+---
+
+[Previous · 035](035-abstract-base-classes-interfaces-composition-patterns.md) · [Part 4 directory](../README.md#part-4) · [Next · 037](037-magic-methods-dunder-protocols-operator-overloading.md)

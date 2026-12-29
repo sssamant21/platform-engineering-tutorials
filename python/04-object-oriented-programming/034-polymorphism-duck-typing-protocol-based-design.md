@@ -1,5 +1,56 @@
 # Chapter 034 — Polymorphism, Duck Typing and Protocol-Based Design
 
+## Use a shared behavior
+
+```python
+def size(value):
+    return len(value)
+
+print(size("cat"), size([1, 2]))
+```
+
+Expected output is `3 2`.
+
+Both objects support len. Try an integer and explain the exception.
+
+## Send the same request to different objects
+
+Polymorphism lets the same function work with different objects. Here the caller asks for a label. Each object decides how to produce it.
+
+```python
+from typing import Protocol
+
+class Label(Protocol):
+    def text(self) -> str: ...
+
+class Shelf:
+    def text(self) -> str:
+        return "Shelf A"
+
+class Desk:
+    def text(self) -> str:
+        return "Returns desk"
+
+def display(label: Label):
+    print(label.text())
+
+for place in (Shelf(), Desk()):
+    display(place)
+```
+
+```text
+Shelf A
+Returns desk
+```
+
+Neither class inherits from Label. They both provide the required method. Calling the method directly relies on duck typing. The protocol documents the required shape for readers and static type checkers. Python does not automatically check the annotation at the call.
+
+Add a ReadingRoom class that returns "Quiet area". You can use it without changing display.
+
+[Python reference](https://docs.python.org/3.12/library/typing.html#typing.Protocol) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/035-abstract-base-classes-interfaces-composition-patterns.md)
+
+## Optional engineering extension
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Learning outcomes
@@ -39,11 +90,18 @@ def collect(reader: MetricReader) -> float:
 
 Static type checkers can verify structural conformance without explicit subclassing. Python does **not** enforce Protocol annotations at runtime. `@runtime_checkable` supports limited presence-based `isinstance` checks but does **not** validate method signatures, return types, exception safety, read-only permissions, or semantic behavior. Explicit input validation and contract tests remain essential.
 
+For example, a reader with `read_metric(self, path)` can pass a runtime presence check for a method named `read_metric`, yet `reader.read_metric()` raises `TypeError`. On Python 3.12 runtime protocol checks use static attribute lookup and freeze the set of required members when the protocol class is created. Use `@runtime_checkable` before trying `isinstance` with a protocol.
+
 ## 3. Dependency injection
 
 Instead of constructing a database client inside a reporter, inject a reader:
 
 ```python
+from typing import Protocol
+
+class MetricReader(Protocol):
+    def read_metric(self) -> float: ...
+
 class Reporter:
     def __init__(self, reader: MetricReader):
         self._reader = reader
@@ -134,4 +192,6 @@ These are future integration patterns; the executable lab intentionally uses syn
 
 [Chapter 034 — Protocol-Based SRE/DBRE Adapter Lab](labs/034-protocol-based-sre-dbre-adapters-lab.md) includes full runnable source, a synthetic fixture, 32 unit tests, failure injection, runbooks and acceptance checklist.
 
-**Next: Chapter 035 — Abstract Base Classes, Interfaces and Composition Patterns.**
+---
+
+[Previous · 033](033-inheritance-method-overriding-super.md) · [Part 4 directory](../README.md#part-4) · [Next · 035](035-abstract-base-classes-interfaces-composition-patterns.md)

@@ -1,5 +1,9 @@
 # Chapter 027 — Hands-on Lab: SRE Artifact Provenance and Packaging
 
+[Chapter 027](../027-python-packaging-publishing-artifact-supply-chain-security.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.
+
 **Python 3.10+ | Standard-library runtime | Local build, no publishing**
 
 ## Goal
@@ -17,6 +21,8 @@ sre-artifact-audit/
   tests/test_policy.py
   tests/test_artifacts.py
 ```
+
+Create a short `README.md` in the project root describing this local exercise before building the source distribution.
 
 ## 2. `pyproject.toml`
 ```toml
@@ -38,7 +44,7 @@ where = ["src"]
 ## 3. `src/sre_artifact_audit/policy.py`
 ```python
 """Pure read-only SRE health policy."""
-import math
+import sys
 
 
 def classify_latency(value, *, warning_ms=200, critical_ms=500):
@@ -46,7 +52,7 @@ def classify_latency(value, *, warning_ms=200, critical_ms=500):
                             ("critical_ms", critical_ms)):
         if isinstance(candidate, bool) or not isinstance(candidate, (int, float)):
             raise TypeError(f"{name} must be numeric")
-        if not math.isfinite(candidate):
+        if not -sys.float_info.max <= candidate <= sys.float_info.max:
             raise ValueError(f"{name} must be finite")
     if value < 0 or not 0 < warning_ms < critical_ms:
         raise ValueError("invalid latency or thresholds")
@@ -92,6 +98,7 @@ import json
 from pathlib import Path, PurePosixPath
 import tarfile
 import zipfile
+import stat
 
 
 def digest_file(path: Path) -> str:
@@ -106,13 +113,16 @@ def safe_member(name: str) -> bool:
     """Reject absolute paths, traversal and Windows-style separators."""
     if not name or "\\" in name or name.startswith("/"):
         return False
-    path = PurePosixPath(name)
-    return not any(part in ("..", "") for part in path.parts)
+    return ":" not in name and all(
+        part not in (".", "..", "") for part in name.removesuffix("/").split("/")
+    )
 
 
 def inspect_archive(path: Path) -> list[str]:
     if path.suffix == ".whl":
         with zipfile.ZipFile(path) as archive:
+            if any(stat.S_ISLNK(item.external_attr >> 16) for item in archive.infolist()):
+                raise ValueError("wheel contains a symbolic link")
             names = archive.namelist()
             if len(names) != len(set(names)):
                 raise ValueError("duplicate wheel members")
@@ -120,6 +130,8 @@ def inspect_archive(path: Path) -> list[str]:
                 raise ValueError("unsafe wheel path")
             if not any(name.endswith(".dist-info/METADATA") for name in names):
                 raise ValueError("wheel missing METADATA")
+            if not any(name.endswith(".dist-info/WHEEL") for name in names):
+                raise ValueError("wheel missing WHEEL")
             if not any(name.endswith(".dist-info/RECORD") for name in names):
                 raise ValueError("wheel missing RECORD")
             return sorted(names)
@@ -142,6 +154,8 @@ def create_manifest(paths: list[Path]) -> dict:
         raise ValueError("no artifacts")
     artifacts = []
     for path in sorted(paths, key=lambda p: p.name):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("expected a regular artifact")
         members = inspect_archive(path)
         artifacts.append({
             "filename": path.name,
@@ -153,25 +167,39 @@ def create_manifest(paths: list[Path]) -> dict:
 
 
 def verify_manifest(manifest: dict, directory: Path) -> bool:
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+    if not isinstance(manifest, dict) or set(manifest) != {"schema_version", "artifacts"}:
+        raise ValueError("invalid manifest fields")
+    version = manifest["schema_version"]
+    if type(version) is not int or version != 1:
         raise ValueError("invalid manifest schema")
     entries = manifest.get("artifacts")
     if not isinstance(entries, list) or not entries:
         raise ValueError("manifest has no artifacts")
+    expected_names = set()
     for entry in entries:
         if not isinstance(entry, dict) or set(entry) != {"filename", "sha256", "size_bytes", "member_count"}:
             raise ValueError("invalid artifact entry")
+        for field in ("size_bytes", "member_count"):
+            if type(entry[field]) is not int or entry[field] < 0:
+                raise ValueError("invalid artifact count or size")
         name = entry["filename"]
         if not isinstance(name, str) or not name or Path(name).name != name or "\\" in name:
             raise ValueError("invalid artifact filename")
+        if name in expected_names:
+            raise ValueError("duplicate manifest entry")
+        expected_names.add(name)
         path = directory / name
+        if path.is_symlink():
+            return False
         if not path.is_file() or digest_file(path) != entry["sha256"]:
             return False
         if path.stat().st_size != entry["size_bytes"]:
             return False
         if len(inspect_archive(path)) != entry["member_count"]:
             return False
-    return True
+    actual_names = {p.name for p in directory.iterdir()
+                    if p.name.endswith((".whl", ".tar.gz"))}
+    return expected_names == actual_names
 
 
 def main():
@@ -255,10 +283,19 @@ def wheel(path):
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("sre_artifact_audit/__init__.py", "")
         archive.writestr("sre_artifact_audit_lab-0.1.0.dist-info/METADATA", "Name: sre-artifact-audit-lab\nVersion: 0.1.0\n")
+        archive.writestr("sre_artifact_audit_lab-0.1.0.dist-info/WHEEL", "Wheel-Version: 1.0")
         archive.writestr("sre_artifact_audit_lab-0.1.0.dist-info/RECORD", "")
 
 
 class ArtifactTests(unittest.TestCase):
+    def test_unlisted_artifact(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.whl"
+            wheel(path)
+            manifest = create_manifest([path])
+            wheel(Path(folder) / "extra.whl")
+            self.assertFalse(verify_manifest(manifest, Path(folder)))
+
     def test_safe_member(self): self.assertTrue(safe_member("package/module.py"))
     def test_traversal(self): self.assertFalse(safe_member("../secret"))
     def test_absolute(self): self.assertFalse(safe_member("/etc/passwd"))
@@ -268,13 +305,21 @@ class ArtifactTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "test.whl"
             wheel(path)
-            self.assertEqual(len(inspect_archive(path)), 3)
+            self.assertEqual(len(inspect_archive(path)), 4)
     def test_manifest(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "test.whl"
             wheel(path)
             manifest = create_manifest([path])
             self.assertTrue(verify_manifest(manifest, Path(folder)))
+            for version in (True, 1.0, "1"):
+                with self.subTest(version=version), self.assertRaises(ValueError):
+                    verify_manifest(dict(manifest, schema_version=version), Path(folder))
+            for field in ("size_bytes", "member_count"):
+                entry = manifest["artifacts"][0].copy()
+                entry[field] = float(entry[field])
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    verify_manifest(dict(manifest, artifacts=[entry]), Path(folder))
     def test_modified_artifact(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "test.whl"
@@ -329,7 +374,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe scripts/audit_artifacts.py --dist dist --manifest artifact-manifest.json --verify
 ```
 
-Build dependencies may require access to an approved index or a preprovisioned wheelhouse. **No registry upload is performed.** Expected: wheel and sdist in `dist/`, a local manifest, `VERIFIED` output and **24 unit tests**.
+Build dependencies may require access to an approved index or a preprovisioned wheelhouse. **No registry upload is performed.** Expected: wheel and sdist in `dist/`, a local manifest, `VERIFIED` output and **25 unit tests**.
 
 ## 10. Offline wheel smoke test
 Create a fresh virtual environment and install the exact wheel you verified, without contacting any index.
@@ -357,16 +402,16 @@ Expected: `{"latency_ms": 300.0, "status": "warning"}`.
 2. Delete the wheel: verification must fail.
 3. Add a `../secret` member to a synthetic wheel: path inspection must reject it.
 4. Set invalid latency: CLI exits nonzero.
-5. Change project version without rebuilding: metadata/version audit should identify mismatch; regenerate release artifacts and manifest.
+5. Change the project version without rebuilding. The local manifest still matches the old bytes. Compare the project version with wheel METADATA separately. This tool checks structure and recorded bytes only.
 6. Attempt offline install with missing wheel: fail rather than reaching an index.
 
 ## 12. Operational runbook
 If verification fails, stop release promotion, preserve the artifact and manifest, identify the source commit/build runner, compare trusted digests, inspect build logs and dependencies, and rebuild in an approved environment. Do not regenerate the expected manifest from a suspect artifact merely to make verification pass.
 
 ## 13. Acceptance
-- [ ] 24 unit tests pass locally.
+- [ ] 25 unit tests pass locally.
 - [ ] Wheel and sdist both built.
-- [ ] Artifact manifest created and independently verified.
+- [ ] Local manifest verified. For release use, separately authenticate the expected manifest.
 - [ ] Offline fresh-venv wheel smoke test passes.
 - [ ] No package published to any registry.
 - [ ] Artifact provenance limitations documented.

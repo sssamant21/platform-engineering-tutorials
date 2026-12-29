@@ -74,7 +74,7 @@ class IncidentTests(unittest.TestCase):
     def test_expired_approval(self):
         with self.assertRaises(PolicyError):
             execute(self.plan,self.root,apply=True,approval_digest=self.plan.digest(),
-                    approver="oncall",approval_expires=999,now=self.now)
+                    approver="oncall",approval_expires=self.now,now=self.now)
     def test_too_long_approval(self):
         with self.assertRaises(PolicyError):
             execute(self.plan,self.root,apply=True,approval_digest=self.plan.digest(),

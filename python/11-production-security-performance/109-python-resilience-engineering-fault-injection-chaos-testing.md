@@ -1,5 +1,46 @@
 # Chapter 109 — Python Resilience Engineering, Fault Injection and Chaos Testing
 
+## Local exercise
+
+Make a fake reader fail twice then succeed. Bound attempts at three and verify that repeated timeouts stop at the limit.
+
+## Stop after three attempts
+
+```python
+from unittest.mock import Mock
+
+def read(fetch):
+    for attempt in range(3):
+        try:
+            return fetch()
+        except TimeoutError:
+            if attempt == 2:
+                raise
+
+reader = Mock(side_effect=[TimeoutError(), TimeoutError(), "Atlas"])
+print(read(reader), reader.call_count)
+unavailable = Mock(side_effect=TimeoutError())
+try:
+    read(unavailable)
+except TimeoutError:
+    print("stopped", unavailable.call_count)
+```
+
+Expected output
+
+```text
+Atlas 3
+stopped 3
+```
+
+The fake reader times out on every call in the second case. Only a temporary timeout is retried. Change the failure to ValueError and it propagates immediately. Use this pattern for safe repeatable reads.
+
+[Python reference · unittest.mock](https://docs.python.org/3.12/library/unittest.mock.html)
+
+[Course directory](../README.md) · [Extended lab](labs/109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.md) · [Next example](110-python-production-security-performance-reliability-capstone.md)
+
+## Optional engineering extension
+
 **Part 11 — Production Security and Performance | Chapter 109/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.md) · [Executable project](labs/109/README.md)
@@ -40,6 +81,8 @@ Budget retries by maximum attempts, end-to-end deadline, downstream capacity and
 ## 3. Timeout design and deadline propagation
 
 Define connection, TLS handshake, read, write, pool-acquisition and total request deadlines. Ensure nested retries fit the overall deadline, including backoff, scheduling and cleanup. Propagate deadlines across HTTP/gRPC and async boundaries. Local cancellation does not guarantee remote transaction rollback; verify remote operation outcomes before retrying a write.
+
+Two retries mean three attempts. At 100 ms for connection and 200 ms for reading per attempt, the planned work takes 900 ms. Add waits of 100 and 200 ms and the total reaches 1,200 ms, exceeding a one-second budget. The simulator takes total backoff separately and assumes zero attempt duration unless supplied to `retry_plan`. Real clients must also budget pool waits, DNS, TLS, writes and cleanup against a monotonic deadline.
 
 ## 4. Circuit breakers
 
@@ -98,6 +141,8 @@ Use `asyncio.wait_for` or modern `asyncio.timeout` with explicit cancellation cl
 
 The [complete SRE/DBRE lab](labs/109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.md) and [offline Python project](labs/109/README.md) implement retry/backoff/jitter policies, breaker state transitions, bulkhead admission, deadline calculations, SLO budgets, simulated chaos approval gates, synthetic incident response and automated tests.
 
-**Validation boundary:** This project is an offline deterministic simulator. It makes no network calls, creates no cloud resources, injects no faults and performs no production mutations. Published tests require execution; CI, live chaos tooling and production readiness validation remain pending.
+**Validation boundary:** This project is an offline deterministic simulator. It makes no network calls, creates no cloud resources, injects no faults and performs no production mutations. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.
 
-**Next proposed:** Chapter 110 — Python Production Security, Performance and Reliability Capstone.
+---
+
+[Previous · 108](108-python-production-observability-tracing-reliability-engineering.md) · [Part 11 directory](../README.md#part-11) · [Next · 110](110-python-production-security-performance-reliability-capstone.md)

@@ -1,5 +1,54 @@
 # Chapter 051 — Advanced Python Type Hints, Protocols and Static Analysis
 
+## Annotate a function
+
+```python
+def initials(names: list[str]) -> list[str]:
+    return [name[0] for name in names if name]
+
+print(initials(["Ada", "", "Bo"]))
+```
+
+Expected output is `['A', 'B']`.
+
+Annotations help tools check calls. Try passing a nonempty integer list and observe when it fails.
+
+## Describe a reader by what it can do
+
+A reading club receives titles from different places. A protocol tells a type checker which method every source must provide.
+
+```python
+from typing import Protocol
+
+class Source(Protocol):
+    def titles(self) -> list[str]: ...
+
+class Shelf:
+    def titles(self) -> list[str]:
+        return ["Atlas", "Poems"]
+
+def count(source: Source) -> int:
+    return len(source.titles())
+
+print(count(Shelf()))
+```
+
+Expected output
+
+```text
+2
+```
+
+Shelf meets the protocol without inheriting from it. Rename its method to `books` and run a type checker. At runtime Python only discovers the missing method when `count` calls it.
+
+[Python reference · typing](https://docs.python.org/3.12/library/typing.html) · [Reading club project](reading-lists/README.md)
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/052-python-iterators-generators-streaming-data-pipelines.md)
+
+## Optional engineering extension
+
+For the examples below, copy `typed_ops.py` from the linked lab into the directory where you run the scripts.
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 5–7 hours**
 
 ## Learning objectives
@@ -23,7 +72,7 @@ Python annotations are normally not enforced by the interpreter. Static analyzer
 |---|---|---|
 | `str`, `int`, `float`, `bool` | Primitive contracts | `timeout: float` |
 | `list[T]`, `dict[K,V]` | Typed collections | `list[str]` |
-| `T | None` | Optional value | `str | None` |
+| `T \| None` | Value may be None | `str \| None` |
 | `Literal` | Restricted string values | `Literal["dev","prod"]` |
 | `TypedDict` | JSON-like record shape | `class Event(TypedDict)` |
 | `Protocol` | Structural interface | `read_events()` |
@@ -31,6 +80,8 @@ Python annotations are normally not enforced by the interpreter. Static analyzer
 | `@dataclass(frozen=True)` | Immutable records | `Event` |
 
 Avoid `Any` when the value's shape can be represented accurately. Prefer `object` for unknown inputs and validate before narrowing. Use `Mapping` for read-only inputs and `Iterable` when iteration is sufficient.
+
+Allowing `None` does not make an argument optional at the call site. With `def find(name: str | None): ...` the caller must still pass a value. Use `name: str | None = None` to allow omission. The union syntax used here requires Python 3.10 or later in ordinary evaluated annotations.
 
 ## 3. TypedDict for external payloads
 
@@ -49,11 +100,14 @@ A `TypedDict` provides static shape information; it does **not** validate a JSON
 
 ```python
 from typing import Iterable, Protocol
+from typed_ops import Event  # Save the lab module beside this script.
 class EventSource(Protocol):
     def read_events(self) -> Iterable["Event"]: ...
 ```
 
 A concrete object with a compatible `read_events` method satisfies the interface without inheritance. This is useful for replacing a production telemetry adapter with an offline fixture. `@runtime_checkable` can check that a method exists but does not deeply verify its annotations or semantics.
+
+In the lab, `cast(Engine, engine)` tells a checker what the preceding membership test has established. It returns the original object without converting or validating it. Similarly, `@runtime_checkable` checks for protocol members without verifying their signatures. Keep the runtime checks for data supplied by a caller.
 
 ## 5. Generics and immutable operational data
 
@@ -70,9 +124,11 @@ class Batch(Generic[T]):
 
 `Batch[Event]` preserves item-type information for static analysis. The frozen dataclass prevents attribute reassignment, but it does not recursively freeze arbitrary nested mutable objects.
 
+A function that accepts `list[object]` could append an integer, so a checker cannot safely accept a `list[str]` there. A reader that needs only indexing and length can accept `Sequence[object]`. Chapters 058 and 060 use this read-only interface for their input batches.
+
 ## 6. Static analysis workflows
 
-For Python 3.10+:
+Run these commands from the lab directory with a virtual environment activated. The lab also shows equivalent commands using the environment’s full interpreter path.
 
 ```bash
 python -m pip install mypy pyright
@@ -144,4 +200,6 @@ These thresholds are illustrative only.
 
 [Chapter 051 — Typed SRE/DBRE Telemetry Analyzer Lab](labs/051-typed-sre-dbre-telemetry-analyzer-lab.md) contains a complete offline project, 40 unit tests, negative cases, static-analysis configuration, incident simulations, troubleshooting and a 100-point rubric.
 
-**Next:** Chapter 052 — Python Iterators, Generators and Streaming Data Pipelines (provisional).
+---
+
+[Previous · 050](../05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.md) · [Part 6 directory](../README.md#part-6) · [Next · 052](052-python-iterators-generators-streaming-data-pipelines.md)

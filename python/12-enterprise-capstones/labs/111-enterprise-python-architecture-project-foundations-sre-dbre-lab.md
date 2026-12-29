@@ -1,5 +1,7 @@
 # Chapter 111 — Enterprise Python Architecture and Project Foundations SRE/DBRE Lab
 
+[Return to Chapter 111](../111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.md) · [Course directory](../../README.md)
+
 [Offline evaluator](111/enterprise_lab.py) · [Automated tests](111/test_enterprise_lab.py) · [Project guide](111/README.md)
 
 ## Scenario
@@ -95,4 +97,4 @@ Design Kubernetes service accounts/workload identity, NetworkPolicies, probes, C
 
 Pass at least 90 points with local tests executed, an architecture review, failure-mode checklist, and approved rollback design.
 
-**Validation:** Offline source and tests published; exact committed runtime execution, CI, live adapters and production acceptance pending.
+**Local checks** · 45 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

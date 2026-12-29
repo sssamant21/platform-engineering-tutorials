@@ -1,5 +1,41 @@
 # Chapter 096 — Python Google Cloud Infrastructure and Operations Automation
 
+## Local exercise
+
+Group photo metadata by album. Use a fake paginated client and verify that an empty page with a next token does not end the scan.
+
+## Keep scanning after an empty page
+
+```python
+from collections import Counter
+
+pages = {1: (["Park"], 2), 2: ([], 3), 3: (["Park", "Lake"], None)}
+counts = Counter()
+page = 1
+seen = set()
+while page is not None:
+    if page in seen:
+        raise ValueError("Repeated page")
+    seen.add(page)
+    albums, page = pages[page]
+    counts.update(albums)
+print(dict(counts))
+```
+
+Expected output
+
+```text
+{'Park': 2, 'Lake': 1}
+```
+
+The second page has no photos but still points to page three. Stopping at an empty list would miss Lake. Add the repeated-token check from Chapter 094 before using changing data.
+
+[Python reference · collections](https://docs.python.org/3.12/library/collections.html)
+
+[Course directory](../README.md) · [Extended lab](labs/096-gcp-infrastructure-operations-sre-dbre-lab.md) · [Next example](097-python-multi-cloud-infrastructure-inventory-governance.md)
+
+## Optional engineering extension
+
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 096/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/096-gcp-infrastructure-operations-sre-dbre-lab.md) · [Executable project](labs/096/README.md)
@@ -35,18 +71,19 @@ Validate `project_id`, quota project, principal and allowed resource scope. Avoi
 Representative packages: `google-cloud-compute`, `google-cloud-container`, `google-cloud-sql-connector` (for database connections, not Cloud SQL Admin inventory), `google-api-python-client` (Cloud SQL Admin API), `google-cloud-monitoring` and `google-auth`.
 
 ```python
-import google.auth
+from google.auth.credentials import AnonymousCredentials
 from google.cloud import compute_v1, container_v1, monitoring_v3
 
-credentials, adc_project = google.auth.default(
-    scopes=["https://www.googleapis.com/auth/cloud-platform"]
-)
+# Offline construction only. These credentials cannot authorize cloud calls.
+credentials = AnonymousCredentials()
 instances = compute_v1.InstancesClient(credentials=credentials)
 clusters = container_v1.ClusterManagerClient(credentials=credentials)
 metrics = monitoring_v3.MetricServiceClient(credentials=credentials)
+for client in (instances, clusters, metrics):
+    client.transport.close()
 ```
 
-The broad OAuth scope does not grant IAM permissions; IAM roles still determine allowed operations. Prefer the least-privilege roles needed for Compute Viewer, Kubernetes Engine Viewer, Cloud SQL Viewer and Monitoring Viewer, scoped to approved projects.
+The optional live adapter uses Application Default Credentials. Its broad OAuth scope does not grant IAM permissions; IAM roles still determine allowed operations. Prefer the least-privilege roles needed for Compute Viewer, Kubernetes Engine Viewer, Cloud SQL Viewer and Monitoring Viewer, scoped to approved projects.
 
 ## 3. Compute Engine inventory
 
@@ -58,6 +95,8 @@ Use `ClusterManagerClient.list_clusters(parent="projects/PROJECT/locations/LOCAT
 
 For SRE incidents, correlate GKE control plane, nodes, HPA/VPA, Pod scheduling, CNI, persistent disks, Cloud Monitoring and app-level SLIs. Do not blindly delete nodes or restart stateful workloads.
 
+Use a zone such as `us-central1-a` for this adapter. A regional cluster in `us-central1` requires its own query. The GKE list response carries a cluster collection and can report missing zones. Stop on missing coverage. Compute instance listing uses a pager. The lab rejects a different ADC default project as a local safeguard. Matching project IDs alone cannot verify the principal or permissions.
+
 ## 5. Cloud SQL for PostgreSQL
 
 Use Cloud SQL Admin API `instances.list(project=...)` to inspect PostgreSQL engine, instance state, region, tier, HA, backups, storage and flags. The Python Cloud SQL Connector manages database connectivity; it does not replace the Admin API for infrastructure inventory. Before failover or maintenance, verify backup/PITR, replicas, RPO/RTO, storage headroom and application reconnect behavior.
@@ -66,13 +105,15 @@ Use Cloud SQL Admin API `instances.list(project=...)` to inspect PostgreSQL engi
 
 Use `MetricServiceClient.list_time_series` for resource metric types such as Compute CPU utilization, Cloud SQL CPU/storage and GKE resource metrics where enabled. Specify project, filter, interval, aggregation and view. Reject stale, empty or mismatched time series; missing data means **unknown**, not healthy. For service reliability, correlate request availability, p95/p99 latency, saturation and error-budget burn with infrastructure metrics.
 
+Check the metric descriptor before applying thresholds. For example, a Compute Engine CPU utilization fraction of 0.85 becomes 85 in the lab’s percent inputs. Convert units once at ingestion and retain both the original unit and sample time.
+
 ## 7. Capacity and FinOps
 
 Assess Compute machine type, disk size/IOPS, GKE node-pool capacity, Cloud SQL storage and HA headroom, quotas and regional availability. Billing Export to BigQuery provides detailed cost analysis; Cloud Billing APIs and budgets have distinct capabilities and access. A synthetic hourly-rate cost proxy is **not** actual billed cost. Include network egress, logging, persistent disks, reservations/commitments, licensing and storage backups.
 
 ## 8. Pagination, retries and idempotency
 
-Google Cloud client iterators may automatically fetch pages. Bound page/item budgets and API deadlines. Retry transient 429/500/502/503/504 with exponential backoff and jitter; respect retry hints. Do not retry 403. For mutations, use request IDs where supported, poll long-running operations and reconcile authoritative state after ambiguous results. The lab intentionally has no write API path.
+Google Cloud client iterators may automatically fetch pages. Bound page/item budgets and API deadlines. For reads or safely replayable operations, retry transient 429/500/502/503/504 with exponential backoff and jitter; respect retry hints. Do not retry 403. For mutations, use request IDs where supported, poll long-running operations and reconcile authoritative state after ambiguous results. The lab intentionally has no write API path.
 
 ## 9. Dry-run, approval and audit
 
@@ -117,4 +158,6 @@ The [complete lab](labs/096-gcp-infrastructure-operations-sre-dbre-lab.md) inclu
 
 **Boundary:** Cloud SQL Admin, Cloud Monitoring and billing live adapters are explained as extension exercises, not implemented. Live GCP write operations are not provided.
 
-**Next proposed:** Chapter 097 — Python Multi-Cloud Infrastructure Inventory and Governance.
+---
+
+[Previous · 095](095-python-azure-infrastructure-cloud-operations-automation.md) · [Part 10 directory](../README.md#part-10) · [Next · 097](097-python-multi-cloud-infrastructure-inventory-governance.md)

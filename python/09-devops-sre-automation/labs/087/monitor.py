@@ -3,6 +3,14 @@ from dataclasses import dataclass,asdict
 from collections import deque
 import argparse,json,math,time
 
+def finite(value):
+    if type(value) not in (int,float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
 @dataclass(frozen=True)
 class Sample:
     cpu:float
@@ -10,9 +18,9 @@ class Sample:
     disk:float
     timestamp:float
     def validate(self):
-        if any(not math.isfinite(v) or not 0<=v<=100 for v in (self.cpu,self.memory,self.disk)):
+        if any(not finite(v) or not 0<=v<=100 for v in (self.cpu,self.memory,self.disk)):
             raise ValueError("invalid percentage")
-        if not math.isfinite(self.timestamp):raise ValueError("invalid timestamp")
+        if not finite(self.timestamp):raise ValueError("invalid timestamp")
 
 class Sampler:
     def __init__(self,psutil):self.psutil=psutil
@@ -29,7 +37,7 @@ class Rule:
     critical:float=90
     clear:float=70
     def validate(self):
-        if not 0<=self.clear<self.warning<self.critical<=100:
+        if not all(map(finite,(self.clear,self.warning,self.critical))) or not 0<=self.clear<self.warning<self.critical<=100:
             raise ValueError("invalid thresholds")
 
 class Alerts:
@@ -37,16 +45,20 @@ class Alerts:
     def __init__(self,rules=None,cooldown=300):
         self.rules=rules or {name:Rule() for name in ("cpu","memory","disk")}
         for rule in self.rules.values():rule.validate()
-        if not math.isfinite(cooldown) or cooldown<0:raise ValueError("invalid cooldown")
+        if not finite(cooldown) or cooldown<0:raise ValueError("invalid cooldown")
         self.cooldown=cooldown
         self.state={}
+        self.latest=float("-inf")
     def evaluate(self,sample):
         sample.validate()
+        if sample.timestamp<self.latest:
+            raise ValueError("out-of-order sample")
+        self.latest=sample.timestamp
         events=[]
         for name,rule in self.rules.items():
             value=getattr(sample,name)
             old,last=self.state.get(name,("ok",float("-inf")))
-            level="critical" if value>=rule.critical else ("warning" if value>=rule.warning else (old if old!="ok" and value>rule.clear else "ok"))
+            level="critical" if value>=rule.critical else ("warning" if value>=rule.warning else ("warning" if old!="ok" and value>rule.clear else "ok"))
             changed=level!=old
             if changed or (level!="ok" and sample.timestamp-last>=self.cooldown):
                 events.append({"metric":name,"severity":level,"value":value,"timestamp":sample.timestamp,

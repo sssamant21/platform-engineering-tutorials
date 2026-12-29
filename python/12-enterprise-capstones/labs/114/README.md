@@ -2,6 +2,10 @@
 
 [Offline pipeline simulator](pipeline_lab.py) · [Automated tests](test_pipeline_lab.py) · [Full SRE/DBRE lab](../114-data-pipeline-orchestration-cdc-reconciliation-recovery-sre-dbre-lab.md)
 
+The simulator numbers each source’s inputs from zero without gaps. If a sink fails, retry the same event at that offset before advancing. This is a teaching convention. Production sources may have gaps or opaque resume tokens.
+
+The tutorial loop saves the next index. The simulator saves the last completed offset, starting at 0 for its first completed event. After a warehouse failure, retry `ingest` with the original offset and event. A separate `repair` can replay the pending event to both projections, but only successful ingestion advances the checkpoint. Check both sinks for missing, extra and changed records.
+
 ## Run locally
 
 Python 3.11+ standard library only. No PostgreSQL, MongoDB, Kafka, Elasticsearch, Snowflake, orchestration engine, credentials, network or production mutations.
@@ -69,4 +73,4 @@ Pin reviewed action SHAs before enabling. This is an illustrative workflow, not 
 
 **Safety:** Checkpoints and projections are in-memory, not crash-durable or atomic across external sinks. The synthetic source sequence is not a PostgreSQL LSN or MongoDB resume token. Real backfills and repairs require approved plans, fencing, durable checkpoints and reconciliation.
 
-**Validation:** Code and tests published; exact committed execution, CI, live CDC integrations and production acceptance pending.
+**Local checks** · 47 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

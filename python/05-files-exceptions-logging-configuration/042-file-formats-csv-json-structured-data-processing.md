@@ -1,5 +1,44 @@
 # Chapter 042 — File Formats, CSV, JSON and Structured Data Processing
 
+## Read quoted fields
+
+```python
+import csv
+row = next(csv.reader(['"Lee, Ana",4']))
+print(row[0], int(row[1]) + 1)
+```
+
+Expected output is `Lee, Ana 5`.
+
+The comma inside quotes belongs to the name. Compare split(",").
+
+## Read a loan by column name
+
+The first line names the columns. A dictionary lets you ask for the title even if its position changes.
+
+```python
+import csv
+import json
+
+lines = ["id,title,due", 'BK-012,"Birds, Volume 1",2024-02-28']
+loan = next(csv.DictReader(lines))
+print(json.dumps(loan))
+```
+
+Expected output
+
+```text
+{"id": "BK-012", "title": "Birds, Volume 1", "due": "2024-02-28"}
+```
+
+The date is still text. Replace the last line with `print(loan["title"])`. Check that the comma survives. For files, open with `newline=""` so the CSV reader handles line endings.
+
+[Python reference · csv](https://docs.python.org/3.12/library/csv.html) · [Loan report project](loan-report/README.md)
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/043-python-exceptions-custom-errors-resilient-failure-handling.md)
+
+## Optional engineering extension
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+**
 
 ## Outcomes
@@ -22,7 +61,7 @@ with open("telemetry.csv", newline="", encoding="utf-8-sig") as source:
         print(row["service"], row["value"])
 ```
 
-For spreadsheet exports, formula injection is a risk: prefix dangerous cells beginning with `=`, `+`, `-`, `@` when the output is destined for Excel-like software, and document the chosen escaping policy. The lab outputs JSON only.
+A spreadsheet may interpret untrusted CSV cells as formulas. CSV quoting alone does not prevent this. For spreadsheet use, import untrusted columns explicitly as text and test the target application. This lab emits JSON.
 
 ## 3. JSON and JSONL
 
@@ -37,6 +76,8 @@ def unique_pairs(pairs):
         result[key] = value
     return result
 ```
+
+The telemetry format requires one object per nonblank line. Its reader requests at most 4,097 characters to detect a line longer than 4,096, including its line ending. CSV can contain newlines inside quoted fields. A CSV record number can therefore differ from the physical line number. The CSV example assumes a small, trusted file and imposes no overall file limit.
 
 ## 4. Schema contracts
 
@@ -114,4 +155,6 @@ A format adapter yields observations. A common classifier and report builder mak
 
 [Chapter 042 — Structured SRE/DBRE Telemetry Ingestion Lab](labs/042-structured-sre-dbre-telemetry-ingestion-lab.md) provides executable Python, CSV/JSON/JSONL fixtures, automated tests, failure injection, CLI and production runbooks.
 
-**Next: Chapter 043 — Python Exceptions, Custom Errors and Resilient Failure Handling.**
+---
+
+[Previous · 041](041-files-paths-filesystem-operations.md) · [Part 5 directory](../README.md#part-5) · [Next · 043](043-python-exceptions-custom-errors-resilient-failure-handling.md)

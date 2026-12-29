@@ -1,6 +1,6 @@
 # Chapter 098 — Executable Multi-Cloud Observability and Incident Lab
 
-[Python simulator](incident_lab.py) · [36 automated tests](test_incident_lab.py) · [Complete lab](../098-multi-cloud-observability-incident-sre-dbre-lab.md)
+[Python simulator](incident_lab.py) · [38 automated tests](test_incident_lab.py) · [Complete lab](../098-multi-cloud-observability-incident-sre-dbre-lab.md)
 
 ## Run offline
 
@@ -33,7 +33,7 @@ The simulator emits three synthetic signals (CloudWatch-shaped AWS latency, Azur
 ## Production integration blueprint (not implemented)
 
 - **AWS:** boto3 CloudWatch GetMetricData, CloudWatch Logs Insights, STS identity check, X-Ray/OTel trace links.
-- **Azure:** azure-identity + azure-monitor-query metrics/logs, scoped resource URI, Entra ID/RBAC.
+- **Azure:** azure-identity + azure-monitor-querymetrics for metrics and azure-monitor-query for logs, scoped resource URI, Entra ID/RBAC.
 - **GCP:** google-cloud-monitoring MetricServiceClient, ADC and project allowlist, Cloud Trace/Logging.
 - **OpenTelemetry:** instrument services with stable resource attributes, trace/span IDs and W3C context; use an OTLP collector with bounded buffers and PII redaction.
 - Normalize units and dimensions, track collector completeness, use provider API quotas and bounded retries, and implement multi-window SLO alerts.
@@ -61,4 +61,4 @@ jobs:
       - run: python -m unittest -v test_incident_lab.py
 ```
 
-Pin reviewed GitHub Actions commit SHAs before enabling. **Validation:** An equivalent offline implementation passed 36 local tests and compilation before publication. GitHub CI and live cloud integrations remain pending.
+Pin reviewed GitHub Actions commit SHAs before enabling. **Local checks** · 38 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

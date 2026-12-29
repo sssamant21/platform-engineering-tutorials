@@ -1,5 +1,7 @@
 # Chapter 061 — Testing Foundations with unittest and pytest SRE/DBRE Lab
 
+[Return to Chapter 061](../061-python-testing-foundations-unittest-pytest.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | Standard library + pytest | Offline, read-only**
 
 ## Layout
@@ -124,6 +126,7 @@ if __name__ == "__main__":
 """Chapter 061 stdlib unittest suite: no external services."""
 import json
 import unittest
+from io import StringIO
 from unittest.mock import Mock, patch
 from telemetry_tests_lab import (
     ValidationError, Sample, validate, classify, analyze, fixtures, execute, main
@@ -179,7 +182,15 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError): execute(reader)
     def test_patch_fixture(self):
         with patch("telemetry_tests_lab.fixtures", return_value=[PG]) as reader:
-            self.assertEqual(execute(reader)["total"],1)
+            # Exercise the lookup in main, without passing the mock explicitly.
+            with patch("sys.stdout", new_callable=StringIO) as output:
+                self.assertEqual(main([]), 0)
+                self.assertEqual(json.loads(output.getvalue())["total"], 1)
+            reader.assert_called_once_with()
+        with patch("telemetry_tests_lab.fixtures", return_value=[{**PG,"value":10**400}]):
+            with patch("sys.stderr", new_callable=StringIO) as errors:
+                self.assertEqual(main([]), 3)
+                self.assertIn("sanitized", errors.getvalue())
     def test_dry_run(self): self.assertTrue(execute(fixtures)["dry_run"])
     def test_no_secrets(self): self.assertNotIn("password",json.dumps(execute(fixtures)))
     def test_main(self): self.assertEqual(main([]),0)
@@ -258,6 +269,8 @@ def test_duplicate(pg_record):
 ```
 
 ## 4. Execute
+
+Use a fresh virtual environment in the lab directory. Discovery with the pattern below runs only the standard library suite. The pytest commands also collect those same cases, so report the pytest total once. A successful import alone does not establish that any tests ran.
 ```bash
 python3 -m py_compile telemetry_tests_lab.py test_unittest_telemetry.py test_pytest_telemetry.py
 python3 -m unittest discover -v -p 'test_unittest_*.py'
@@ -267,7 +280,7 @@ python3 -m pytest -q --cov=telemetry_tests_lab --cov-branch --cov-report=term-mi
 python3 telemetry_tests_lab.py
 ```
 
-Windows PowerShell: replace `python3` with `py -3`. Use a virtual environment and pin `pytest` and `pytest-cov` in your real project. Do not install packages globally on shared production hosts.
+Windows PowerShell: use `python` inside the activated environment. Use a virtual environment and pin `pytest` and `pytest-cov` in your real project. Do not install packages globally on shared production hosts.
 
 Expected offline result: three synthetic readings, one warning and two critical. Test commands must be executed to establish pass counts and coverage.
 

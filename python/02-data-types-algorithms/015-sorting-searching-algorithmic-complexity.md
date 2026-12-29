@@ -1,5 +1,52 @@
 # Chapter 015 — Sorting, Searching and Algorithmic Complexity
 
+## Sort by length
+
+```python
+print(sorted(["pear", "fig", "plum"], key=len))
+```
+
+Expected output is `['fig', 'pear', 'plum']`.
+
+Equal lengths retain their original order. Swap pear and plum.
+
+## Find the first qualifying book
+
+A reader wants books with at least 100 pages. For one question you can scan the list. For many different thresholds on the same data, sorting once lets you use binary search.
+
+```python
+# Reading club
+from bisect import bisect_left
+
+pages = [120, 80, 100, 100, 40]
+ordered = sorted(pages)
+cut = bisect_left(ordered, 100)
+print(ordered)
+print(cut, len(ordered) - cut)
+print(sum(1 for n in pages if n >= 100))
+```
+
+```text
+[40, 80, 100, 100, 120]
+2 3
+3
+```
+
+Index 2 is the first possible insertion point for 100. Subtracting it from 5 counts both 100s and 120. The scan finds the same answer. Try 101 and 121. Expect one match and zero matches. The insertion point can equal the length of the list.
+
+| Operation | Work for n items | Why |
+|---|---|---|
+| Scan | O(n) | Visit every item |
+| Sort once | O(n log n) worst case | Put the items in order |
+| Search the sorted list | O(log n) | Halve the remaining search interval at each step |
+| Copy the matching suffix | O(m) | Copy m matching references |
+
+These bounds assume constant-time comparisons and list indexing. Counting from the insertion point avoids copying a slice. Inserting into the middle of a Python list still shifts elements.
+
+[Python reference](https://docs.python.org/3.12/library/bisect.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/016-recursion-iteration-recursive-data-structures.md)
+
+## Optional engineering extension
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes**
 
 ## Objectives
@@ -12,8 +59,8 @@ Big O describes asymptotic upper bounds, not exact elapsed time. Common growth c
 |---|---|---|
 | List indexing | O(1) | O(1) |
 | Linear scan | O(n) | O(1) |
-| Dict/set membership | O(1) average | O(n) for index |
-| Binary search sorted list | O(log n) | O(1) |
+| Dict/set membership with an existing index | O(1) average | O(1) per lookup, O(n) to store the index |
+| Iterative binary search on a sorted list without slicing | O(log n) | O(1) |
 | Python `sorted` | O(n log n) worst-case | O(n) worst-case |
 | Nested all-pairs comparison | O(n²) | O(1) if streamed |
 
@@ -33,7 +80,7 @@ events = [
 ]
 ranked = sorted(events, key=lambda row: (-row["latency_ms"], row["service"]))
 ```
-`sorted()` returns a new list; `list.sort()` mutates and returns `None`. Python sorting is stable: equal keys retain their original relative order. Explicit secondary keys produce deterministic reports even when input order varies.
+`sorted()` returns a new list; `list.sort()` mutates and returns `None`. Python sorting is stable: equal keys retain their original relative order. A secondary key makes the result independent of input order when it resolves every remaining tie.
 
 ## 4. Binary search with bisect
 ```python
@@ -51,10 +98,12 @@ values = sorted([90, 10, 200, 50])
 count_at_or_above_90 = len(values) - bisect_left(values, 90)
 assert count_at_or_above_90 == 2
 ```
-Sorting costs O(n log n); each later binary-search query costs O(log n). For a single threshold scan, O(n) may be cheaper than sorting.
+Sorting takes O(n log n) time in the worst case. Each later binary-search query on a list takes O(log n) time. With `bisect_left(records, target, key=...)`, the key is applied to records only. Supply a target already expressed in key units. For a single threshold scan, O(n) may be cheaper than sorting.
 
 ## 6. Percentiles and interpretation
 Nearest-rank percentile for n > 0 uses index `ceil(p*n)-1` for p in (0,1]. This is one valid quantile convention; other systems interpolate and can produce different answers. State the method in every report. A point-in-time p95 does not by itself establish an SLO violation.
+
+For the five sorted values `[10, 20, 30, 40, 50]`, nearest-rank p50 selects the third item and p95 selects the fifth. The lab accepts whole percentages P and uses `(P * n - 1) // 100` to compute the same zero-based index without float rounding. Python’s `statistics.quantiles` uses interpolation. Choose the convention before comparing reports.
 
 ## 7. Benchmarking
 ```python
@@ -63,7 +112,7 @@ data = list(range(10000))
 timings = repeat("9999 in data", globals={"data": data}, number=100, repeat=5)
 print(min(timings))
 ```
-Warm up, repeat, vary input sizes and compare equivalent operations. Avoid treating microbenchmarks as production throughput predictions. Never benchmark against production databases or APIs without approval.
+The printed minimum is seconds for 100 membership checks in the fastest of five batches. Divide by 100 for the average per check in that batch. Warm up, repeat, vary input sizes and compare equivalent operations. Avoid treating microbenchmarks as production throughput predictions. Never benchmark against production databases or APIs without approval.
 
 ## 8. Choosing a data structure
 For frequent exact lookup, build a dict keyed by validated unique ID. For membership checks, use a set. For ordered threshold queries, sort once and use bisect. For continuous streaming or memory-constrained processing, consider bounded aggregation rather than materializing all samples.
@@ -78,7 +127,7 @@ For frequent exact lookup, build a dict keyed by validated unique ID. For member
 - Do not equate a latency spike with an incident without sustained windows and context.
 
 ## 10. Hands-on lab
-[Chapter 015 — SRE Latency Sorting and Search Lab](labs/015-latency-sorting-search-lab.md) builds a local read-only JSON CLI that validates latency samples, ranks slow requests, computes nearest-rank p50/p95/p99, counts requests over a threshold using binary search and verifies results with automated tests.
+[Chapter 015 — SRE Latency Sorting and Search Lab](labs/015-latency-sorting-search-lab.md) builds a local read-only JSON CLI that validates latency samples, ranks slow requests, computes nearest-rank p50/p95/p99, counts requests at or above a threshold using binary search and verifies results with automated tests.
 
 ## 11. Troubleshooting
 | Symptom | Cause | Fix |
@@ -97,4 +146,6 @@ For frequent exact lookup, build a dict keyed by validated unique ID. For member
 4. Compare nearest-rank p95 with interpolated p95.
 5. Design a bounded-memory strategy for a million samples.
 
-**Next:** Chapter 016 — Recursion, Iteration and Recursive Data Structures.
+---
+
+[Previous · 014](014-stacks-queues-deques-operational-workflows.md) · [Part 2 directory](../README.md#part-2) · [Next · 016](016-recursion-iteration-recursive-data-structures.md)

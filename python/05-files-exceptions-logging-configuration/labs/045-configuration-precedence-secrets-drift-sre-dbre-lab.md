@@ -1,5 +1,7 @@
 # Chapter 045 — Configuration Precedence, Secrets and Drift SRE/DBRE Lab
 
+[Return to Chapter 045](../045-python-configuration-management-environment-variables.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, synthetic, read-only**
 
 Create `config_lab.py`, `cli.py`, `sample.json`, `baseline.json`, and `test_config_lab.py` as below. The CLI never retrieves secret values or accesses infrastructure.
@@ -33,7 +35,9 @@ def unique_pairs(pairs):
 def strict_json(text):
     try:
         return json.loads(text,object_pairs_hook=unique_pairs,parse_constant=lambda _: (_ for _ in ()).throw(ConfigurationError('nonfinite JSON value')))
-    except json.JSONDecodeError as exc:
+    except ConfigurationError:
+        raise
+    except (ValueError, RecursionError) as exc:
         raise ConfigurationError('invalid configuration JSON') from exc
 
 def file_layer(path):
@@ -62,7 +66,10 @@ def _int(value,low,high,field):
     if isinstance(value,str):
         if not re.fullmatch(r'[0-9]+',value):
             raise ConfigurationError('invalid '+field)
-        value=int(value)
+        try:
+            value=int(value)
+        except ValueError as exc:
+            raise ConfigurationError("invalid "+field) from exc
     if not isinstance(value,int) or not low<=value<=high:
         raise ConfigurationError('invalid '+field)
     return value
@@ -101,7 +108,8 @@ def validate(data):
     return Config(environment,service,_int(data['timeout_seconds'],1,120,'timeout'),_int(data['retry_attempts'],0,5,'retries'),level,ref)
 
 def resolve(file_data=None,environ=None,overrides=None):
-    layers=(DEFAULTS,file_data or {},environment_layer(environ),overrides or {})
+    layers=(DEFAULTS, {} if file_data is None else file_data,
+            environment_layer(environ), {} if overrides is None else overrides)
     merged={}
     sources={}
     for source,layer in zip(('default','file','environment','override'),layers):
@@ -202,6 +210,9 @@ class ConfigurationTests(unittest.TestCase):
     def test_environment_provenance(self): self.assertEqual(resolve(environ={'SRE_TIMEOUT_SECONDS':'8'})[1]['timeout_seconds'],'environment')
     def test_override_provenance(self): self.assertEqual(resolve(environ={},overrides={'timeout_seconds':9})[1]['timeout_seconds'],'override')
     def test_unknown_key(self):
+        for bad in ([], False, ""):
+            with self.subTest(layer=bad), self.assertRaises(ConfigurationError):
+                resolve(bad, environ={})
         with self.assertRaises(ConfigurationError): resolve({'password':'secret'},environ={})
     def test_bad_environment(self):
         with self.assertRaises(ConfigurationError): self.config(environment='production')

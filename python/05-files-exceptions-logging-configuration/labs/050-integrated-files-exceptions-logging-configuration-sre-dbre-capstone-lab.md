@@ -1,5 +1,7 @@
 # Chapter 050 — Integrated Files, Exceptions, Logging and Configuration SRE/DBRE Capstone Lab
 
+[Return to Chapter 050](../050-files-exceptions-logging-configuration-production-capstone.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, no infrastructure mutation**
 
 ## Layout
@@ -64,7 +66,7 @@ def load_json(path):
     try:
         return json.loads(raw.decode("utf-8-sig"),object_pairs_hook=pairs_unique,
                           parse_constant=invalid_constant)
-    except (UnicodeError,json.JSONDecodeError) as exc:
+    except (ValueError, RecursionError) as exc:
         raise InputFailure("invalid UTF-8 or JSON") from exc
 
 def exact(value,fields):
@@ -155,8 +157,8 @@ def atomic_write(root,filename,payload):
         with tempfile.NamedTemporaryFile("w",encoding="utf-8",dir=target.parent,
                                          prefix=".tmp-",delete=False) as stream:
             temp=Path(stream.name)
-            try: os.chmod(temp,0o600)
-            except OSError: pass
+            if os.name == "posix":
+                os.fchmod(stream.fileno(), 0o600)
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
@@ -175,7 +177,9 @@ class JsonFormatter(logging.Formatter):
 
 def build_logger(log_file=None):
     logger=logging.getLogger("ch050-capstone")
-    logger.handlers.clear()
+    for old in list(logger.handlers):
+        logger.removeHandler(old)
+        old.close()
     logger.propagate=False
     logger.setLevel(logging.INFO)
     handler=(RotatingFileHandler(log_file,maxBytes=32768,backupCount=2,encoding="utf-8")
@@ -187,6 +191,10 @@ def build_logger(log_file=None):
 def execute(config_path,events_path,output_dir,logger=None):
     logger=logger or build_logger()
     try:
+        destination = safe_output_path(output_dir, "report.json")
+        for source in (config_path, events_path):
+            if destination.exists() and destination.samefile(source):
+                raise InputFailure("output would replace an input")
         config=config_from(load_json(config_path))
         rows=retry_readonly(lambda:load_json(events_path),config["max_attempts"])
         result=report(config,rows)
@@ -240,7 +248,7 @@ import logging
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from capstone import (InputFailure,TransientFailure,PermanentFailure,OpsError,
     pairs_unique,load_json,config_from,validate_rows,retry_readonly,canonical,report,
     safe_output_path,atomic_write,JsonFormatter,build_logger,execute,main,MAX_BYTES)
@@ -333,7 +341,15 @@ class CapstoneTests(unittest.TestCase):
         self.assertEqual(retry_readonly(action,3),42)
         self.assertEqual(action.call_count,2)
     def test_retry_exhausted(self):
-        with self.assertRaises(TransientFailure): retry_readonly(Mock(side_effect=TransientFailure()),2)
+        with self.assertRaises(TransientFailure):
+            retry_readonly(Mock(side_effect=TransientFailure()), 2)
+        attempts = CONFIG["max_attempts"]
+        failure = TransientFailure("temporary")
+        with patch("capstone.load_json", side_effect=[CONFIG] + [failure] * attempts) as read:
+            with self.assertRaises(OpsError) as caught:
+                execute(self.config, self.events, self.root)
+        self.assertIs(caught.exception.__cause__, failure)
+        self.assertEqual(read.call_count, 1 + attempts)
     def test_retry_permanent(self):
         action=Mock(side_effect=PermanentFailure())
         with self.assertRaises(PermanentFailure): retry_readonly(action,3)
@@ -364,14 +380,31 @@ class CapstoneTests(unittest.TestCase):
         path=atomic_write(self.root,"report.json",'{"ok":true}\n')
         self.assertEqual(path.read_text(),'{"ok":true}\n')
     def test_atomic_overwrite(self):
+        target = self.root / "report.json"
+        target.write_text("previous", encoding="utf-8")
+        with patch("capstone.os.replace", side_effect=PermissionError("denied")):
+            with self.assertRaises(OpsError):
+                execute(self.config, self.events, self.root)
+        self.assertEqual(target.read_text(encoding="utf-8"), "previous")
+        self.assertEqual(list(self.root.glob(".tmp-*")), [])
         atomic_write(self.root,"report.json","old")
         atomic_write(self.root,"report.json","new")
         self.assertEqual((self.root/"report.json").read_text(),"new")
     def test_formatter(self):
         record=logging.LogRecord("x",logging.INFO,"x",1,"report_written",(),None)
         self.assertEqual(json.loads(JsonFormatter().format(record))["event"],"report_written")
-    def test_logger(self): self.assertFalse(build_logger().propagate)
+    def test_logger(self):
+        logger = build_logger(self.root / "events.log")
+        old = logger.handlers[0]
+        self.assertFalse(build_logger().propagate)
+        self.assertIsNone(old.stream)
     def test_execute(self):
+        source = self.root / "report.json"
+        original = self.events.read_bytes()
+        source.write_bytes(original)
+        with self.assertRaises(OpsError):
+            execute(self.config, source, self.root)
+        self.assertEqual(source.read_bytes(), original)
         result,path=execute(self.config,self.events,self.root)
         self.assertEqual(result["total"],1)
         self.assertTrue(path.is_file())
@@ -423,14 +456,14 @@ Expected synthetic results: 3 records, 0 healthy, 1 warning, 2 critical; exit co
 2. Supply an unknown schema field, invalid version or plaintext secret value.
 3. Inject a negative or boolean metric, wrong unit or invalid timestamp.
 4. Point to a symlink input or output path.
-5. Point to an output directory without permissions.
+5. Simulate a permission failure during replacement as in `test_atomic_overwrite`. Check that the previous report survives and no temporary file remains.
 6. Verify permanent failures are never retried.
 7. Simulate two transient failures followed by a successful read-only call.
-8. Exhaust retry attempts and inspect exception chaining.
+8. Use `test_retry_exhausted` to simulate persistent transient errors. The helper re-raises the final failure. The outer `execute` function chains it as the cause of `OpsError`.
 9. Compare canonical SHA-256 fingerprints for unchanged and modified data.
 10. Verify secret references never appear in report JSON or structured logs.
 11. Verify atomic replacement does not leave a temporary file on success.
-12. Confirm the input files remain byte-for-byte unchanged.
+12. Confirm the input files remain byte-for-byte unchanged. Repeat with a copy of the events file at the output location. Expect exit 3 and an unchanged file.
 
 ## 7. Production runbooks
 **Input contract incident:** stop ingestion, identify sanitized schema category, fix producer and rerun tests.

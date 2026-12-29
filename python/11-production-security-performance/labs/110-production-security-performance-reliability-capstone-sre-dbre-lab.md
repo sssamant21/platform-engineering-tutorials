@@ -1,5 +1,7 @@
 # Chapter 110 — Production Security, Performance and Reliability: SRE/DBRE Capstone Lab
 
+[Return to Chapter 110](../110-python-production-security-performance-reliability-capstone.md) · [Course directory](../../README.md)
+
 [Python evaluator](110/capstone.py) · [Automated tests](110/test_capstone.py) · [Project guide](110/README.md)
 
 ## Scenario
@@ -29,6 +31,8 @@ Compute p50/p95/p99 and compare with a synthetic p99 budget. Model bounded infli
 ## Lab 4 — Observability and reliability
 
 Compute availability SLI, remaining error budget and retry classification. Design real OpenTelemetry trace context, structured log privacy controls, Prometheus RED/USE dashboards and multi-window burn alerts. Missing evidence must hold the release.
+
+Remove one evidence section or replace a Boolean approval-related field with the string `"false"`. The evaluator must hold the release. Check that `demo-lib` and `demo_lib` count as the same package identity.
 
 ## Lab 5 — Production incident simulation workshop
 
@@ -94,4 +98,4 @@ Compute availability SLI, remaining error budget and retry classification. Desig
 
 Pass: at least 90 points, local tests executed, no-write evidence, documented security/privacy limitations, and independently reviewed staging/production rollout and rollback plans.
 
-**Validation:** This is a complete offline educational capstone, not a production-certified implementation. Exact committed test execution, CI, real integrations, cryptographic verification and production acceptance remain pending.
+**Local checks** · 49 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

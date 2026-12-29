@@ -4,6 +4,8 @@
 
 Python 3.11+ standard library only. No Kubernetes, databases, cloud accounts, network calls, load generation, real billing or production changes.
 
+Report the sampling policy with the result. Here 1,000 requests require 1,000 latency values and p99 is the 990th sorted value. The demo repeats four synthetic timings. The overload example uses 500 requests per second for both CPU and replica estimates. Each replica in the storage formula adds one full copy. Billing, measured performance and autoscaler behavior require separate evidence.
+
 ## Run
 
 ```bash
@@ -70,4 +72,4 @@ Pin reviewed GitHub Action commit SHAs before enabling. No CI job is installed b
 
 **Safety:** No real load, cloud billing or production modifications. Forecast and prices are illustrative, not calibrated to a live environment.
 
-**Validation:** Source and tests published; exact committed execution, CI, live load tests and production acceptance pending.
+**Local checks** · 48 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

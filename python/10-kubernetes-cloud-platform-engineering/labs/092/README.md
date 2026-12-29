@@ -75,4 +75,4 @@ jobs:
       - run: python -m unittest -v test_controller.py
 ```
 
-Pin reviewed GitHub Actions SHAs before enabling. **Validation:** Published source and tests; runtime and CI execution of the committed version remain pending.
+Pin reviewed GitHub Actions SHAs before enabling. **Local checks** · 38 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

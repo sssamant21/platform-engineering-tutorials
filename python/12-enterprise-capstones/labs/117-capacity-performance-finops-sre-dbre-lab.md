@@ -1,5 +1,7 @@
 # Chapter 117 — Capacity Planning, Performance Engineering and FinOps SRE/DBRE Lab
 
+[Return to Chapter 117](../117-enterprise-python-capacity-planning-performance-finops-capstone.md) · [Course directory](../../README.md)
+
 [Offline simulator](117/capacity_lab.py) · [Automated tests](117/test_capacity_lab.py) · [Project guide](117/README.md)
 
 ## Mission
@@ -107,4 +109,4 @@ python capacity_lab.py --overload
 
 Pass at 90+ with locally executed tests, assumptions and unit costs documented, load/soak test plan, reversible change and owner approval.
 
-**Validation:** Offline source and tests published; exact committed execution, CI, real load tests and production acceptance pending.
+**Local checks** · 48 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md). Hosted CI, live integration and production acceptance remain unverified.

@@ -28,7 +28,22 @@ class Tests(unittest.TestCase):
     def test_cpu_profile(self):
         r=cpu_profile(fast_count,[1,2,2]);self.assertEqual(r["result"],3);self.assertIn("function calls",r["profile_excerpt"])
     def test_memory_profile(self):
-        r=memory_profile(fast_count,[1,2,2]);self.assertEqual(r["result"],3);self.assertGreaterEqual(r["peak_traced_bytes"],0)
+        import tracemalloc
+        owned=not tracemalloc.is_tracing()
+        if owned:tracemalloc.start()
+        try:
+            self.assertIsNone(memory_profile(fast_count,[1])["peak_traced_bytes"])
+            self.assertTrue(tracemalloc.is_tracing())
+        finally:
+            if owned:tracemalloc.stop()
+        self.reject(lambda:budget([1],p99_limit_ms=math.inf))
+        self.reject(lambda:asyncio.run(io_async(math.nan)))
+        r=memory_profile(fast_count,[1,2,2])
+        self.assertEqual(r["result"],3)
+        if owned:
+            self.assertGreaterEqual(r["peak_traced_bytes"],0)
+        else:
+            self.assertIsNone(r["peak_traced_bytes"])
     def test_benchmark(self):self.assertEqual(benchmark(fast_count,[1,2],3)["count"],3)
     def test_bad_iterations(self):self.reject(lambda:benchmark(fast_count,[1],0))
     def test_async(self):self.assertEqual(asyncio.run(io_async()),"ok")

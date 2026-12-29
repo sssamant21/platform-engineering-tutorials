@@ -1,5 +1,7 @@
 # Chapter 098 — Multi-Cloud Observability and Incident Automation SRE/DBRE Lab
 
+[Return to Chapter 098](../098-python-multi-cloud-observability-incident-automation.md) · [Course directory](../../README.md)
+
 [Standalone project](098/README.md) · [Python source](098/incident_lab.py) · [Automated tests](098/test_incident_lab.py)
 
 ## Mission and architecture
@@ -28,7 +30,7 @@ python incident_lab.py --dry-run
 
 ## Lab 2 — Normalize CloudWatch, Azure Monitor and GCP Monitoring
 
-Compare provider identity, scope, service, metric, value, timestamp and severity. Reject stale/future/NaN samples and malformed trace IDs. Design live read-only collectors for boto3 CloudWatch GetMetricData, Azure Monitor MetricsQueryClient and Google Cloud Monitoring MetricServiceClient; **the published code does not call these APIs**.
+Compare provider identity, scope, service, metric, value, timestamp and severity. Reject stale/future/NaN samples and malformed trace IDs. Design live read-only collectors for boto3 CloudWatch GetMetricData, Azure Monitor `MetricsClient` from `azure.monitor.querymetrics` and Google Cloud Monitoring MetricServiceClient; **the published code does not call these APIs**.
 
 ## Lab 3 — OpenTelemetry traces and incident correlation
 
@@ -108,4 +110,4 @@ Generate a canonical SHA-256 fingerprint for the `investigate` advisory action. 
 
 **Pass:** ≥90/100 plus independently executed offline tests, no-write evidence and reviewed incident runbooks.
 
-**Validation:** Equivalent offline source and 36 tests passed locally before publication; GitHub CI and live cloud integrations remain pending.
+**Local checks** · 38 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

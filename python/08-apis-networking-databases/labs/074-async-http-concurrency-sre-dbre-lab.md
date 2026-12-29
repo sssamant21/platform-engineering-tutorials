@@ -1,28 +1,33 @@
 # Chapter 074 — Async HTTP Clients and Concurrent API Operations SRE/DBRE Lab
 
+[Return to Chapter 074](../074-python-async-http-clients-concurrent-api-operations.md) · [Course directory](../../README.md)
+
 **Python 3.11+ | httpx | asyncio | Local synthetic HTTP integration tests**
 
 ## 1. File tree
-\`\`\`text
+```text
 ch074/
   async_client.py
   test_async_client.py
   requirements.txt
-\`\`\`
-The fixture server binds to \`127.0.0.1\` on an ephemeral port. It returns synthetic PostgreSQL, Elasticsearch and Kafka telemetry. No external APIs, production credentials or databases are contacted.
+```
+The fixture server binds to `127.0.0.1` on an ephemeral port. It returns synthetic PostgreSQL, Elasticsearch and Kafka telemetry. No external APIs, production credentials or databases are contacted.
 
 ## 2. requirements.txt
-\`\`\`text
+```text
 httpx>=0.27,<1
-\`\`\`
+```
 This is an illustrative range; use reviewed, hash-pinned dependencies in production.
 
+When a request fails, `gather` propagates its error while other requests may continue. The cleanup block cancels and awaits unfinished tasks before the client closes.
+
 ## 3. Complete client — async_client.py
-\`\`\`python
+```python
 """Bounded asynchronous loopback HTTP telemetry collector."""
 from __future__ import annotations
 
 import asyncio
+import json
 from dataclasses import dataclass
 import math
 import random
@@ -86,7 +91,7 @@ class AsyncCollector:
             port = parsed.port
         except ValueError as exc:
             raise ValueError("invalid port") from exc
-        if (parsed.scheme != "http" or parsed.hostname != "127.0.0.1" or port is None
+        if (parsed.scheme != "http" or parsed.hostname != "127.0.0.1" or not port
                 or parsed.username is not None or parsed.password is not None
                 or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
             raise ValueError("only local loopback URL allowed")
@@ -94,9 +99,9 @@ class AsyncCollector:
             raise ValueError("invalid concurrency")
         if type(attempts) is not int or not 1 <= attempts <= 5:
             raise ValueError("invalid attempts")
-        if type(timeout_seconds) not in (int, float) or not math.isfinite(timeout_seconds) or not 0 < timeout_seconds <= 10:
+        if type(timeout_seconds) not in (int, float) or not 0 < timeout_seconds <= 10:
             raise ValueError("invalid timeout")
-        if type(max_delay) not in (int, float) or not math.isfinite(max_delay) or not 0 <= max_delay <= 1:
+        if type(max_delay) not in (int, float) or not 0 <= max_delay <= 1:
             raise ValueError("invalid delay")
         self.base_url = base_url.rstrip("/")
         self.attempts = attempts
@@ -129,7 +134,7 @@ class AsyncCollector:
                     try:
                         async with self.client.stream(
                             "GET", self.base_url + "/telemetry/" + engine,
-                            headers={"Accept": "application/json"},
+                            headers={"Accept": "application/json", "Accept-Encoding": "identity"},
                         ) as response:
                             status = response.status_code
                             if status in TRANSIENT:
@@ -140,14 +145,16 @@ class AsyncCollector:
                             else:
                                 if response.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                                     raise ContractError("invalid content type")
+                                if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+                                    raise ContractError("expected uncompressed content")
                                 data = bytearray()
-                                async for chunk in response.aiter_bytes():
+                                async for chunk in response.aiter_raw(chunk_size=1024):
                                     data.extend(chunk)
                                     if len(data) > MAX_BYTES:
                                         raise ContractError("oversized response")
                                 try:
-                                    payload = response.json() if False else __import__("json").loads(data)
-                                except (ValueError, UnicodeDecodeError) as exc:
+                                    payload = json.loads(data.decode("utf-8"))
+                                except (ValueError, RecursionError) as exc:
                                     raise ContractError("invalid JSON") from exc
                                 return validate(payload, engine)
                     except (httpx.TimeoutException, httpx.TransportError):
@@ -163,22 +170,30 @@ class AsyncCollector:
     async def collect(self, engines: list[str], *, total_timeout: float = 5.0) -> list[Reading]:
         if not isinstance(engines, list) or len(engines) > 100:
             raise ValueError("invalid batch")
-        if any(engine not in POLICY for engine in engines):
+        if any(not isinstance(engine, str) or engine not in POLICY for engine in engines):
             raise ContractError("unknown engine")
-        if type(total_timeout) not in (int, float) or not math.isfinite(total_timeout) or total_timeout <= 0:
+        if type(total_timeout) not in (int, float) or not 0 < total_timeout <= 60:
             raise ValueError("invalid total timeout")
         async with asyncio.timeout(total_timeout):
-            return await asyncio.gather(*(self.fetch(engine) for engine in engines))
+            tasks = [asyncio.create_task(self.fetch(engine)) for engine in engines]
+            try:
+                return await asyncio.gather(*tasks)
+            finally:
+                # A failed gather can leave sibling requests running.
+                for task in tasks:
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
 
 async def main() -> None:
     print("Run python -m unittest -v test_async_client.py to exercise the local server")
 
 if __name__ == "__main__":
     asyncio.run(main())
-\`\`\`
+```
 
 ## 4. Complete unit/integration tests — test_async_client.py
-\`\`\`python
+```python
 from __future__ import annotations
 
 import asyncio
@@ -227,6 +242,8 @@ class Handler(BaseHTTPRequestHandler):
                 time.sleep(self.server.delay)
             if fail:
                 self.send_response(self.server.fail_status)
+                if self.server.fail_status == 401:
+                    self.send_header("WWW-Authenticate", 'Bearer realm="synthetic"')
                 self.send_header("Content-Length","0")
                 self.end_headers()
                 return
@@ -236,6 +253,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             body = json.dumps(PAYLOADS[engine]).encode() if self.server.override is None else self.server.override
             self.send_response(200)
+            self.send_header("Content-Encoding", getattr(self.server, "encoding", "identity"))
             self.send_header("Content-Type",self.server.content_type)
             self.send_header("Content-Length",str(len(body)))
             self.end_headers()
@@ -275,6 +293,26 @@ class ContractTests(unittest.TestCase):
             validate({**PAYLOADS["postgresql"],"unit":"ms"},"postgresql")
 
 class AsyncIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_failure_waits_for_sibling_cleanup(self):
+        started = asyncio.Event()
+        cleaned = asyncio.Event()
+
+        async def scripted(engine):
+            if engine == "postgresql":
+                await started.wait()
+                raise APIError("fixture failure")
+            try:
+                started.set()
+                await asyncio.Event().wait()
+            finally:
+                cleaned.set()
+
+        async with AsyncCollector("http://127.0.0.1:8000") as collector:
+            collector.fetch = scripted
+            with self.assertRaises(APIError):
+                await collector.collect(["postgresql", "kafka"], total_timeout=2)
+            self.assertTrue(cleaned.is_set())
+
     async def test_all_engines(self):
         with server() as (_,base):
             async with AsyncCollector(base) as collector:
@@ -333,6 +371,11 @@ class AsyncIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(ContractError):
                     await collector.fetch("postgresql")
 
+                srv.content_type = "application/json"
+                srv.encoding = "gzip"
+                with self.assertRaises(ContractError):
+                    await collector.fetch("postgresql")
+
     async def test_oversized(self):
         with server() as (srv,base):
             srv.override=b"x"*10000
@@ -365,6 +408,11 @@ class AsyncIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_bad_options(self):
         with server() as (_,base):
+            with self.assertRaises(ValueError):
+                AsyncCollector(base, timeout_seconds=10**400)
+            async with AsyncCollector(base) as collector:
+                with self.assertRaises(ValueError):
+                    await collector.collect([], total_timeout=10**400)
             for concurrency in (0,21,True):
                 with self.assertRaises(ValueError):
                     AsyncCollector(base,concurrency=concurrency)
@@ -378,20 +426,20 @@ class AsyncIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__=="__main__":
     unittest.main()
-\`\`\`
+```
 
 ## 5. Run
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m compileall -q async_client.py test_async_client.py
 python -m unittest -v test_async_client.py
-\`\`\`
-Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, then \`py -m unittest -v test_async_client.py\`. The tests require loopback socket access.
+```
+Windows PowerShell: `py -3 -m venv .venv`, `.\.venv\Scripts\Activate.ps1`, `python -m pip install -r requirements.txt`, then `python -m unittest -v test_async_client.py`. The tests require loopback socket access.
 
 ## 6. CI template
-\`\`\`yaml
+```yaml
 name: chapter-074-async
 on: workflow_dispatch
 jobs:
@@ -414,7 +462,7 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Tests
         run: python -m unittest -v test_async_client.py
-\`\`\`
+```
 This is a template only. Extract Markdown source to files, pin reviewed action SHAs and dependency hashes, and validate on a trusted runner.
 
 ## 7. Incident drills
@@ -429,7 +477,7 @@ This is a template only. Extract Markdown source to files, pin reviewed action S
 9. Return oversized response and reject.
 10. Return negative, boolean or NaN metrics.
 11. Attempt untrusted host; reject before network call.
-12. Introduce blocking \`time.sleep\` into coroutine in disposable branch; observe event-loop lag.
+12. Introduce blocking `time.sleep` into coroutine in disposable branch; observe event-loop lag.
 13. Reduce pool limits and inspect PoolTimeout behavior.
 14. Add bounded queue producer/consumer as extension; verify backpressure.
 15. Simulate shared 429 quota across pods; document distributed limiter.

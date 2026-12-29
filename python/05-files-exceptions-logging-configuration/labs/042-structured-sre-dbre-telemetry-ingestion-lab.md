@@ -1,5 +1,7 @@
 # Chapter 042 — Structured SRE/DBRE Telemetry Ingestion Lab
 
+[Return to Chapter 042](../042-file-formats-csv-json-structured-data-processing.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline, synthetic, read-only**
 
 ## Goal
@@ -25,7 +27,7 @@ ch042/
 import csv
 from dataclasses import dataclass
 import json
-import math
+import sys
 from pathlib import Path
 
 MAX_LINE = 4096
@@ -59,7 +61,9 @@ def strict_json(text):
             object_pairs_hook=unique_pairs,
             parse_constant=lambda _: (_ for _ in ()).throw(DataQualityError("nonfinite JSON number")),
         )
-    except json.JSONDecodeError as exc:
+    except DataQualityError:
+        raise
+    except (ValueError, RecursionError) as exc:
         raise DataQualityError("malformed JSON") from exc
 
 
@@ -73,7 +77,7 @@ def number(value):
             value = float(value)
         except ValueError as exc:
             raise DataQualityError("invalid numeric field") from exc
-    if not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+    if not isinstance(value, (int, float)) or not 0 <= value <= sys.float_info.max:
         raise DataQualityError("metric must be finite and nonnegative")
     return float(value)
 
@@ -110,7 +114,9 @@ def from_csv(handle):
 
 
 def from_jsonl(handle):
-    for line, raw in enumerate(handle, 1):
+    # The CLI supplies a text stream. Tests may supply pre-split lines.
+    lines = iter(lambda: handle.readline(MAX_LINE + 1), "") if hasattr(handle, "readline") else handle
+    for line, raw in enumerate(lines, 1):
         if len(raw) > MAX_LINE:
             raise DataQualityError(f"JSONL line {line}: oversized")
         if raw.strip():
@@ -141,7 +147,7 @@ def summarize(items, preview_limit=5):
     if isinstance(preview_limit, bool) or not isinstance(preview_limit, int) or not 0 <= preview_limit <= MAX_PREVIEW:
         raise DataQualityError("invalid preview limit")
     counts = {"healthy": 0, "warning": 0, "critical": 0}
-    preview = []
+    preview: list[dict] = []
     total = 0
     for item in items:
         status = classify(item)
@@ -168,6 +174,7 @@ def run(path, fmt, preview_limit=5):
 import argparse
 import json
 from pathlib import Path
+import csv
 from ingest import DataQualityError, run
 
 
@@ -179,7 +186,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         report = run(args.input, args.format, args.preview)
-    except (OSError, UnicodeError, DataQualityError) as exc:
+    except (OSError, UnicodeError, DataQualityError, csv.Error) as exc:
         parser.error(str(exc))
     print(json.dumps(report, sort_keys=True, allow_nan=False))
     return 0
@@ -292,6 +299,12 @@ class IngestTests(unittest.TestCase):
     def test_jsonl_blank(self):
         self.assertEqual(len(list(from_jsonl(["\n",json.dumps(row())]))),1)
     def test_jsonl_large(self):
+        stream = io.StringIO("x" * (MAX_LINE * 4))
+        with self.assertRaises(DataQualityError):
+            list(from_jsonl(stream))
+        self.assertEqual(stream.tell(), MAX_LINE + 1)
+        with self.assertRaises(DataQualityError):
+            number(10**400)
         with self.assertRaises(DataQualityError): list(from_jsonl(["x"*(MAX_LINE+1)]))
     def test_pg_warning(self): self.assertEqual(classify(normalize(row(value=30))),"warning")
     def test_pg_critical(self): self.assertEqual(classify(normalize(row(value=120))),"critical")

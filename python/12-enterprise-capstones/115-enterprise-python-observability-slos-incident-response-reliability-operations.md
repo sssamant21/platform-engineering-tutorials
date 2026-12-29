@@ -1,5 +1,38 @@
 # Chapter 115 — Enterprise Python Observability, SLOs, Incident Response and Reliability Operations
 
+## Local exercise
+
+Measure reservation success over 100 fake attempts. Report 98% for two failures and list only the failure categories.
+
+## Measure successful reservations
+
+```python
+from collections import Counter
+
+outcomes = ["ok"] * 98 + ["no copies", "timeout"]
+counts = Counter(outcomes)
+if outcomes:
+    print(f"{counts['ok'] / len(outcomes):.0%}")
+    print(sorted(set(counts) - {"ok"}))
+else:
+    print("No attempts")
+```
+
+Expected output
+
+```text
+98%
+['no copies', 'timeout']
+```
+
+The denominator includes every attempt. No copies is a valid business outcome and a timeout may need investigation. Decide which categories belong in a service reliability measure. Try an empty list.
+
+[Python reference · collections](https://docs.python.org/3.12/library/collections.html) · [Community library](community-library/README.md)
+
+[Course directory](../README.md) · [Extended lab](labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.md) · [Next example](116-enterprise-python-security-compliance-disaster-recovery-operations.md)
+
+## Optional engineering extension
+
 **Part 12 — Enterprise Capstone Projects | Chapter 115/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.md) · [Executable offline project](labs/115/README.md)
@@ -25,7 +58,7 @@ Grafana dashboards -> SLO/burn-rate alerts -> on-call
 incident timeline -> mitigation -> rollback -> postmortem
 ```
 
-Use explicit resource attributes (service.name, deployment.environment, service.version), propagate context over HTTP and Kafka headers, and link asynchronous batch spans to source events. Treat tracing, metrics and logs as complementary evidence; missing telemetry is unknown, not healthy.
+Use explicit resource attributes (service.name, deployment.environment.name, service.version), propagate context over HTTP and Kafka headers, and link asynchronous batch spans to source events. Treat tracing, metrics and logs as complementary evidence; missing telemetry is unknown, not healthy.
 
 ## 1. OpenTelemetry implementation
 
@@ -35,21 +68,35 @@ Instrument Python HTTP server/client, DB drivers and Kafka with supported OpenTe
 
 ## 2. Structured logging
 
-Use JSON logs with timestamp, severity, service, environment, trace/span IDs, error class, retryable flag and operation. Avoid raw request bodies, credentials, patient identifiers, bearer tokens, high-cardinality labels and uncontrolled exception details. Set retention, RBAC, integrity and incident evidence preservation. The offline redactor is key-based demonstration only; real privacy controls require schema-aware filtering and testing.
+Use JSON logs with timestamp, severity, service, environment, trace/span IDs, error class, retryable flag and operation. Avoid raw request bodies, credentials, patient identifiers, bearer tokens, high-cardinality labels and uncontrolled exception details. Set retention, RBAC, integrity and incident evidence preservation. The offline redactor allows a few fixed field and value pairs. It assumes trusted field names. In production, real privacy controls require schema-aware filtering and testing.
 
 ## 3. Prometheus and RED/USE
 
 RED for services: **Rate** (requests/second), **Errors** (eligible failure ratio) and **Duration** (histogram distributions, not average alone). USE for resources: **Utilization**, **Saturation** and **Errors**. Instrument `http_server_request_duration_seconds_bucket`, request totals, pool acquisition wait, PostgreSQL locks, Elasticsearch threadpool rejections, MongoDB connection checkout, Redis evictions, Kafka consumer lag and event age, Snowflake load latency and Kubernetes CPU throttling. Use bounded label cardinality; never label with request IDs, patient IDs or SQL strings.
 
-Example PromQL (adjust metric names and histogram labels to actual SDK):
+Run each expression separately. These examples assume a classic histogram, a status label and a service label. Inspect your exported series before using them.
+
+Requests per second
+
 ```promql
 sum(rate(http_server_request_duration_seconds_count{service_name="python-api"}[5m]))
+```
+
+Fraction of requests returning 5xx responses
+
+```promql
 sum(rate(http_server_request_duration_seconds_count{service_name="python-api",http_response_status_code=~"5.."}[5m]))
 /
-clamp_min(sum(rate(http_server_request_duration_seconds_count{service_name="python-api"}[5m])), 1)
+(sum(rate(http_server_request_duration_seconds_count{service_name="python-api"}[5m])) > 0)
+```
+
+The comparison filters out a zero denominator and preserves a positive rate. For example, 0.02 failures per second divided by 0.1 requests per second is 20%. A missing 5xx series can also produce no result. Check instrumentation and target health before treating an absent series as zero errors.
+
+Estimated p99 in seconds
+
+```promql
 histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name="python-api"}[5m])))
 ```
-Validate that labels and bucket series exist; PromQL above is illustrative, not a deployed recording rule. For low traffic, denominator handling and no-data behavior require explicit alert design.
 
 ## 4. SLI/SLO and error budgets
 
@@ -57,7 +104,7 @@ Define service ownership, eligible events, measurement windows, target, exclusio
 
 ## 5. Burn-rate alerting
 
-Burn rate = observed bad fraction / permitted bad fraction. A multiwindow, multi-burn policy pages only when both a short and a longer window breach a threshold, reducing false positives. Example 99.9% SLO with 14.4× fast-burn threshold over 5-minute and 1-hour windows; pair with slower-burn tickets and traffic/no-data guardrails. Real alert windows, budget consumption and page severity should follow an approved SLO policy. The offline `multiwindow` computes the simplified two-window decision and does not implement alert routing.
+Burn rate = observed bad fraction / permitted bad fraction. A multiwindow, multi-burn policy pages only when both a short and a longer window breach a threshold, reducing false positives. For a 30-day budget, a sustained 14.4× burn for an hour consumes 2% of the budget under uniform traffic. For a 99.9% objective that rate means 1.44% bad requests. The example pages only above the threshold in both windows. Equality alone does not page. Check both five minutes and one hour for a fast page, then design a separate rule for slower burns. Real alert windows, budget consumption and page severity should follow an approved SLO policy. The offline `multiwindow` computes the simplified two-window decision and does not implement alert routing.
 
 ## 6. Incident correlation and triage
 
@@ -97,6 +144,8 @@ Capture timeline (UTC), impact and duration, detection gap, contributing factors
 
 The [full lab](labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.md) and [offline project](labs/115/README.md) cover trace graph validation, privacy-aware sample redaction, RED/USE, percentile latency, availability SLI/error budget, multiwindow burn rate, signal correlation and advisory release gates, with automated tests and 40 guided incident scenarios.
 
-**Validation boundary:** No real OTel SDK/Collector, Prometheus server, Grafana, PagerDuty, cloud connection, database or production mutation is included. Exact committed tests, CI, live telemetry integration and production acceptance remain pending.
+**Validation boundary:** No real OTel SDK/Collector, Prometheus server, Grafana, PagerDuty, cloud connection, database or production mutation is included. CI, live telemetry integration and production acceptance remain pending.
 
-**Next:** Chapter 116 — Enterprise Python Security, Compliance and Disaster Recovery Operations.
+---
+
+[Previous · 114](114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.md) · [Part 12 directory](../README.md#part-12) · [Next · 116](116-enterprise-python-security-compliance-disaster-recovery-operations.md)

@@ -1,5 +1,44 @@
 # Chapter 112 — Enterprise Python API Services, Contracts and Data Access Integration
 
+## Local exercise
+
+Define a reservation request using title and member ID. Reject a missing field and verify a valid request returns one reservation ID.
+
+## Validate a reservation
+
+```python
+from uuid import uuid4
+
+def reserve(request):
+    for field in ("title", "member"):
+        value = request.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Missing {field}")
+    return {"reservation_id": uuid4().hex}
+
+try:
+    reserve({"title": "Atlas"})
+except ValueError as error:
+    print(error)
+result = reserve({"title": "Atlas", "member": "M1"})
+print(list(result), len(result["reservation_id"]))
+```
+
+Expected output
+
+```text
+Missing member
+['reservation_id'] 32
+```
+
+The ID changes each time. Check its presence and length instead of predicting the value. This function assumes a dictionary. A retry would create another ID, so a real reservation service needs a way to recognize the same request.
+
+[Python reference · uuid](https://docs.python.org/3.12/library/uuid.html) · [Community library](community-library/README.md)
+
+[Course directory](../README.md) · [Extended lab](labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md) · [Next example](113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.md)
+
+## Optional engineering extension
+
 **Part 12 — Enterprise Capstone Projects | Chapter 112/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md) · [Offline executable project](labs/112/README.md)
@@ -35,12 +74,13 @@ Define resource-oriented routes such as `POST /v1/records`, `GET /v1/records/{id
 |---|---:|---|
 | Create | 201 | Record canonical response |
 | Successful read | 200 | Honor cache policy |
-| Invalid request | 422 | Correct request, do not retry blindly |
+| Malformed request | 400 | Check syntax and framing |
+| Valid syntax but invalid fields | 422 | Correct the data before retrying |
 | Unauthorized/forbidden | 401/403 | Reauthenticate/request access |
 | Missing resource | 404 | Resolve ID or lifecycle |
 | Revision/idempotency conflict | 409 | Reconcile current state |
 | Dependency unavailable/pool exhausted | 503 | Bounded retry if safe |
-| Rate limited | 429 | Honor `Retry-After` and backoff |
+| Rate limited | 429 | Honor `Retry-After` when supplied and apply bounded backoff |
 
 ## 2. Validation and error handling
 
@@ -48,7 +88,7 @@ Validate path IDs, field types, length limits, numeric bounds, Unicode/control c
 
 ## 3. Authentication, authorization and tenancy
 
-At the edge, validate issuer, audience, signature, expiration, scopes and tenant context using reviewed OIDC/OAuth2 libraries and trusted JWKS; rotate signing keys. Apply authorization at the service/domain boundary, not only in a gateway. Enforce row-level or tenant filters consistently across PostgreSQL, Elasticsearch, MongoDB and Redis. Audit privileged writes with trace/request IDs and privacy-safe fields.
+For JWT access tokens, validate issuer, audience, signature, expiration, scopes and tenant context using reviewed OIDC/OAuth2 libraries and trusted JWKS; rotate signing keys. Apply authorization at the service/domain boundary, not only in a gateway. Enforce row-level or tenant filters consistently across PostgreSQL, Elasticsearch, MongoDB and Redis. Audit privileged writes with trace/request IDs and privacy-safe fields.
 
 **Lab limitation:** `role="reader"/"writer"` is a teaching-only authorization switch; it is not authentication, token verification, tenancy isolation or a secure identity implementation.
 
@@ -98,6 +138,8 @@ Instrument HTTP request count, error rate, duration histograms, inflight request
 
 The [full lab](labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md) and [offline project](labs/112/README.md) provide typed request validation, stable error envelopes, role gates, optimistic revisions, idempotency, bounded pools, search, MongoDB documents, Redis TTL, timeouts, request telemetry, automated tests and guided incidents.
 
-**Security/validation boundary:** No HTTP server, real credentials, JWT verification, actual DB drivers, TLS, production network, durable transaction, real exporter or live writes are included. Exact committed test execution, CI, security review and staging integrations remain pending.
+**Security/validation boundary:** No HTTP server, real credentials, JWT verification, actual DB drivers, TLS, production network, durable transaction, real exporter or live writes are included. CI, security review and staging integrations remain pending.
 
-**Next:** Chapter 113 — Enterprise Python Event-Driven Workers, Kafka Integration and Reliable Data Pipelines.
+---
+
+[Previous · 111](111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.md) · [Part 12 directory](../README.md#part-12) · [Next · 113](113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.md)

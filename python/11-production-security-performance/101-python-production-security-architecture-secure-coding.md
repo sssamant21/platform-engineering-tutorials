@@ -1,5 +1,42 @@
 # Chapter 101 — Python Production Security Architecture and Secure Coding
 
+## Local exercise
+
+Accept only known export formats. Test csv, json, a blank value and an unsupported format before opening any file.
+
+## Validate an export choice
+
+```python
+def export_format(value):
+    choices = ("csv", "json")
+    if value not in choices:
+        raise ValueError("Unsupported format")
+    return value
+
+for value in ["csv", "json", "", "html"]:
+    try:
+        print(export_format(value))
+    except ValueError:
+        print("rejected")
+```
+
+Expected output
+
+```text
+csv
+json
+rejected
+rejected
+```
+
+The function validates input before any file operation. Try uppercase CSV and decide whether the contract should allow it. When adding a command line, argparse can check a list of choices too.
+
+[Python reference · ValueError](https://docs.python.org/3.12/library/exceptions.html#ValueError)
+
+[Course directory](../README.md) · [Extended lab](labs/101-production-security-secure-coding-sre-dbre-lab.md) · [Next example](102-python-identity-authentication-authorization-production-systems.md)
+
+## Optional engineering extension
+
 **Part 11 — Production Security and Performance | Chapter 101 of 120 | Python 3.11+**
 
 [Executable lab](labs/101/README.md) · [Full SRE/DBRE lab](labs/101-production-security-secure-coding-sre-dbre-lab.md)
@@ -52,6 +89,8 @@ For filesystem paths, lexical checks alone cannot defeat symlink races. In produ
 
 Escape untrusted output according to context (HTML, JSON, shell, logs). Redaction is defense in depth: prevent secret material from entering telemetry at all. The lab demonstrates key-based redaction, which does not find secrets embedded in arbitrary strings.
 
+The lab parses an IP literal without making a connection. `is_global` classifications vary by Python version and do not authorize a destination. Prefer a fixed list of approved services, validate every resolved address, restrict redirects and enforce outbound network policy. The path exercise accepts simple workspace names only. Rejecting empty components before normalization keeps `logs//stage` from silently becoming `logs/stage`.
+
 ## 3. Authentication and authorization
 
 Authentication establishes principal identity; authorization checks **this principal may perform this action on this resource in this environment**. Validate token signature, issuer, audience, expiry, nonce/replay properties and key rotation using vetted identity libraries. Do not implement JWT cryptography from scratch. For SRE automation, prefer AWS IAM roles, Azure managed identities, GCP Workload Identity Federation and Kubernetes service-account federation.
@@ -88,6 +127,8 @@ A SHA-256 digest proves bytes match a **trusted expected digest**; an attacker-c
 Prefer identity federation over static cloud keys. Retrieve secret values only in a narrow runtime boundary when absolutely necessary, never in CI logs or exception traces. Avoid command-line secrets, environment dumps, core dumps and broad Kubernetes Secret listing. Use cloud secret managers, envelope encryption and restricted KMS access. Kubernetes Secret data is base64 encoded, not inherently encrypted.
 
 Rotation runbook: inventory consumers, stage a new version, validate connection pools, retain rollback path, monitor authentication errors, then revoke the old version. For PostgreSQL, MongoDB, Elasticsearch and Kafka, account for different credentials and application reload behaviors.
+
+The redaction helper handles selected keys in JSON-like lists and dictionaries. It cannot recognize a credential embedded in ordinary text. Emit only approved fields and fixed event names. Use the small `audit_event` record as a starting point.
 
 ## 7. Safe automation and change control
 
@@ -134,6 +175,8 @@ The [complete lab](labs/101-production-security-secure-coding-sre-dbre-lab.md) a
 
 **100-point assessment:** threat modeling (20), input/OWASP defenses (20), authn/authz and least privilege (20), dependencies/secrets (15), operational safety and incident response (15), tests and runbooks (10). Passing score ≥90 with test evidence and reviewed production limitations.
 
-**Validation boundary:** Python source and tests are published. CI, exact committed runtime execution, live identity providers and production security review remain pending.
+**Validation boundary:** The local tests passed on Linux. Hosted CI, live identity providers and production security review remain pending.
 
-**Next proposed:** Chapter 102 — Python Identity, Authentication and Authorization for Production Systems.
+---
+
+[Previous · 100](../10-kubernetes-cloud-platform-engineering/100-python-cloud-native-platform-engineering-production-capstone.md) · [Part 11 directory](../README.md#part-11) · [Next · 102](102-python-identity-authentication-authorization-production-systems.md)

@@ -1,5 +1,7 @@
 # Chapter 055 — Threading, Locks and Concurrent I/O SRE/DBRE Lab
 
+[Return to Chapter 055](../055-python-threading-locks-concurrent-io.md) · [Course directory](../../README.md)
+
 **Python 3.10+ | Standard library | Offline and read-only**
 
 ## Project layout
@@ -13,7 +15,7 @@ ch055/
 ```python
 """Chapter 055: bounded, offline, concurrent SRE/DBRE telemetry polling."""
 from __future__ import annotations
-from concurrent.futures import ThreadPoolExecutor, Future, TimeoutError as FutureTimeout
+from concurrent.futures import ThreadPoolExecutor, Future, wait
 from dataclasses import dataclass, field
 from threading import Lock, Event as StopEvent
 from typing import Callable
@@ -90,7 +92,7 @@ def validate_target(raw: dict[str, object]) -> Target:
         raise PollError("metric/unit mismatch")
     value = raw["value"]
     delay = raw.get("simulated_delay", 0.0)
-    if type(value) not in (int, float) or type(delay) not in (int, float):
+    if (type(value) is not int and type(value) is not float) or (type(delay) is not int and type(delay) is not float):
         raise PollError("numeric fields must not be booleans")
     try:
         number, pause = float(value), float(delay)
@@ -141,7 +143,7 @@ def run(targets: list[Target], *, workers: int = 3,
         sleeper: Callable[[float], None] = time.sleep) -> dict[str, object]:
     if type(workers) is not int or not 1 <= workers <= MAX_WORKERS:
         raise PollError("workers must be 1..8")
-    if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 30:
+    if type(timeout) not in (int, float) or not 0 < timeout <= 30:
         raise PollError("timeout must be finite in (0,30]")
     if len(targets) > MAX_TASKS:
         raise PollError("too many targets")
@@ -161,10 +163,11 @@ def run(targets: list[Target], *, workers: int = 3,
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise PollError("batch deadline exceeded")
-                try:
-                    results.append(future.result(timeout=remaining))
-                except FutureTimeout as exc:
-                    raise PollError("batch deadline exceeded") from exc
+                done, _ = wait([future], timeout=remaining)
+                if not done:
+                    raise PollError("batch deadline exceeded")
+                # A worker's own TimeoutError must keep its original meaning.
+                results.append(future.result())
         except Exception:
             stop.set()
             for future in futures:
@@ -304,6 +307,7 @@ class ConcurrentTests(unittest.TestCase):
         with self.assertRaises(PollError): run(fixtures(),workers=True)
     def test_run_timeout_zero(self):
         with self.assertRaises(PollError): run(fixtures(),timeout=0)
+        with self.assertRaises(PollError): run(fixtures(),timeout=10**400)
     def test_run_timeout_nan(self):
         with self.assertRaises(PollError): run(fixtures(),timeout=float("nan"))
     def test_run_timeout_bool(self):
@@ -316,6 +320,11 @@ class ConcurrentTests(unittest.TestCase):
         targets=[Target(f"pg{i}","postgresql","replication_lag","seconds",1) for i in range(101)]
         with self.assertRaises(PollError): run(targets)
     def test_run_failure_propagates(self):
+        def timed_out(_):
+            raise TimeoutError("adapter timed out")
+        delayed = Target("pg", "postgresql", "replication_lag", "seconds", 1, 0.01)
+        with self.assertRaisesRegex(TimeoutError, "adapter timed out"):
+            run([delayed], sleeper=timed_out)
         def sleeper(_): raise RuntimeError("synthetic")
         target=Target("pg","postgresql","replication_lag","seconds",1,0.01)
         with self.assertRaises(RuntimeError): run([target],sleeper=sleeper)

@@ -1,12 +1,18 @@
 # Chapter 002 — Hands-on Lab: Reproducible Python Development Environment
 
+[Return to Chapter 002](../002-python-installation-vscode-git-virtual-environments.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.
+
 ## Scenario
-As an SRE, create a portable, read-only health-check project that a teammate can reproduce without elevated privileges or external packages.
+Create a portable, read-only health-check project that a teammate can reproduce without elevated privileges or external packages.
 
 ## Prerequisites
-Python 3.10+, Git, VS Code with Python extension, terminal access and a writable local workspace. No cloud credentials required.
+Python 3.10+, a text editor, terminal access and a writable local workspace. No cloud credentials required.
 
 ## Step 1 — Create the environment
+If you already created `python-ch02` in the lesson, enter that folder and skip the directory and environment creation commands. Run the last directory-creation line for your platform even if the environment already exists. The health check tests the 3.10 syntax floor and environment isolation. Use a supported release such as 3.12.
+
 Windows PowerShell:
 ```powershell
 mkdir python-ch02
@@ -36,7 +42,7 @@ def check_runtime() -> dict[str, object]:
     return {
         "python_ok": sys.version_info >= (3, 10),
         "virtualenv_active": sys.prefix != sys.base_prefix,
-        "interpreter": str(Path(sys.executable).resolve()),
+        "interpreter": str(Path(sys.executable).absolute()),
         "python_version": ".".join(map(str, sys.version_info[:3])),
     }
 
@@ -74,6 +80,7 @@ class RuntimeTest(unittest.TestCase):
         self.assertTrue(data["python_ok"])
         self.assertTrue(data["virtualenv_active"])
         self.assertTrue(Path(data["interpreter"]).exists())
+        self.assertEqual(data["interpreter"], sys.executable)
 
 
 if __name__ == "__main__":
@@ -93,9 +100,11 @@ Linux/macOS:
 ./.venv/bin/python -m unittest discover -s tests -v
 ./.venv/bin/python -m compileall -q src tests
 ```
+The path keeps the virtual environment symlink. Resolving it may show the base interpreter instead. The prefix comparison tells you whether this process is using a virtual environment, even without shell activation.
+
 Expected: `python_ok: true`, `virtualenv_active: true`, and one passing unit test. Paths and versions depend on your machine.
 
-## Step 5 — Initialize Git safely
+## Step 5 — Optional Git setup
 Create `.gitignore`:
 ```gitignore
 .venv/
@@ -111,13 +120,13 @@ git add .gitignore src tests
 git status --short
 git status --ignored --short
 ```
-Confirm `.venv/` is ignored and not staged. Do not push this lab to a production repository without review.
+Expect `!! .venv/` in the ignored listing. Ignore rules apply to untracked files. Review the staged paths before committing. Do not push this lab to a production repository without review.
 
 ## Step 6 — Failure injection and recovery
 1. Run the script with the **system interpreter** instead of the venv interpreter. It should return nonzero when no other venv is active. Restore the correct interpreter.
-2. In VS Code, temporarily select the wrong interpreter. Observe `sys.executable` and restore `.venv`.
+2. If using VS Code, temporarily select the wrong interpreter. Observe `sys.executable` and restore `.venv`.
 3. Run an unknown flag, e.g. `--unknown`. Confirm argparse exits with a usage error.
-4. Verify `git check-ignore .venv` returns the ignored path.
+4. If using Git, verify `git check-ignore .venv` returns the ignored path.
 
 ## Troubleshooting
 - `ModuleNotFoundError`: verify test discovery and project layout.
@@ -128,11 +137,11 @@ Confirm `.venv/` is ignored and not staged. Do not push this lab to a production
 ## Acceptance checklist
 - [ ] Python 3.10+ confirmed
 - [ ] Virtual environment created
-- [ ] VS Code interpreter configured
+- [ ] Optional VS Code interpreter configured
 - [ ] JSON health check succeeds
 - [ ] Unit test passes
 - [ ] Bytecode compilation succeeds
-- [ ] Git ignores environment and secret files
+- [ ] Optional Git ignores environment and secret files
 - [ ] Failure scenarios reproduced and recovered
 
 ## Cleanup

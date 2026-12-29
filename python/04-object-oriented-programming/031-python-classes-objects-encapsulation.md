@@ -1,5 +1,59 @@
 # Chapter 031 — Python Classes, Objects and Encapsulation
 
+## Track a score
+
+```python
+class Score:
+    def __init__(self):
+        self.points = 0
+
+a, b = Score(), Score()
+a.points += 1
+print(a.points, b.points)
+```
+
+Expected output is `1 0`.
+
+Each instance owns its score. Add a method that awards points.
+
+## Give each book its own state
+
+A class describes a kind of object. Each call to Book creates an instance. Python calls `__init__` to give it a starting state. The name self refers to the particular book receiving the method call.
+
+```python
+class Book:
+    def __init__(self, title):
+        self.title = title
+        self._borrowed = False
+
+    @property
+    def available(self):
+        return not self._borrowed
+
+    def borrow(self):
+        if self._borrowed:
+            raise ValueError("Already borrowed")
+        self._borrowed = True
+
+atlas = Book("Atlas")
+poems = Book("Poems")
+alias = atlas
+alias.borrow()
+print(atlas.available, poems.available)
+```
+
+```text
+False True
+```
+
+Draw two books on paper. Both atlas and alias point to the same book. The other book has its own state. The property lets a caller ask about availability without assigning it directly. The underscore marks an internal detail by convention. The borrow method enforces the rule against a second loan. This is encapsulation.
+
+Try calling atlas.borrow() again. Why does that fail even though you borrowed through alias?
+
+[Python reference](https://docs.python.org/3.12/tutorial/classes.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/032-instance-class-static-methods-object-lifecycle.md)
+
+## Optional engineering extension
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Learning objectives
@@ -28,7 +82,9 @@ assert alias is first
 ```python
 class Endpoint:
     def __init__(self, name: str, timeout: float = 5.0):
-        if not name.strip() or timeout <= 0:
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("invalid name")
+        if type(timeout) not in (int, float) or not 0 < timeout < float("inf"):
             raise ValueError("invalid endpoint")
         self.name = name
         self.timeout = timeout
@@ -47,6 +103,8 @@ class Monitor:
         self.observations = []
 ```
 
+In the earlier book example, `Book("Atlas")` creates another book even if its title matches. For the ordinary classes here, `__new__` creates the instance and `__init__` must return `None`. Put a fresh list in `__init__` when each instance needs its own history.
+
 ## 3. Encapsulation and properties
 
 Python convention uses `_attribute` for nonpublic implementation details. Double-underscore name mangling reduces accidental subclass collisions; it is **not** a security boundary. Expose safe behavior through methods and read-only `@property` values.
@@ -54,7 +112,9 @@ Python convention uses `_attribute` for nonpublic implementation details. Double
 ```python
 class Threshold:
     def __init__(self, warning: float, critical: float):
-        if not 0 < warning < critical:
+        if type(warning) not in (int, float) or type(critical) not in (int, float):
+            raise TypeError("numeric thresholds required")
+        if not 0 < warning < critical < float("inf"):
             raise ValueError("invalid thresholds")
         self._warning = warning
         self._critical = critical
@@ -147,6 +207,8 @@ A monitor must reject nonfinite latency, negative counts, duplicate/invalid serv
 
 [Chapter 031 — Object-Oriented SRE/DBRE Monitoring Lab](labs/031-object-oriented-sre-dbre-monitoring-lab.md) provides complete code, a synthetic fixture, 30 automated tests, failure injection and an operational checklist.
 
-**Acceptance:** all tests run locally, independent monitor state, immutable snapshots, bounded history, validated thresholds, deterministic output, and no network or destructive actions. Test code is published; local execution must be performed separately.
+**Acceptance:** all tests run locally, independent monitor state, immutable snapshots, bounded history, validated thresholds, deterministic output, and no network or destructive actions. Repeat the tests in your environment.
 
-**Next: Chapter 032 — Instance Methods, Class Methods, Static Methods and Object Lifecycle.**
+---
+
+[Previous · 030](../03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.md) · [Part 4 directory](../README.md#part-4) · [Next · 032](032-instance-class-static-methods-object-lifecycle.md)

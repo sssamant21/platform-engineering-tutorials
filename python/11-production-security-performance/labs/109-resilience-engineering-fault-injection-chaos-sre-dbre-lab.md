@@ -1,5 +1,7 @@
 # Chapter 109 — Resilience Engineering and Chaos Testing: SRE/DBRE Lab
 
+[Return to Chapter 109](../109-python-resilience-engineering-fault-injection-chaos-testing.md) · [Course directory](../../README.md)
+
 [Python simulator](109/resilience_lab.py) · [Automated tests](109/test_resilience_lab.py) · [Project guide](109/README.md)
 
 ## Scope and safety
@@ -18,6 +20,8 @@ python resilience_lab.py --dry-run
 ## Lab 2 — Retry and backoff
 
 Explore capped exponential backoff, deterministic jitter, max attempts and simulated deadlines. Verify non-idempotent operations are blocked from automatic retries. Explain safe idempotency keys and why remote transaction outcomes must be checked after timeouts.
+
+Try `timeout_budget(1000, 100, 200, 2, backoff_ms=300)`. Expect `planned_ms=1200` and `fits=False`. The retry simulator uses a fixed seed only to make jitter demonstrations repeatable. Production workers should avoid synchronized retry schedules.
 
 ## Lab 3 — Circuit breakers and bulkheads
 
@@ -74,4 +78,4 @@ The published unit tests cover: backoff base/growth/cap, reproducible jitter, in
 
 Pass at 90 or above with locally executed tests, no-mutation evidence, and a reviewed rollback plan.
 
-**Validation:** Code and tests are published; execution of the exact committed revision, CI and live integrations remain pending.
+**Local checks** · 48 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.
