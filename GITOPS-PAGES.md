@@ -46,3 +46,15 @@ python scripts/check_gitops_preview.py ../pages-preview --browser
 ```
 
 Inspect representative tables, source links, code scrolling and diagram readability. This builder writes only a new output directory. It does not deploy. After approval, refresh against the latest site and review only index.html and gitops/ for publication. Preserve .nojekyll and unrelated site files. Verify the published revision, all three track indexes and chapter routes after deployment. For rollback, revert the specific site publication commit without overwriting later track updates.
+
+## Responsive layout checks
+
+The GitOps builder applies the diagram layout to newly rendered chapters. After rebuilding Kubernetes or OpenShift, run the layout preparation on a separate combined export before publishing. Review the diff to ensure only intended tracks changed. The preparation step is safe to repeat.
+
+```bash
+python scripts/prepare_tutorial_layout.py ../pages-preview
+python scripts/check_gitops_preview.py ../pages-preview
+python scripts/check_tutorial_viewports.py ../pages-preview
+```
+
+Use Playwright for Python with Chromium installed or set GITOPS_CHROMIUM to its executable. The viewport check serves the export on loopback and inspects all 223 chapter pages at 1440 × 900, 390 × 844 and 320 × 740 CSS pixels. It expands details, checks visible navigation and anchors, and scrolls tables, code and diagrams to their horizontal limit. Inspect representative diagrams and navigation manually as well. After deployment compare the live responses with the approved export, including stylesheets and SVGs. Browser emulation does not cover physical devices or all browser engines.
