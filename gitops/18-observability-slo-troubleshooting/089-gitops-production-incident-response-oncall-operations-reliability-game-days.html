@@ -168,14 +168,18 @@
 <h2 id="13-kubernetes-workload-response">13. Kubernetes workload response</h2>
 <p>Run the following Bash script from a trusted operator session. Supply a single-file kubeconfig, the approved staging context and the independently recorded demo-staging namespace UID. Confirm the cloud resource identity, API endpoint and TLS trust first. An authorized reader can set both POD and CONTAINER to inspect a specific replica. Omit both to skip logs.</p>
 <p>Use jq and supply EXPECTED_SERVER from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.</p>
+<p>Use <a href="https://jqlang.org/manual/">jq slurp mode</a> to reject empty or combined responses. The minified kubeconfig must contain one context linked to one named user and one cluster. This checks local references only. Verify the authenticated principal separately.</p>
 <pre class="bash" tabindex="0"><code>set -euo pipefail
 : "${LAB_CONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_NS_UID:?}"
 k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$LAB_CONTEXT" --request-timeout=20s)
 : "${EXPECTED_SERVER:?}"
 [[ "$EXPECTED_SERVER" == https://* ]]
 "${k[@]}" config view --minify -o json |
-  jq -e --arg server "$EXPECTED_SERVER" --arg context "$LAB_CONTEXT" '
+  jq -se --arg server "$EXPECTED_SERVER" --arg context "$LAB_CONTEXT" 'if length != 1 then error("expected one response") else .[0] end |
     ."current-context" == $context and (.clusters | length) == 1 and
+    (.contexts | length) == 1 and .contexts[0].name == $context and
+    (.users | length) == 1 and (.users[0].name | type == "string" and length &gt; 0) and
+    .contexts[0].context.user == .users[0].name and
     .contexts[0].context.cluster == .clusters[0].name and
     (.clusters[0].cluster | .server == $server and
       .["insecure-skip-tls-verify"] != true and
@@ -264,7 +268,7 @@ Rollback:</code></pre>
   stop_owner: safety-observer</code></pre>
 <p>Configure the staging harness to stop automatically at 300 seconds at the latest. Test the timer and independent stop path before injecting delay. Any participant can call stop. The safety observer verifies removal. Abort immediately on a listed condition or missed detection deadline. Alert on the third consecutive successful but slow probe. A failed probe is a separate availability fault and requires stopping this latency-only drill. Stop the delay once detection is verified. Require six consecutive successful probes at or below 500 ms within 120 seconds of removal, fresh telemetry and unaffected control endpoints.</p>
 <p>The following offline Python check scores a complete synthetic probe sequence. Times are integer seconds relative to the phase start. The first sample is due after one interval. Feed it the experiment mapping from the YAML and the appropriate pre- or post-removal samples. The test harness must independently check target identity, monitor abort conditions and record actual notification and removal times.</p>
-<pre class="python" tabindex="0"><code>def first_streak(plan, samples, phase):
+<pre class="python" tabindex="0"><code>def first_streak(plan, samples, phase, *, observed_until):
     if phase not in ("detect", "recover"):
         raise ValueError("Unknown phase")
     detect = phase == "detect"
@@ -276,6 +280,11 @@ Rollback:</code></pre>
         raise ValueError("Invalid timing or threshold")
     if needed * interval &gt; limit or (detect and limit &gt; plan["max_duration_seconds"]):
         raise ValueError("Invalid deadline")
+    if (type(observed_until) is not int or observed_until &lt; interval
+            or observed_until % interval or len(samples) != observed_until // interval):
+        raise ValueError("Incomplete scheduled probe sequence")
+    if detect and observed_until &gt; plan["max_duration_seconds"]:
+        raise ValueError("Fault observation exceeds the allowed duration")
     count = 0
     first = None
     for i, (elapsed, success, latency) in enumerate(samples, 1):
@@ -289,7 +298,7 @@ Rollback:</code></pre>
         if first is None and count &gt;= needed:
             first = elapsed
     return first if first is not None and first &lt;= limit else None</code></pre>
-<p>Three successful 750 ms samples at 10, 20 and 30 seconds qualify at 30 seconds. Six successful 500 ms samples after removal qualify at 60 seconds. Treat exceptions or None as insufficient evidence. The function returns the first qualifying time and rejects a later recovery regression in the supplied samples. It cannot detect a truncated tail without the harness observation deadline. Reject a recovery claim if later probes regress, the stream stops unexpectedly or independent checks fail. A slow successful response need not trigger an availability burn alert. Lab L tests that separately.</p>
+<p>Three successful 750 ms samples at 10, 20 and 30 seconds qualify at 30 seconds. Six successful 500 ms samples after removal qualify at 60 seconds. Treat exceptions or None as insufficient evidence. The function returns the first qualifying time and rejects a later recovery regression in the supplied samples. Pass observed_until as the independently recorded last scheduled probe offset for that phase. Use 30 and 60 respectively for the two short examples. A planned 120-second recovery observation requires all 12 samples, even if the first six pass. Never infer the expected end from the received samples. Reject a recovery claim if later probes regress, the stream stops unexpectedly or independent checks fail. A slow successful response need not trigger an availability burn alert. Lab L tests that separately.</p>
 <h2 id="21-game-day-maturity-ladder">21. Game-day maturity ladder</h2>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -875,4 +884,4 @@ Approver and teardown:</code></pre>
 <p><a href="088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.html">← Previous · 088</a> · <a href="../index.html">GitOps index</a> · <a href="090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.html">Next · 090 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/21ec8d0fc8219dbb286253b1e8d678d98148fb3e/gitops/18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7a592aa80910aaef5152d81fe0ac36c7a259638c/gitops/18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.md">Markdown source</a></footer></main></div></body></html>

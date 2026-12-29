@@ -4,7 +4,7 @@
 <body><header><nav><a href="../index.html">Platform Engineering</a>
 <a href="index.html">GitOps</a><a href="../kubernetes/">Kubernetes</a>
 <a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#additional-checks-for-chapters-071080">Additional checks for Chapters 071–080</a><a href="#additional-checks-for-chapters-061070">Additional checks for Chapters 061–070</a><a href="#additional-checks-for-chapters-051060">Additional checks for Chapters 051–060</a><a href="#additional-checks-for-chapters-041050">Additional checks for Chapters 041–050</a><a href="#additional-checks-for-chapters-031040">Additional checks for Chapters 031–040</a><a href="#additional-checks-for-chapters-021030">Additional checks for Chapters 021–030</a><a href="#additional-checks-for-chapters-011020">Additional checks for Chapters 011–020</a><a href="#additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</a><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
+<div class="layout"><aside><b>On this page</b><a href="#additional-checks-for-chapters-081090">Additional checks for Chapters 081–090</a><a href="#additional-checks-for-chapters-071080">Additional checks for Chapters 071–080</a><a href="#additional-checks-for-chapters-061070">Additional checks for Chapters 061–070</a><a href="#additional-checks-for-chapters-051060">Additional checks for Chapters 051–060</a><a href="#additional-checks-for-chapters-041050">Additional checks for Chapters 041–050</a><a href="#additional-checks-for-chapters-031040">Additional checks for Chapters 031–040</a><a href="#additional-checks-for-chapters-021030">Additional checks for Chapters 021–030</a><a href="#additional-checks-for-chapters-011020">Additional checks for Chapters 011–020</a><a href="#additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</a><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
 <main><div class="kicker">GitOps · Enterprise learning path</div>
 <p class="notice">Use isolated labs. Live testing and independent approval remain open.
 <a href="READINESS.html">Review coverage</a></p>
@@ -12,6 +12,72 @@
 <p><strong>2026-12-28 · 100 chapters · 20 modules</strong></p>
 <p><strong>Status — published curriculum with reviewed citations.</strong> The original integration shipped in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/6">PR #6</a>. The <a href="#chapter-source-review">chapter source review</a> documents the corrections merged in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/7">PR #7</a>. Publication and live operational acceptance are separate decisions.</p>
 <p><a href="index.html">Curriculum</a> · <a href="VALIDATION.html">Chapter evidence</a> · <a href="references.csv">Reference inventory</a></p>
+<h2 id="additional-checks-for-chapters-081090">Additional checks for Chapters 081–090</h2>
+<p><strong>2026-12-29 · <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/21ec8d0fc8219dbb286253b1e8d678d98148fb3e">Starting revision 21ec8d0</a>.</strong> The scope covers 538 numbered sections, 120 fenced blocks and 102 distinct reference URLs. The table records the claims and failure cases checked. Counts describe scope and cannot establish every statement or production outcome.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Claim and source</th>
+<th>Verification and boundary</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>081</td>
+<td>An <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-kubectl/">Application operation</a> can request synchronization even for a manual template.</td>
+<td>Rejected top-level operations, additional metadata, invalid hosts, out-of-range ports and repeated endpoints disguised as explicit port 443. Verify raw inventory and cloud IDs to detect other aliases.</td>
+</tr>
+<tr class="even">
+<td>082</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/">Cluster generators</a> select by registration metadata. The shared ten-minute window and 60-second freshness limit are lab policy.</td>
+<td>Compared selector and list membership, server sets and revision pins. The wave gate rejects unknown and missing fields, duplicate targets, mismatched intervals and incomplete observations.</td>
+</tr>
+<tr class="odd">
+<td>083</td>
+<td><a href="https://docs.aws.amazon.com/cli/latest/reference/eks/describe-pod-identity-association.html">EKS association details</a> must match the intended cluster, ServiceAccount, namespace and role for this direct-role lab.</td>
+<td>Tested disagreement in the list and detail responses, duplicate results, empty input and a second JSON document. Workload token exchange remains untested.</td>
+</tr>
+<tr class="even">
+<td>084</td>
+<td><a href="https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide">Recovery objectives</a> require a consistent timeline. The exercise assumes each timestamp can differ from true time by at most the supplied error bound.</td>
+<td>With one second of error per timestamp, an observed 898-second gap can meet a 900-second objective. A gap of 899 seconds cannot establish compliance. Overlapping fencing and promotion intervals leave the drill unscored.</td>
+</tr>
+<tr class="odd">
+<td>085</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/">Minified kubeconfig output</a> describes the selected context. It cannot establish the authenticated cloud identity.</td>
+<td>Checked linkage of context, cluster and named user before namespace UID checks. Verified the three provider initialization and validation command sequences using stubs.</td>
+</tr>
+<tr class="even">
+<td>086</td>
+<td><a href="https://opentelemetry.io/docs/collector/configuration/">Collector pipelines</a> must reference available components. A configured exporter alone cannot establish delivery.</td>
+<td>Core otelcol 0.167.0 accepted all three trace configurations from 084, 086 and 090. Checked monitor labels, named ports, 5% error threshold, traffic floor and pending time.</td>
+</tr>
+<tr class="odd">
+<td>087</td>
+<td><a href="https://sre.google/workbook/alerting-on-slos/">Burn alerts</a> pair two windows for the same target. The reviewed digest comes from the checkout.</td>
+<td>Tested all four tiers at equality, above threshold, missing one window and mismatched clusters. Checked actual counter resets and idle counters. Rejected digest files with missing, repeated or unexpected delimiters.</td>
+</tr>
+<tr class="even">
+<td>088</td>
+<td>Evidence collection must stop on a failed switch between management, runner and workload contexts.</td>
+<td>A failed selection now clears the previous command array and withholds the candidate. Tested a successful management selection followed by a workload UID mismatch in the same shell.</td>
+</tr>
+<tr class="odd">
+<td>089</td>
+<td>The exercise needs complete observations through an independently recorded end time. <a href="https://sre.google/sre-book/managing-incidents/">Incident management</a> and escalation remain human responsibilities.</td>
+<td>A six-sample healthy streak can qualify at 60 seconds. A 120-second observation still requires twelve samples. Tested truncated streams, late regressions and a detection phase beyond the safety ceiling.</td>
+</tr>
+<tr class="even">
+<td>090</td>
+<td><a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">Rule evaluation</a> and notification delivery have separate timestamps.</td>
+<td>At 30-second intervals the simulated fast burn is clear at 64 minutes, firing at 64 minutes 30 seconds and clear at 70 minutes. Independent inventory can expose a missing outcome, but losing the inventory itself needs another signal.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Reproduction.</strong> In an isolated trusted checkout with no live credentials, put promtool 2.53.3 and otelcol 0.167.0 on PATH before running <code>python scripts/test_gitops_reliability.py /path/to/reviewed-crds</code>. The suite conditionally runs these binaries. It covered 43 YAML blocks with 47 documents, 11 native objects, 12 custom resources, 14 Bash blocks, five Python examples, three JSON examples, nine standalone PromQL expressions and 21 rule expressions.</p>
+<p>Run <code>python scripts/test_gitops_fleet_alerts.py</code> for 36 additional synthetic scenarios with 56 alert assertions. The recording and alert rules in the counter test share one evaluation group to isolate the arithmetic. Test the deployed group ordering, scrape delays and notification routing independently.</p>
+<p><strong>Open validation.</strong> No cloud credentials or live cluster connections were used. Live Argo CD reconciliation, GitLab approvals, workload access, Collector TLS and queue pressure, paging, incident command, cross-cloud restore and failback still require controlled exercises.</p>
 <h2 id="additional-checks-for-chapters-071080">Additional checks for Chapters 071–080</h2>
 <p><strong>2026-12-29 · <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/f50be3ce04aca82908c43bd42e5885ec5b49a089">Starting revision f50be3c</a>.</strong> The ten chapters contain 508 numbered sections, 150 fenced blocks and 142 distinct reference URLs. The table records specific claims, changes and limits of the tests. The counts describe the material covered and do not establish every assertion independently.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -1109,7 +1175,7 @@
 <li>Exercised selector and list membership, wrong endpoints, TLS overrides, incorrect UIDs, wrong roles, changed digests, stale and malformed reports, duplicate keys, different observation windows, exact recovery limits, one-second overruns and ambiguous fencing order. Tested local CLI behavior without using live credentials.</li>
 <li>Matched 58 relative link occurrences to the chapter index. Retrieved the 99 distinct external URLs used by 190 chapter references. Retrieval does not prove that every surrounding claim follows from a page.</li>
 </ul>
-<p><strong>Open validation.</strong> Promtool was unavailable. PromQL parsing, fixture metadata and sampled counter arithmetic passed independently. No Prometheus engine, live Collector, GitLab pipeline, Argo CD controller, cloud infrastructure or on-call system was exercised. No live recovery time or availability claim follows from the synthetic exercises.</p>
+<p><strong>Original pass.</strong> Promtool was unavailable for this earlier pass. See the <a href="#additional-checks-for-chapters-081090">December 29 follow-up</a> for the subsequent engine tests. PromQL parsing, fixture metadata and sampled counter arithmetic passed independently. No Prometheus engine, live Collector, GitLab pipeline, Argo CD controller, cloud infrastructure or on-call system was exercised. No live recovery time or availability claim follows from the synthetic exercises.</p>
 <h3 id="resilience-and-final-capstone-verification">Resilience and final capstone verification</h3>
 <p>Reviewed Chapters 091–100 from <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/8aa8a54d804922898b9025a31dcd419ab16e0ee1">8aa8a54</a> on 2026-12-28. The ten chapters contain 152 numbered sections, 180 lab headings and 80 fenced blocks. The labs are inventoried. Live drills remain pending. A local pass evaluates the example under its stated assumptions.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -1256,7 +1322,7 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <li>Rechecked all 1,024 final gate combinations. The Chapter 099 timeline passed at a two-minute recovery gap and blocked graduation at seven minutes against a five-minute target.</li>
 </ul>
 <h2 id="reference-coverage">Reference coverage</h2>
-<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The additional 001–010 checks added seven citations including one new destination, bringing the total to 1,516 citations and 584 distinct URLs. The 011–020 pass added 11 citations to existing sources for a total of 1,527 citations across 584 URLs. Chapters 021–030 added 13 citations, bringing the total to 1,540 citations across 586 URLs. The 031–040 pass added five citations for a total of 1,545 citations across 587 URLs. The 041–050 review added ten citations for a total of 1,555 citations across 589 URLs. The 051–060 follow-up added eight citations to existing sources, bringing the total to 1,563 citations across 589 URLs. The 061–070 follow-up added ten citations to existing sources for a total of 1,573 citations across 589 URLs. The 071–080 follow-up added 11 citations to existing sources for a total of 1,584 citations across 589 URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
+<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The additional 001–010 checks added seven citations including one new destination, bringing the total to 1,516 citations and 584 distinct URLs. The 011–020 pass added 11 citations to existing sources for a total of 1,527 citations across 584 URLs. Chapters 021–030 added 13 citations, bringing the total to 1,540 citations across 586 URLs. The 031–040 pass added five citations for a total of 1,545 citations across 587 URLs. The 041–050 review added ten citations for a total of 1,555 citations across 589 URLs. The 051–060 follow-up added eight citations to existing sources, bringing the total to 1,563 citations across 589 URLs. The 061–070 follow-up added ten citations to existing sources for a total of 1,573 citations across 589 URLs. The 071–080 follow-up added 11 citations to existing sources for a total of 1,584 citations across 589 URLs. The 081–090 follow-up added nine citations including two new destinations, bringing the total to 1,593 citations across 591 URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr class="header">
@@ -1813,4 +1879,4 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <p>Review the exact revision before publishing updates. After deployment, verify routes on the live site. The chapter tracker retains the open runtime checks, including native tooling, cloud identity, admission, secret rotation, paging, rollback, restore, writer fencing and regional recovery. Documentation review does not certify those operations.</p>
 </div><footer><a href="index.html">All 100 chapters</a> ·
 <a href="VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/21ec8d0fc8219dbb286253b1e8d678d98148fb3e/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7a592aa80910aaef5152d81fe0ac36c7a259638c/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>
