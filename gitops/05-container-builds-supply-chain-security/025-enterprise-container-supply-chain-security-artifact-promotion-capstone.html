@@ -205,6 +205,7 @@ Offline tests use synthetic evidence; real artifact verification is separate.</c
 <pre class="bash" tabindex="0"><code>python -B -m unittest discover -s tests -p test_server.py -v</code></pre>
 <p>Expect two passing tests. Section 13 builds and runs the image once for the optional integration track. The builder stage checks syntax. Only the source modules enter the runtime stage.</p>
 <h2 id="7-offline-promotion-policy-environment-rules">7. Offline promotion policy: environment rules</h2>
+<p>A completed Trivy scan can return zero with critical findings. Use the remote image source and approved digest as in Chapter 022. Check scanner completion, database freshness, platform coverage and report identity before deriving the policy inputs. Test a completed scan containing a critical finding separately from a scanner error. Both must block this exercise. The JSON records below simulate the results of those checks.</p>
 <p><code>policy/environments.json</code>:</p>
 <pre class="json" tabindex="0"><code>{
   "demo-dev": {
@@ -1044,6 +1045,7 @@ Risks / owners / due dates:</code></pre>
 <li><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes images</a></li>
 <li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync</a></li>
 <li><a href="https://slsa.dev/spec/v1.2/verifying-artifacts">SLSA artifact verification</a></li>
+<li><a href="https://trivy.dev/docs/latest/configuration/others/">Trivy exit status and findings</a></li>
 <li><a href="https://trivy.dev/docs/latest/references/configuration/cli/trivy_image/">Trivy image options</a></li>
 <li><a href="https://oss.anchore.com/docs/guides/sbom/getting-started/">Syft SBOM generation</a></li>
 <li><a href="https://docs.sigstore.dev/cosign/verifying/verify/">Sigstore verification</a></li>
@@ -1055,4 +1057,4 @@ Risks / owners / due dates:</code></pre>
 <p><a href="024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.html">← Previous · 024</a> · <a href="../index.html">GitOps index</a> · <a href="../06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.html">Next · 026 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d3e56f70b2b299c28a6696f090cc4d146c1bc3d5/gitops/05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/8ab68f80aa26689bedcbd006718a7d921aac9915/gitops/05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md">Markdown source</a></footer></main></div></body></html>

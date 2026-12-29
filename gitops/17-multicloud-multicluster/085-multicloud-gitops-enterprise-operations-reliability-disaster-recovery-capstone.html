@@ -393,7 +393,7 @@ spec:
 Error budget fraction = 1 - approved SLO target
 Burn rate = observed error fraction / error budget fraction</code></pre>
 <p>Define service-specific availability and latency objectives, exclusions, reporting windows, synthetic checks and owner approvals.</p>
-<p>Sum successful and eligible counts across the same interval before dividing. Inspect every cluster separately. For 100,000 eligible requests a 99.9% objective permits 100 failures. At 200 failures the observed burn is 2×. Missing series and zero traffic leave availability unknown. A short drill cannot establish a 30-day result.</p>
+<p>For Prometheus counters, apply rate to each original series before summing so resets remain visible. Keep the cluster label for per-cluster checks. For raw request counts, sum successful and eligible counts separately across the same interval before dividing. Inspect every cluster separately. For 100,000 eligible requests a 99.9% objective permits 100 failures. At 200 failures the observed burn is 2×. Missing series and zero traffic leave availability unknown. A short drill cannot establish a 30-day result.</p>
 <h2 id="21-fleet-promotion-gates">21. Fleet promotion gates</h2>
 <p>Promotion must halt on unexpected target count, unauthorized destination, untrusted digest, failed synthetic check, elevated error-budget burn, missing data backup, degraded dependency or unreconciled drift.</p>
 <p>Use <a href="082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.html">Chapter 082</a>'s wave_ready check with capstone Application names and independently approved URLs. Require fresh successful evidence for the candidate digest and Git revision over the agreed window. For this lab retain the illustrative ten-minute canary gate, at least 100 probes per target, less than 1% failed probes and evidence at most 60 seconds old. This release check complements the rolling SLO and <a href="084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">Chapter 084</a> burn alerts. Measure reconciliation time from approval to successful sync separately from the post-sync observation window.</p>
@@ -1001,6 +1001,7 @@ Cloud cost, RCA and approval:</code></pre>
 <li><p><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes NetworkPolicy</a></p></li>
 <li><p><a href="https://opentelemetry.io/docs/">OpenTelemetry</a></p></li>
 <li><p><a href="https://prometheus.io/docs/introduction/overview/">Prometheus</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">PromQL rate and counter resets</a></p></li>
 <li><p><a href="https://sre.google/workbook/table-of-contents/">Google SRE workbook</a></p></li>
 </ul>
 <hr>
@@ -1009,4 +1010,4 @@ Cloud cost, RCA and approval:</code></pre>
 <p><a href="084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">← Previous · 084</a> · <a href="../index.html">GitOps index</a> · <a href="../18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.html">Next · 086 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d3e56f70b2b299c28a6696f090cc4d146c1bc3d5/gitops/17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/8ab68f80aa26689bedcbd006718a7d921aac9915/gitops/17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>

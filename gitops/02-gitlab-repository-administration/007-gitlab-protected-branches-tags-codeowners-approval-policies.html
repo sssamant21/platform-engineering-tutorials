@@ -71,7 +71,7 @@
 </tr>
 </tbody>
 </table>
-</div><p>Set <strong>Allowed to push and merge</strong> explicitly to <strong>No one</strong>. Configure <strong>Allowed to merge</strong> separately. A user who can push directly can skip MR checks. If <code>main</code> denies pushes but <code>*</code> allows Developers, the wildcard can still grant access. GitLab combines matching push, merge and force-push rules permissively. Required Code Owner approval is an exception. If any matching rule requires it, that requirement applies to the MR.</p>
+</div><p>Set <strong>Allowed to push and merge</strong> explicitly to <strong>No one</strong>. Configure <strong>Allowed to merge</strong> separately. In the GitLab UI a new branch rule preselects Maintainers for direct pushes. Clearing all push selections on an existing rule denies pushes under that rule. Check every matching rule and test the effective access with a disposable branch. A user who can push directly can skip MR checks. If <code>main</code> denies pushes but <code>*</code> allows Developers, the wildcard can still grant access. GitLab combines matching push, merge and force-push rules permissively. Required Code Owner approval is an exception. If any matching rule requires it, that requirement applies to the MR.</p>
 <h3 id="minimum-requirements">Minimum requirements</h3>
 <ul>
 <li>No direct push to production-sensitive protected branches except documented emergency procedures.</li>
@@ -432,4 +432,4 @@ check_training_tag</code></pre>
 <p><a href="006-enterprise-gitlab-groups-projects-access-control.html">← Previous · 006</a> · <a href="../index.html">GitOps index</a> · <a href="008-gitlab-merge-request-workflows-branching-strategies-release-governance.html">Next · 008 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d3e56f70b2b299c28a6696f090cc4d146c1bc3d5/gitops/02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/8ab68f80aa26689bedcbd006718a7d921aac9915/gitops/02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md">Markdown source</a></footer></main></div></body></html>

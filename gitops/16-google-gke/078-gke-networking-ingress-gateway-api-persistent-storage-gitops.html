@@ -58,7 +58,7 @@
 </table>
 </div><p><strong>Responsibility boundary:</strong> Terraform owns VPC, subnets, secondary ranges, firewall, Cloud NAT, IAM and foundational cluster configuration. Argo CD owns delegated Services, Ingress/Gateway routes, NetworkPolicy and workload PVCs. The platform team governs permitted GatewayClasses, StorageClasses and CSI add-ons. Leave managed GatewayClasses under GKE control.</p>
 <h2 id="3-vpc-native-addressing">3. VPC-native addressing</h2>
-<p>GKE VPC-native clusters use alias IPs. Nodes consume primary subnet addresses, Pods consume the Pod secondary range, and ClusterIPs in the <a href="076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 076</a> example come from its custom Service range. Other clusters can use a GKE-managed Service range. A Service VIP does not allocate a VM interface.</p>
+<p>This IPv4 example uses alias IPs. Dual-stack GKE clusters also use alias ranges for IPv4. Single-stack IPv6 clusters allocate addresses directly without alias ranges. Nodes consume primary subnet addresses, Pods consume the Pod secondary range, and ClusterIPs in the <a href="076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 076</a> example come from its custom Service range. Other clusters can use a GKE-managed Service range. A Service VIP does not allocate a VM interface.</p>
 <pre class="text" tabindex="0"><code>Primary node subnet:  10.50.0.0/20
 Pod secondary range:  10.60.0.0/16
 Service range:        10.70.0.0/20</code></pre>
@@ -102,7 +102,7 @@ spec:
   jq -e '[.items[].endpoints[]? | select(.conditions.ready == true) | .addresses[]] | length &gt; 0'</code></pre>
 <p>From an approved test Pod, resolve demo-api.demo-staging.svc.cluster.local using the actual cluster domain and request /ready on port 80. Distinguish DNS failures from empty endpoints and application failures.</p>
 <h2 id="9-networkpolicy-enforcement">9. NetworkPolicy enforcement</h2>
-<p>NetworkPolicy only enforces traffic when the cluster's dataplane/policy provider supports it and enforcement is enabled. GKE Dataplane V2 behavior differs from legacy policy implementations; validate feature-specific support.</p>
+<p>NetworkPolicy enforcement is always enabled on GKE Dataplane V2. This does not create a default deny policy. Check which policies select the Pod and direction. On the legacy dataplane verify network policy enforcement before relying on the objects. Test an allowed client and a denied client against the same ready backend.</p>
 <pre class="yaml" tabindex="0"><code>apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -397,7 +397,7 @@ parameters:
 reclaimPolicy: Retain
 volumeBindingMode: Immediate
 allowVolumeExpansion: false</code></pre>
-<p>This example uses <a href="076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 076</a>'s custom VPC. Verify the Filestore API, driver, nonoverlapping service address space and node-to-NFS firewall path. Shared VPC requires separate host-project configuration. Check eligibility for the GKE CSI Basic HDD 100 GiB option. A sub-TiB instance still consumes 1 TiB of quota. Stop if unsupported or outside budget. Immediate binding can create billable storage before any Pod starts.</p>
+<p>This example uses <a href="076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 076</a>'s custom VPC. Verify the Filestore API, driver, nonoverlapping service address space and node-to-NFS firewall path. Shared VPC requires separate host-project configuration. The Filestore CSI compatibility table lists GKE 1.33 as the minimum for the 100 GiB Basic HDD single-share option. Verify tier and location availability before creating this claim. Do not increase the request to 1 TiB automatically if provisioning fails. A sub-TiB instance still consumes 1 TiB of quota. Stop if unsupported or outside budget. Immediate binding can create billable storage before any Pod starts.</p>
 <pre class="yaml" tabindex="0"><code>apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -710,8 +710,8 @@ GKE-managed controllers:
 <tr class="odd">
 <td>7</td>
 <td>NetworkPolicy ineffective</td>
-<td>Enforcement not enabled</td>
-<td>Verify dataplane</td>
+<td>Selector mismatch, additive allow or legacy enforcement disabled</td>
+<td>Inspect policies and dataplane</td>
 </tr>
 <tr class="even">
 <td>8</td>
@@ -977,4 +977,4 @@ Measured recovery, owner and approval:</code></pre>
 <p><a href="077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">← Previous · 077</a> · <a href="../index.html">GitOps index</a> · <a href="079-gke-security-workload-identity-federation-observability-upgrade-operations.html">Next · 079 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d3e56f70b2b299c28a6696f090cc4d146c1bc3d5/gitops/16-google-gke/078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/8ab68f80aa26689bedcbd006718a7d921aac9915/gitops/16-google-gke/078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md">Markdown source</a></footer></main></div></body></html>

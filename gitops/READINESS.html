@@ -4,7 +4,7 @@
 <body><header><nav><a href="../index.html">Platform Engineering</a>
 <a href="index.html">GitOps</a><a href="../kubernetes/">Kubernetes</a>
 <a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
+<div class="layout"><aside><b>On this page</b><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
 <main><div class="kicker">GitOps · Enterprise learning path</div>
 <p class="notice">Use isolated labs. Live testing and independent approval remain open.
 <a href="READINESS.html">Review coverage</a></p>
@@ -12,6 +12,71 @@
 <p><strong>2026-12-28 · 100 chapters · 20 modules</strong></p>
 <p><strong>Status — published curriculum with reviewed citations.</strong> The original integration shipped in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/6">PR #6</a>. The <a href="#chapter-source-review">chapter source review</a> documents the corrections merged in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/7">PR #7</a>. Publication and live operational acceptance are separate decisions.</p>
 <p><a href="index.html">Curriculum</a> · <a href="VALIDATION.html">Chapter evidence</a> · <a href="references.csv">Reference inventory</a></p>
+<h2 id="technical-support-for-refreshed-references">Technical support for refreshed references</h2>
+<p><strong>2026-12-28 · Source baseline <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/d3e56f70b2b299c28a6696f090cc4d146c1bc3d5">d3e56f7</a>.</strong> Rechecked the <a href="#chapter-source-review">100 chapter claims</a> against their cited sources and examined the subjects of all 79 refreshed citations in 27 chapters. The 42 destinations below are grouped by subject. Chapter numbers refer to the refreshed citations, excluding earlier uses of the same URL. Treat product introductions as background. Commands, environment-specific grants, thresholds and recovery results need separate evidence.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapters</th>
+<th>Source and finding</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>001, 016, 017, 027, 049, 061, 076, 079, 080, 083</td>
+<td>GKE federation concepts support workload principals and short-lived credentials. The configuration guide in 076 and 079 distinguishes direct grants and impersonation. Chapter 049 now separately cites API authentication and IAM/RBAC for the target cluster.</td>
+</tr>
+<tr class="even">
+<td>021, 025</td>
+<td>Docker context rules support excluding files before building. They do not establish the contents of a published image.</td>
+</tr>
+<tr class="odd">
+<td>022, 025</td>
+<td>Trivy supports image source selection and JSON reporting. Both lessons now cite exit behavior and distinguish a completed scan from a passing policy. Chapter 025 tests a scanner failure and a completed scan with a critical finding separately.</td>
+</tr>
+<tr class="even">
+<td>028, 073, 078, 080</td>
+<td>Gateway API introduction, cross-namespace guide and GKE Gateway concepts support route attachment and class selection. Chapter 028 now cites the class definition directly. Listener permission and backend ReferenceGrant serve different purposes.</td>
+</tr>
+<tr class="odd">
+<td>054</td>
+<td>Probe documentation distinguishes service readiness from container termination. Restart behavior is qualified for the Deployment in the example.</td>
+</tr>
+<tr class="even">
+<td>062, 063, 065</td>
+<td>Sealed Secrets documents name and namespace binding under strict scope. Kyverno and Argo CD introductions explain controller roles. Introduction pages alone do not validate installed policies or prove recovery of sealing keys.</td>
+</tr>
+<tr class="odd">
+<td>076, 078</td>
+<td>VPC-native address guidance now scopes alias ranges to IPv4. Dataplane V2 always enforces NetworkPolicy. A policy still has to select the traffic.</td>
+</tr>
+<tr class="even">
+<td>076, 077, 080</td>
+<td>Architecture, Autopilot, regional control planes, autoscaling, pools, GPUs, Spot and node auto-provisioning support the placement model. Requests influence scaling. Spot availability and zone-loss capacity require separate tests.</td>
+</tr>
+<tr class="odd">
+<td>076, 079, 080, 081, 085</td>
+<td>GKE documentation provides platform context. Access control, baseline security, Artifact Registry and Binary Authorization cover distinct permissions, storage and admission controls. Registry access alone does not authorize deployment.</td>
+</tr>
+<tr class="even">
+<td>078, 080</td>
+<td>Ingress, internal load balancing, network policy, Persistent Disk and Filestore guides support the distinct controller and storage paths. Chapter 078 now includes the minimum version for its small Basic HDD claim. Chapter 080 cites network isolation for the distinction between private nodes and API access.</td>
+</tr>
+<tr class="odd">
+<td>079, 080</td>
+<td>Release channels and upgrade guidance distinguish version availability from scheduled rollout. The managed Secret Manager add-on supports mounted credentials. The lesson pins a version, so the rollout must change that reference.</td>
+</tr>
+<tr class="even">
+<td>079, 080, 083, 084</td>
+<td>GKE observability, Cloud Audit Logs, Cloud Monitoring, Managed Service for Prometheus and Secret Manager describe distinct evidence sources. Reading a secret, refreshing a mount and application adoption are separate observations.</td>
+</tr>
+<tr class="odd">
+<td>085, 086, 088, 090</td>
+<td>The Prometheus overview supports labeled time series and scraping. Chapter 085 now cites the function reference for applying rate before aggregation. Chapter 088 checks label scope and scrape recency before interpreting missing data.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Scope.</strong> Chapter 007 and its review row now distinguish creating a branch rule from clearing an existing rule. The 20 opening unit suites passed 85 tests. The review did not independently re-prove every assertion in the curriculum or execute cloud and production labs. The earlier audit counts below describe the revisions at the time of each test.</p>
 <h2 id="live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</h2>
 <p>Extracted 1,503 citation occurrences from the 100 published chapters at source revision <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/1e29c468f673519a8c0aee15053eb61f3ceac778">1e29c46</a>. Of 588 distinct reference URLs, 475 returned HTTP 200 directly or after redirects. The network filter blocked 113 AWS and Google Cloud URLs. A separate web reader retrieved documentation for all 113. All three section fragments resolved. The four Terraform Registry responses were JavaScript shells, so we also checked the provider documentation at the refs in the inventory. The 100 separate GitHub source links returned HTTP 200.</p>
 <p>No dead destination was confirmed. Updated 79 citations across 27 chapters to use 42 direct destinations, including Google Cloud network isolation, Kubernetes probes, Docker build context, Gateway API routing, Sealed Secrets and Trivy. Eight destinations were already in use. The revised <a href="references.csv">inventory</a> contains 580 distinct URLs. Version selectors, language negotiation and maintained project aliases remain intentional. A successful retrieval establishes reachability at check time. It does not establish support for every claim.</p>
@@ -810,7 +875,7 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <li>Rechecked all 1,024 final gate combinations. The Chapter 099 timeline passed at a two-minute recovery gap and blocked graduation at seven minutes against a five-minute target.</li>
 </ul>
 <h2 id="reference-coverage">Reference coverage</h2>
-<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
+<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr class="header">
@@ -822,7 +887,7 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <tbody>
 <tr class="odd">
 <td>Web reader</td>
-<td style="text-align: right;">564</td>
+<td style="text-align: right;">567</td>
 <td>Retrieved source content, including replacement destinations</td>
 </tr>
 <tr class="even">
@@ -893,7 +958,7 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 </tr>
 <tr class="odd">
 <td><a href="02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.html">007</a></td>
-<td>Explicitly choose No one for direct pushes. An unset permission does not establish that restriction.</td>
+<td>In the GitLab UI, new rules preselect Maintainers for pushes. Clearing all push selections on an existing rule denies pushes under that rule. Inspect overlapping rules.</td>
 <td><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">docs.gitlab.com</a></td>
 </tr>
 <tr class="even">
@@ -1367,4 +1432,4 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <p>Review the exact revision before publishing updates. After deployment, verify routes on the live site. The chapter tracker retains the open runtime checks, including native tooling, cloud identity, admission, secret rotation, paging, rollback, restore, writer fencing and regional recovery. Documentation review does not certify those operations.</p>
 </div><footer><a href="index.html">All 100 chapters</a> ·
 <a href="VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d3e56f70b2b299c28a6696f090cc4d146c1bc3d5/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/8ab68f80aa26689bedcbd006718a7d921aac9915/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>
