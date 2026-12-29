@@ -3,16 +3,16 @@
 **Python 3.11+ | Standard library only | Disposable loopback servers | No production access**
 
 ## 1. Topology
-\`\`\`text
+```text
 test runner -> 127.0.0.1 ephemeral TCP echo server -> framed response
             -> 127.0.0.1 ephemeral UDP echo server -> datagram response
             -> getaddrinfo("localhost", ...) -> resolver checks
             -> ssl.create_default_context() -> TLS policy checks
-\`\`\`
+```
 No network scanning, packet sniffing, cloud credentials or external requests are performed. The TLS lab validates context policy, not a live TLS handshake.
 
 ## 2. Complete probe library — network_probe.py
-\`\`\`python
+```python
 """Safe bounded network probes for disposable local TCP/UDP fixtures."""
 from __future__ import annotations
 
@@ -100,10 +100,10 @@ def resolve_loopback() -> list[tuple[int, str]]:
 def tls_client_context() -> ssl.SSLContext:
     """Create a certificate-verifying context; do not disable verification."""
     return ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
-\`\`\`
+```
 
 ## 3. Complete integration tests — test_network_probe.py
-\`\`\`python
+```python
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -264,38 +264,38 @@ class DNSTLSTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-\`\`\`
+```
 
 ## 4. Execute
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m compileall -q network_probe.py test_network_probe.py
 python -m unittest -v test_network_probe.py
-\`\`\`
-Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, \`py -m unittest -v test_network_probe.py\`. Local sockets must be permitted.
+```
+Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, `py -m unittest -v test_network_probe.py`. Local sockets must be permitted.
 
 ## 5. Packet-level troubleshooting exercises
 Use only authorized captures in a disposable environment. Interpret the sequence:
-\`\`\`text
+```text
 TCP: client SYN -> server SYN-ACK -> client ACK -> application frame
 RST: peer/proxy aborts connection; FIN: orderly half-close
 Retransmissions: packet loss/congestion/MTU/host saturation candidates
 TLS: ClientHello -> ServerHello/certificate -> validation -> encrypted traffic
 UDP: datagram sent -> optional application reply; no transport acknowledgement
-\`\`\`
+```
 Optional local commands (not run by the lab):
-\`\`\`bash
+```bash
 ss -tnp
 nslookup localhost
 openssl version
 # Linux, only if authorized:
 # sudo tcpdump -i lo -nn 'tcp or udp' -c 50
-\`\`\`
+```
 Never capture sensitive production payloads without approval.
 
 ## 6. CI template
-\`\`\`yaml
+```yaml
 name: chapter-075-network
 on: workflow_dispatch
 jobs:
@@ -315,7 +315,7 @@ jobs:
           test -f test_network_probe.py
       - name: Local socket tests
         run: python -m unittest -v test_network_probe.py
-\`\`\`
+```
 Template only. Extract Markdown source into files, pin reviewed action SHAs and enable only after validating runner permissions.
 
 ## 7. Incident drills

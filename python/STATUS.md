@@ -59,7 +59,19 @@ Ruff lint and format checks and strict mypy passed for the configured Chapter 06
 
 The reading goal project passed 11 tests. Changing the comparison from >= to > in a scratch copy caused only the equality case to fail among the three boundary examples. The working version covered all 18 measured statements and six branches in goal.py.
 
-The local exercises in Chapters 081–120 are independent practice prompts. The remaining embedded lab procedures, external services, platform-specific setup, live deployments and production acceptance still need separate verification.
+### APIs, networking and databases · Chapters 071–080
+
+Ran 21 lesson blocks on CPython 3.12.16 on Linux. The 20 beginner outputs matched. The Chapter 077 locking helper returned the expected balance in the lab schema. All 174 distinct lab tests passed across the default and PostgreSQL runs. This total counts each case once, including 23 database tests that skip by default. Verified the separate Chapter 080 Alembic upgrade, insert and readback against a new database. PostgreSQL 16.2 ran on loopback with a temporary password and separate disposable databases for Chapters 077–080. The server stopped after testing.
+
+The tests cover sibling cleanup on async failure, oversized timeout values, simultaneous duplicate transfers, response limits and PostgreSQL integer bounds. Ruff lint and formatting passed for the Chapter 071 and 072 labs. The catalog project passed eight tests using local HTTP and SQLite. External endpoints, remote TLS, production scale and failover were outside these checks.
+
+### Automation and reliability · Chapters 081–090
+
+All ten worked examples matched their expected output. The ten lab suites passed 258 tests. Ran 32 local commands including a rejected unapproved apply, a temporary workspace change, repeated scheduling, offline cloud and Kubernetes inventories, metrics output and advisory release decisions. Missing burn-window evidence blocks readiness. A 99% target with one failure in 100 now gives exactly zero remaining budget. The Chapter 090 exercise pauses at zero by design.
+
+The in-memory photo planner passed eight tests, including destination collisions and a second pass after simulated moves. No user files were moved. No live cloud, cluster or production remediation operations were performed. These checks used CPython 3.12.16 on Linux. Windows and macOS remain untested.
+
+The local exercises in Chapters 091–120 are independent practice prompts. The remaining embedded lab procedures, external services, platform-specific setup, live deployments and production acceptance still need separate verification.
 
 ## Original publication record · October 19, 2026
 

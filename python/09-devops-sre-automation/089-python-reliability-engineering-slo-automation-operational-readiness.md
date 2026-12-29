@@ -4,7 +4,36 @@
 
 Calculate the fraction of orders delivered on time. For 19 of 20 expect 95%. For zero orders report insufficient data.
 
+## Measure on-time delivery
+
+```python
+from statistics import mean
+
+def on_time(outcomes):
+    if any(type(item) is not bool for item in outcomes):
+        raise ValueError("Use True or False")
+    if not outcomes:
+        return "insufficient data"
+    return f"{mean(outcomes):.0%}"
+
+print(on_time([True] * 19 + [False]))
+print(on_time([]))
+```
+
+Expected output
+
+```text
+95%
+insufficient data
+```
+
+For this list, True contributes one and False contributes zero. The mean is 19 divided by 20. Empty input has no denominator. Rounding is for display only. Compare the original fraction when making a decision.
+
+[Reference for this lesson](https://docs.python.org/3.12/library/statistics.html) · [Photo planner](photo-plan/README.md)
+
 [Course directory](../README.md) · [Extended lab](labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 09 — DevOps, SRE and Automation | Chapter 089/120 | Python 3.11+**
 
@@ -16,7 +45,7 @@ Define reliable SLIs and SLOs, compute error budgets, detect fast and slow burn,
 
 ## 1. Reliability engineering architecture
 
-\`\`\`text
+```text
 requests / probes / telemetry -> validated SLI events
     -> windowed availability and latency aggregators
     -> objective target + rolling error budget
@@ -24,7 +53,7 @@ requests / probes / telemetry -> validated SLI events
     -> policy engine: readiness and deployment gate
     -> alert evidence / runbook / incident commander
     -> manual remediation / controlled rollout
-\`\`\`
+```
 
 An SLO is a user-centric objective, not a promise of zero failures. Define service boundary, eligible requests, exclusions, target, measurement window and ownership. Do not silently exclude failed requests from the denominator.
 
@@ -38,7 +67,7 @@ An SLO is a user-centric objective, not a promise of zero failures. Define servi
 
 ## 3. Error budgets
 
-For SLO target \`T\` and \`N\` eligible requests, permitted bad events = \`N × (1 - T)\`. Actual bad events = \`N - good\`. Remaining budget = permitted - actual. The fractional remaining budget = \`(permitted - actual)/permitted\`. A negative number indicates budget overspend. For \`T=0.999\` and \`N=100000\`, budget is about 100 bad requests. If 150 are bad, budget is exhausted by 50. In a low-traffic service, fractional budgets can be smaller than one event; establish minimum sample thresholds and time-based monitoring policies before paging.
+For SLO target `T` and `N` eligible requests, permitted bad events = `N × (1 - T)`. Actual bad events = `N - good`. Remaining budget = permitted - actual. The fractional remaining budget = `(permitted - actual)/permitted`. A negative number indicates budget overspend. For `T=0.999` and `N=100000`, budget is about 100 bad requests. If 150 are bad, budget is exhausted by 50. In a low-traffic service, fractional budgets can be smaller than one event; establish minimum sample thresholds and time-based monitoring policies before paging.
 
 **Burn rate** = observed bad-event fraction / allowed bad-event fraction. Burn rate 1 consumes the budget at the planned rate; burn rate 14.4 means roughly 14.4 times the allowed rate. The lab implements two-window burn evaluation with a minimum-event gate. It is an educational model, not a complete Prometheus multiwindow, multi-burn alert design.
 

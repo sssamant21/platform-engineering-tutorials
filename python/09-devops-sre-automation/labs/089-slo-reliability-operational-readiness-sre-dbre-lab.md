@@ -6,23 +6,23 @@
 
 Calculate request availability and latency SLIs, error budgets and burn rates; combine SLO health with operational readiness evidence to evaluate whether a release is safe. Use synthetic events and no production mutations.
 
-\`\`\`text
+```text
 synthetic requests -> eligibility and latency classification
  -> short/long window SLI -> error budget + burn
  -> readiness checks (telemetry, rollback, paging, backups, owner, capacity)
  -> release gate decision -> operator-reviewed runbook
-\`\`\`
+```
 
 ## Exercise 1 — Run automated tests
 
-\`\`\`bash
+```bash
 cd python/09-devops-sre-automation/labs/089
 python -m compileall -q reliability.py test_reliability.py
 python -m unittest -v test_reliability.py
 python reliability.py --dry-run
 python reliability.py --failures 0
 python reliability.py --failures 20 --target 0.99
-\`\`\`
+```
 
 The lab uses Python 3.11+ standard library only. No credentials, cluster access, exporter or database are required.
 
@@ -32,11 +32,11 @@ For a 99.9% availability target and 100,000 eligible requests, approximately 100
 
 ## Exercise 3 — Multiwindow burn-rate alerts
 
-\`multiwindow_burn\` evaluates short and long half-open windows and requires minimum traffic in both. Test a burst of failures versus an extended degradation. Explain why production alerting uses multiple window pairs and distinct burn thresholds, and why missing telemetry must not be interpreted as good performance.
+`multiwindow_burn` evaluates short and long half-open windows and requires minimum traffic in both. Test a burst of failures versus an extended degradation. Explain why production alerting uses multiple window pairs and distinct burn thresholds, and why missing telemetry must not be interpreted as good performance.
 
 ## Exercise 4 — Readiness gates
 
-Use \`readiness\` to require fresh telemetry, tested rollback, assigned owner, paging-route test, backup/restore evidence and capacity review. Block a release if an active Sev1 incident exists, fast burn is active, evidence is missing, or sample volume is insufficient. In production, collect checks from authenticated systems; never trust client-provided booleans as change approval.
+Use `readiness` to require fresh telemetry, tested rollback, assigned owner, paging-route test, backup/restore evidence and capacity review. Block a release if an active Sev1 incident exists, fast burn is active, evidence is missing, or sample volume is insufficient. In production, collect checks from authenticated systems; never trust client-provided booleans as change approval.
 
 ## Incident simulations
 

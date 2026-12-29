@@ -3,21 +3,21 @@
 **Python 3.11+ | psutil | Standard library | Disposable local workspace**
 
 ## Project and safety
-\`\`\`text
+```text
 ch082/
   requirements.txt
   os_service_lab.py
   test_os_service_lab.py
-\`\`\`
+```
 The lab inspects the local host, writes only to a temporary workspace, and manages only subprocesses it launches. It does not restart real services, kill arbitrary PIDs, delete system files, or require administrator privileges.
 
 ### requirements.txt
-\`\`\`text
+```text
 psutil>=5.9,<8
-\`\`\`
+```
 
 ## Complete application — os_service_lab.py
-\`\`\`python
+```python
 """Local-only OS, process and service-health automation lab."""
 from __future__ import annotations
 
@@ -155,10 +155,10 @@ def main():
 
 if __name__=="__main__":
     main()
-\`\`\`
+```
 
 ## Complete tests — test_os_service_lab.py
-\`\`\`python
+```python
 from __future__ import annotations
 
 from pathlib import Path
@@ -281,10 +281,10 @@ class OSServiceLabTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
-\`\`\`
+```
 
 ## Execute locally
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -292,8 +292,8 @@ python -m compileall -q os_service_lab.py test_os_service_lab.py
 python -m unittest -v test_os_service_lab.py
 mkdir -p ./ch082-workspace
 python os_service_lab.py --workspace ./ch082-workspace --snapshot --probe
-\`\`\`
-Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, \`New-Item -ItemType Directory -Force ch082-workspace\`, \`py -m unittest -v test_os_service_lab.py\`.
+```
+Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, `New-Item -ItemType Directory -Force ch082-workspace`, `py -m unittest -v test_os_service_lab.py`.
 
 ## Incident simulations
 1. Path traversal rejection.
@@ -327,7 +327,7 @@ Automated tests cover local exercises; OS service manager and production inciden
 **High CPU:** compare sampling intervals and cgroup limits, inspect workload and throttling. **High memory:** compare RSS with host/container limits, inspect OOM events. **Disk pressure:** inspect mount and service ownership, never delete unapproved data. **Hung child:** use retained Popen handle, terminate, wait, kill if necessary, collect exit code. **Readiness:** distinguish process liveness from service and dependency readiness. **Rollback:** restore approved marker/state and verify postconditions.
 
 ## CI template
-\`\`\`yaml
+```yaml
 name: chapter-082-os-process
 on: workflow_dispatch
 jobs:
@@ -342,7 +342,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest -v test_os_service_lab.py
-\`\`\`
+```
 Template only. Extract source from Markdown, pin reviewed action SHAs and dependencies, and enable in approved CI.
 
 ## 100-point assessment

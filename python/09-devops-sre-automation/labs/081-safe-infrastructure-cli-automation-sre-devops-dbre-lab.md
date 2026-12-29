@@ -3,28 +3,28 @@
 **Python 3.11+; standard library only; isolated local workspace**
 
 ## Architecture and safety
-\`\`\`text
+```text
 argparse -> validated JSON config -> plan/dry-run -> explicit apply approval
  -> atomic replace of a local state marker -> JSON audit output
  -> bounded, allowlisted subprocess probe -> unittest fault injection
-\`\`\`
+```
 No production access, cloud credentials or external services are required. Create a disposable workspace and never point the tool at valuable files. This lab intentionally does not implement cross-process locking.
 
 ## Project layout
-\`\`\`text
+```text
 ch081/
   config.json
   infra_cli.py
   test_infra_cli.py
-\`\`\`
+```
 
 ### config.json
-\`\`\`json
+```json
 {"target":"lab-service","desired_state":"healthy","generation":1}
-\`\`\`
+```
 
 ## Complete application: infra_cli.py
-\`\`\`python
+```python
 """Local-only, idempotent infrastructure CLI lab."""
 import argparse
 from datetime import datetime, timezone
@@ -165,10 +165,10 @@ def main(argv=None):
 
 if __name__ == "__main__":
     raise SystemExit(main())
-\`\`\`
+```
 
 ## Automated tests: test_infra_cli.py
-\`\`\`python
+```python
 import json
 from contextlib import redirect_stdout
 from io import StringIO
@@ -279,10 +279,10 @@ class TestInfraCLI(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
-\`\`\`
+```
 
 ## Runbook and validation
-\`\`\`bash
+```bash
 python -m compileall -q infra_cli.py test_infra_cli.py
 python -m unittest -v test_infra_cli.py
 mkdir -p ./lab-workspace
@@ -291,8 +291,8 @@ python infra_cli.py --workspace ./lab-workspace --config ./config.json apply
 python infra_cli.py --workspace ./lab-workspace --config ./config.json apply --apply
 python infra_cli.py --workspace ./lab-workspace --config ./config.json status
 python infra_cli.py --workspace ./lab-workspace probe
-\`\`\`
-Windows: \`py -m unittest -v test_infra_cli.py\` and create the workspace with \`New-Item -ItemType Directory -Force lab-workspace\`.
+```
+Windows: `py -m unittest -v test_infra_cli.py` and create the workspace with `New-Item -ItemType Directory -Force lab-workspace`.
 
 ### Incident drills
 1. Path traversal; 2. Invalid state; 3. Invalid generation; 4. Oversized config; 5. Symlink attack; 6. Dry-run no mutation; 7. Approval missing; 8. Atomic write; 9. Idempotent replay; 10. Drift; 11. Safe subprocess; 12. Timeout validation; 13. Transient retry; 14. Retry exhaustion; 15. Permanent failure; 16. JSON output; 17. CLI exit code; 18. Disk-full write (guided); 19. Concurrent writers (guided); 20. Credentials in logs (guided).
@@ -301,7 +301,7 @@ Windows: \`py -m unittest -v test_infra_cli.py\` and create the workspace with \
 **Preflight:** verify scope, workspace, target, dry-run and approval. **Subprocess failure:** inspect sanitized exit code and actual state before retry. **Drift:** re-plan and reapprove changed state. **Secrets:** rotate exposed credentials and review audit logs. **Rollback:** restore previously verified desired state, validate checksum and SLO.
 
 ### CI template
-\`\`\`yaml
+```yaml
 name: chapter-081-infra-cli
 on: workflow_dispatch
 jobs:
@@ -315,7 +315,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest -v test_infra_cli.py
-\`\`\`
+```
 Template only: extract source files, pin reviewed action SHAs and enable through approved CI.
 
 ### 100-point assessment

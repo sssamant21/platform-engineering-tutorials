@@ -3,19 +3,20 @@
 **Python 3.11+ | Standard library | Loopback integration tests | Synthetic credentials only**
 
 ## Architecture and safety
-A Python client sends API-key or bearer-token credentials in headers to a disposable local \`ThreadingHTTPServer\` bound to \`127.0.0.1\` on an ephemeral port. The server simulates authentication, authorization, 429/503, redirects, malformed payloads and telemetry. No cloud services, real secrets, external network calls or production databases are used. **Plain HTTP is allowed only for the loopback fixture.** Production clients require verified HTTPS and trusted hosts.
+A Python client sends API-key or bearer-token credentials in headers to a disposable local `ThreadingHTTPServer` bound to `127.0.0.1` on an ephemeral port. The server simulates authentication, authorization, 429/503, redirects, malformed payloads and telemetry. No cloud services, real secrets, external network calls or production databases are used. **Plain HTTP is allowed only for the loopback fixture.** Production clients require verified HTTPS and trusted hosts.
 
 ## Files
-\`\`\`text
+```text
 ch072/
   secure_client.py
   test_secure_client.py
   .github/workflows/ch072-quality.yml  # optional template
-\`\`\`
+```
 
 ## 1. Application — secure_client.py
-\`\`\`python
+```python
 """Loopback-only authenticated HTTP client; no production credentials."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -37,29 +38,37 @@ POLICY = {
     "kafka": ("consumer_lag", "messages"),
 }
 
+
 class ClientError(RuntimeError):
     pass
+
 
 class AuthenticationError(ClientError):
     pass
 
+
 class AuthorizationError(ClientError):
     pass
+
 
 class RateLimitError(ClientError):
     pass
 
+
 class ContractError(ClientError):
     pass
 
+
 class TransportError(ClientError):
     pass
+
 
 @dataclass(frozen=True)
 class Reading:
     engine: str
     service: str
     value: float
+
 
 @dataclass(frozen=True)
 class Credential:
@@ -69,7 +78,11 @@ class Credential:
     def __post_init__(self) -> None:
         if self.scheme not in ("api_key", "bearer"):
             raise ValueError("unsupported authentication scheme")
-        if not isinstance(self.secret, str) or not self.secret or len(self.secret) > 4096:
+        if (
+            not isinstance(self.secret, str)
+            or not self.secret
+            or len(self.secret) > 4096
+        ):
             raise ValueError("invalid credential")
         if any(ord(char) < 33 or ord(char) > 126 for char in self.secret):
             raise ValueError("invalid credential characters")
@@ -82,9 +95,11 @@ class Credential:
     def __repr__(self) -> str:
         return "Credential(scheme=" + repr(self.scheme) + ", secret=<redacted>)"
 
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
 
 def parse_payload(raw: object, engine: str) -> Reading:
     if engine not in POLICY or not isinstance(raw, dict):
@@ -92,7 +107,11 @@ def parse_payload(raw: object, engine: str) -> Reading:
     if set(raw) != {"engine", "service", "metric", "unit", "value"}:
         raise ContractError("invalid telemetry schema")
     service = raw["service"]
-    if raw["engine"] != engine or not isinstance(service, str) or NAME.fullmatch(service) is None:
+    if (
+        raw["engine"] != engine
+        or not isinstance(service, str)
+        or NAME.fullmatch(service) is None
+    ):
         raise ContractError("invalid telemetry source")
     metric, unit = POLICY[engine]
     if raw["metric"] != metric or raw["unit"] != unit:
@@ -108,10 +127,16 @@ def parse_payload(raw: object, engine: str) -> Reading:
         raise ContractError("invalid metric value")
     return Reading(engine, service, number)
 
+
 class SecureClient:
     def __init__(
-        self, base_url: str, credential: Credential, *,
-        attempts: int = 3, timeout: float = 1.0, max_delay: float = 0.1,
+        self,
+        base_url: str,
+        credential: Credential,
+        *,
+        attempts: int = 3,
+        timeout: float = 1.0,
+        max_delay: float = 0.1,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         parts = urlsplit(base_url)
@@ -119,17 +144,24 @@ class SecureClient:
             port = parts.port
         except ValueError as exc:
             raise ValueError("invalid port") from exc
-        if (parts.scheme != "http" or parts.hostname != "127.0.0.1" or port is None
-                or parts.username is not None or parts.password is not None
-                or parts.path not in ("", "/") or parts.query or parts.fragment):
+        if (
+            parts.scheme != "http"
+            or parts.hostname != "127.0.0.1"
+            or port is None
+            or parts.username is not None
+            or parts.password is not None
+            or parts.path not in ("", "/")
+            or parts.query
+            or parts.fragment
+        ):
             raise ValueError("only local loopback fixture is allowed")
         if not isinstance(credential, Credential):
             raise TypeError("credential required")
         if type(attempts) is not int or not 1 <= attempts <= 5:
             raise ValueError("invalid retry budget")
-        if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 10:
+        if type(timeout) not in (int, float) or not 0 < timeout <= 10:
             raise ValueError("invalid timeout")
-        if type(max_delay) not in (int, float) or not math.isfinite(max_delay) or not 0 <= max_delay <= 2:
+        if type(max_delay) not in (int, float) or not 0 <= max_delay <= 2:
             raise ValueError("invalid delay")
         self.base_url = base_url.rstrip("/")
         self.credential = credential
@@ -145,7 +177,11 @@ class SecureClient:
         key, value = self.credential.header()
         request = Request(
             self.base_url + "/telemetry/" + engine,
-            headers={key: value, "Accept": "application/json", "Cache-Control": "no-store"},
+            headers={
+                key: value,
+                "Accept": "application/json",
+                "Cache-Control": "no-store",
+            },
             method="GET",
         )
         for attempt in range(self.attempts):
@@ -178,19 +214,21 @@ class SecureClient:
                     raise TransportError("transport unavailable") from None
             # Deterministic bounded backoff for lab; production should add jitter
             # and account for Retry-After and a total end-to-end deadline.
-            self.sleep(min(self.max_delay, 0.025 * (2 ** attempt)))
+            self.sleep(min(self.max_delay, 0.025 * (2**attempt)))
         raise AssertionError("unreachable")
+
 
 def main() -> int:
     print("Run python -m unittest -v test_secure_client.py for local integration tests")
     return 0
 
+
 if __name__ == "__main__":
     raise SystemExit(main())
-\`\`\`
+```
 
 ## 2. Integration and unit tests — test_secure_client.py
-\`\`\`python
+```python
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -201,20 +239,48 @@ from threading import Thread
 import unittest
 
 from secure_client import (
-    AuthenticationError, AuthorizationError, ClientError, ContractError,
-    Credential, RateLimitError, Reading, SecureClient, TransportError, parse_payload,
+    AuthenticationError,
+    AuthorizationError,
+    ClientError,
+    ContractError,
+    Credential,
+    RateLimitError,
+    Reading,
+    SecureClient,
+    TransportError,
+    parse_payload,
 )
 
 FIXTURES = {
-    "postgresql": {"engine": "postgresql", "service": "pg-replica", "metric": "replication_lag", "unit": "seconds", "value": 45},
-    "elasticsearch": {"engine": "elasticsearch", "service": "es-search", "metric": "search_latency", "unit": "milliseconds", "value": 650},
-    "kafka": {"engine": "kafka", "service": "kafka-worker", "metric": "consumer_lag", "unit": "messages", "value": 10000},
+    "postgresql": {
+        "engine": "postgresql",
+        "service": "pg-replica",
+        "metric": "replication_lag",
+        "unit": "seconds",
+        "value": 45,
+    },
+    "elasticsearch": {
+        "engine": "elasticsearch",
+        "service": "es-search",
+        "metric": "search_latency",
+        "unit": "milliseconds",
+        "value": 650,
+    },
+    "kafka": {
+        "engine": "kafka",
+        "service": "kafka-worker",
+        "metric": "consumer_lag",
+        "unit": "messages",
+        "value": 10000,
+    },
 }
 FAKE_KEY = "synthetic-key-only"
 FAKE_TOKEN = "synthetic-bearer-only"
 
+
 class FixtureServer(ThreadingHTTPServer):
     daemon_threads = True
+
     def __init__(self, address):
         super().__init__(address, Handler)
         self.calls = 0
@@ -225,13 +291,17 @@ class FixtureServer(ThreadingHTTPServer):
         self.seen_auth = None
         self.force_redirect = False
 
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return
 
     def do_GET(self):
         self.server.calls += 1
-        self.server.seen_auth = (self.headers.get("X-API-Key"), self.headers.get("Authorization"))
+        self.server.seen_auth = (
+            self.headers.get("X-API-Key"),
+            self.headers.get("Authorization"),
+        )
         if self.server.force_redirect:
             self.send_response(302)
             self.send_header("Location", "http://example.invalid/steal")
@@ -257,7 +327,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(404)
             self.end_headers()
             return
-        payload = json.dumps(FIXTURES[engine]).encode() if self.server.body_override is None else self.server.body_override
+        payload = (
+            json.dumps(FIXTURES[engine]).encode()
+            if self.server.body_override is None
+            else self.server.body_override
+        )
         self.send_response(200)
         self.send_header("Content-Type", self.server.content_type)
         self.send_header("Cache-Control", "no-store")
@@ -267,6 +341,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
         except (BrokenPipeError, ConnectionResetError):
             pass
+
 
 @contextmanager
 def server():
@@ -280,19 +355,28 @@ def server():
         srv.server_close()
         thread.join(timeout=3)
 
+
 class CredentialTests(unittest.TestCase):
     def test_api_key_header(self):
-        self.assertEqual(Credential("api_key", FAKE_KEY).header(), ("X-API-Key", FAKE_KEY))
+        self.assertEqual(
+            Credential("api_key", FAKE_KEY).header(), ("X-API-Key", FAKE_KEY)
+        )
 
     def test_bearer_header(self):
-        self.assertEqual(Credential("bearer", FAKE_TOKEN).header(), ("Authorization", "Bearer " + FAKE_TOKEN))
+        self.assertEqual(
+            Credential("bearer", FAKE_TOKEN).header(),
+            ("Authorization", "Bearer " + FAKE_TOKEN),
+        )
 
     def test_repr_redacted(self):
         self.assertNotIn(FAKE_TOKEN, repr(Credential("bearer", FAKE_TOKEN)))
 
     def test_reject_newlines(self):
         with self.assertRaises(ValueError):
-            Credential("bearer", "token\\r\\nInjected: yes".replace("\\r", "\r").replace("\\n", "\n"))
+            Credential(
+                "bearer",
+                "token\\r\\nInjected: yes".replace("\\r", "\r").replace("\\n", "\n"),
+            )
 
     def test_bad_scheme(self):
         with self.assertRaises(ValueError):
@@ -302,16 +386,23 @@ class CredentialTests(unittest.TestCase):
         for value in (True, -1, math.nan, math.inf, "45"):
             with self.subTest(value=value):
                 with self.assertRaises(ContractError):
-                    parse_payload({**FIXTURES["postgresql"], "value": value}, "postgresql")
+                    parse_payload(
+                        {**FIXTURES["postgresql"], "value": value}, "postgresql"
+                    )
 
     def test_schema_drift(self):
         with self.assertRaises(ContractError):
-            parse_payload({**FIXTURES["postgresql"], "unit": "milliseconds"}, "postgresql")
+            parse_payload(
+                {**FIXTURES["postgresql"], "unit": "milliseconds"}, "postgresql"
+            )
+
 
 class HTTPTests(unittest.TestCase):
     def test_api_key_success(self):
         with server() as (srv, base):
-            result = SecureClient(base, Credential("api_key", FAKE_KEY)).get("postgresql")
+            result = SecureClient(base, Credential("api_key", FAKE_KEY)).get(
+                "postgresql"
+            )
             self.assertIsInstance(result, Reading)
             self.assertEqual(srv.seen_auth[0], FAKE_KEY)
 
@@ -338,7 +429,9 @@ class HTTPTests(unittest.TestCase):
         with server() as (srv, base):
             srv.fail_status, srv.fail_remaining = 503, 1
             delays = []
-            result = SecureClient(base, Credential("api_key", FAKE_KEY), sleep=delays.append).get("postgresql")
+            result = SecureClient(
+                base, Credential("api_key", FAKE_KEY), sleep=delays.append
+            ).get("postgresql")
             self.assertEqual(result.value, 45)
             self.assertEqual(srv.calls, 2)
             self.assertEqual(len(delays), 1)
@@ -346,7 +439,9 @@ class HTTPTests(unittest.TestCase):
     def test_429_then_success(self):
         with server() as (srv, base):
             srv.fail_status, srv.fail_remaining = 429, 2
-            result = SecureClient(base, Credential("bearer", FAKE_TOKEN), sleep=lambda _: None).get("kafka")
+            result = SecureClient(
+                base, Credential("bearer", FAKE_TOKEN), sleep=lambda _: None
+            ).get("kafka")
             self.assertEqual(result.engine, "kafka")
             self.assertEqual(srv.calls, 3)
 
@@ -354,14 +449,18 @@ class HTTPTests(unittest.TestCase):
         with server() as (srv, base):
             srv.fail_status, srv.fail_remaining = 429, 10
             with self.assertRaises(RateLimitError):
-                SecureClient(base, Credential("api_key", FAKE_KEY), sleep=lambda _: None).get("postgresql")
+                SecureClient(
+                    base, Credential("api_key", FAKE_KEY), sleep=lambda _: None
+                ).get("postgresql")
             self.assertEqual(srv.calls, 3)
 
     def test_503_exhaustion(self):
         with server() as (srv, base):
             srv.fail_status, srv.fail_remaining = 503, 10
             with self.assertRaises(ClientError):
-                SecureClient(base, Credential("api_key", FAKE_KEY), sleep=lambda _: None).get("postgresql")
+                SecureClient(
+                    base, Credential("api_key", FAKE_KEY), sleep=lambda _: None
+                ).get("postgresql")
             self.assertEqual(srv.calls, 3)
 
     def test_redirect_rejected(self):
@@ -391,8 +490,13 @@ class HTTPTests(unittest.TestCase):
                 SecureClient(base, Credential("api_key", FAKE_KEY)).get("postgresql")
 
     def test_no_external_host(self):
-        for url in ("https://example.com", "http://localhost:80", "http://127.0.0.2:8000",
-                    "http://user:pass@127.0.0.1:8000", "http://127.0.0.1:8000/evil"):
+        for url in (
+            "https://example.com",
+            "http://localhost:80",
+            "http://127.0.0.2:8000",
+            "http://user:pass@127.0.0.1:8000",
+            "http://127.0.0.1:8000/evil",
+        ):
             with self.subTest(url=url):
                 with self.assertRaises(ValueError):
                     SecureClient(url, Credential("api_key", FAKE_KEY))
@@ -401,8 +505,10 @@ class HTTPTests(unittest.TestCase):
         with server() as (_, base):
             for attempts in (0, 6, True):
                 with self.assertRaises(ValueError):
-                    SecureClient(base, Credential("api_key", FAKE_KEY), attempts=attempts)
-            for timeout in (0, math.nan, math.inf, True):
+                    SecureClient(
+                        base, Credential("api_key", FAKE_KEY), attempts=attempts
+                    )
+            for timeout in (0, math.nan, math.inf, True, 10**400):
                 with self.assertRaises(ValueError):
                     SecureClient(base, Credential("api_key", FAKE_KEY), timeout=timeout)
 
@@ -418,33 +524,34 @@ class HTTPTests(unittest.TestCase):
         with self.assertRaises(TransportError):
             client.get("postgresql")
 
+
 if __name__ == "__main__":
     unittest.main()
-\`\`\`
+```
 
 ## 3. Execute
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m compileall -q secure_client.py test_secure_client.py
 python -m unittest -v test_secure_client.py
 python secure_client.py
-\`\`\`
-Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, then \`py -m unittest -v test_secure_client.py\`. Local sockets must be permitted.
+```
+Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, then `py -m unittest -v test_secure_client.py`. Local sockets must be permitted.
 
 ## 4. Optional quality gates
-\`\`\`bash
+```bash
 python -m pip install 'pytest>=8,<10' 'ruff>=0.13,<0.15' 'bandit>=1.8,<2'
 python -m pytest -v test_secure_client.py
 ruff check secure_client.py test_secure_client.py
 ruff format secure_client.py test_secure_client.py
 ruff format --check secure_client.py test_secure_client.py
 bandit -r secure_client.py -ll
-\`\`\`
-Apply formatter changes and review them before requiring \`--check\`. Use reviewed pinned versions in production.
+```
+Apply formatter changes and review them before requiring `--check`. Use reviewed pinned versions in production.
 
 ## 5. CI template
-\`\`\`yaml
+```yaml
 name: chapter-072-auth
 on: workflow_dispatch
 jobs:
@@ -464,7 +571,7 @@ jobs:
           test -f test_secure_client.py
       - name: Run loopback tests
         run: python -m unittest -v test_secure_client.py
-\`\`\`
+```
 This is a **template**, not an active workflow. Extract the Markdown source to files, pin reviewed GitHub Action commit SHAs, add approved security scanners, and validate before enabling. No real tokens should be injected into pull-request workflows.
 
 ## 6. Production incident drills

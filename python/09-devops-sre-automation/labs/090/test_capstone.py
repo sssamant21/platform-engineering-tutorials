@@ -7,6 +7,16 @@ from io import StringIO
 from capstone import Resource,Metrics,Plan,PolicyError,inventory,slo,assess,apply_marker,fixtures,main
 
 class Tests(unittest.TestCase):
+    def test_exact_budget(self):
+        result = slo([True]*99+[False], target=.99)
+        self.assertEqual(result["remaining_budget"], 0)
+        self.assertTrue(result["exhausted"])
+        self.assertEqual(result["burn_rate"], 1)
+
+    def test_invalid_minimum(self):
+        with self.assertRaises(PolicyError):
+            slo([True], min_events=True)
+
     def setUp(self):
         self.temp=TemporaryDirectory();self.root=Path(self.temp.name)
         self.now=1000.;self.rows,self.metrics,self.events,self.checks=fixtures(self.now)

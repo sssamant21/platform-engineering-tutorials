@@ -3,23 +3,23 @@
 **Python 3.11+ | SQLite | sched | asyncio | APScheduler 3.x**
 
 ## Safety, files and prerequisites
-This is a disposable, local-only scheduler simulation. It does not launch production cron jobs or alter system services. Code blocks are complete source files; extract them into one \`ch083/\` directory before execution.
+This is a disposable, local-only scheduler simulation. It does not launch production cron jobs or alter system services. Code blocks are complete source files; extract them into one `ch083/` directory before execution.
 
-\`\`\`text
+```text
 ch083/
   requirements.txt
   scheduler_lab.py
   test_scheduler_lab.py
-\`\`\`
+```
 
 ### requirements.txt
-\`\`\`text
+```text
 APScheduler>=3.10,<4
-\`\`\`
+```
 APScheduler 3.x is explicitly required; version 4 APIs differ. For production, pin a reviewed exact version and dependency hashes.
 
 ## scheduler_lab.py
-\`\`\`python
+```python
 """Local-only reliable job ledger and scheduler demonstration."""
 from __future__ import annotations
 
@@ -192,10 +192,10 @@ if __name__=="__main__":
             lambda:"verified",now=time.time()
         )
         print(json.dumps({"outcome":outcome,"counts":summarize(conn)},sort_keys=True))
-\`\`\`
+```
 
 ## test_scheduler_lab.py
-\`\`\`python
+```python
 import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -285,10 +285,10 @@ class SchedulerTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
-\`\`\`
+```
 
 ## Run locally
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -298,8 +298,8 @@ mkdir -p ./ch083-workspace
 python scheduler_lab.py --database ./ch083-workspace/jobs.db
 python scheduler_lab.py --database ./ch083-workspace/jobs.db
 # First run: succeeded; second: duplicate
-\`\`\`
-Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, \`New-Item -ItemType Directory -Force ch083-workspace\`, \`py -m unittest -v test_scheduler_lab.py\`.
+```
+Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, `New-Item -ItemType Directory -Force ch083-workspace`, `py -m unittest -v test_scheduler_lab.py`.
 
 ## Incident drills
 **Automated:** schedule ordering; asyncio fan-out; APScheduler configuration; active lease contention; expired lease recovery; stale owner rejection; duplicate replay; permanent failure; transient retry; retry exhaustion; invalid run key; invalid lease; invalid retry budget; conditional completion; SQL injection-safe binding.
@@ -307,10 +307,10 @@ Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, \
 **Guided only:** DST skip/repeat; clock skew; multiple scheduler nodes; database crash during commit; ambiguous external side effect; persistent PostgreSQL job store; Kubernetes CronJob duplicate execution; missed-run catch-up storm; stuck lease recovery; poison queue; graceful SIGTERM; telemetry alerts.
 
 ## Production limitations
-The SQLite ledger demonstrates transactional claims on one local database. A lease expiry can allow a second worker while the first is still executing. \`finish\` validates owner and expiry but **does not implement a monotonically increasing fencing token**. Do not use this lab to control destructive or externally non-idempotent operations. APScheduler's in-memory job store is deliberately not persisted; only the business run ledger is persisted. The lab does not start the APScheduler background scheduler or verify real cron/DST behavior.
+The SQLite ledger demonstrates transactional claims on one local database. A lease expiry can allow a second worker while the first is still executing. `finish` validates owner and expiry but **does not implement a monotonically increasing fencing token**. Do not use this lab to control destructive or externally non-idempotent operations. APScheduler's in-memory job store is deliberately not persisted; only the business run ledger is persisted. The lab does not start the APScheduler background scheduler or verify real cron/DST behavior.
 
 ## CI template (not installed)
-\`\`\`yaml
+```yaml
 name: chapter-083-scheduler
 on: workflow_dispatch
 jobs:
@@ -325,7 +325,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest -v test_scheduler_lab.py
-\`\`\`
+```
 Extract source files into the expected working directory, pin reviewed dependency versions and action SHAs, then enable in approved CI.
 
 ## Troubleshooting and runbooks

@@ -12,9 +12,33 @@ Expected output is `True`.
 
 This constructs a request locally. Header presence alone cannot establish identity. Remove the header and retest.
 
+## Keep a token out of the URL
+
+Build a request without sending it. Only use the invented token below. A bearer token lets its holder act with its permissions.
+
+```python
+from urllib.request import Request
+
+request = Request("https://example.invalid/books",
+                  headers={"Authorization": "Bearer demo"})
+print(request.get_method(), request.has_header("Authorization"))
+print(request.full_url)
+```
+
+Expected output
+
+```text
+GET True
+https://example.invalid/books
+```
+
+Remove the header and predict the first line. Constructing a request cannot tell you whether a server will accept it. Use HTTPS, keep credentials out of logs and review where redirects lead.
+
+[Reference for this lesson](https://datatracker.ietf.org/doc/html/rfc6750) · [Catalog project](catalog/README.md)
+
 [Course directory](../README.md) · [Next example](../08-apis-networking-databases/073-python-http-requests-sessions-pagination-resilient-api-integrations.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 08 — APIs, Networking and Databases | Python 3.11+ | 10–14 hours**
 
@@ -22,7 +46,7 @@ This constructs a request locally. Header presence alone cannot establish identi
 Design secure HTTP clients and service endpoints for SRE/DBRE workflows. Implement API keys and bearer tokens safely, understand OAuth 2.0 client credentials and token lifecycles, enforce TLS and trusted hosts, avoid credential leaks across redirects, classify authentication failures, handle 429/503 with bounded retries, and test the security contract using a disposable local HTTP server.
 
 ## Architecture
-\`\`\`text
+```text
 approved secret manager -> short-lived credential provider
                                |
 Python client -> URL allowlist -> TLS/hostname validation -> Authorization header
@@ -32,25 +56,25 @@ Python client -> URL allowlist -> TLS/hostname validation -> Authorization heade
       +-- JSON contract and size limit <- local simulated API
       |
       +-- sanitized structured diagnostics (never tokens)
-\`\`\`
+```
 
 ## 1. API keys
-An API key identifies a caller or project; its security properties depend on the provider. Send keys in an approved header such as \`X-API-Key\` rather than URLs. Restrict scopes, rotate keys, maintain separate credentials per environment and store in an approved secret manager. Do not embed keys in source, shell history, metrics labels or logs. API keys do not automatically provide user-level authorization.
+An API key identifies a caller or project; its security properties depend on the provider. Send keys in an approved header such as `X-API-Key` rather than URLs. Restrict scopes, rotate keys, maintain separate credentials per environment and store in an approved secret manager. Do not embed keys in source, shell history, metrics labels or logs. API keys do not automatically provide user-level authorization.
 
 ## 2. Bearer tokens and OAuth 2.0
-A bearer token grants access to whoever possesses it. The \`Authorization: Bearer <token>\` header is appropriate only over verified HTTPS in production. OAuth 2.0 is an authorization framework, not an authentication protocol; OpenID Connect adds an identity layer. Client credentials flow is suited to machine-to-machine services where supported. An OAuth client authenticates to a token endpoint, receives an access token, caches it until near expiration and refreshes/reacquires according to provider policy. Do not assume refresh tokens are issued with client credentials. Scope tokens narrowly; verify issuer/audience/expiry at the **resource server** according to token format and trust policy. Do not confuse decoding a JWT with validating its signature.
+A bearer token grants access to whoever possesses it. The `Authorization: Bearer <token>` header is appropriate only over verified HTTPS in production. OAuth 2.0 is an authorization framework, not an authentication protocol; OpenID Connect adds an identity layer. Client credentials flow is suited to machine-to-machine services where supported. An OAuth client authenticates to a token endpoint, receives an access token, caches it until near expiration and refreshes/reacquires according to provider policy. Do not assume refresh tokens are issued with client credentials. Scope tokens narrowly; verify issuer/audience/expiry at the **resource server** according to token format and trust policy. Do not confuse decoding a JWT with validating its signature.
 
 ## 3. TLS, mTLS and certificate trust
-HTTPS protects tokens in transit only when certificate chain, hostname and protocol validation remain enabled. Use default \`ssl.create_default_context()\` or provider-approved trust bundles. Never use \`verify=False\` or unverified contexts. mTLS adds client certificate authentication; protect private keys and rotate certificates. A loopback-only HTTP fixture is acceptable for a synthetic lab; it must not be used as a production security pattern.
+HTTPS protects tokens in transit only when certificate chain, hostname and protocol validation remain enabled. Use default `ssl.create_default_context()` or provider-approved trust bundles. Never use `verify=False` or unverified contexts. mTLS adds client certificate authentication; protect private keys and rotate certificates. A loopback-only HTTP fixture is acceptable for a synthetic lab; it must not be used as a production security pattern.
 
 ## 4. Headers and redirects
-Avoid tokens in query strings. Validate \`Content-Type\` and \`Accept\`; set \`Cache-Control: no-store\` for sensitive responses. Limit allowed hosts and reject redirects unless their destinations are independently verified; cross-origin redirects can leak credentials. Avoid following redirect chains with authorization headers by default. Correlation IDs should be validated and should never contain credentials.
+Avoid tokens in query strings. Validate `Content-Type` and `Accept`; set `Cache-Control: no-store` for sensitive responses. Limit allowed hosts and reject redirects unless their destinations are independently verified; cross-origin redirects can leak credentials. Avoid following redirect chains with authorization headers by default. Correlation IDs should be validated and should never contain credentials.
 
 ## 5. Authentication failure semantics
-\`401 Unauthorized\` means authentication is absent or invalid and can include \`WWW-Authenticate\`; \`403 Forbidden\` means the request is understood but access is denied. Do not repeatedly retry either status with the same credential. Refresh or rotate credentials through an approved workflow with a strict retry budget and never leak token values to diagnostics. \`429\` indicates rate limiting; \`503\` indicates temporary service unavailability. Retry only safe/idempotent requests.
+`401 Unauthorized` means authentication is absent or invalid and [requires a WWW-Authenticate challenge](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2); `403 Forbidden` means the request is understood but access is denied. Do not repeatedly retry either status with the same credential. Refresh or rotate credentials through an approved workflow with a strict retry budget and never leak token values to diagnostics. `429` indicates rate limiting; `503` indicates temporary service unavailability. Retry only safe/idempotent requests.
 
 ## 6. Retry, backoff and rate limits
-Use a bounded attempt count, exponential delay and jitter. Interpret \`Retry-After\` as seconds or HTTP-date when supported, cap delays and honor an overall request budget. Never retry POST automatically without a provider-supported idempotency key and documented semantics. Control concurrency, prevent retry storms and use circuit breakers where needed.
+Use a bounded attempt count, exponential delay and jitter. Interpret `Retry-After` as seconds or HTTP-date when supported, cap delays and honor an overall request budget. Never retry POST automatically without a provider-supported idempotency key and documented semantics. Control concurrency, prevent retry storms and use circuit breakers where needed.
 
 ## 7. Input validation and SSRF
 Never fetch arbitrary user-provided URLs. Allowlist scheme, host, port and path; reject embedded credentials, fragments, redirects, IP literal surprises and DNS rebinding risks. Limit response body size and parse only expected JSON fields. Treat external status messages and error bodies as untrusted, especially in logs.

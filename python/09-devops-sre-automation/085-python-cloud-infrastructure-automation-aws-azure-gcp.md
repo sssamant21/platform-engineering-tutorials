@@ -4,7 +4,36 @@
 
 Represent two book suppliers with different field names. Write adapters so both return the same title and quantity for equivalent input.
 
+## Compare supplier records
+
+```python
+from collections.abc import Mapping
+
+def unpack(row: Mapping, title_key, count_key):
+    title = row[title_key].strip()
+    count = row[count_key]
+    if not title or type(count) is not int or count < 0:
+        raise ValueError("Invalid record")
+    return title, count
+
+first = unpack({"title": "Atlas", "stock": 3}, "title", "stock")
+second = unpack({"name": " Atlas ", "copies": 3}, "name", "copies")
+print(first, first == second)
+```
+
+Expected output
+
+```text
+('Atlas', 3) True
+```
+
+Each supplier uses its own column names. The rest of the program now sees one common pair. Try a negative count or the text `"3"` and decide where conversion belongs.
+
+[Reference for this lesson](https://docs.python.org/3.12/library/collections.abc.html) · [Photo planner](photo-plan/README.md)
+
 [Course directory](../README.md) · [Extended lab](labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.md)
+
+## Optional engineering extension
 
 **Part 09 — DevOps, SRE and Automation · Chapter 085/120 · Python 3.11+**
 
@@ -16,7 +45,7 @@ Implement safe, read-only multicloud inventory automation using AWS boto3, Azure
 
 ## 1. Architecture
 
-\`\`\`text
+```text
 Operator / CI with least-privilege identity
     -> CLI (provider, scope, dry-run, page/record budgets)
     -> provider adapter (AWS / Azure / GCP)
@@ -25,29 +54,29 @@ Operator / CI with least-privilege identity
     -> canonical normalized records + stable deduplication
     -> redacted structured report / metrics / change evidence
     -> approval-gated remediation (OUT OF SCOPE for lab)
-\`\`\`
+```
 
 Inventory is not remediation. Treat every account, subscription, project and region as an explicit scope boundary. Do not automatically delete, restart or mutate cloud resources based on inventory findings.
 
 ## 2. AWS boto3
 
-\`boto3.Session(profile_name=..., region_name=...)\` uses the standard AWS credential-provider chain; in CI prefer role assumption or workload identity instead of long-lived static access keys. Verify the AWS account with STS \`GetCallerIdentity\` when permitted, and scope the role's IAM policy to the required read operations. EC2 \`describe_instances\` supports \`NextToken\` pagination and \`MaxResults\` with caveats depending on filters. The lab enumerates EC2 instance IDs using the \`describe_instances\` paginator. Real AWS quotas and throttling differ by API. Set \`botocore.config.Config(retries={"mode":"standard","max_attempts":3},connect_timeout=...,read_timeout=...)\` and understand that SDK retries are already enabled; avoid stacking unbounded application retries.
+`boto3.Session(profile_name=..., region_name=...)` uses the standard AWS credential-provider chain; in CI prefer role assumption or workload identity instead of long-lived static access keys. Verify the AWS account with STS `GetCallerIdentity` when permitted, and scope the role's IAM policy to the required read operations. EC2 `describe_instances` supports `NextToken` pagination and `MaxResults` with caveats depending on filters. The lab enumerates EC2 instance IDs using the `describe_instances` paginator. Real AWS quotas and throttling differ by API. Set `botocore.config.Config(retries={"mode":"standard","max_attempts":3},connect_timeout=...,read_timeout=...)` and understand that SDK retries are already enabled; avoid stacking unbounded application retries.
 
 ## 3. Azure SDK
 
-Use \`DefaultAzureCredential\` locally or in approved workloads; in production prefer a managed identity or federated workload identity with a narrow \`Reader\` assignment. \`ResourceManagementClient(credential, subscription_id)\` can enumerate resources through \`resources.list()\`, which returns a paged iterable. Azure \`DefaultAzureCredential\` can try multiple identities; configure and audit the intended identity rather than accidentally using a developer login in CI. Subscription and tenant boundaries must be verified separately. Respect \`Retry-After\`, SDK retry configuration and per-subscription throttling.
+Use `DefaultAzureCredential` locally or in approved workloads; in production prefer a managed identity or federated workload identity with a narrow `Reader` assignment. `ResourceManagementClient(credential, subscription_id)` can enumerate resources through `resources.list()`, which returns a paged iterable. Azure `DefaultAzureCredential` can try multiple identities; configure and audit the intended identity rather than accidentally using a developer login in CI. Subscription and tenant boundaries must be verified separately. Respect `Retry-After`, SDK retry configuration and per-subscription throttling.
 
 ## 4. Google Cloud SDK
 
-Use Application Default Credentials with Workload Identity Federation or attached workload identity; avoid exported service-account keys. The \`google-cloud-resource-manager\` v3 \`ProjectsClient\` supports \`search_projects\` with a \`SearchProjectsRequest\` and iterable pager. Project search visibility depends on caller permissions and hierarchy. **This lab uses project inventory rather than VM inventory on GCP**; normalize record types accordingly. Use \`google.auth.default()\` for identity troubleshooting without printing tokens. Set per-call timeouts and API retry policies and test organization/folder visibility.
+Use Application Default Credentials with Workload Identity Federation or attached workload identity; avoid exported service-account keys. The `google-cloud-resource-manager` v3 `ProjectsClient` supports `search_projects` with a `SearchProjectsRequest` and iterable pager. Project search visibility depends on caller permissions and hierarchy. **This lab uses project inventory rather than VM inventory on GCP**; normalize record types accordingly. Use `google.auth.default()` for identity troubleshooting without printing tokens. Set per-call timeouts and API retry policies and test organization/folder visibility.
 
 ## 5. Pagination, memory and consistency
 
-Cloud inventory APIs are eventually consistent and pages may change during a scan. Use paginators or iterators; enforce a maximum record budget, not only a page budget. Deduplicate by a stable provider-qualified resource key and record scan start/end times. Avoid collecting an entire organization into memory. A \`max_records\` cap produces a **partial** result and must be clearly labeled as such; never present it as a complete inventory. For massive fleets stream normalized JSON Lines to an approved sink with bounded buffers and checkpointing.
+Cloud inventory APIs are eventually consistent and pages may change during a scan. Use paginators or iterators; enforce a maximum record budget, not only a page budget. Deduplicate by a stable provider-qualified resource key and record scan start/end times. Avoid collecting an entire organization into memory. A `max_records` cap produces a **partial** result and must be clearly labeled as such; never present it as a complete inventory. For massive fleets stream normalized JSON Lines to an approved sink with bounded buffers and checkpointing.
 
 ## 6. Retries and rate limiting
 
-Handle throttling, transient 5xx and connection timeouts with capped exponential backoff and jitter, a total request deadline, and respect provider \`Retry-After\` guidance. Avoid retrying invalid credentials, authorization failures, malformed scope, or schema errors. SDKs already retry some failures. Prefer a single coordinated retry budget across layers; track retries, throttling and latency by provider. Limit concurrency by account, subscription or project rather than globally assuming unlimited quotas.
+Handle throttling, transient 5xx and connection timeouts with capped exponential backoff and jitter, a total request deadline, and respect provider `Retry-After` guidance. Avoid retrying invalid credentials, authorization failures, malformed scope, or schema errors. SDKs already retry some failures. Prefer a single coordinated retry budget across layers; track retries, throttling and latency by provider. Limit concurrency by account, subscription or project rather than globally assuming unlimited quotas.
 
 ## 7. Idempotency and dry-run
 

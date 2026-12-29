@@ -1,5 +1,6 @@
 """Deterministic, read-only SLI/SLO, burn-rate and operational readiness lab."""
 from __future__ import annotations
+from decimal import Decimal
 import argparse
 from dataclasses import asdict,dataclass
 from datetime import datetime,timezone
@@ -39,7 +40,6 @@ def window(events:list[Event],start:float,end:float,objective:Objective)->dict:
     if not all(math.isfinite(t) for t in (start,end)) or start>=end:
         raise ReliabilityError("invalid window")
     rows=[]
-    seen=set()
     for e in events:
         e.validate()
         if start<=e.at<end and e.eligible:
@@ -52,11 +52,11 @@ def window(events:list[Event],start:float,end:float,objective:Objective)->dict:
     good=sum(e.good for e in rows)
     fast=sum(e.good and e.latency_ms<=objective.latency_threshold_ms for e in rows)
     bad=n-good
-    allowed=n*(1-objective.target)
+    allowed=float(n * (1 - Decimal(str(objective.target))))
     return {"total":n,"good":good,"bad":bad,"availability":good/n,
             "latency_sli":fast/n,"remaining_budget":allowed-bad,
             "budget_fraction":(allowed-bad)/allowed,
-            "burn_rate":(bad/n)/(1-objective.target),
+            "burn_rate":bad/allowed,
             "sufficient":n>=objective.min_events}
 
 def multiwindow_burn(events:list[Event],now:float,objective:Objective,
@@ -75,7 +75,7 @@ REQUIRED_CHECKS=("telemetry_fresh","rollback_tested","owner_assigned",
                  "paging_route_tested","backup_restore_tested","capacity_reviewed")
 
 def readiness(checks:dict[str,bool],burn:dict,*,open_sev1:bool=False)->dict:
-    if any(type(checks.get(key)) is not bool for key in REQUIRED_CHECKS):
+    if not isinstance(checks, dict) or any(type(checks.get(key)) is not bool for key in REQUIRED_CHECKS):
         return {"ready":False,"reasons":["missing-or-invalid-readiness-evidence"]}
     reasons=[key for key in REQUIRED_CHECKS if not checks[key]]
     if type(open_sev1) is not bool:raise ReliabilityError("invalid incident flag")
@@ -83,7 +83,11 @@ def readiness(checks:dict[str,bool],burn:dict,*,open_sev1:bool=False)->dict:
     if not isinstance(burn,dict) or type(burn.get("active")) is not bool:
         reasons.append("missing-burn-evidence")
     elif burn["active"]:reasons.append("slo-fast-burn")
-    if not reasons and (not burn["short"]["sufficient"] or not burn["long"]["sufficient"]):
+    elif any(not isinstance(burn.get(label), dict)
+             or type(burn[label].get("sufficient")) is not bool
+             for label in ("short", "long")):
+        reasons.append("missing-burn-evidence")
+    elif not burn["short"]["sufficient"] or not burn["long"]["sufficient"]:
         reasons.append("insufficient-sli-samples")
     return {"ready":not reasons,"reasons":reasons}
 

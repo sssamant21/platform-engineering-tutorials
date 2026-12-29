@@ -3,23 +3,23 @@
 **Python 3.11+ | requests 2.x | Local HTTP integration tests | Synthetic data only**
 
 ## Architecture
-\`\`\`text
+```text
 Client(requests.Session + HTTPAdapter, retries disabled)
  -> GET /v1/telemetry?cursor=<opaque>&limit=2
  -> loopback ThreadingHTTPServer
  -> PostgreSQL/Elasticsearch/Kafka synthetic records
  -> retry/backoff + cursor validation + circuit breaker
-\`\`\`
-The server binds \`127.0.0.1\` on an ephemeral port. No external APIs, cloud credentials or production data are used.
+```
+The server binds `127.0.0.1` on an ephemeral port. No external APIs, cloud credentials or production data are used.
 
 ## 1. requirements.txt
-\`\`\`text
+```text
 requests>=2.32,<3
-\`\`\`
+```
 Use an approved lockfile with reviewed hashes in production.
 
 ## 2. Complete client — resilient_client.py
-\`\`\`python
+```python
 """Offline-only resilient paginated API client with bounded retries and breaker."""
 from __future__ import annotations
 
@@ -125,9 +125,9 @@ class Client:
         if type(attempts) is not int or not 1 <= attempts <= 5:
             raise ValueError("invalid attempts")
         if (not isinstance(timeout, tuple) or len(timeout) != 2 or
-                any(type(t) not in (int, float) or not math.isfinite(t) or not 0 < t <= 10 for t in timeout)):
+                any(type(t) not in (int, float) or not 0 < t <= 10 for t in timeout)):
             raise ValueError("invalid timeout")
-        if type(max_delay) not in (int, float) or not math.isfinite(max_delay) or not 0 <= max_delay <= 2:
+        if type(max_delay) not in (int, float) or not 0 <= max_delay <= 2:
             raise ValueError("invalid max delay")
         self.base_url = base_url.rstrip("/")
         self.attempts, self.timeout, self.max_delay = attempts, timeout, max_delay
@@ -232,10 +232,10 @@ class Client:
             seen.add(next_cursor)
             cursor = next_cursor
         raise ContractError("page cap exceeded")
-\`\`\`
+```
 
 ## 3. Complete integration tests — test_resilient_client.py
-\`\`\`python
+```python
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -375,6 +375,8 @@ class ResilienceTests(unittest.TestCase):
 
     def test_bad_options(self):
         with server() as (_, base):
+            with self.assertRaises(ValueError):
+                Client(base, timeout=(1, 10**400))
             for attempts in (0,6,True):
                 with self.assertRaises(ValueError):
                     Client(base,attempts=attempts)
@@ -415,20 +417,20 @@ class ResilienceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-\`\`\`
+```
 
 ## 4. Run
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m compileall -q resilient_client.py test_resilient_client.py
 python -m unittest -v test_resilient_client.py
-\`\`\`
-Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, then \`py -m unittest -v test_resilient_client.py\`.
+```
+Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, then `py -m unittest -v test_resilient_client.py`.
 
 ## 5. Optional CI quality gate
-\`\`\`yaml
+```yaml
 name: chapter-073-resilience
 on: workflow_dispatch
 jobs:
@@ -451,14 +453,14 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Loopback integration tests
         run: python -m unittest -v test_resilient_client.py
-\`\`\`
+```
 This is a template. Extract Markdown code blocks to files, pin reviewed GitHub Actions SHAs and dependency hashes, and test on an approved runner before enabling.
 
 ## 6. Incident drills
-1. Inject one \`503\`; confirm retry and recovery.
-2. Inject one \`429\`; confirm bounded retry.
-3. Inject \`401\`; confirm terminal failure.
-4. Inject persistent \`503\`; verify breaker opens.
+1. Inject one `503`; confirm retry and recovery.
+2. Inject one `429`; confirm bounded retry.
+3. Inject `401`; confirm terminal failure.
+4. Inject persistent `503`; verify breaker opens.
 5. Advance fake monotonic clock; verify half-open probe.
 6. Fail half-open probe; verify breaker reopens.
 7. Repeat cursor; verify loop detection.

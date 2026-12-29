@@ -5,7 +5,7 @@
 ## Safety and project layout
 The default tests create a temporary SQLite file and never touch external databases. The optional PostgreSQL profile is **explicitly opt-in** and must use a dedicated disposable database/role. Never use production or shared staging. The lab demonstrates reversible expansion and backfill; the destructive contract phase is a reviewed exercise, not automatically executed.
 
-\`\`\`text
+```text
 ch079/
   requirements.txt
   alembic.ini
@@ -15,21 +15,22 @@ ch079/
     0002_expand_display_name.py
   migration_ops.py
   test_migrations.py
-\`\`\`
+```
 
 ## 1. requirements.txt
-\`\`\`text
+```text
 SQLAlchemy>=2.0,<3
 alembic>=1.13,<2
 psycopg[binary]>=3.2,<4
-\`\`\`
+```
 Use hash-pinned, reviewed versions in production.
 
 ## 2. alembic.ini
-\`\`\`ini
+```ini
 [alembic]
 script_location = .
 prepend_sys_path = .
+path_separator = os
 sqlalchemy.url = sqlite:///placeholder.db
 
 [loggers]
@@ -53,11 +54,11 @@ formatter = generic
 
 [formatter_generic]
 format = %(levelname)s %(message)s
-\`\`\`
+```
 The database URL is set programmatically in tests. Do not put production DSNs in this file.
 
 ## 3. env.py
-\`\`\`python
+```python
 """Alembic environment; database URL supplied by approved caller."""
 from alembic import context
 from sqlalchemy import engine_from_config, pool
@@ -84,10 +85,10 @@ if context.is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()
-\`\`\`
+```
 
 ## 4. versions/0001_create_patients.py
-\`\`\`python
+```python
 """Create patients base schema.
 
 Revision ID: 0001
@@ -110,10 +111,10 @@ def upgrade():
 
 def downgrade():
     op.drop_table("patients")
-\`\`\`
+```
 
 ## 5. versions/0002_expand_display_name.py
-\`\`\`python
+```python
 """Expand schema with backward-compatible display_name.
 
 Revision ID: 0002
@@ -135,11 +136,11 @@ def upgrade():
 
 def downgrade():
     op.drop_column("patients", "display_name")
-\`\`\`
+```
 Downgrading revision 0002 **drops data stored only in display_name**. The lab tests downgrade only before meaningful new-column data exists, or on a disposable database. A production downgrade requires explicit data-loss assessment.
 
 ## 6. migration_ops.py
-\`\`\`python
+```python
 """Idempotent bounded backfill and safe migration checks."""
 from __future__ import annotations
 
@@ -204,10 +205,10 @@ def require_disposable_postgres() -> str:
     if not url.startswith("postgresql+psycopg://"):
         raise MigrationError("explicit psycopg SQLAlchemy URL required")
     return url
-\`\`\`
+```
 
 ## 7. test_migrations.py
-\`\`\`python
+```python
 from __future__ import annotations
 
 from pathlib import Path
@@ -324,40 +325,40 @@ class PostgreSQLMigrationTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
-\`\`\`
+```
 
 ## 8. Execute
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m compileall -q env.py migration_ops.py test_migrations.py versions
 python -m unittest -v test_migrations.py
-\`\`\`
-The default run executes local SQLite smoke tests and skips PostgreSQL. For a **verified empty disposable PostgreSQL database**, set \`CH079_TEST_PG_URL\` to a SQLAlchemy psycopg URL and \`CH079_ALLOW_DESTRUCTIVE_TESTS=YES\`; then run the same test command. PostgreSQL tests use the public schema and downgrade to base: **never run on any database containing valuable objects**. Avoid pasting real credentials into shell history. Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, \`py -m unittest -v test_migrations.py\`.
+```
+The default run executes local SQLite smoke tests and skips PostgreSQL. For a **verified empty disposable PostgreSQL database**, set `CH079_TEST_PG_URL` to a SQLAlchemy psycopg URL and `CH079_ALLOW_DESTRUCTIVE_TESTS=YES`; then run the same test command. PostgreSQL tests use the public schema and downgrade to base: **never run on any database containing valuable objects**. Avoid pasting real credentials into shell history. Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, `py -m unittest -v test_migrations.py`.
 
 ## 9. Online DDL PostgreSQL extension (not automated)
 Only on disposable PostgreSQL:
-\`\`\`sql
+```sql
 -- Must be outside an explicit transaction block:
 CREATE INDEX CONCURRENTLY IF NOT EXISTS patients_full_name_idx ON patients(full_name);
 -- Inspect invalid indexes after interrupted concurrent builds:
 SELECT indexrelid::regclass, indisvalid FROM pg_index WHERE NOT indisvalid;
-\`\`\`
-Review locks, free disk and rollback path. Concurrent index creation is not executed by the default lab. Use \`lock_timeout\` and \`statement_timeout\` under approved test settings.
+```
+Review locks, free disk and rollback path. Concurrent index creation is not executed by the default lab. Use `lock_timeout` and `statement_timeout` under approved test settings.
 
 ## 10. Incident drills
 1. Run upgrade to head and inspect Alembic version.
 2. Seed old schema then expand.
 3. Backfill in small primary-key batches.
 4. Rerun backfill; verify idempotency.
-5. Verify old clients can still write \`full_name\`.
+5. Verify old clients can still write `full_name`.
 6. Downgrade empty test database and inspect columns.
 7. Block backfill before expand; verify failure.
 8. Reject invalid batch size.
 9. Simulate migration runner race (guided).
 10. Create a long transaction that blocks DDL (guided).
-11. Interrupt \`CREATE INDEX CONCURRENTLY\` and inspect validity (guided).
+11. Interrupt `CREATE INDEX CONCURRENTLY` and inspect validity (guided).
 12. Measure WAL/replica lag during backfill (guided).
 13. Simulate NOT NULL validation failure (guided).
 14. Test Alembic multiple heads resolution (guided).
@@ -369,7 +370,7 @@ Review locks, free disk and rollback path. Concurrent index creation is not exec
 20. Record change evidence and post-deploy SLO (guided).
 
 ## 11. CI template
-\`\`\`yaml
+```yaml
 name: chapter-079-migrations
 on: workflow_dispatch
 jobs:
@@ -395,7 +396,7 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Smoke tests
         run: python -m unittest -v test_migrations.py
-\`\`\`
+```
 This is a template, not an enabled pipeline. Extract Markdown code blocks, pin reviewed action SHAs/dependency hashes and run only in approved CI.
 
 ## 12. Runbooks
@@ -405,7 +406,7 @@ This is a template, not an enabled pipeline. Extract Markdown code blocks, pin r
 
 **Backfill overload:** pause, preserve checkpoint, throttle and verify counts.
 
-**Invalid concurrent index:** inspect \`pg_index\`, schedule approved cleanup/rebuild.
+**Invalid concurrent index:** inspect `pg_index`, schedule approved cleanup/rebuild.
 
 **Rollback:** distinguish app rollback, safe downgrade, forward-fix and PITR; rehearse and document data-loss risks.
 

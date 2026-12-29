@@ -3,21 +3,21 @@
 **Python 3.11+ | psycopg 3 | PostgreSQL 15+ | Explicitly approved disposable database**
 
 ## 1. Safety and topology
-\`\`\`text
+```text
 unittest -> psycopg 3 -> isolated disposable PostgreSQL
  -> ch078_lab.events table -> batch INSERT / COPY / named cursor
  -> EXPLAIN ANALYZE BUFFERS -> rollback and timeout validation
-\`\`\`
-The integration tests create and **drop** schema \`ch078_lab\`. They run only if both \`CH078_ALLOW_DESTRUCTIVE_TESTS=YES\` and \`CH078_TEST_DSN\` are present. The default test run performs offline guard/unit tests only. Do not use production or shared staging. Verify database, host, role, schema ownership and TLS before opting in. Use a dedicated test role/database.
+```
+The integration tests create and **drop** schema `ch078_lab`. They run only if both `CH078_ALLOW_DESTRUCTIVE_TESTS=YES` and `CH078_TEST_DSN` are present. The default test run performs offline guard/unit tests only. Do not use production or shared staging. Verify database, host, role, schema ownership and TLS before opting in. Use a dedicated test role/database.
 
 ## 2. requirements.txt
-\`\`\`text
+```text
 psycopg[binary]>=3.2,<4
-\`\`\`
+```
 Use reviewed hash-pinned dependencies for production.
 
 ## 3. Complete source — pg_performance.py
-\`\`\`python
+```python
 """Safe PostgreSQL query performance and bounded streaming lab."""
 from __future__ import annotations
 
@@ -168,10 +168,10 @@ def rollback_demo() -> None:
 
 if __name__ == "__main__":
     print("Run unittest against an approved disposable PostgreSQL database")
-\`\`\`
+```
 
 ## 4. Complete tests — test_pg_performance.py
-\`\`\`python
+```python
 from __future__ import annotations
 
 import os
@@ -281,28 +281,28 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
-\`\`\`
+```
 
 ## 5. Run locally
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m compileall -q pg_performance.py test_pg_performance.py
 # Default offline guard/unit tests; PostgreSQL integration tests skipped.
 python -m unittest -v test_pg_performance.py
-\`\`\`
+```
 For an approved disposable database only:
-\`\`\`bash
+```bash
 # Provision dedicated PostgreSQL test role/database and verify endpoint first.
 export CH078_TEST_DSN='postgresql://test_user:REPLACE_ME@127.0.0.1:5432/ch078_disposable'
 export CH078_ALLOW_DESTRUCTIVE_TESTS=YES
 python -m unittest -v test_pg_performance.py
-\`\`\`
-Avoid storing real passwords in shell history; use a secret provider or restricted local environment file. For remote PostgreSQL enforce \`sslmode=verify-full\` and trusted root certificates. Windows PowerShell uses \`$env:CH078_TEST_DSN=...\` and \`$env:CH078_ALLOW_DESTRUCTIVE_TESTS="YES"\`.
+```
+Avoid storing real passwords in shell history; use a secret provider or restricted local environment file. For remote PostgreSQL enforce `sslmode=verify-full` and trusted root certificates. Windows PowerShell uses `$env:CH078_TEST_DSN=...` and `$env:CH078_ALLOW_DESTRUCTIVE_TESTS="YES"`.
 
 ## 6. Incident drills
-1. Compare \`executemany\` versus COPY throughput with equal row counts.
+1. Compare `executemany` versus COPY throughput with equal row counts.
 2. Stream 250 rows in batches of 17; inspect bounded client batches.
 3. Return invalid row mid-COPY; verify full rollback.
 4. Trigger duplicate primary key during batched insert; verify rollback.
@@ -311,7 +311,7 @@ Avoid storing real passwords in shell history; use a secret provider or restrict
 7. Simulate failure before COMMIT and verify rollback.
 8. Attempt SQL injection as bound source value.
 9. Run huge eager fetch as a **disposable extension** and compare RSS.
-10. Keep a named cursor open and observe \`xact_start\`.
+10. Keep a named cursor open and observe `xact_start`.
 11. Cause slow scan by removing index in disposable DB.
 12. Compare keyset versus OFFSET pagination.
 13. Measure COPY-induced WAL and replica lag in a disposable replica lab.
@@ -326,7 +326,7 @@ Avoid storing real passwords in shell history; use a secret provider or restrict
 Exercises 9–20 are guided extensions; the automated suite covers 1–8.
 
 ## 7. Diagnostic SQL (approved read-only use)
-\`\`\`sql
+```sql
 SELECT pid, state, wait_event_type, wait_event,
        now()-xact_start AS transaction_age
 FROM pg_stat_activity
@@ -340,10 +340,10 @@ ORDER BY temp_bytes DESC;
 SELECT relname, n_live_tup, n_dead_tup, last_autoanalyze
 FROM pg_stat_user_tables
 ORDER BY n_dead_tup DESC;
-\`\`\`
+```
 
 ## 8. CI template
-\`\`\`yaml
+```yaml
 name: chapter-078-postgresql
 on: workflow_dispatch
 jobs:
@@ -366,7 +366,7 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Guard tests
         run: python -m unittest -v test_pg_performance.OfflineTests
-\`\`\`
+```
 Template only. Extract Markdown code blocks into source files, pin reviewed action SHAs and dependencies. Enable a separate disposable PostgreSQL CI service only after security review.
 
 ## 9. Runbooks

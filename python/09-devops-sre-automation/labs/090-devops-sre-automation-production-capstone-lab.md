@@ -8,7 +8,7 @@ Integrate bounded infrastructure inventory, host metrics, request availability S
 
 ## Architecture
 
-\`\`\`text
+```text
 synthetic inventory ─┐
 host utilization ────┼─> validation ─> SLO and incident assessment
 request outcomes ────┘                  |
@@ -23,18 +23,18 @@ request outcomes ────┘                  |
                               sandbox-only local marker
                                         |
                                JSONL audit and verify
-\`\`\`
+```
 
 ## Lab 1 — Offline tests and CLI
 
-\`\`\`bash
+```bash
 cd python/09-devops-sre-automation/labs/090
 python -m compileall -q capstone.py test_capstone.py
 python -m unittest -v test_capstone.py
 python capstone.py --dry-run
 python capstone.py --failures 0
 python capstone.py --failures 20 --pressure
-\`\`\`
+```
 
 All input is synthetic. No Kubernetes cluster, cloud account, database, Docker socket, Prometheus server or production credentials are needed.
 
@@ -52,7 +52,7 @@ Require fresh telemetry, assigned owner, tested rollback, backup/restore, paging
 
 ## Lab 5 — Simulated approval and idempotent action
 
-Follow [090/README.md](090/README.md) to create a disposable sandbox and run \`apply_marker\` with an exact plan digest, simulated approver and unexpired approval. Confirm the first apply writes one marker and an audit event; a repeat returns \`already-applied\`; a conflicting plan is rejected. The approval mechanism is **not** authenticated and cannot be used to authorize production actions.
+Follow [090/README.md](090/README.md) to create a disposable sandbox and run `apply_marker` with an exact plan digest, simulated approver and unexpired approval. Confirm the first apply writes one marker and an audit event; a repeat returns `already-applied`; a conflicting plan is rejected. The approval mechanism is **not** authenticated and cannot be used to authorize production actions.
 
 ## Lab 6 — Incident simulations
 

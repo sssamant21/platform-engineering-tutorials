@@ -17,9 +17,38 @@ Expected output is `0`.
 
 Compare commit. This illustrates rollback locally and leaves PostgreSQL isolation for the lab.
 
+## Undo a partially completed batch
+
+The second insert repeats a unique ID. Let the error leave the transaction block before catching it.
+
+```python
+import sqlite3
+from contextlib import closing
+
+with closing(sqlite3.connect(":memory:")) as db:
+    db.execute("CREATE TABLE books(id INTEGER PRIMARY KEY)")
+    try:
+        with db:
+            db.executemany("INSERT INTO books VALUES (?)", [(1,), (1,)])
+    except sqlite3.IntegrityError:
+        print("Batch cancelled")
+    print(db.execute("SELECT count(*) FROM books").fetchone()[0])
+```
+
+Expected output
+
+```text
+Batch cancelled
+0
+```
+
+Change the second ID to 2 and only the count prints. SQLite demonstrates rollback here. PostgreSQL has different concurrency rules. The lab reserves a request ID within the same transaction as both balance updates.
+
+[Reference for this lesson](https://www.postgresql.org/docs/current/transaction-iso.html) · [Catalog project](catalog/README.md)
+
 [Course directory](../README.md) · [Next example](../08-apis-networking-databases/078-python-database-query-performance-batching-streaming-results.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 08 — APIs, Networking and Databases | Python 3.11+ | psycopg 3 | SRE/DBRE**
 
@@ -27,21 +56,21 @@ Compare commit. This illustrates rollback locally and leaves PostgreSQL isolatio
 Implement safe PostgreSQL transactions in Python using psycopg 3, understand MVCC and isolation levels, use savepoints, diagnose locks and deadlocks, handle SQLSTATE 40001 and 40P01, design idempotent retries, and operate database workloads safely during failover and contention.
 
 ## Architecture
-\`\`\`text
+```text
 Python worker -> psycopg 3 connection -> explicit transaction
   -> parameterized SQL -> PostgreSQL MVCC snapshots and row locks
   -> COMMIT or ROLLBACK
   -> SQLSTATE classification -> bounded whole-transaction retry (only if safe)
   -> idempotency ledger + reconciliation for ambiguous commits
-\`\`\`
+```
 
 ## 1. Transaction semantics
 A transaction groups changes into an atomic unit. PostgreSQL provides atomicity, consistency, isolation and durability subject to configured durability and replication semantics. A successful COMMIT confirms the server accepted the transaction; a client-side network error during COMMIT can leave the outcome **unknown**. Never blindly repeat an externally visible write after an ambiguous outcome. Use a stable idempotency key and query the authoritative database before replay.
 
-With psycopg 3, \`with psycopg.connect(dsn) as conn:\` manages commit/rollback and closes the connection. Explicit \`with conn.transaction():\` creates a transaction or savepoint according to connection state; avoid mixing implicit transactions and explicit transaction blocks unintentionally. psycopg defaults to non-autocommit, so even SELECT can start a transaction. Keep transactions short and close idle-in-transaction sessions.
+With psycopg 3, `with psycopg.connect(dsn) as conn:` manages commit/rollback and closes the connection. Explicit `with conn.transaction():` creates a transaction or savepoint according to connection state; avoid mixing implicit transactions and explicit transaction blocks unintentionally. psycopg defaults to non-autocommit, so even SELECT can start a transaction. Keep transactions short and close idle-in-transaction sessions.
 
 ## 2. MVCC
-PostgreSQL Multi-Version Concurrency Control lets readers observe consistent row versions while writers create new versions. Visibility depends on snapshots and isolation level. Long-lived snapshots delay cleanup of dead tuples, increasing bloat and vacuum pressure. Monitor \`pg_stat_activity.xact_start\`, \`backend_xmin\`, wait events and autovacuum. A row version visible to one transaction may not be visible to another.
+PostgreSQL Multi-Version Concurrency Control lets readers observe consistent row versions while writers create new versions. Visibility depends on snapshots and isolation level. Long-lived snapshots delay cleanup of dead tuples, increasing bloat and vacuum pressure. Monitor `pg_stat_activity.xact_start`, `backend_xmin`, wait events and autovacuum. A row version visible to one transaction may not be visible to another.
 
 ## 3. Isolation levels
 | Isolation | Snapshot/behavior | Operational risk |
@@ -54,33 +83,35 @@ PostgreSQL Multi-Version Concurrency Control lets readers observe consistent row
 Isolation is not a substitute for uniqueness constraints, conditional updates or application idempotency. PostgreSQL's REPEATABLE READ prevents phantoms within the transaction snapshot, unlike some generic SQL descriptions.
 
 ## 4. Locks and deadlocks
-\`SELECT ... FOR UPDATE\` obtains row locks. Two transactions locking resources in opposite order can deadlock; PostgreSQL detects a cycle and aborts one transaction with SQLSTATE \`40P01\`. Use a consistent lock order, short transactions and targeted indexes. \`lock_timeout\` bounds waiting for locks; \`statement_timeout\` bounds statement execution. Do not kill sessions without operational authorization.
+`SELECT ... FOR UPDATE` obtains row locks. Two transactions locking resources in opposite order can deadlock; PostgreSQL detects a cycle and aborts one transaction with SQLSTATE `40P01`. Use a consistent lock order, short transactions and targeted indexes. `lock_timeout` bounds waiting for locks; `statement_timeout` bounds statement execution. Do not kill sessions without operational authorization.
 
 ## 5. Savepoints
-\`SAVEPOINT name\`, \`ROLLBACK TO SAVEPOINT name\`, and \`RELEASE SAVEPOINT name\` allow a transaction to recover from a local error without aborting all prior work. psycopg's nested \`conn.transaction()\` can manage savepoints. Savepoints do not commit independently; an outer rollback still undoes all changes.
+`SAVEPOINT name`, `ROLLBACK TO SAVEPOINT name`, and `RELEASE SAVEPOINT name` allow a transaction to recover from a local error without aborting all prior work. psycopg's nested `conn.transaction()` can manage savepoints. Savepoints do not commit independently; an outer rollback still undoes all changes.
 
 ## 6. Safe retries
-Retry the **entire transaction**, not just the last failed statement, for retryable \`40001\` and \`40P01\`. Use a small attempt cap, jitter, deadline and metrics. Do not retry arbitrary \`OperationalError\` or unknown commit outcomes. Keep non-database side effects (emails, Kafka publishes, HTTP calls) outside retried blocks or use transactional outbox patterns. Preserve stable idempotency keys across retries. SQLSTATE \`23505\` unique violations are usually business conflicts, not automatically retryable.
+Retry the **entire transaction**, not just the last failed statement, for retryable `40001` and `40P01`. Use a small attempt cap, jitter, deadline and metrics. Do not retry arbitrary `OperationalError` or unknown commit outcomes. Keep non-database side effects (emails, Kafka publishes, HTTP calls) outside retried blocks or use transactional outbox patterns. Preserve stable idempotency keys across retries. SQLSTATE `23505` unique violations are usually business conflicts, not automatically retryable.
 
 ## 7. psycopg 3 patterns
-\`\`\`python
+```python
 import psycopg
 from psycopg import IsolationLevel
 from psycopg.rows import dict_row
 
-with psycopg.connect(TEST_DSN, connect_timeout=3, row_factory=dict_row) as conn:
-    conn.isolation_level = IsolationLevel.READ_COMMITTED
-    with conn.transaction():
-        with conn.cursor() as cur:
-            cur.execute("SELECT balance FROM account WHERE id = %s FOR UPDATE", (account_id,))
-            row = cur.fetchone()
-            if row is None:
-                raise ValueError("account missing")
-\`\`\`
-This is a conceptual excerpt: use a disposable test database and configure TLS verification and scoped credentials. Avoid changing isolation level while a transaction is active.
+def locked_balance(test_dsn, account_id):
+    with psycopg.connect(test_dsn, connect_timeout=3, row_factory=dict_row) as conn:
+        conn.isolation_level = IsolationLevel.READ_COMMITTED
+        with conn.transaction():
+            with conn.cursor() as cur:
+                cur.execute("SELECT balance FROM ch077_lab.account WHERE id = %s FOR UPDATE", (account_id,))
+                row = cur.fetchone()
+                if row is None:
+                    raise ValueError("account missing")
+                return row["balance"]
+```
+This helper assumes the lab schema exists. The row lock ends when its transaction finishes. Put any dependent write inside that transaction. For practice, use a disposable test database and configure TLS verification and scoped credentials. Avoid changing isolation level while a transaction is active.
 
 ## 8. PostgreSQL production observability
-Inspect \`pg_stat_activity\`, \`pg_locks\`, \`pg_stat_database.deadlocks\`, \`pg_stat_statements\` where installed, transaction age and \`pg_blocking_pids(pid)\`. Track SQLSTATE classes, retry attempts, lock wait duration, serialization failures, connection utilization and idempotency conflicts without exposing parameters or PII. Never log raw DSNs or customer identifiers.
+Inspect `pg_stat_activity`, `pg_locks`, `pg_stat_database.deadlocks`, `pg_stat_statements` where installed, transaction age and `pg_blocking_pids(pid)`. Track SQLSTATE classes, retry attempts, lock wait duration, serialization failures, connection utilization and idempotency conflicts without exposing parameters or PII. Never log raw DSNs or customer identifiers.
 
 ## 9. Production incident simulations
 1. Concurrent updates to the same account.
@@ -111,17 +142,17 @@ Inspect \`pg_stat_activity\`, \`pg_locks\`, \`pg_stat_database.deadlocks\`, \`pg
 | Lock timeout | 55P03 | Inspect blockers, shorten transactions |
 | Statement timeout | 57014 | Optimize query or approved budget |
 | Connection failure | 08xxx | Determine commit outcome before replay |
-| Idle in transaction | \`pg_stat_activity\` | Close transactions, set session timeouts |
-| Bloat and vacuum lag | Long \`backend_xmin\` | Investigate long snapshots and vacuum |
+| Idle in transaction | `pg_stat_activity` | Close transactions, set session timeouts |
+| Bloat and vacuum lag | Long `backend_xmin` | Investigate long snapshots and vacuum |
 
 ## 11. Runbooks
-**Deadlock storm:** capture SQLSTATE, identify conflicting statements and lock order, limit retries, inspect \`pg_locks\` and deploy consistent lock ordering.
+**Deadlock storm:** capture SQLSTATE, identify conflicting statements and lock order, limit retries, inspect `pg_locks` and deploy consistent lock ordering.
 
 **Serialization failures:** verify isolation and retry eligibility, cap whole-transaction attempts, reduce contention and confirm no external side effects.
 
 **Ambiguous COMMIT:** stop blind replay, query idempotency ledger on primary, reconcile transaction outcome and record evidence.
 
-**Long transaction:** inspect \`xact_start\`, blockers and backend state; coordinate termination only through approved incident/change procedure.
+**Long transaction:** inspect `xact_start`, blockers and backend state; coordinate termination only through approved incident/change procedure.
 
 **Failover:** validate new primary, TLS and connection pool health; reconcile uncertain writes and resume through canary operations.
 

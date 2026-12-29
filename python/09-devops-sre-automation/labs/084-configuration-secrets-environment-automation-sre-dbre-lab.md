@@ -4,47 +4,47 @@
 
 ## Safety and execution
 
-This lab is local-only. All credentials are synthetic, all URLs use reserved \`.invalid\` domains, and the CLI makes **no network requests**. Extract the following code blocks into a directory called \`ch084\`. No production secret manager is accessed. Tests are supplied but **have not been executed as part of publication**.
+This lab is local-only. All credentials are synthetic, all URLs use reserved `.invalid` domains, and the CLI makes **no network requests**. Extract the following code blocks into a directory called `ch084`. No production secret manager is accessed. Tests are supplied but **have not been executed as part of publication**.
 
-\`\`\`text
+```text
 ch084/
   requirements.txt
   settings.toml
   settings.yaml
   config_lab.py
   test_config_lab.py
-\`\`\`
+```
 
 ## 1. requirements.txt
-\`\`\`text
+```text
 pydantic>=2.7,<3
 pydantic-settings>=2.3,<3
 PyYAML>=6.0,<7
-\`\`\`
+```
 For deployment, pin exact reviewed versions and hashes.
 
 ## 2. settings.toml
-\`\`\`toml
+```toml
 service_name = "postgres-health"
 environment = "lab"
 endpoint = "https://db-monitor.example.invalid/health"
 timeout_seconds = 3.0
 max_retries = 2
 tls_verify = true
-\`\`\`
+```
 
 ## 3. settings.yaml
-\`\`\`yaml
+```yaml
 service_name: postgres-health
 environment: lab
 endpoint: https://db-monitor.example.invalid/health
 timeout_seconds: 3.0
 max_retries: 2
 tls_verify: true
-\`\`\`
+```
 
 ## 4. config_lab.py — complete application
-\`\`\`python
+```python
 """Validated, redacted configuration with explicit precedence and no network I/O."""
 from __future__ import annotations
 
@@ -215,12 +215,12 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-\`\`\`
+```
 
-**Security boundary:** the CLI intentionally does not read a secret or print a token. \`SecretInput\` demonstrates \`pydantic-settings\` and \`SecretStr\` using an explicitly injected synthetic token; it does not implement a real secret-provider client. File-size and symlink checks are teaching controls, not a complete defense against concurrent filesystem races or malicious YAML resource exhaustion.
+**Security boundary:** the CLI intentionally does not read a secret or print a token. `SecretInput` demonstrates `pydantic-settings` and `SecretStr` using an explicitly injected synthetic token; it does not implement a real secret-provider client. File-size and symlink checks are teaching controls, not a complete defense against concurrent filesystem races or malicious YAML resource exhaustion.
 
 ## 5. test_config_lab.py — automated tests
-\`\`\`python
+```python
 import json
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -391,11 +391,11 @@ tls_verify: true
 
 if __name__=="__main__":
     unittest.main()
-\`\`\`
+```
 
 ## 6. Run the lab
 
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -405,11 +405,11 @@ python -m unittest -v test_config_lab.py
 python config_lab.py --config settings.toml
 python config_lab.py --config settings.yaml --timeout-seconds 5
 APP_MAX_RETRIES=3 python config_lab.py --config settings.toml
-\`\`\`
+```
 
 Windows PowerShell:
 
-\`\`\`powershell
+```powershell
 py -3 -m venv .venv
 .venv\\Scripts\\Activate.ps1
 python -m pip install -r requirements.txt
@@ -417,7 +417,7 @@ python -m unittest -v test_config_lab.py
 $env:APP_MAX_RETRIES="3"
 python config_lab.py --config settings.toml
 Remove-Item Env:APP_MAX_RETRIES
-\`\`\`
+```
 
 ## 7. Incident simulation matrix
 
@@ -458,7 +458,7 @@ Remove-Item Env:APP_MAX_RETRIES
 
 ## 9. CI example (not enabled)
 
-\`\`\`yaml
+```yaml
 name: chapter-084-config-validation
 on: workflow_dispatch
 jobs:
@@ -475,7 +475,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m compileall -q config_lab.py test_config_lab.py
       - run: python -m unittest -v test_config_lab.py
-\`\`\`
+```
 
 Extract files to the working directory and pin reviewed action SHAs and dependency hashes before enabling CI.
 

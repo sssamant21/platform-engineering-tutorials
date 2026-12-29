@@ -3,29 +3,29 @@
 **Python 3.11+ | SQLAlchemy 2.x | SQLite default | Optional PostgreSQL/psycopg 3**
 
 ## Architecture and safety
-\`\`\`text
+```text
 pytest/unittest -> SQLAlchemy Engine (QueuePool, size=2, overflow=0, timeout=0.1)
  -> SQLite file in TemporaryDirectory -> parameterized SQL / commit / rollback
 optional PostgreSQL -> psycopg3 + QueuePool -> disposable, explicitly approved DB
-\`\`\`
+```
 No production database, cloud credentials or external network access is required for default tests. The optional PostgreSQL section must be run only against an isolated test database. SQLite's concurrency and transaction behavior differs from PostgreSQL.
 
 ## Files
-\`\`\`text
+```text
 ch076/
   requirements.txt
   db_lab.py
   test_db_lab.py
-\`\`\`
+```
 
 ## 1. requirements.txt
-\`\`\`text
+```text
 SQLAlchemy>=2.0,<3
-\`\`\`
-Optional PostgreSQL: \`python -m pip install 'psycopg[binary]>=3.2,<4'\`. Use an approved lockfile and hashes for production.
+```
+Optional PostgreSQL: `python -m pip install 'psycopg[binary]>=3.2,<4'`. Use an approved lockfile and hashes for production.
 
 ## 2. Complete application — db_lab.py
-\`\`\`python
+```python
 """Disposable DB-API/SQLAlchemy pooling and transaction lab."""
 from __future__ import annotations
 
@@ -150,10 +150,10 @@ def dbapi_parameterization_example(db_path: Path, service: str) -> int:
 
 if __name__ == "__main__":
     print("Run python -m unittest -v test_db_lab.py for disposable integration tests")
-\`\`\`
+```
 
 ## 3. Complete tests — test_db_lab.py
-\`\`\`python
+```python
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -282,27 +282,27 @@ class DatabaseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-\`\`\`
+```
 
 ## 4. Execute
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m compileall -q db_lab.py test_db_lab.py
 python -m unittest -v test_db_lab.py
-\`\`\`
-Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, \`py -m unittest -v test_db_lab.py\`.
+```
+Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, `py -m unittest -v test_db_lab.py`.
 
 ## 5. Optional PostgreSQL profile — psycopg 3 and SQLAlchemy
 **Only for an explicitly approved disposable database.** Never point these examples at production.
 
-\`\`\`bash
+```bash
 python -m pip install 'psycopg[binary]>=3.2,<4'
 # Supply a secret-managed test DSN through the environment.
 # Use sslmode=verify-full and an approved root certificate for remote TLS.
-\`\`\`
-\`\`\`python
+```
+```python
 import os
 import psycopg
 from sqlalchemy import create_engine, text
@@ -323,11 +323,11 @@ engine = create_engine(
 with engine.begin() as conn:
     assert conn.execute(text("SELECT :value + 1"), {"value": 41}).scalar_one() == 42
 engine.dispose()
-\`\`\`
-Do not concatenate untrusted DSN components; the second example expects an operator-controlled SQLAlchemy URL string in \`CH076_TEST_PG_URL_COMPONENTS\` without a scheme, not user input. Prefer \`sqlalchemy.engine.URL.create\` and secret-provider integration in production. For PostgreSQL pool capacity, calculate \`replicas × processes × (pool_size + max_overflow)\`, including rolling deployment overlap.
+```
+Do not concatenate untrusted DSN components; the second example expects an operator-controlled SQLAlchemy URL string in `CH076_TEST_PG_URL_COMPONENTS` without a scheme, not user input. Prefer `sqlalchemy.engine.URL.create` and secret-provider integration in production. For PostgreSQL pool capacity, calculate `replicas × processes × (pool_size + max_overflow)`, including rolling deployment overlap.
 
 ## 6. CI template
-\`\`\`yaml
+```yaml
 name: chapter-076-db
 on: workflow_dispatch
 jobs:
@@ -350,7 +350,7 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Test
         run: python -m unittest -v test_db_lab.py
-\`\`\`
+```
 This is a template only. Extract code blocks to files, pin reviewed action commit SHAs and dependency hashes, then validate on an approved runner.
 
 ## 7. Production incident drills
@@ -365,7 +365,7 @@ This is a template only. Extract code blocks to files, pin reviewed action commi
 9. Transient pool error recovered after bounded retry.
 10. Repeated transient error exhausts retry budget.
 11. Business failure is not retried.
-12. PostgreSQL \`max_connections\` pressure (runbook).
+12. PostgreSQL `max_connections` pressure (runbook).
 13. Stale connection after failover (runbook).
 14. SQLSTATE 40001/40P01 whole-transaction retry design.
 15. Ambiguous commit: reconcile before replay.

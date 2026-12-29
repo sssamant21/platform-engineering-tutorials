@@ -8,26 +8,26 @@ Build safe, read-only Pod, Deployment and Docker container inventory. Validate K
 
 ## Architecture
 
-\`\`\`text
+```text
 argparse CLI -> scope / dry-run gate
  -> CoreV1Api.list_namespaced_pod (continue token)
  -> AppsV1Api.list_namespaced_deployment (continue token)
  -> optional Docker SDK containers.list(all=True)
  -> normalized records + health classification
  -> bounded JSON + partial flag -> alert/runbook
-\`\`\`
+```
 
 ## Lab 1 — Offline executable tests
 
-\`\`\`bash
+```bash
 cd python/09-devops-sre-automation/labs/086
 python -m compileall -q inventory.py live_inventory.py test_inventory.py
 python -m unittest -v test_inventory.py
 python inventory.py --namespace db-prod --dry-run
 python inventory.py --namespace db-prod --max-records 2
-\`\`\`
+```
 
-No cloud credentials, Kubernetes cluster, Docker daemon or third-party Python packages are required for the offline exercises. The project has actual \`.py\` files in GitHub.
+No cloud credentials, Kubernetes cluster, Docker daemon or third-party Python packages are required for the offline exercises. The project has actual `.py` files in GitHub.
 
 ## Lab 2 — Validate Pod and Deployment readiness
 
@@ -35,18 +35,18 @@ The fake Pod list includes a Running/Ready Pod and a Pending/not-Ready Pod acros
 
 ## Lab 3 — Pagination, watches and budgets
 
-\`pod_records\` and \`deployment_records\` follow Kubernetes \`metadata._continue\` tokens and reject a repeated token. \`limited\` deduplicates normalized records and flags partial results. \`watch_events\` consumes a **provided** event iterator and accepts ADDED/MODIFIED/DELETED/BOOKMARK; it is not a live watch reconnect loop. A production watcher must relist on 410 Gone, handle resourceVersion and reconnect with bounded backoff.
+`pod_records` and `deployment_records` follow Kubernetes `metadata._continue` tokens and reject a repeated token. `limited` deduplicates normalized records and flags partial results. `watch_events` consumes a **provided** event iterator and accepts ADDED/MODIFIED/DELETED/BOOKMARK; it is not a live watch reconnect loop. A production watcher must relist on 410 Gone, handle resourceVersion and reconnect with bounded backoff.
 
 ## Lab 4 — Optional live inventory
 
-\`\`\`bash
+```bash
 python -m pip install -r requirements.txt
 python live_inventory.py --namespace approved-namespace --context approved-context
 # Dry-run; no network call.
 python live_inventory.py --namespace approved-namespace --context approved-context --max-records 100 --allow-live
-\`\`\`
+```
 
-The final command requires an authorized kubeconfig and read-only namespace RBAC. For a Pod service account use \`--in-cluster\`. Optional \`--docker\` accesses the Docker daemon and requires explicit approval. Never use a cluster-admin identity for a simple inventory.
+The final command requires an authorized kubeconfig and read-only namespace RBAC. For a Pod service account use `--in-cluster`. Optional `--docker` accesses the Docker daemon and requires explicit approval. Never use a cluster-admin identity for a simple inventory.
 
 ## Lab 5 — Incident simulations
 

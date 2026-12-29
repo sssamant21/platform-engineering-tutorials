@@ -1,5 +1,6 @@
 """Chapter 090 offline SRE capstone: synthetic data, read-only analysis, sandbox marker only."""
 from __future__ import annotations
+from decimal import Decimal
 import argparse
 from dataclasses import asdict,dataclass
 from datetime import datetime,timezone
@@ -61,7 +62,7 @@ def inventory(resources,service,max_records=100):
             "kinds":sorted(set(r.kind for r in selected))}
 
 def slo(outcomes,target=.99,min_events=20):
-    if not math.isfinite(target) or not 0<target<1 or not 1<=min_events<=100000:
+    if type(target) not in (int, float) or not 0<target<1 or type(min_events) is not int or not 1<=min_events<=100000:
         raise PolicyError("invalid SLO policy")
     if len(outcomes)>100000 or any(type(x) is not bool for x in outcomes):
         raise PolicyError("invalid SLI events")
@@ -70,10 +71,10 @@ def slo(outcomes,target=.99,min_events=20):
         return {"total":0,"availability":None,"remaining_budget":None,"burn_rate":None,
                 "sufficient":False,"exhausted":None}
     bad=n-sum(outcomes)
-    allowed=n*(1-target)
+    allowed=float(n * (1 - Decimal(str(target))))
     return {"total":n,"availability":(n-bad)/n,"remaining_budget":allowed-bad,
-            "burn_rate":(bad/n)/(1-target),"sufficient":n>=min_events,
-            "exhausted":bad>allowed}
+            "burn_rate":bad/allowed,"sufficient":n>=min_events,
+            "exhausted":bad>=allowed}
 
 REQUIRED=("telemetry_fresh","owner_assigned","rollback_tested","backup_restore_tested",
           "paging_route_tested","capacity_reviewed")

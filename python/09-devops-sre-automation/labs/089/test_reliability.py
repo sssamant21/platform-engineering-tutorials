@@ -5,6 +5,16 @@ from io import StringIO
 from reliability import Event,Objective,ReliabilityError,window,multiwindow_burn,readiness,REQUIRED_CHECKS,fake_events,main
 
 class Tests(unittest.TestCase):
+    def test_exact_budget(self):
+        result = window(fake_events(failures=1), 0, 3600, self.obj)
+        self.assertEqual(result["remaining_budget"], 0)
+        self.assertEqual(result["burn_rate"], 1)
+
+    def test_incomplete_burn(self):
+        checks = {key: True for key in REQUIRED_CHECKS}
+        for evidence in ({"active": False}, {"active": False, "short": {"sufficient": "no"}, "long": {}}):
+            self.assertIn("missing-burn-evidence", readiness(checks, evidence)["reasons"])
+
     def setUp(self):
         self.obj=Objective(target=.99,min_events=2)
         self.events=[Event(10,True,True,100),Event(11,False,True,700),

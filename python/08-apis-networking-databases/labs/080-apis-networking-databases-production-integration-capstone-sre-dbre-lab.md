@@ -5,7 +5,7 @@
 ## Project and execution contract
 Build a loopback-only asynchronous collector that ingests service metrics from a synthetic HTTP endpoint into an Alembic-managed SQL database. SQLite runs by default; PostgreSQL is an opt-in disposable integration profile. All source files below are complete code blocks: extract each into the named file before executing. No GitHub Actions workflow is installed or enabled by this Markdown publication.
 
-\`\`\`text
+```text
 ch080/
   requirements.txt
   alembic.ini
@@ -13,22 +13,23 @@ ch080/
   versions/0001_observations.py
   collector.py
   test_capstone.py
-\`\`\`
+```
 
 ## 1. requirements.txt
-\`\`\`text
+```text
 httpx>=0.27,<1
 SQLAlchemy>=2.0,<3
 alembic>=1.13,<2
 psycopg[binary]>=3.2,<4
-\`\`\`
+```
 Pin exact reviewed dependency versions and hashes before deployment.
 
 ## 2. alembic.ini
-\`\`\`ini
+```ini
 [alembic]
 script_location = .
 prepend_sys_path = .
+path_separator = os
 sqlalchemy.url = sqlite:///placeholder.db
 [loggers]
 keys = root
@@ -46,10 +47,10 @@ level = WARN
 formatter = generic
 [formatter_generic]
 format = %(levelname)s %(message)s
-\`\`\`
+```
 
 ## 3. env.py
-\`\`\`python
+```python
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
@@ -79,10 +80,10 @@ if context.is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()
-\`\`\`
+```
 
 ## 4. versions/0001_observations.py
-\`\`\`python
+```python
 """Create operational observations.
 
 Revision ID: 0001
@@ -109,11 +110,13 @@ def upgrade():
 def downgrade():
     op.drop_index("ix_observations_service", table_name="observations")
     op.drop_table("observations")
-\`\`\`
+```
 **Downgrade drops all observation data.** Only exercise on disposable databases. In production use an approved compatible forward-fix or backup/restore plan.
 
+The fixture serves uncompressed JSON. The client counts bytes during the read and stops at the configured limit. Values must fit a nonnegative PostgreSQL INTEGER, even in SQLite tests.
+
 ## 5. collector.py
-\`\`\`python
+```python
 """Bounded, idempotent loopback API-to-database ingestion capstone."""
 from __future__ import annotations
 
@@ -164,7 +167,7 @@ def validate_payload(raw: bytes) -> Observation:
         raise ValidationError("invalid event_id")
     if not isinstance(service, str) or not 1 <= len(service) <= 64:
         raise ValidationError("invalid service")
-    if type(value) is not int or value < 0:
+    if type(value) is not int or not 0 <= value <= 2_147_483_647:
         raise ValidationError("invalid value")
     return Observation(event_id, service, value)
 
@@ -226,21 +229,30 @@ def _loopback_url(url: str) -> None:
 async def fetch_one(client: httpx.AsyncClient, url: str, token: str, *,
                     attempts: int = 3) -> Observation:
     _loopback_url(url)
-    if not isinstance(token, str) or not token or attempts not in range(1, 6):
+    if not isinstance(token, str) or not token or type(attempts) is not int or attempts not in range(1, 6):
         raise ValueError("invalid token or retry budget")
     for index in range(attempts):
         try:
-            response = await client.get(
-                url, headers={"Authorization": "Bearer " + token},
-            )
-            if response.status_code in (429, 502, 503, 504):
-                if index + 1 < attempts:
-                    await asyncio.sleep(min(0.1, 0.01 * (2 ** index)))
-                    continue
+            async with client.stream(
+                "GET", url, headers={"Authorization": "Bearer " + token,
+                                     "Accept-Encoding": "identity"},
+            ) as response:
+                if response.status_code == 200:
+                    if response.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+                        raise ValidationError("expected JSON")
+                    if response.headers.get("content-encoding", "identity").lower() != "identity":
+                        raise ValidationError("expected uncompressed content")
+                    body = bytearray()
+                    async for chunk in response.aiter_raw(chunk_size=1024):
+                        if len(body) + len(chunk) > MAX_BODY:
+                            raise ValidationError("response too large")
+                        body.extend(chunk)
+                    return validate_payload(bytes(body))
+                if response.status_code not in (429, 502, 503, 504):
+                    raise UpstreamError("nonretryable HTTP response")
+            if index + 1 == attempts:
                 raise UpstreamError("transient HTTP error exhausted")
-            if response.status_code != 200:
-                raise UpstreamError("nonretryable HTTP response")
-            return validate_payload(response.content)
+            await asyncio.sleep(min(0.1, 0.01 * (2 ** index)))
         except (httpx.TimeoutException, httpx.TransportError) as exc:
             if index + 1 == attempts:
                 raise UpstreamError("transport retries exhausted") from exc
@@ -276,10 +288,10 @@ async def collect(urls: list[str], engine: Engine, token: str, *,
         duplicates=results.count("duplicate"),
         failed=results.count("failed"),
     )
-\`\`\`
+```
 
 ## 6. test_capstone.py
-\`\`\`python
+```python
 from __future__ import annotations
 
 import asyncio
@@ -328,7 +340,7 @@ def fixture_http():
                     "event_id":event_id,"service":"postgresql","value":42
                 }).encode()
             self.send_response(200)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", "text/plain" if self.path == "/text" else "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -404,6 +416,16 @@ class CapstoneTests(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 validate_payload(raw)
 
+    def test_postgres_integer_limit(self):
+        with self.assertRaises(ValidationError):
+            validate_payload(b'{"event_id":"e","service":"s","value":2147483648}')
+
+    def test_wrong_media_type(self):
+        with fixture_http() as (base, counts):
+            result = asyncio.run(collect([base+"/text"], self.engine, "lab-token"))
+        self.assertEqual(result.failed, 1)
+        self.assertEqual(counts["/text"], 1)
+
     def test_http_collect(self):
         with fixture_http() as (base, _):
             result = asyncio.run(collect(
@@ -463,22 +485,22 @@ class CapstoneTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-\`\`\`
+```
 
 ## 7. Execute default lab
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m compileall -q collector.py env.py test_capstone.py versions
 python -m unittest -v test_capstone.py
-\`\`\`
-Windows PowerShell: \`py -3 -m venv .venv\`, \`.venv\\Scripts\\Activate.ps1\`, \`py -m unittest -v test_capstone.py\`. The HTTP fixture binds only to 127.0.0.1. If local loopback is prohibited by workstation policy, run on an approved development machine.
+```
+Windows PowerShell: `py -3 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, `py -m unittest -v test_capstone.py`. The HTTP fixture binds only to 127.0.0.1. If local loopback is prohibited by workstation policy, run on an approved development machine.
 
 ## 8. Optional PostgreSQL / psycopg 3 integration
 **Disposable database only.** These checks are not run by the default suite. Explicitly verify the PostgreSQL host, database, user, privileges and TLS configuration. Never run on production or shared staging.
 
-\`\`\`python
+```python
 # Save as optional_postgres.py. Run only after verifying the isolated test DSN.
 import os
 from alembic import command
@@ -513,8 +535,8 @@ try:
 finally:
     engine.dispose()
 # Intentionally NO automatic downgrade: review and clean up disposable DB manually.
-\`\`\`
-For remote PostgreSQL, enforce \`sslmode=verify-full\` and approved CA roots. The optional code is a smoke test for PostgreSQL connectivity and schema migration, not a full deadlock/serialization/COPY performance test. Production-grade bulk loading, async DB calls and concurrent migrations are extensions.
+```
+For remote PostgreSQL, enforce `sslmode=verify-full` and approved CA roots. The optional code is a smoke test for PostgreSQL connectivity and schema migration, not a full deadlock/serialization/COPY performance test. Production-grade bulk loading, async DB calls and concurrent migrations are extensions.
 
 ## 9. Production hardening checklist
 - Replace the synthetic loopback fixture with approved HTTPS endpoints, trust store, secret manager and egress allowlist.
@@ -522,7 +544,7 @@ For remote PostgreSQL, enforce \`sslmode=verify-full\` and approved CA roots. Th
 - Use bounded work queues, request deadlines, jittered backoff and rate-limit-aware admission.
 - Offload blocking SQL calls from the event loop or adopt a reviewed async PostgreSQL driver.
 - Add OpenTelemetry traces and Prometheus metrics with redaction and sampling.
-- Add PostgreSQL \`INSERT ... ON CONFLICT\` and immutable idempotency records for concurrent writers.
+- Add PostgreSQL `INSERT ... ON CONFLICT` and immutable idempotency records for concurrent writers.
 - Add migration serialization, expand–contract compatibility tests and backup restore rehearsals.
 - Add PostgreSQL COPY, named cursor and SQLSTATE 40001/40P01 tests on disposable infrastructure.
 - Reconcile unknown COMMIT outcomes; never retry writes blindly.
@@ -553,7 +575,7 @@ For remote PostgreSQL, enforce \`sslmode=verify-full\` and approved CA roots. Th
 | Disaster recovery and rollback | Guided |
 
 ## 11. CI workflow template
-\`\`\`yaml
+```yaml
 name: chapter-080-capstone
 on: workflow_dispatch
 jobs:
@@ -578,13 +600,13 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Test loopback integration
         run: python -m unittest -v test_capstone.py
-\`\`\`
+```
 **Template only:** extract files into a runnable directory, pin reviewed action SHAs and dependency hashes, and enable through normal CI review. No workflow was deployed by this publication.
 
 ## 12. Runbooks
 **API incident:** distinguish 401, 429, 5xx, timeout and DNS/TLS failures; cap fan-out and retries, validate upstream health, roll back unsafe concurrency.
 
-**DB incident:** check pool budget, transaction age, SQLSTATE, locks, \`pg_stat_activity\`, WAL and replica lag; reconcile ambiguous writes by event ID.
+**DB incident:** check pool budget, transaction age, SQLSTATE, locks, `pg_stat_activity`, WAL and replica lag; reconcile ambiguous writes by event ID.
 
 **Migration incident:** stop duplicate runners, inspect Alembic head and PostgreSQL blockers, use approved compatible rollback or forward-fix.
 

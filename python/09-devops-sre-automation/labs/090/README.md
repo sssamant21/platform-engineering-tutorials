@@ -4,16 +4,16 @@
 
 ## 1. Execute the offline test suite
 
-\`\`\`bash
+```bash
 cd python/09-devops-sre-automation/labs/090
 python -m compileall -q capstone.py test_capstone.py
 python -m unittest -v test_capstone.py
 python capstone.py --dry-run
 python capstone.py --failures 0
 python capstone.py --failures 20 --pressure
-\`\`\`
+```
 
-Windows PowerShell: \`py -3 -m unittest -v test_capstone.py\`.
+Windows PowerShell: `py -3 -m unittest -v test_capstone.py`.
 
 Expected: healthy synthetic service passes advisory readiness; 20 failed requests and resource pressure block readiness and produce an incident plan. No production access or third-party dependencies are required.
 
@@ -21,14 +21,14 @@ Expected: healthy synthetic service passes advisory readiness; 20 failed request
 
 Create a disposable directory:
 
-\`\`\`bash
+```bash
 mkdir -p sandbox
 python capstone.py --failures 0 --sandbox sandbox
-\`\`\`
+```
 
-Copy the returned \`plan_digest\`. The only permitted action is writing a marker in the sandbox. Use the following self-contained Python exercise to simulate approval and idempotent retry:
+Copy the returned `plan_digest`. The only permitted action is writing a marker in the sandbox. Use the following self-contained Python exercise to simulate approval and idempotent retry:
 
-\`\`\`python
+```python
 import time
 from pathlib import Path
 from capstone import Plan,apply_marker
@@ -37,16 +37,16 @@ root=Path("sandbox")
 for _ in range(2):
     print(apply_marker(p,root,apply=True,approval_digest=p.digest(),
                        approver="oncall",expires=time.time()+300))
-\`\`\`
+```
 
-Run it from a Python REPL in this directory, or save it to a disposable local file. The first call returns \`applied\`; the second \`already-applied\`. Inspect \`sandbox/audit.jsonl\` and the marker. Remove the entire disposable sandbox when finished.
+Run it from a Python REPL in this directory, or save it to a disposable local file. The first call returns `applied`; the second `already-applied`. Inspect `sandbox/audit.jsonl` and the marker. Remove the entire disposable sandbox when finished.
 
-**Important:** the \`--apply\` and \`--approver\` flags are simulated controls, not authenticated production approval. The local action does **not** require a passing readiness gate because it is merely a marker; a real production executor must enforce independently verified readiness and authorization at apply time.
+**Important:** the `--apply` and `--approver` flags are simulated controls, not authenticated production approval. The local action does **not** require a passing readiness gate because it is merely a marker; a real production executor must enforce independently verified readiness and authorization at apply time.
 
 ## 3. Incident drills
 
-- **High burn:** increase \`--failures\` to 20; inspect SLO budget, burn and rationale.
-- **Pressure:** add \`--pressure\`; inspect CPU/disk evidence and readiness.
+- **High burn:** increase `--failures` to 20; inspect SLO budget, burn and rationale.
+- **Pressure:** add `--pressure`; inspect CPU/disk evidence and readiness.
 - **Missing monitoring:** change the synthetic metric timestamp to stale; verify rejection.
 - **Missing owner or rollback:** set a readiness check false; verify blocked gate.
 - **Missing traffic:** pass an empty outcome list in the Python REPL; confirm unknown SLI and blocked readiness.
@@ -69,7 +69,7 @@ Do not deploy this synthetic lab as a production controller.
 
 ## 5. CI example (not enabled)
 
-\`\`\`yaml
+```yaml
 name: chapter-090-offline-sre-capstone
 on: workflow_dispatch
 jobs:
@@ -87,7 +87,7 @@ jobs:
           python-version: '3.11'
       - run: python -m compileall -q capstone.py test_capstone.py
       - run: python -m unittest -v test_capstone.py
-\`\`\`
+```
 
 Pin reviewed GitHub Actions SHAs before enabling. No secrets or network services are needed for tests.
 

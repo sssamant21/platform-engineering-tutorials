@@ -5,7 +5,7 @@ Learn Python by building small programs, predicting their output and testing cha
 ## Choose a route
 
 - **New to Python?** [Start your reading log](01-python-fundamentals/001-introduction-to-python.md) and [set up Python](01-python-fundamentals/002-python-installation-vscode-git-virtual-environments.md). Use any text editor. Chapters 003–009 introduce page counts, decisions, loops, text, collections and input. Finish with the [reading report and five practice cases](01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.md).
-- **General programming** · Follow the opening examples in Chapters 003–080. For standalone examples, save each one separately as `practice.py`, run `python practice.py` and compare the output. Keep the named project files together for Chapters 025–030. Use a local Python 3.12 environment with pip and SQLite support. Later exercises introduce testing, concurrency and databases. The examples use fictional data.
+- **General programming** · Follow the opening examples in Chapters 003–090. For standalone examples, save each one separately as `practice.py`, run `python practice.py` and compare the output. Keep the named project files together for Chapters 025–030. Use a local Python 3.12 environment with pip and SQLite support. Later exercises introduce testing, concurrency and databases. The examples use fictional data.
 - **Applied practice** · Each chapter links to an optional extended lab. Many use site reliability engineering (SRE), database reliability engineering (DBRE) or software delivery (DevOps) scenarios. A health check classifies a measurement, telemetry means recorded observations, and a threshold is a boundary for a decision.
 - **Specializations** · Chapters 081–120 start with local exercises. Pick a topic or build the library project in Part 12. The longer labs have separate prerequisites. Use isolated environments for any real service, paid resource or operation that changes data.
 
@@ -161,6 +161,8 @@ Begin with the short examples. Use the [reading goal project](07-testing-debuggi
 
 **APIs, networking and databases**
 
+Use Python 3.11 or later. The introductory examples lead to a [local HTTP and SQLite catalog](08-apis-networking-databases/catalog/README.md). It uses only the standard library. Keep the advanced PostgreSQL exercises in separate disposable databases.
+
 | Chapter | Practice | Extended lab |
 |---|---|---|
 | [071 · HTTP Fundamentals, REST APIs and Reliable API Clients](08-apis-networking-databases/071-python-http-fundamentals-rest-apis-reliable-api-clients.md) | Encode a query | [Lab 071](08-apis-networking-databases/labs/071-reliable-http-api-client-sre-dbre-lab.md) |
@@ -178,18 +180,20 @@ Begin with the short examples. Use the [reading goal project](07-testing-debuggi
 
 **Automation and reliability**
 
+Work with local data before exploring the optional engineering labs. Finish with a [photo organizer](09-devops-sre-automation/photo-plan/README.md) that previews changes without moving files.
+
 | Chapter | Practice | Extended lab |
 |---|---|---|
-| [081 · Infrastructure Automation, CLI Design and Operational Workflows](09-devops-sre-automation/081-python-infrastructure-automation-cli-design-operational-workflows.md) | Local exercise | [Lab 081](09-devops-sre-automation/labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.md) |
-| [082 · Operating System, Process and Service Automation](09-devops-sre-automation/082-python-operating-system-process-service-automation.md) | Local exercise | [Lab 082](09-devops-sre-automation/labs/082-os-process-service-automation-sre-devops-dbre-lab.md) |
-| [083 · Scheduling, Background Jobs and Reliable Task Automation](09-devops-sre-automation/083-python-scheduling-background-jobs-reliable-task-automation.md) | Local exercise | [Lab 083](09-devops-sre-automation/labs/083-scheduling-background-jobs-reliable-task-automation-sre-dbre-lab.md) |
-| [084 · Configuration Management, Secrets and Environment Automation](09-devops-sre-automation/084-python-configuration-management-secrets-environment-automation.md) | Local exercise | [Lab 084](09-devops-sre-automation/labs/084-configuration-secrets-environment-automation-sre-dbre-lab.md) |
-| [085 · Cloud Infrastructure Automation with AWS, Azure and GCP](09-devops-sre-automation/085-python-cloud-infrastructure-automation-aws-azure-gcp.md) | Local exercise | [Lab 085](09-devops-sre-automation/labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.md) |
-| [086 · Kubernetes and Container Automation](09-devops-sre-automation/086-python-kubernetes-container-automation.md) | Local exercise | [Lab 086](09-devops-sre-automation/labs/086-kubernetes-container-automation-sre-devops-dbre-lab.md) |
-| [087 · Infrastructure Monitoring, Metrics and Alert Automation](09-devops-sre-automation/087-python-infrastructure-monitoring-metrics-alert-automation.md) | Local exercise | [Lab 087](09-devops-sre-automation/labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.md) |
-| [088 · Incident Response, Diagnostics and Automated Remediation](09-devops-sre-automation/088-python-incident-response-diagnostics-automated-remediation.md) | Local exercise | [Lab 088](09-devops-sre-automation/labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.md) |
-| [089 · Reliability Engineering, SLO Automation and Operational Readiness](09-devops-sre-automation/089-python-reliability-engineering-slo-automation-operational-readiness.md) | Local exercise | [Lab 089](09-devops-sre-automation/labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md) |
-| [090 · DevOps/SRE Automation Production Capstone](09-devops-sre-automation/090-python-devops-sre-automation-production-capstone.md) | Local exercise | [Lab 090](09-devops-sre-automation/labs/090-devops-sre-automation-production-capstone-lab.md) |
+| [081 · Infrastructure Automation, CLI Design and Operational Workflows](09-devops-sre-automation/081-python-infrastructure-automation-cli-design-operational-workflows.md) | Preview a rename | [Lab 081](09-devops-sre-automation/labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.md) |
+| [082 · Operating System, Process and Service Automation](09-devops-sre-automation/082-python-operating-system-process-service-automation.md) | Check a child process | [Lab 082](09-devops-sre-automation/labs/082-os-process-service-automation-sre-devops-dbre-lab.md) |
+| [083 · Scheduling, Background Jobs and Reliable Task Automation](09-devops-sre-automation/083-python-scheduling-background-jobs-reliable-task-automation.md) | Avoid duplicate reminders | [Lab 083](09-devops-sre-automation/labs/083-scheduling-background-jobs-reliable-task-automation-sre-dbre-lab.md) |
+| [084 · Configuration Management, Secrets and Environment Automation](09-devops-sre-automation/084-python-configuration-management-secrets-environment-automation.md) | Choose a language | [Lab 084](09-devops-sre-automation/labs/084-configuration-secrets-environment-automation-sre-dbre-lab.md) |
+| [085 · Cloud Infrastructure Automation with AWS, Azure and GCP](09-devops-sre-automation/085-python-cloud-infrastructure-automation-aws-azure-gcp.md) | Compare supplier records | [Lab 085](09-devops-sre-automation/labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.md) |
+| [086 · Kubernetes and Container Automation](09-devops-sre-automation/086-python-kubernetes-container-automation.md) | Print only missing copies | [Lab 086](09-devops-sre-automation/labs/086-kubernetes-container-automation-sre-devops-dbre-lab.md) |
+| [087 · Infrastructure Monitoring, Metrics and Alert Automation](09-devops-sre-automation/087-python-infrastructure-monitoring-metrics-alert-automation.md) | Count late returns | [Lab 087](09-devops-sre-automation/labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.md) |
+| [088 · Incident Response, Diagnostics and Automated Remediation](09-devops-sre-automation/088-python-incident-response-diagnostics-automated-remediation.md) | Suggest a recovery step | [Lab 088](09-devops-sre-automation/labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.md) |
+| [089 · Reliability Engineering, SLO Automation and Operational Readiness](09-devops-sre-automation/089-python-reliability-engineering-slo-automation-operational-readiness.md) | Measure on-time delivery | [Lab 089](09-devops-sre-automation/labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md) |
+| [090 · DevOps/SRE Automation Production Capstone](09-devops-sre-automation/090-python-devops-sre-automation-production-capstone.md) | Group photos by month | [Lab 090](09-devops-sre-automation/labs/090-devops-sre-automation-production-capstone-lab.md) |
 
 ## Part 10
 
