@@ -96,11 +96,12 @@ Compare the mirror’s main branch tip to an independently approved release comm
 
 **Acceptance.** Reject an unsigned, untrusted or different tip. Object integrity alone cannot prove release authorization.
 
-Run in a trusted local mirror with modern Git and OpenSSH. Supply the full commit ID and SSH fingerprint from a separate signed release record. Use an absolute path to an independently managed allowed signers file containing only the current authorized release key. Verify key validity and revocation policy before running. This example assumes SSH-signed commits on main.
+Run in a trusted local mirror with modern Git and OpenSSH. Supply the full commit ID and SSH fingerprint from a separate signed release record. Use an absolute path to an independently managed allowed signers file containing only the current authorized release key. Verify key validity and revocation policy before running. This example assumes a SHA-1 repository and SSH-signed commits on main. Use a clean client configuration, an independently trusted mirror and no repository-supplied verification programs. Verify the exact release commit even when a different commit also has a valid signature.
 
 ```bash
 set -euo pipefail
 : "${APPROVED_COMMIT:?}" "${SIGNERS:?}" "${KEY_FP:?}"
+[[ "$APPROVED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
 [[ "$SIGNERS" == /* && -s "$SIGNERS" && "$KEY_FP" == SHA256:?* ]]
 export GIT_NO_REPLACE_OBJECTS=1
 g=(git -c "gpg.ssh.allowedSignersFile=$SIGNERS")

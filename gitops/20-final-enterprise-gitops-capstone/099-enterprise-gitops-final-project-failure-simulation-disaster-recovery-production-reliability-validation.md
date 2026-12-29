@@ -60,9 +60,13 @@ Use whole UTC seconds in this fixture. The client loses service at noon. The old
 
 ```python
 from datetime import datetime, timezone
+import re
 
 
 def utc(text):
+    if not isinstance(text, str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", text):
+        raise ValueError("require an exact UTC timestamp")
     return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
 
@@ -104,11 +108,13 @@ This retrospective model assumes a fenced primary before promotion. Invalid inpu
 
 ## 6. Safe preflight
 
-Use a trusted directory and immutable inventory maintained independently of the operator. Supply PRIMARY_CONFIG and DR_CONFIG as absolute paths to separate trusted kubeconfigs with contexts capstone-primary and capstone-secondary. Verify the approved account, API URL, TLS trust, read-only identity and role for each site before running. Set PRIMARY_UID and DR_UID to the expected kube-system namespace UIDs and PRIMARY_NS_UID and DR_NS_UID to the corresponding workload namespace UIDs. Both clusters use enterprise-gitops-lab for the application. The [Chapter 092](../19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) restore fixture uses its own separate namespaces.
+Use a trusted directory and immutable inventory maintained independently of the operator. Supply PRIMARY_CONFIG and DR_CONFIG as absolute paths to separate trusted kubeconfigs with contexts capstone-primary and capstone-secondary. Verify the approved account, API URL, TLS trust, read-only identity and role for each site before running. Supply the two exact HTTPS endpoints as PRIMARY_SERVER and DR_SERVER and install jq. Set PRIMARY_UID and DR_UID to the expected kube-system namespace UIDs and PRIMARY_NS_UID and DR_NS_UID to the corresponding workload namespace UIDs. Both clusters use enterprise-gitops-lab for the application. The [Chapter 092](../19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) restore fixture uses its own separate namespaces.
 
 ```bash
 set -euo pipefail
 : "${PRIMARY_CONFIG:?}" "${DR_CONFIG:?}" "${PRIMARY_UID:?}" "${DR_UID:?}"
+: "${PRIMARY_SERVER:?}" "${DR_SERVER:?}"
+[[ "$PRIMARY_SERVER" != "$DR_SERVER" ]]
 : "${PRIMARY_NS_UID:?}" "${DR_NS_UID:?}"
 [[ $PRIMARY_CONFIG == /* && $DR_CONFIG == /* && $PRIMARY_CONFIG != "$DR_CONFIG" ]]
 [[ $PRIMARY_UID != "$DR_UID" && $PRIMARY_NS_UID != "$DR_NS_UID" ]]
@@ -116,13 +122,21 @@ ns=enterprise-gitops-lab
 check_site() {
   local -a k=(kubectl --kubeconfig "$1" --context "$2" --request-timeout=15s)
   local actual
+  [[ "$5" == https://?* ]] || return 1
+  "${k[@]}" config view --minify -o json |
+    jq -e --arg url "$5" --arg ctx "$2" '
+      ."current-context" == $ctx and (.clusters | length) == 1 and
+      .contexts[0].context.cluster == .clusters[0].name and
+      (.clusters[0].cluster | .server == $url and
+        .["insecure-skip-tls-verify"] != true and
+        .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null || return 1
   actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
   [[ $actual == "$3" ]]
   actual=$("${k[@]}" get namespace "$ns" -o jsonpath='{.metadata.uid}')
   [[ $actual == "$4" ]]
 }
-check_site "$PRIMARY_CONFIG" capstone-primary "$PRIMARY_UID" "$PRIMARY_NS_UID"
-check_site "$DR_CONFIG" capstone-secondary "$DR_UID" "$DR_NS_UID"
+check_site "$PRIMARY_CONFIG" capstone-primary "$PRIMARY_UID" "$PRIMARY_NS_UID" "$PRIMARY_SERVER"
+check_site "$DR_CONFIG" capstone-secondary "$DR_UID" "$DR_NS_UID" "$DR_SERVER"
 kubectl --kubeconfig "$PRIMARY_CONFIG" --context capstone-primary --request-timeout=15s \
   -n "$ns" get deployment/synthetic-api service/synthetic-api -o name
 ```
@@ -368,6 +382,7 @@ The final project is ready for [Chapter 100](100-enterprise-gitops-final-assessm
 
 ### Primary references
 
+- [Inspect a kubeconfig locally](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/)
 - [Kubernetes disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [Kubernetes EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
 - [Velero resource filtering](https://velero.io/docs/main/resource-filtering/)

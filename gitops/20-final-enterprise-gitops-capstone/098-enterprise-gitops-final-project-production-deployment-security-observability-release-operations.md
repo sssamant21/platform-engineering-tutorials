@@ -125,7 +125,7 @@ For a rolling 30-day 99.9% success objective, count eligible completed requests 
 
 ### Fast-burn page
 
-Assume an instrumented gateway exports monotonically increasing eligible_requests_total with service, environment and outcome labels. Initialize both good and bad counters even at zero. Define the two recording rules below at the same aggregation level. This illustrative page requires both windows to exceed 14.4 times the allowed error fraction. Also design slower alerts and an independent missing-data signal. Zero traffic, missing series and stale scrapes cannot establish health.
+Assume an instrumented gateway exports monotonically increasing eligible_requests_total with service, environment and outcome labels. Initialize both good and bad counters even at zero. Restrict both denominators to those outcomes. Alert separately on any other classification and block review until counts reconcile with the gateway ledger. Define the two recording rules below at the same aggregation level. This illustrative page requires both windows to exceed 14.4 times the allowed error fraction. Also design slower alerts and an independent missing-data signal. Zero traffic, missing series and stale scrapes cannot establish health.
 
 ```yaml
 groups:
@@ -136,12 +136,12 @@ groups:
         expr: |
           sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome="bad"}[5m]))
           /
-          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging"}[5m]))
+          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome=~"good|bad"}[5m]))
       - record: service:bad_fraction:rate1h
         expr: |
           sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome="bad"}[1h]))
           /
-          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging"}[1h]))
+          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome=~"good|bad"}[1h]))
       - alert: StagingFastBurn
         expr: |
           (service:bad_fraction:rate1h{service="synthetic-api",environment="staging"} > 0.0144)
@@ -157,7 +157,7 @@ Save as rules.yaml. Run `promtool check rules rules.yaml` and exercise both wind
 
 ### Candidate decision
 
-Compare concurrent five-minute windows for the same route and traffic mix. Use integer request counts, pooled successful-request p95 in milliseconds rounded up and an independent transaction result. Require at least 1,000 eligible requests per cohort. The example permits at most 0.1% failures and 300 ms p95 in either cohort, with at most 20% candidate latency regression. These are illustrative release thresholds. One window cannot prove the monthly objective. Hold on insufficient data and stop on a failed transaction or lost telemetry. Require fresh evidence before every expansion.
+Compare concurrent five-minute windows for the same route and traffic mix. Use integer request counts, pooled successful-request p95 in milliseconds rounded up and an independent transaction result. Require at least 1,000 eligible requests per cohort. The example permits at most 0.1% failures and 300 ms p95 in either cohort, with at most 20% candidate latency regression. These are illustrative release thresholds. One window cannot prove the monthly objective. Hold expansion for a positive sample below 1,000 only when all safety checks pass. Stop on zero volume, an invalid percentile, a failed transaction, lost telemetry or any threshold breach, even with a small sample. Require fresh evidence before every expansion.
 
 Save as scripts/canary.py. A trusted observer supplies the JSON document for one staging release. The script evaluates a single window and does not control traffic.
 
@@ -197,15 +197,15 @@ def decide(report, revision, digest, now):
                 or any(type(v) is not int or v < 0 for v in x.values())
                 or x["bad"] > x["total"]):
             return "STOP"
+        if x["total"] == 0:
+            return "STOP"
+        if not 0 < x["p95_ms"] <= 300 or 1000 * x["bad"] > x["total"]:
+            return "STOP"
         if x["total"] < 1000:
             hold = True
-        elif not 0 < x["p95_ms"] <= 300 or 1000 * x["bad"] > x["total"]:
-            return "STOP"
-    if hold:
-        return "HOLD"
     if 5 * report["candidate"]["p95_ms"] > 6 * report["stable"]["p95_ms"]:
         return "STOP"
-    return "REVIEW"
+    return "HOLD" if hold else "REVIEW"
 
 
 if __name__ == "__main__":
@@ -344,7 +344,7 @@ First run the Section 5 fixture. In an approved staging experiment route a small
 
 Change only the offline fixture to report three bad candidate requests in 2,000. Repeat with missing telemetry and then with 999 eligible requests and no failures.
 
-**Acceptance.** Expect STOP, STOP and HOLD. Verify the live abort mechanism separately against a disposable route.
+**Acceptance.** Expect STOP, STOP and HOLD. Reset the fixture before each case. With 999 requests and one failure expect STOP because 1/999 exceeds 0.1%. Verify the live abort mechanism separately against a disposable route.
 
 ### Lab 14 — Argo CD drift review
 
