@@ -1,10 +1,16 @@
 # Chapter 019 — Hands-on Lab: Rolling SRE Error Rate Analyzer
 
+[Chapter 019](../019-two-pointers-sliding-windows-frequency-maps.md) · [Course directory](../../README.md)
+
+Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.
+
 ## Scenario
 Build a read-only, offline JSONL analyzer that computes the rolling error rate per service over an inclusive trailing time window. It uses deques and frequency maps and emits a deterministic summary. **It does not page on-call staff or mutate infrastructure.**
 
 ## Prerequisites
 Python 3.10+, standard library.
+
+The reader rejects duplicate JSON field names. The analyzer expects records that have already passed the reader’s checks. Numeric measurements must be nonnegative and within the finite float range.
 
 ## 1. Create `events.jsonl`
 ```jsonl
@@ -23,9 +29,19 @@ import argparse
 from collections import Counter, deque
 import json
 import math
+import sys
 from pathlib import Path
 
 FIELDS = {"timestamp", "service", "is_error"}
+
+
+def unique_fields(pairs):
+    record = {}
+    for name, value in pairs:
+        if name in record:
+            raise ValueError("duplicate JSON field")
+        record[name] = value
+    return record
 
 
 def positive_number(raw: str) -> float:
@@ -54,8 +70,8 @@ def events_from_lines(lines):
         if not line.strip():
             continue
         try:
-            event = json.loads(line)
-        except json.JSONDecodeError as exc:
+            event = json.loads(line, object_pairs_hook=unique_fields)
+        except ValueError as exc:
             raise ValueError(f"line {line_number}: invalid JSON: {exc}") from exc
         if not isinstance(event, dict) or set(event) != FIELDS:
             raise ValueError(f"line {line_number}: incorrect fields")
@@ -64,7 +80,7 @@ def events_from_lines(lines):
         is_error = event["is_error"]
         if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
             raise ValueError(f"line {line_number}: timestamp must be numeric")
-        if not math.isfinite(timestamp) or timestamp < 0:
+        if not 0 <= timestamp <= sys.float_info.max:
             raise ValueError(f"line {line_number}: invalid timestamp")
         if timestamp < last_timestamp:
             raise ValueError(f"line {line_number}: timestamps out of order")
@@ -77,11 +93,11 @@ def events_from_lines(lines):
 
 
 def analyze(events, window_seconds=30.0, min_samples=2, alert_rate=0.5):
-    if isinstance(window_seconds, bool) or not isinstance(window_seconds, (int, float)) or not math.isfinite(window_seconds) or window_seconds <= 0:
+    if isinstance(window_seconds, bool) or not isinstance(window_seconds, (int, float)) or not 0 < window_seconds <= sys.float_info.max:
         raise ValueError("window_seconds must be finite and positive")
     if isinstance(min_samples, bool) or not isinstance(min_samples, int) or min_samples < 1:
         raise ValueError("min_samples must be positive")
-    if isinstance(alert_rate, bool) or not isinstance(alert_rate, (int, float)) or not math.isfinite(alert_rate) or not 0 <= alert_rate <= 1:
+    if isinstance(alert_rate, bool) or not isinstance(alert_rate, (int, float)) or not 0 <= alert_rate <= 1:
         raise ValueError("alert_rate must be between zero and one")
     windows = {}
     errors = Counter()
@@ -131,7 +147,7 @@ def main() -> int:
     try:
         with args.input.open("r", encoding="utf-8") as source:
             report = analyze(events_from_lines(source), args.window_seconds, args.min_samples, args.alert_rate)
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
     return 0
@@ -158,6 +174,11 @@ def row(ts, service="api", error=False):
 
 
 class RollingErrorsTests(unittest.TestCase):
+    def test_duplicate_field(self):
+        line = '{"service":"a","service":"b"}'
+        with self.assertRaisesRegex(ValueError, "duplicate JSON field"):
+            list(events_from_lines([line]))
+
     def test_empty(self):
         self.assertEqual(analyze([])["services"], [])
     def test_single_below_min_samples(self):
@@ -237,7 +258,7 @@ python -m py_compile rolling_errors.py
 Expected default results with 30-second windows:
 - `api` latest at t=40: three events (t=10, 30, 40), two errors, rate 0.666667, `would_alert=true`.
 - `db` latest at t=45: two events (t=15, 45), one error, rate 0.5, `would_alert=true`.
-- Twenty unit tests are provided.
+- Twenty-one unit tests are provided.
 
 ## 5. Failure injection
 1. Swap timestamps to make input unsorted: reject the batch.
@@ -255,7 +276,7 @@ This is an offline educational simulation. It has no late-event handling, checkp
 - [ ] Inclusive window boundary behavior
 - [ ] Independent per-service windows
 - [ ] Correct error counts and ratios
-- [ ] Twenty tests pass
+- [ ] Twenty-one tests pass
 - [ ] No external side effects
 
 ## Cleanup

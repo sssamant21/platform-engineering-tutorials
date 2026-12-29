@@ -1,4 +1,4 @@
-# Chapter 014 — Stacks, Queues and Deques for Operational Workflows
+# Chapter 014 — Stacks, Queues and Deques
 
 ## Serve a waiting list
 
@@ -12,9 +12,33 @@ Expected output is `Ana`.
 
 Compare pop() on a fresh queue to see last-in, first-out behavior.
 
-[Course directory](../README.md) · [Next example](../02-data-types-algorithms/015-sorting-searching-algorithmic-complexity.md)
+## Serve requests and undo a change
 
-## Extended lesson
+A queue serves the earliest request first. A stack removes the latest entry first. The left end of this queue is the front of the line.
+
+```python
+# Reading club
+from collections import deque
+
+waiting = deque(["Ana", "Bo", "Cy"])
+served = []
+served.append(waiting.popleft())
+served.append(waiting.popleft())
+print(served, list(waiting))
+waiting.appendleft(served.pop())
+print(served, list(waiting))
+```
+
+```text
+['Ana', 'Bo'] ['Cy']
+['Ana'] ['Bo', 'Cy']
+```
+
+Undo returns Bo to the front because Bo was served last. Removing from an empty deque or list raises IndexError. Add a check before undoing again. Explain why removing the first item of a long list repeatedly causes more work than using popleft on a deque.
+
+[Python reference](https://docs.python.org/3.12/library/collections.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/015-sorting-searching-algorithmic-complexity.md)
+
+## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 90 minutes**
 
@@ -27,7 +51,8 @@ A stack processes the most recently added item first. It is useful for undo oper
 ```python
 stack = ["step-1", "step-2"]
 stack.append("step-3")
-assert stack.pop() == "step-3"
+last = stack.pop()
+assert last == "step-3"
 ```
 List `append()` and `pop()` at the end are amortized O(1). Popping from an empty list raises `IndexError`.
 
@@ -38,7 +63,8 @@ FIFO queues preserve arrival order and can help prevent starvation when all work
 from collections import deque
 pending = deque(["incident-a", "incident-b"])
 pending.append("incident-c")
-assert pending.popleft() == "incident-a"
+first = pending.popleft()
+assert first == "incident-a"
 ```
 `deque.append()` and `deque.popleft()` are O(1) at their respective ends. Avoid repeated `list.pop(0)`, which shifts remaining elements and costs O(n).
 
@@ -71,12 +97,16 @@ else:
 from queue import LifoQueue, PriorityQueue
 recovery = LifoQueue()
 recovery.put("last-change")
-assert recovery.get() == "last-change"
+restored = recovery.get()
+assert restored == "last-change"
+recovery.task_done()
 
 alerts = PriorityQueue()
 alerts.put((0, "critical"))
 alerts.put((2, "informational"))
-assert alerts.get()[1] == "critical"
+first = alerts.get()
+assert first[1] == "critical"
+alerts.task_done()
 ```
 Lower numeric priority comes out first. Use a sequence number as a tie breaker for stable ordering; otherwise equal-priority payloads may be compared or processed in an unintended order. Prioritization may starve low-priority work.
 
@@ -87,7 +117,7 @@ Bounded queues provide a backpressure point. Decide what happens when capacity i
 | Operation | List | deque |
 |---|---:|---:|
 | Append right | Amortized O(1) | O(1) |
-| Pop right | O(1) | O(1) |
+| Pop right | Amortized O(1) | O(1) |
 | Pop left | O(n) | O(1) |
 | Random index | O(1) | O(n) in the middle |
 | Membership | O(n) | O(n) |

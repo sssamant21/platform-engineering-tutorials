@@ -11,9 +11,32 @@ Expected output is `['art']`.
 
 Intersection keeps common values. Try union and sort the result.
 
-[Course directory](../README.md) · [Next example](../02-data-types-algorithms/013-tuples-namedtuples-dataclasses-structured-records.md)
+## Match readers to books
 
-## Extended lesson
+A dictionary answers “which books did this person request?” A set answers “which titles occurred?” Combine them to find both shared and missing books.
+
+```python
+# Reading club
+requests = {"Ana": {"Atlas", "Poems"}, "Bo": {"Poems", "Stories"}}
+shelf = {"Poems", "Atlas"}
+shared = requests["Ana"] & requests["Bo"]
+wanted = requests["Ana"] | requests["Bo"]
+print(sorted(shared))
+print(sorted(wanted - shelf))
+```
+
+```text
+['Poems']
+['Stories']
+```
+
+The ampersand keeps members in both sets. The vertical bar combines them. Subtraction removes available books from the requested titles. Sorting makes the printed order predictable. Try adding Stories to the shelf. The missing list should become empty.
+
+A set discards repeats. To order one copy per reader, count the requests instead.
+
+[Python reference](https://docs.python.org/3.12/library/stdtypes.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/013-tuples-namedtuples-dataclasses-structured-records.md)
+
+## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes**
 
@@ -34,6 +57,7 @@ Use `key in mapping` to distinguish a missing key from a key whose value is `Non
 ## 2. Nested mappings and safe access
 ```python
 node = {"name": "node-a", "labels": {"environment": "prod"}}
+# This shorthand assumes labels is a dictionary whenever present.
 environment = node.get("labels", {}).get("environment", "unknown")
 ```
 This shortcut assumes `labels` is a mapping. If it is `None` or a list, an exception occurs. For untrusted JSON, validate the schema first rather than chaining `.get()` calls.

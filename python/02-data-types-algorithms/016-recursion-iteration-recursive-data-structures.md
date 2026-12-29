@@ -2,6 +2,8 @@
 
 ## Sum nested lists
 
+Read `def total(x)` as “define a function named total that takes one input.” The word `return` sends a result back to the caller. For a list, this function asks for the total of each smaller part. For a number it returns that number directly. Trace `[2, 3]` first, then add 1.
+
 ```python
 def total(x):
     if isinstance(x, list):
@@ -15,9 +17,47 @@ Expected output is `6`.
 
 Numbers end the recursion. Test an empty list and explain why deeply nested inputs need care.
 
-[Course directory](../README.md) · [Next example](../02-data-types-algorithms/017-hashing-lookup-tables-deduplication.md)
+## Visit nested shelves
 
-## Extended lesson
+A shelf contains titles or smaller shelves. A string ends the search along that branch. An empty shelf contributes no titles. Only use lists and strings in this small, acyclic example.
+
+```python
+# Reading club
+shelf = ["Atlas", ["Poems", ["Stories"]], []]
+
+def count_books(item):
+    if isinstance(item, str):
+        return 1
+    total = 0
+    for child in item:
+        total += count_books(child)
+    return total
+
+pending = [shelf]
+count = 0
+while pending:
+    item = pending.pop()
+    if isinstance(item, str):
+        count += 1
+    else:
+        pending.extend(reversed(item))
+
+print(count_books(shelf))
+print(count)
+```
+
+```text
+3
+3
+```
+
+The outer shelf contributes 1 + 2 + 0. Each recursive call waits for its children to return. The loop stores unfinished work in a list. Reversing the children places the leftmost one on top of the stack.
+
+Both visit each item once. With n items and h levels, recursion uses O(h) active calls. The explicit stack can hold O(n) pending items on a wide shelf. Try a single title, then an empty list. Expect 1 and 0. Never put a shelf inside itself.
+
+[Python reference](https://docs.python.org/3.12/library/sys.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/017-hashing-lookup-tables-deduplication.md)
+
+## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes**
 
@@ -36,7 +76,7 @@ def factorial(n: int) -> int:
     return n * factorial(n - 1)
 ```
 
-The time complexity is O(n), and the recursive call stack also consumes O(n) space. Python does not guarantee tail-call optimization; deeply nested input can raise `RecursionError`.
+There are O(n) calls and multiplications with O(n) active frames at peak. Large factorials require growing integers, so multiplication cost and storage per value are not constant. Python does not guarantee tail-call optimization; deeply nested input can raise `RecursionError`.
 
 ## 2. Iteration as an alternative
 ```python
@@ -74,7 +114,7 @@ def names_recursive(node: dict) -> list[str]:
         result.extend(names_recursive(child))
     return result
 ```
-This concise form assumes trusted, acyclic, shallow input. For untrusted data, validate types and depth and avoid recursion on very deep trees.
+This form copies child results into each ancestor. On a chain of V nodes it copies 1 + 2 + … + (V − 1) references, taking quadratic time. The iterative version below appends each name once. Both examples assume trusted, acyclic input. For untrusted data, validate types and depth and avoid recursion on very deep trees.
 
 ## 5. Iterative depth-first traversal
 ```python
@@ -105,6 +145,8 @@ def names_bfs(root: dict) -> list[str]:
 BFS visits nodes level by level and may retain an entire wide level in memory.
 
 ## 7. Depth, node count and leaf count
+The lab also builds full paths. If P counts the characters in all paths, traversal and path construction take O(V + P) time and the report uses O(V + P) space for bounded-size node labels. Even with one-character labels a chain can produce quadratic output. JSON decoding occurs before traversal budgets apply.
+
 Depth is measured from root depth 0. A leaf has no children. Define these terms explicitly in reports: maximum depth 2 means the deepest node is two edges below the root.
 
 ## 8. Operational safety

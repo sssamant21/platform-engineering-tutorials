@@ -1,5 +1,9 @@
 # Chapter 017 — Hands-on Lab: SRE Event Deduplication
 
+[Chapter 017](../017-hashing-lookup-tables-deduplication.md) · [Course directory](../../README.md)
+
+Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.
+
 ## Scenario
 Analyze synthetic SRE events from a local JSON file. Group events by validated `(environment, service, signature)` keys, count occurrences, preserve first-seen information and emit a deterministic report. **No alerts are deleted, suppressed or sent.**
 
@@ -75,7 +79,7 @@ def main() -> int:
         with args.input.open(encoding="utf-8") as source:
             records = json.load(source)
         report = summarize(records)
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0

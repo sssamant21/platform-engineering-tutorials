@@ -1,5 +1,9 @@
 # Chapter 012 — Hands-on Lab: SRE Configuration Drift Detector
 
+[Chapter 012](../012-advanced-dictionaries-sets-data-modeling.md) · [Course directory](../../README.md)
+
+Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.
+
 ## Scenario
 Compare desired and observed service configuration inventories stored in local JSON. Identify missing/unexpected services and changed replica counts or owners. This tool is report-only.
 
@@ -92,7 +96,7 @@ def main() -> int:
         with args.observed.open(encoding="utf-8") as source:
             observed = json.load(source)
         report = reconcile(desired, observed)
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0 if report["in_sync"] else 1

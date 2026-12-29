@@ -1,6 +1,12 @@
 # Chapter 020 — Hands-on Capstone: SRE Telemetry Analyzer
 
+[Chapter 020](../020-sre-telemetry-analyzer-capstone.md) · [Course directory](../../README.md)
+
+Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.
+
 **Python:** 3.10+ | **Dependencies:** standard library only | **Mode:** offline, read-only
+
+The reader rejects duplicate JSON field names. The analyzer expects records that have already passed the reader’s checks. Numeric measurements must be nonnegative and within the finite float range.
 
 ## 1. Directory layout
 
@@ -30,11 +36,20 @@ chapter-020/
 import argparse
 from collections import Counter, deque
 import json
-import math
+import sys
 from pathlib import Path
 
 FIELDS = {"timestamp", "environment", "service", "severity", "latency_ms", "is_error"}
 SEVERITIES = ("critical", "warning", "info")
+
+
+def unique_fields(pairs):
+    record = {}
+    for name, value in pairs:
+        if name in record:
+            raise ValueError("duplicate JSON field")
+        record[name] = value
+    return record
 
 
 def positive_int(raw: str) -> int:
@@ -52,7 +67,7 @@ def finite_nonnegative(raw: str) -> float:
         value = float(raw)
     except ValueError as exc:
         raise argparse.ArgumentTypeError("expected number") from exc
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise argparse.ArgumentTypeError("must be finite and nonnegative")
     return value
 
@@ -73,7 +88,7 @@ def rate_arg(raw: str) -> float:
 
 def bounded_lines(source, max_line_bytes: int):
     """Read physical lines with a byte cap before allocating unbounded strings."""
-    if isinstance(max_line_bytes, bool) or not isinstance(max_line_bytes, int) or max_line_bytes < 1:
+    if isinstance(max_line_bytes, bool) or not isinstance(max_line_bytes, int) or not 1 <= max_line_bytes < sys.maxsize:
         raise ValueError("max_line_bytes must be positive")
     line_number = 0
     while True:
@@ -98,6 +113,7 @@ def parse_events(numbered_lines):
         try:
             record = json.loads(
                 line,
+                object_pairs_hook=unique_fields,
                 parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f"invalid constant {value}")),
             )
         except (ValueError, json.JSONDecodeError) as exc:
@@ -114,7 +130,7 @@ def parse_events(numbered_lines):
             value = record[field]
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError(f"line {number}: invalid {field}")
-            if not math.isfinite(value) or value < 0:
+            if not 0 <= value <= sys.float_info.max:
                 raise ValueError(f"line {number}: invalid {field}")
         if not isinstance(record["is_error"], bool):
             raise ValueError(f"line {number}: is_error must be boolean")
@@ -129,7 +145,7 @@ def analyze(events, window_seconds=30.0, slow_threshold_ms=250.0,
             max_window_events=100000):
     for name, value in (("window_seconds", window_seconds), ("slow_threshold_ms", slow_threshold_ms),
                         ("alert_rate", alert_rate)):
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not -sys.float_info.max <= value <= sys.float_info.max:
             raise ValueError(f"invalid {name}")
     if window_seconds <= 0 or slow_threshold_ms < 0 or not 0 <= alert_rate <= 1:
         raise ValueError("invalid window/threshold/rate")
@@ -224,7 +240,7 @@ def main() -> int:
                 max_services=args.max_services,
                 max_window_events=args.max_window_events,
             )
-    except (OSError, ValueError, UnicodeError, OverflowError) as exc:
+    except (OSError, ValueError, RecursionError, UnicodeError, OverflowError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
     return 0
@@ -258,6 +274,11 @@ def parse(rows):
 
 
 class TelemetryCapstoneTests(unittest.TestCase):
+    def test_duplicate_field(self):
+        line = '{"service":"a","service":"b"}'
+        with self.assertRaisesRegex(ValueError, "duplicate JSON field"):
+            list(parse_events([(1, line)]))
+
     def test_empty(self):
         self.assertEqual(analyze([])["event_count"], 0)
 
@@ -396,10 +417,10 @@ Per-service expected results:
 - `prod/db`: 2 total, 2 slow, maximum latency 950, latest window at t=45 includes t=15/45, 1 error / 2 events, rate 0.5, `would_alert=true`.
 - `staging/api`: 1 total, 0 slow, maximum latency 25, latest window 0 errors / 1 event, `would_alert=false`.
 
-**30 unit tests** are provided. Run them locally before treating this lab as validated.
+**31 unit tests** are provided. Run them locally before treating this lab as validated.
 
 ## 6. Failure injection
-1. Duplicate a malformed field or remove `severity`: validation error.
+1. Repeat a JSON field name or remove `severity`: validation error.
 2. Change timestamp order: reject the entire report.
 3. Set `latency_ms` to `true`, `-1` or `NaN`: reject.
 4. Run `--max-services 1`: reject excess cardinality.
@@ -409,7 +430,7 @@ Per-service expected results:
 8. Replace the fixture with malformed JSON: nonzero exit, no success report.
 
 ## 7. Acceptance checklist
-- [ ] All 30 tests pass.
+- [ ] All 31 tests pass.
 - [ ] Fixture counts match expected results.
 - [ ] Same fixture yields identical JSON across runs.
 - [ ] Malformed input produces no success report.

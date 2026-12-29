@@ -1,6 +1,6 @@
 # Chapter 011 — Advanced List Operations and Comprehensions
 
-## Select even numbers
+## Select and square even numbers
 
 ```python
 print([n * n for n in range(6) if n % 2 == 0])
@@ -10,9 +10,33 @@ Expected output is `[0, 4, 16]`.
 
 The filter applies before squaring. Rewrite it as a loop.
 
-[Course directory](../README.md) · [Next example](../02-data-types-algorithms/012-advanced-dictionaries-sets-data-modeling.md)
+## Choose days for a reading club
 
-## Extended lesson
+Keep the page counts for days when the club read at least ten pages. Start with a loop. Then read the comprehension as “keep each count from days if it reaches ten.”
+
+```python
+# Reading club
+days = [0, 12, 8, 10, 12]
+selected = []
+for pages in days:
+    if pages >= 10:
+        selected.append(pages)
+
+short_form = [pages for pages in days if pages >= 10]
+print(selected)
+print(short_form)
+```
+
+```text
+[12, 10, 12]
+[12, 10, 12]
+```
+
+Both versions look at every item once. For n days and m matches, each takes O(n) time and stores O(m) results. O(n) means the work grows at most linearly here. Repeated counts stay in order. Change >= to > in both versions. The day with exactly ten pages should disappear.
+
+[Python reference](https://docs.python.org/3.12/tutorial/datastructures.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/012-advanced-dictionaries-sets-data-modeling.md)
+
+## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes**
 
@@ -99,7 +123,8 @@ Avoid modifying a list while iterating over it; build a new list or iterate over
 | Membership | O(n) |
 | Front insert/delete | O(n) |
 | Sort | O(n log n) |
-| Full copy or slice | O(n) |
+| Full copy | O(n) |
+| Slice containing k items | O(k) time and extra space |
 
 For large metrics files, streaming iteration and bounded memory may be preferable to constructing intermediate lists. Use deterministic sorting for reproducible CI and incident reports.
 

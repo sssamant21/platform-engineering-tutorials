@@ -47,18 +47,20 @@ On Windows use `py -3` and on macOS or Linux use `python3` if needed outside a v
 
 **Collections and algorithms**
 
+Use the reading club examples in order or run each one independently. Save one Python block at a time as `club.py` and run `python club.py`. The text block below each program shows what to expect. The optional labs explore the same ideas with engineering data.
+
 | Chapter | Practice | Extended lab |
 |---|---|---|
-| [011 · Advanced List Operations and Comprehensions](02-data-types-algorithms/011-advanced-list-operations-comprehensions.md) | Select even numbers | [Lab 011](02-data-types-algorithms/labs/011-fleet-metrics-transformation-lab.md) |
-| [012 · Advanced Dictionaries, Sets and Data Modeling](02-data-types-algorithms/012-advanced-dictionaries-sets-data-modeling.md) | Find shared interests | [Lab 012](02-data-types-algorithms/labs/012-configuration-drift-inventory-lab.md) |
-| [013 · Tuples, NamedTuples, Dataclasses and Structured Records](02-data-types-algorithms/013-tuples-namedtuples-dataclasses-structured-records.md) | Describe a book | [Lab 013](02-data-types-algorithms/labs/013-typed-infrastructure-inventory-lab.md) |
-| [014 · Stacks, Queues and Deques for Operational Workflows](02-data-types-algorithms/014-stacks-queues-deques-operational-workflows.md) | Serve a waiting list | [Lab 014](02-data-types-algorithms/labs/014-incident-queue-priority-dispatcher-lab.md) |
-| [015 · Sorting, Searching and Algorithmic Complexity](02-data-types-algorithms/015-sorting-searching-algorithmic-complexity.md) | Sort by length | [Lab 015](02-data-types-algorithms/labs/015-latency-sorting-search-lab.md) |
-| [016 · Recursion, Iteration and Recursive Data Structures](02-data-types-algorithms/016-recursion-iteration-recursive-data-structures.md) | Sum nested lists | [Lab 016](02-data-types-algorithms/labs/016-configuration-tree-analyzer-lab.md) |
-| [017 · Hashing, Lookup Tables and Deduplication](02-data-types-algorithms/017-hashing-lookup-tables-deduplication.md) | Remove repeats in order | [Lab 017](02-data-types-algorithms/labs/017-sre-event-deduplication-lab.md) |
-| [018 · Iterators, Generators and Lazy Data Processing](02-data-types-algorithms/018-iterators-generators-lazy-data-processing.md) | Consume a stream | [Lab 018](02-data-types-algorithms/labs/018-sre-streaming-log-analyzer-lab.md) |
-| [019 · Algorithmic Patterns: Two Pointers, Sliding Windows and Frequency Maps](02-data-types-algorithms/019-two-pointers-sliding-windows-frequency-maps.md) | Find the busiest two days | [Lab 019](02-data-types-algorithms/labs/019-rolling-sre-error-rate-lab.md) |
-| [020 · Collections and algorithms project](02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.md) | Summarize a poll | [Lab 020](02-data-types-algorithms/labs/020-sre-telemetry-analyzer-capstone-lab.md) |
+| [011 · Advanced List Operations and Comprehensions](02-data-types-algorithms/011-advanced-list-operations-comprehensions.md) | Select reading days | [Lab 011](02-data-types-algorithms/labs/011-fleet-metrics-transformation-lab.md) |
+| [012 · Advanced Dictionaries, Sets and Data Modeling](02-data-types-algorithms/012-advanced-dictionaries-sets-data-modeling.md) | Compare book requests | [Lab 012](02-data-types-algorithms/labs/012-configuration-drift-inventory-lab.md) |
+| [013 · Tuples, NamedTuples, Dataclasses and Structured Records](02-data-types-algorithms/013-tuples-namedtuples-dataclasses-structured-records.md) | Describe a loan | [Lab 013](02-data-types-algorithms/labs/013-typed-infrastructure-inventory-lab.md) |
+| [014 · Stacks, Queues and Deques](02-data-types-algorithms/014-stacks-queues-deques-operational-workflows.md) | Undo a request | [Lab 014](02-data-types-algorithms/labs/014-incident-queue-priority-dispatcher-lab.md) |
+| [015 · Sorting, Searching and Algorithmic Complexity](02-data-types-algorithms/015-sorting-searching-algorithmic-complexity.md) | Find qualifying books | [Lab 015](02-data-types-algorithms/labs/015-latency-sorting-search-lab.md) |
+| [016 · Recursion, Iteration and Recursive Data Structures](02-data-types-algorithms/016-recursion-iteration-recursive-data-structures.md) | Visit nested shelves | [Lab 016](02-data-types-algorithms/labs/016-configuration-tree-analyzer-lab.md) |
+| [017 · Hashing, Lookup Tables and Deduplication](02-data-types-algorithms/017-hashing-lookup-tables-deduplication.md) | Detect repeated requests | [Lab 017](02-data-types-algorithms/labs/017-sre-event-deduplication-lab.md) |
+| [018 · Iterators, Generators and Lazy Data Processing](02-data-types-algorithms/018-iterators-generators-lazy-data-processing.md) | Read sessions lazily | [Lab 018](02-data-types-algorithms/labs/018-sre-streaming-log-analyzer-lab.md) |
+| [019 · Algorithmic Patterns: Two Pointers, Sliding Windows and Frequency Maps](02-data-types-algorithms/019-two-pointers-sliding-windows-frequency-maps.md) | Track rolling totals | [Lab 019](02-data-types-algorithms/labs/019-rolling-sre-error-rate-lab.md) |
+| [020 · Collections and algorithms project](02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.md) | Choose the next book | [Lab 020](02-data-types-algorithms/labs/020-sre-telemetry-analyzer-capstone-lab.md) |
 
 ## Part 3
 

@@ -1,5 +1,9 @@
 # Chapter 011 — Hands-on Lab: SRE Fleet Metrics Transformation
 
+[Chapter 011](../011-advanced-list-operations-comprehensions.md) · [Course directory](../../README.md)
+
+Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.
+
 ## Goal
 Read synthetic node CPU metrics from local JSON, validate data, filter by threshold, rank nodes by CPU usage and emit a deterministic JSON report. No cloud or Kubernetes API access.
 
@@ -21,7 +25,6 @@ Python 3.10+; standard library only.
 """Read-only ranking of simulated CPU metrics."""
 import argparse
 import json
-import math
 from pathlib import Path
 
 
@@ -30,7 +33,7 @@ def percentage(raw: str) -> float:
         value = float(raw)
     except ValueError as exc:
         raise argparse.ArgumentTypeError("expected numeric percentage") from exc
-    if not math.isfinite(value) or not 0 <= value <= 100:
+    if not 0 <= value <= 100:
         raise argparse.ArgumentTypeError("percentage must be finite and in [0,100]")
     return value
 
@@ -50,7 +53,7 @@ def validate(records: object) -> list[dict]:
             raise ValueError(f"duplicate node: {name}")
         if isinstance(cpu, bool) or not isinstance(cpu, (int, float)):
             raise ValueError(f"{name}: invalid cpu_pct")
-        if not math.isfinite(cpu) or not 0 <= cpu <= 100:
+        if not 0 <= cpu <= 100:
             raise ValueError(f"{name}: cpu_pct must be finite and in [0,100]")
         seen.add(name)
         clean.append({"node": name, "cpu_pct": cpu})
@@ -60,7 +63,7 @@ def validate(records: object) -> list[dict]:
 def analyze(records: object, threshold: float = 80) -> dict:
     if not isinstance(threshold, (int, float)) or isinstance(threshold, bool):
         raise ValueError("invalid threshold")
-    if not math.isfinite(threshold) or not 0 <= threshold <= 100:
+    if not 0 <= threshold <= 100:
         raise ValueError("invalid threshold")
     nodes = validate(records)
     ranked = sorted(nodes, key=lambda item: (-item["cpu_pct"], item["node"]))
@@ -84,7 +87,7 @@ def main() -> int:
         with args.input.open(encoding="utf-8") as source:
             records = json.load(source)
         report = analyze(records, args.threshold)
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, allow_nan=False))
     return 0

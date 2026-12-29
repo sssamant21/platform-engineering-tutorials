@@ -1,6 +1,8 @@
-# Chapter 020 — Data Structures and Algorithms Capstone: SRE Telemetry Analyzer
+# Chapter 020 — Reading Club Project — Collections and Algorithms
 
 ## Summarize a poll
+
+A Counter maps items to their frequencies. The call to `most_common(1)` selects one item and its count.
 
 ```python
 from collections import Counter
@@ -13,9 +15,68 @@ Expected output is `[('red', 2)]`.
 
 Normalize before counting. Extend the report to show all tied winners and ignore blank votes.
 
-[Course directory](../README.md) · [Next example](../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.md)
+## Project — Choose the next club book
 
-## Extended lesson
+Each reader has one vote. Keep the first valid vote from a reader, skip blank fields and count later votes from that reader as repeats. Ignore differences in capitalization and surrounding spaces. Report every tied winner in alphabetical order.
+
+Save the program as `club.py` and run `python club.py`. Each input row must be a pair of strings.
+
+```python
+# Reading club
+from collections import Counter
+
+def summarize(rows):
+    seen = set()
+    counts = Counter()
+    blank = repeated = 0
+    for reader, title in rows:
+        reader = reader.strip().casefold()
+        title = title.strip().casefold()
+        if not reader or not title:
+            blank += 1
+            continue
+        if reader in seen:
+            repeated += 1
+            continue
+        seen.add(reader)
+        counts[title] += 1
+
+    best = max(counts.values(), default=0)
+    winners = sorted(title for title, n in counts.items() if n == best)
+    return winners, best, blank, repeated
+
+votes = [
+    ("Ana", " Atlas "), ("Bo", "Poems"), ("ana", "Stories"),
+    ("Cy", " "), ("Cy", "ATLAS"), ("Dee", "poems"),
+]
+print(summarize(iter(votes)))
+```
+
+```text
+(['atlas', 'poems'], 2, 1, 1)
+```
+
+Read the result as winners, votes per winner, blank rows and repeated votes. Ana's second vote is ignored. Cy's blank vote leaves Cy eligible to vote later. The first example in this chapter used most_common(1), which returns just one result in a tie.
+
+### Check the rules
+
+Replace the votes list with each input and compare the returned tuple.
+
+| Votes | Expected result |
+|---|---|
+| `[]` | `([], 0, 0, 0)` |
+| `[("A", " ")]` | `([], 0, 1, 0)` |
+| `[("A", "X"), ("a", "Y")]` | `(["x"], 1, 0, 1)` |
+| `[("A", "Y"), ("B", "X")]` | `(["x", "y"], 1, 0, 0)` |
+| `[("A", "X"), ("B", "x")]` | `(["x"], 2, 0, 0)` |
+
+For n rows, r distinct accepted readers, b distinct accepted books and t tied winners, the expected running time is O(n + b + t log t) and the extra storage is O(r + b). These bounds assume short strings of bounded length. The loop accepts a one-pass iterator, but the set and counter grow as new names appear.
+
+Try changing the rule to allow one vote per reader per book. Which key needs to change? Explain why using a display name as a reader ID could merge two different people.
+
+[Python reference](https://docs.python.org/3.12/library/json.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.md)
+
+## Optional engineering extension — Telemetry analyzer
 
 **Part 02 — Data Types, Collections and Algorithms | Python 3.10+ | 2–3 hours**
 

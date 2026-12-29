@@ -1,5 +1,9 @@
 # Chapter 015 — Hands-on Lab: SRE Latency Sorting and Search
 
+[Chapter 015](../015-sorting-searching-algorithmic-complexity.md) · [Course directory](../../README.md)
+
+Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.
+
 ## Mission
 Analyze synthetic latency samples from a local JSON file. Validate all records, rank the slowest requests, calculate nearest-rank percentiles and count samples at or above a configurable threshold using `bisect_left`. No production telemetry or cloud access.
 
@@ -21,6 +25,7 @@ import argparse
 from bisect import bisect_left
 import json
 import math
+import sys
 from pathlib import Path
 
 
@@ -63,7 +68,7 @@ def validate(records: object) -> list[dict]:
             raise ValueError(f"record {position}: invalid service")
         if isinstance(latency, bool) or not isinstance(latency, (int, float)):
             raise ValueError(f"record {position}: latency must be numeric")
-        if not math.isfinite(latency) or latency < 0:
+        if not 0 <= latency <= sys.float_info.max:
             raise ValueError(f"record {position}: latency must be finite and nonnegative")
         seen.add(identifier)
         clean.append({"id": identifier, "service": service, "latency_ms": latency})
@@ -71,16 +76,17 @@ def validate(records: object) -> list[dict]:
 
 
 def nearest_rank(sorted_values: list[float], percentile: int) -> float:
-    if not sorted_values or not 1 <= percentile <= 100:
+    """Use ascending input. The zero-based index is ceil(p*n/100) minus one."""
+    if not sorted_values or type(percentile) is not int or not 1 <= percentile <= 100:
         raise ValueError("invalid percentile input")
-    index = math.ceil(percentile * len(sorted_values) / 100) - 1
+    index = (percentile * len(sorted_values) - 1) // 100
     return sorted_values[index]
 
 
 def analyze(records: object, threshold: float = 200, top: int = 3) -> dict:
     if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
         raise ValueError("invalid threshold")
-    if not math.isfinite(threshold) or threshold < 0:
+    if not 0 <= threshold <= sys.float_info.max:
         raise ValueError("invalid threshold")
     if isinstance(top, bool) or not isinstance(top, int) or top < 1:
         raise ValueError("invalid top")
@@ -109,7 +115,7 @@ def main() -> int:
         with args.input.open(encoding="utf-8") as source:
             rows = json.load(source)
         report = analyze(rows, args.threshold, args.top)
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
     return 0

@@ -2,6 +2,8 @@
 
 ## Describe a book
 
+A class groups related values. The line starting with @ asks Python to generate the usual setup code for this record. The indented lines list its fields.
+
 ```python
 from dataclasses import dataclass
 
@@ -17,9 +19,35 @@ Expected output is `80`.
 
 A field name explains what the number means. Add an author.
 
-[Course directory](../README.md) · [Next example](../02-data-types-algorithms/014-stacks-queues-deques-operational-workflows.md)
+## Describe a loan with named fields
 
-## Extended lesson
+The pair ("Atlas", 7) leaves a question open. Does 7 mean pages, days, or copies? A field name records the meaning. A class defines a type. Calling it makes one instance. The dataclass decorator supplies a constructor and other standard methods.
+
+```python
+# Reading club
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Loan:
+    title: str
+    days_left: int
+
+loan = Loan("Atlas", 7)
+tomorrow = Loan(loan.title, loan.days_left - 1)
+print(loan.title, loan.days_left)
+print(tomorrow.title, tomorrow.days_left)
+```
+
+```text
+Atlas 7
+Atlas 6
+```
+
+Creating a second record leaves the first intact. A frozen record rejects ordinary field assignment. Type annotations describe the intended values. Python does not automatically check them. Try constructing a loan with "seven" and predict which line fails when you subtract 1.
+
+[Python reference](https://docs.python.org/3.12/library/dataclasses.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/014-stacks-queues-deques-operational-workflows.md)
+
+## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes**
 
@@ -72,7 +100,7 @@ class Service:
     replicas: int
 
     def __post_init__(self):
-        if not self.name.strip():
+        if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("service name cannot be empty")
         if isinstance(self.replicas, bool) or not isinstance(self.replicas, int) or self.replicas < 0:
             raise ValueError("replicas must be a nonnegative integer")
@@ -110,7 +138,7 @@ print(json.dumps(asdict(Metric("api", 120))))
 | tuple | Positional | No (shallow) | Small fixed keys |
 | NamedTuple | Named + positional | No (shallow) | Lightweight immutable records |
 | dataclass | Named | Yes by default | Rich domain objects |
-| frozen dataclass | Named | No normal reassignment | Validated immutable-ish records |
+| frozen dataclass | Named | No normal reassignment | Records with fixed field bindings |
 | dict | Dynamic keys | Yes | Raw JSON and flexible payloads |
 
 For SRE/DBRE automation, prefer explicit schemas for infrastructure inventory. Composite identifiers such as `(environment, name)` prevent collisions across environments.
@@ -146,4 +174,4 @@ Complete [Chapter 013 — Typed SRE Infrastructure Inventory Lab](labs/013-typed
 4. Compare `NamedTuple` and `dataclass` ergonomics.
 5. Add a unit test for invalid boolean replica counts.
 
-**Next:** Chapter 014 — Stacks, Queues and Deques for Operational Workflows.
+**Next:** Chapter 014 — Stacks, Queues and Deques.

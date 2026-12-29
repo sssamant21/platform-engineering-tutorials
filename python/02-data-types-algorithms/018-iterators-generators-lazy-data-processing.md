@@ -2,6 +2,8 @@
 
 ## Consume a stream
 
+A generator expression produces values on demand. Here `range(3)` provides 0, 1 and 2. The call to `next` takes one square, then `list` collects what remains.
+
 ```python
 squares = (n * n for n in range(3))
 print(next(squares), list(squares))
@@ -11,9 +13,41 @@ Expected output is `0 [1, 4]`.
 
 The first item has already been consumed. Call list again.
 
-[Course directory](../README.md) · [Next example](../02-data-types-algorithms/019-two-pointers-sliding-windows-frequency-maps.md)
+## Read one session at a time
 
-## Extended lesson
+A generator pauses at yield and resumes when asked for another item. Watch when each line appears.
+
+```python
+# Reading club
+def positive_sessions(days):
+    for pages in days:
+        if pages > 0:
+            print("Found", pages)
+            yield pages
+
+stream = positive_sessions([0, 12, 8])
+print("Ready")
+print(next(stream))
+print(sum(stream))
+print(next(stream, "Done"))
+```
+
+```text
+Ready
+Found 12
+12
+Found 8
+8
+Done
+```
+
+Creating the generator does not run the loop. The first next consumes 12, so sum sees only 8. The final next returns its fallback because the generator is exhausted. Create a fresh generator to process everything again. Try [0, 0] and supply a default to the first next.
+
+The generator keeps only its progress and current item beyond the input. The original list still occupies memory. Collecting the results with list also allocates space for every match.
+
+[Python reference](https://docs.python.org/3.12/howto/functional.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/019-two-pointers-sliding-windows-frequency-maps.md)
+
+## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | Estimated 100–140 minutes**
 
@@ -99,7 +133,7 @@ JSONL stores one JSON object per line, allowing incremental parsing and line-num
 {"service":"db","severity":"critical","latency_ms":950}
 ```
 
-A JSON array parsed using `json.load()` materializes the entire document. JSONL with line iteration supports bounded per-record memory, but a full in-memory index or list of all records can still grow with the input.
+A JSON array parsed using `json.load()` materializes the entire document. JSONL supports a per-record memory bound when the reader limits each line before decoding, but a full in-memory index or list of all records can still grow with the input.
 
 ## 7. Streaming transformations
 
@@ -128,7 +162,7 @@ Production ingestion pipelines require a deliberate dead-letter, retry and check
 | Sort k service summaries | O(k log k) | O(k) |
 | Materialize `list(generator)` | O(n) | O(n) |
 
-File iteration uses buffering and one record at a time; exceptionally long lines still consume memory. The lab rejects oversized lines and caps distinct service keys.
+File iteration uses buffering and one record at a time; exceptionally long lines still consume memory. The lab CLI limits the bytes read per line before decoding and caps distinct service keys. Close a partially consumed file generator explicitly so it releases its file handle.
 
 ## 10. Operational use cases
 - Stream and summarize synthetic Elasticsearch slowlog-style records.

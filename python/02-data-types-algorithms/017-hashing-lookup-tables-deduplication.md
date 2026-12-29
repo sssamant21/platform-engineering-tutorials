@@ -10,9 +10,33 @@ Expected output is `['a', 'b']`.
 
 Dictionary keys are unique and preserve insertion order. Try a repeated tuple.
 
-[Course directory](../README.md) · [Next example](../02-data-types-algorithms/018-iterators-generators-lazy-data-processing.md)
+## Tell a repeated request from a new one
 
-## Extended lesson
+The same book can be requested by two readers. Choose the pair of reader and title as the identity for this batch. A set answers whether the pair has appeared. A list preserves the order of the first requests.
+
+```python
+# Reading club
+requests = [("Ana", "Atlas"), ("Bo", "Atlas"), ("Ana", "Atlas")]
+seen = set()
+accepted = []
+for request in requests:
+    if request not in seen:
+        seen.add(request)
+        accepted.append(request)
+print(accepted)
+print(len(requests) - len(accepted))
+```
+
+```text
+[('Ana', 'Atlas'), ('Bo', 'Atlas')]
+1
+```
+
+The pair is a tuple of hashable strings. Python uses hashes to narrow the search and equality to distinguish keys. A shared hash alone cannot establish that two requests are equal. With bounded key lengths the loop takes O(n) expected time and O(u) extra space for u unique requests. Add another title for Ana and predict the new list.
+
+[Python reference](https://docs.python.org/3.12/glossary.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/018-iterators-generators-lazy-data-processing.md)
+
+## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes**
 
@@ -38,7 +62,7 @@ key = ("prod", "api")
 index = {key: {"replicas": 3}}
 ```
 
-A frozen dataclass is hashable only if its fields are hashable. Do not mutate fields that participate in equality or hashing while objects are used as keys.
+With default equality and frozen=True, the generated hash requires hashable values for all fields included in that hash. Do not mutate fields that participate in equality or hashing while objects are used as keys.
 
 ## 3. Collisions and complexity
 Python manages collisions internally; do not assume unique hashes. Lookup is generally O(1) average but can degrade toward O(n) in pathological cases. Hash-table indexes consume additional O(n) memory.
@@ -84,7 +108,7 @@ This preserves first occurrence order. For counts, use a dictionary indexed by t
 For event streams, define a time window, key schema/version, eviction policy, durable storage, concurrency semantics, replay handling, auditability and metrics for suppressed occurrences. For Kafka or other brokers, deduplication is distinct from exactly-once processing guarantees and must account for retries and replays.
 
 ## 9. Complexity
-For n events, set/dict-backed in-memory batch deduplication takes O(n) expected time and O(u) memory for u unique identities. Sorting unique identities for deterministic reports adds O(u log u).
+Counting n events by u unique identities takes O(n) expected time and O(u) space for bounded-size keys. Sorting the keys adds O(u log u). The lab also validates all IDs and retains each occurrence. Sorting IDs within groups adds up to O(n log n) time in the worst case. The lab uses O(n) space even when every event falls into one group.
 
 ## 10. Lab
 [Chapter 017 — SRE Event Deduplication Lab](labs/017-sre-event-deduplication-lab.md) provides a full JSON CLI, strict validation, composite-key deduplication, counts, deterministic reports, 16 unit tests and failure injection.

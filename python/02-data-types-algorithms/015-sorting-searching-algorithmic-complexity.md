@@ -10,9 +10,42 @@ Expected output is `['fig', 'pear', 'plum']`.
 
 Equal lengths retain their original order. Swap pear and plum.
 
-[Course directory](../README.md) · [Next example](../02-data-types-algorithms/016-recursion-iteration-recursive-data-structures.md)
+## Find the first qualifying book
 
-## Extended lesson
+A reader wants books with at least 100 pages. For one question you can scan the list. For many different thresholds on the same data, sorting once lets you use binary search.
+
+```python
+# Reading club
+from bisect import bisect_left
+
+pages = [120, 80, 100, 100, 40]
+ordered = sorted(pages)
+cut = bisect_left(ordered, 100)
+print(ordered)
+print(cut, len(ordered) - cut)
+print(sum(1 for n in pages if n >= 100))
+```
+
+```text
+[40, 80, 100, 100, 120]
+2 3
+3
+```
+
+Index 2 is the first possible insertion point for 100. Subtracting it from 5 counts both 100s and 120. The scan finds the same answer. Try 101 and 121. Expect one match and zero matches. The insertion point can equal the length of the list.
+
+| Operation | Work for n items | Why |
+|---|---|---|
+| Scan | O(n) | Visit every item |
+| Sort once | O(n log n) worst case | Put the items in order |
+| Search the sorted list | O(log n) | Halve the remaining search interval at each step |
+| Copy the matching suffix | O(m) | Copy m matching references |
+
+These bounds assume constant-time comparisons and list indexing. Counting from the insertion point avoids copying a slice. Inserting into the middle of a Python list still shifts elements.
+
+[Python reference](https://docs.python.org/3.12/library/bisect.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/016-recursion-iteration-recursive-data-structures.md)
+
+## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes**
 
@@ -47,7 +80,7 @@ events = [
 ]
 ranked = sorted(events, key=lambda row: (-row["latency_ms"], row["service"]))
 ```
-`sorted()` returns a new list; `list.sort()` mutates and returns `None`. Python sorting is stable: equal keys retain their original relative order. Explicit secondary keys produce deterministic reports even when input order varies.
+`sorted()` returns a new list; `list.sort()` mutates and returns `None`. Python sorting is stable: equal keys retain their original relative order. A secondary key makes the result independent of input order when it resolves every remaining tie.
 
 ## 4. Binary search with bisect
 ```python
@@ -92,7 +125,7 @@ For frequent exact lookup, build a dict keyed by validated unique ID. For member
 - Do not equate a latency spike with an incident without sustained windows and context.
 
 ## 10. Hands-on lab
-[Chapter 015 — SRE Latency Sorting and Search Lab](labs/015-latency-sorting-search-lab.md) builds a local read-only JSON CLI that validates latency samples, ranks slow requests, computes nearest-rank p50/p95/p99, counts requests over a threshold using binary search and verifies results with automated tests.
+[Chapter 015 — SRE Latency Sorting and Search Lab](labs/015-latency-sorting-search-lab.md) builds a local read-only JSON CLI that validates latency samples, ranks slow requests, computes nearest-rank p50/p95/p99, counts requests at or above a threshold using binary search and verifies results with automated tests.
 
 ## 11. Troubleshooting
 | Symptom | Cause | Fix |

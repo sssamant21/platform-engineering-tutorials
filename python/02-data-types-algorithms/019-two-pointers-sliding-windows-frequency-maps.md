@@ -4,16 +4,46 @@
 
 ```python
 counts = [2, 8, 5, 1]
-print(max(a + b for a, b in zip(counts, counts[1:])))
+from itertools import pairwise
+print(max((a + b for a, b in pairwise(counts)), default=None))
 ```
 
 Expected output is `13`.
 
-Pairs overlap. Decide what to report if there are fewer than two days.
+Pairs overlap. With fewer than two days, there is no complete pair and the result is None. pairwise avoids allocating a copy of the input slice.
 
-[Course directory](../README.md) · [Next example](../02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.md)
+## Track the busiest reading period
 
-## Extended lesson
+Keep a running total for each pair of consecutive days. The oldest value leaves when a new one arrives. A deque lets us remove that value from the left efficiently.
+
+```python
+# Reading club
+from collections import deque
+
+window = deque()
+total = 0
+for pages in [2, 8, 5, 1]:
+    window.append(pages)
+    total += pages
+    if len(window) > 2:
+        total -= window.popleft()
+    if len(window) == 2:
+        print(list(window), total)
+```
+
+```text
+[2, 8] 10
+[8, 5] 13
+[5, 1] 6
+```
+
+When 5 arrives, add 5 to 10 and subtract 2. The new total is 13. Each value enters once and leaves at most once. For width k, maintaining totals costs O(n) time and O(k) storage. Printing a copy of each full window adds O(k) work per output. Replace both 2s in the length checks with 3. Expect totals of 15 and 14.
+
+Each entry must represent one day for a two-entry window to mean two days. Include zero for a known day without reading. Decide how to handle a missing day before computing a time-based report.
+
+[Python reference](https://docs.python.org/3.12/library/itertools.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.md)
+
+## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 100–140 minutes**
 
@@ -78,6 +108,7 @@ For timestamp-sorted events, keep a deque of records in the trailing interval an
 from collections import deque
 
 def rolling_error_counts(events, window_seconds):
+    # Caller supplies sorted, validated events and a positive duration.
     pending = deque()
     errors = 0
     for event in events:
@@ -103,6 +134,8 @@ Use `Counter` for category counts and dictionaries for richer aggregates. Guard 
 A rolling error rate is `errors / total_events` within a defined window. It is an event-weighted rate, not necessarily a request-weighted SLO unless every event corresponds to exactly one eligible request. This lab's alert threshold is an educational signal, not a production paging policy. Real burn-rate alerts need traffic floors, multiwindow checks, error-budget context and reliable telemetry.
 
 ## 7. Complexity analysis
+The lab keeps the last window for each service. With k services and W retained events across their separate windows, memory is O(k + W). Sorting the final service names adds O(k log k).
+
 A naive time-window implementation may rescan all prior events for each event: O(n²). With sorted timestamps, every event is inserted once and evicted once: O(n) total time. Memory is O(w), where w is the maximum number of events simultaneously in the window; a time limit alone does not cap memory during a high-volume burst.
 
 ## 8. Validation and ordering
@@ -137,4 +170,4 @@ Complete [Chapter 019 — Rolling SRE Error Rate Lab](labs/019-rolling-sre-error
 4. Compare two-pointer intersection with set intersection.
 5. Design a production policy for late-arriving telemetry.
 
-**Next: Chapter 020 — Data Structures and Algorithms Capstone: SRE Telemetry Analyzer.**
+**Next: Chapter 020 — Reading Club Project — Collections and Algorithms.**

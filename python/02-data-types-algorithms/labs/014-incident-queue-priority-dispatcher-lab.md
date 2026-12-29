@@ -1,5 +1,9 @@
 # Chapter 014 — Hands-on Lab: SRE Incident Queue and Priority Dispatcher
 
+[Chapter 014](../014-stacks-queues-deques-operational-workflows.md) · [Course directory](../../README.md)
+
+Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.
+
 ## Goal
 Simulate dispatching a fixed batch of synthetic incidents using FIFO or severity priority. The tool is **read-only**, does not send notifications, and never changes infrastructure.
 
@@ -101,7 +105,7 @@ def main() -> int:
         with args.input.open(encoding="utf-8") as source:
             records = json.load(source)
         report = dispatch(records, mode=args.mode, capacity=args.capacity)
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0

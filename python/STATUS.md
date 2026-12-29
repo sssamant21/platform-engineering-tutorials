@@ -17,6 +17,12 @@ Ran all 79 Python lesson blocks as separate programs, supplying input or argumen
 
 The labs now check the interpreter path, handle overflow in the capacity calculation, treat an empty fleet as unknown and validate environment values before set membership. These results cover Linux and CPython 3.12. Windows and macOS setup remain untested.
 
+### Collections and algorithms review · Chapters 011–020
+
+Ran 72 lesson blocks independently, including ten reading club programs with checked output. Extracted the ten labs and ran 178 unit tests and 15 command-line examples, including expected nonzero exits. All passed on Linux with CPython 3.12. Opened each chapter’s linked Python reference.
+
+In 100 seeded rounds, compared sorted intersections, rolling sums, percentile ranks, tree traversal and per-service error windows against independent calculations or alternate implementations. Additional cases covered a 1,201-node chain in memory, a batch of 1,000 occurrences of one identity and five vote summaries. The deep tree check bypassed JSON decoding. Input decoding still has its own nesting and memory limits.
+
 The local exercises in Chapters 081–120 are independent practice prompts. The remaining embedded lab procedures, external services, platform-specific setup, live deployments and production acceptance still need separate verification.
 
 ## Original publication record · October 19, 2026
