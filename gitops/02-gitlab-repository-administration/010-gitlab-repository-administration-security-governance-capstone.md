@@ -151,12 +151,17 @@ Within one section only the last matching rule applies. Separate sections retain
 
 Use the Developer account in a fresh directory. Replace the URL and verify the remote, branch and existing setup files before continuing. Stop on unexpected errors.
 
+A fast-forward-only pull can succeed when local main is ahead. Check the fetched commit before continuing. A two-commit diff compares committed trees. Use porcelain status separately to detect staged, modified and untracked files. Ignored files remain outside that check. Stop at any failed command before starting another block.
+
 ```bash
 git clone https://gitlab.example.com/training-platform/applications/demo-app.git demo-app &&
 cd demo-app &&
 git remote -v &&
 git switch main &&
 git pull --ff-only origin main &&
+main_tip=$(git rev-parse --verify HEAD) &&
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &&
+test "$main_tip" = "$fetched_tip" &&
 git switch -c feature/ch010-governance-capstone &&
 mkdir -p security src tests &&
 touch src/__init__.py tests/__init__.py
@@ -199,8 +204,14 @@ class HealthTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    suite = unittest.defaultTestLoader.loadTestsFromName("test_health", HealthTests)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    passed = (result.testsRun == 1 and result.wasSuccessful()
+              and not result.skipped and not result.expectedFailures)
+    raise SystemExit(0 if passed else 1)
 ```
+
+Run the test module from the project root as shown below. Its entry point requires one successful execution of the named test. A skip or an expected failure also blocks the lab. Generic discovery bypasses this entry point.
 
 Keep both `__init__.py` files empty.
 
@@ -274,7 +285,7 @@ unit_tests:
   needs:
     - repository_policy
   script:
-    - python -B -m unittest -v tests.test_app.HealthTests.test_health
+    - python -B -m tests.test_app
 ```
 
 ### `CODEOWNERS` in the application repository
@@ -294,7 +305,7 @@ Confirm this file already exists on main with eligible training groups. Use sepa
 
 ```bash
 python security/check.py &&
-python -B -m unittest -v tests.test_app.HealthTests.test_health &&
+python -B -m tests.test_app &&
 git add .gitlab-ci.yml security/check.py src/__init__.py src/app.py tests/__init__.py tests/test_app.py &&
 git diff --cached --check &&
 git diff --cached
@@ -323,7 +334,15 @@ Keep the MR open with auto-merge disabled through Lab 4. Verify runner isolation
 Create a harmless marker only in the training clone. Stop if the file already exists.
 
 ```bash
-( set -C; printf '%s\n' DEMO_FORBIDDEN_MARKER_123 > security/lab-marker.txt )
+python - <<'PYTHON'
+from pathlib import Path
+
+folder = Path("security")
+if folder.is_symlink() or not folder.is_dir():
+    raise SystemExit("Expected the regular lab directory")
+with (folder / "lab-marker.txt").open("xb") as marker:
+    marker.write(b"DEMO_FORBIDDEN_MARKER_123\n")
+PYTHON
 ```
 
 Run `python security/check.py` separately. Require a nonzero result with the synthetic marker message. Commit only the training fixture.
@@ -422,6 +441,9 @@ Revert a separate README change so the policy and CI remain in force. Keep the s
 ```bash
 git switch main &&
 git pull --ff-only origin main &&
+main_tip=$(git rev-parse --verify HEAD) &&
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &&
+test "$main_tip" = "$fetched_tip" &&
 lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
 test -z "$lab_state" &&
 baseline=$(git rev-parse HEAD) &&
@@ -441,6 +463,9 @@ Open a documentation MR, obtain review and passing CI, then merge through GitLab
 ```bash
 git switch main &&
 git pull --ff-only origin main &&
+main_tip=$(git rev-parse --verify HEAD) &&
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &&
+test "$main_tip" = "$fetched_tip" &&
 target=$(git rev-parse HEAD) &&
 test "$(git show -s --format=%P "$target")" = "${baseline:?Resume the verified lab session} ${change:?Resume the verified lab session}"
 ```
@@ -450,20 +475,26 @@ The first parent preserves the governance baseline. If the revert conflicts, sto
 ```bash
 test "$(git rev-parse HEAD)" = "${target:?Resume the verified lab session}" &&
 test "$(git show -s --format=%P "${target:?Resume the verified lab session}")" = "${baseline:?Resume the verified lab session} ${change:?Resume the verified lab session}" &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
 git switch -c revert/ch010-governance &&
 git revert --no-edit -m 1 "${target:?Resume the verified lab session}" &&
 git diff --exit-code "${baseline:?Resume the verified lab session}" HEAD &&
 python security/check.py &&
-python -B -m unittest -v tests.test_app.HealthTests.test_health
+python -B -m tests.test_app
 ```
 
 Require an empty diff and both checks passing before pushing.
 
 ```bash
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
 test "$(git branch --show-current)" = revert/ch010-governance &&
 git diff --exit-code "${baseline:?Resume the verified lab session}" HEAD &&
 python security/check.py &&
-python -B -m unittest -v tests.test_app.HealthTests.test_health &&
+python -B -m tests.test_app &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
 git push -u origin revert/ch010-governance
 ```
 
@@ -472,6 +503,11 @@ Open a revert MR and repeat review and CI. After merging, confirm the main pipel
 ```bash
 git switch main &&
 git pull --ff-only origin main &&
+main_tip=$(git rev-parse --verify HEAD) &&
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &&
+test "$main_tip" = "$fetched_tip" &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
 git diff --exit-code "${baseline:?Resume the verified lab session}" HEAD
 ```
 
@@ -516,6 +552,8 @@ For a suspected real secret exposure, **revoke and rotate immediately**; deletin
 
 ## Official references
 
+- [Git pull and fast-forward behavior](https://git-scm.com/docs/git-pull)
+- [Python exclusive file creation](https://docs.python.org/3.12/library/functions.html)
 - [Git diff exit status](https://git-scm.com/docs/git-diff)
 - [GitLab MR pipeline eligibility](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
 - [GitLab invalid approval rules](https://docs.gitlab.com/user/project/merge_requests/approvals/)

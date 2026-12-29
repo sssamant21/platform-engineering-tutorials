@@ -1,5 +1,9 @@
 # GitOps validation tracker
 
+## Additional verification · Chapters 001–010
+
+The [additional checks](READINESS.md#additional-checks-for-chapters-001010) record the command-level regressions and pending live controls. Use the current chapter examples when earlier entries refer to superseded test commands.
+
 ## Final regression review · 2026-12-28
 
 See the [final cross-chapter audit](READINESS.md#final-cross-chapter-audit) for updated test results and publication limits. Earlier entries describe their named revisions. Chapter 097 passed offline Helm lint and rendering. The latest Chapter 098 tests also enforce a distinct approved baseline and a post-readiness observation window.

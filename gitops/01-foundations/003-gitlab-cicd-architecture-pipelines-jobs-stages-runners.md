@@ -127,8 +127,14 @@ class CalculatorTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    suite = unittest.defaultTestLoader.loadTestsFromName("test_add", CalculatorTests)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    passed = (result.testsRun == 1 and result.wasSuccessful()
+              and not result.skipped and not result.expectedFailures)
+    raise SystemExit(0 if passed else 1)
 ```
+
+Run the test module from the project root as shown below. Its entry point requires one successful execution of the named test. A skip or an expected failure also blocks the lab. Generic discovery bypasses this entry point.
 
 ### Step B — Add `.gitlab-ci.yml`
 
@@ -158,7 +164,7 @@ unit_tests:
   needs:
     - compile_python
   script:
-    - python -m unittest -v tests.test_calculator.CalculatorTests.test_add
+    - python -B -m tests.test_calculator
 
 package_source:
   stage: package

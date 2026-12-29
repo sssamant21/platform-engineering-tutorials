@@ -192,8 +192,14 @@ class HealthTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    suite = unittest.defaultTestLoader.loadTestsFromName("test_health", HealthTests)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    passed = (result.testsRun == 1 and result.wasSuccessful()
+              and not result.skipped and not result.expectedFailures)
+    raise SystemExit(0 if passed else 1)
 ```
+
+Run the test module from the project root as shown below. Its entry point requires one successful execution of the named test. A skip or an expected failure also blocks the lab. Generic discovery bypasses this entry point.
 
 `.gitlab-ci.yml`:
 
@@ -219,7 +225,7 @@ validate:
 unit_tests:
   stage: test
   script:
-    - python -m unittest -v tests.test_app.HealthTests.test_health
+    - python -B -m tests.test_app
 ```
 
 Use CI Lint and confirm the default-branch pipeline passes before starting. This workflow admits MR events and default-branch pushes. The test job requires the named test even if the rest of the suite is empty. Pin a reviewed image digest for production. The example implements a Python function only. It starts no HTTP server.
@@ -228,12 +234,17 @@ Use CI Lint and confirm the default-branch pipeline passes before starting. This
 
 Replace the example URL with your disposable project. Work in one Bash session from a fresh directory. Stop on errors except for the deliberate merge conflict in Step 5. Check the remote, branch and README before changing files.
 
+A fast-forward-only pull can succeed when local main is ahead. Check the fetched commit before continuing. A two-commit diff compares committed trees. Use porcelain status separately to detect staged, modified and untracked files. Ignored files remain outside that check. Stop at any failed command before starting another block.
+
 ```bash
 git clone https://gitlab.example.com/training/demo-app.git demo-app &&
 cd demo-app &&
 git remote -v &&
 git switch main &&
 git pull --ff-only origin main &&
+main_tip=$(git rev-parse --verify HEAD) &&
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &&
+test "$main_tip" = "$fetched_tip" &&
 cat README.md &&
 git switch -c feature/health-version
 ```
@@ -245,7 +256,7 @@ def health():
     return {"status": "ok", "version": "1"}
 ```
 
-Run `python -B -m unittest -v tests.test_app.HealthTests.test_health` before updating the test. Expect an assertion failure because the response gained a field. Replace the method inside `HealthTests` with this version.
+Run `python -B -m tests.test_app` before updating the test. Expect an assertion failure because the response gained a field. Replace the method inside `HealthTests` with this version.
 
 ```python
     def test_health(self):
@@ -254,7 +265,7 @@ Run `python -B -m unittest -v tests.test_app.HealthTests.test_health` before upd
 
 ```bash
 printf 'Health response: status and version\n' > README.md &&
-python -B -m unittest -v tests.test_app.HealthTests.test_health &&
+python -B -m tests.test_app &&
 git add README.md src/app.py tests/test_app.py &&
 git diff --cached --check &&
 git diff --cached
@@ -284,7 +295,7 @@ The reviewer asks whether one caller can change the next caller’s result. Repl
 ```
 
 ```bash
-python -B -m unittest -v tests.test_app.HealthTests.test_health &&
+python -B -m tests.test_app &&
 git add tests/test_app.py &&
 git commit -m "test: check that health responses are independent" &&
 git push origin feature/health-version
@@ -332,7 +343,7 @@ Stop if the unmerged list differs from `README.md`. To cancel an in-progress mer
 printf 'JSON health response: status and version\n' > README.md &&
 git add README.md &&
 git diff --cached --check &&
-python -B -m unittest -v tests.test_app.HealthTests.test_health &&
+python -B -m tests.test_app &&
 git commit -m "merge: retain JSON format and version documentation" &&
 git push origin feature/health-version &&
 feature_tip=$(git rev-parse HEAD) &&
@@ -359,6 +370,9 @@ Mark the feature MR ready. Check the latest CI run and current approvals. Confir
 ```bash
 git switch main &&
 git pull --ff-only origin main &&
+main_tip=$(git rev-parse --verify HEAD) &&
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &&
+test "$main_tip" = "$fetched_tip" &&
 git show -s --format='%H %P' HEAD &&
 git show HEAD^1:README.md &&
 git diff HEAD^1 HEAD -- README.md src/app.py tests/test_app.py
@@ -374,19 +388,25 @@ Continue only after the parent checks above. A fast-forward, squash-only commit 
 target=$(git rev-parse HEAD) &&
 parents=$(git show -s --format=%P "$target") &&
 test "$parents" = "${docs_tip:?Resume the verified lab session} ${feature_tip:?Resume the verified lab session}" &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
 git switch -c revert/health-version &&
 git revert --no-edit -m 1 "$target" &&
 git diff --exit-code "$target^1" HEAD &&
 cat README.md &&
-python -B -m unittest -v tests.test_app.HealthTests.test_health
+python -B -m tests.test_app
 ```
 
 Stop on conflicts. Use `git revert --abort` to cancel an in-progress revert. The diff must be empty and the README must say `JSON health response: status`. The baseline test must pass. Reverting a merge affects what future merges can reintroduce. Review any follow-up fix as a new change.
 
 ```bash
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
 test "$(git branch --show-current)" = revert/health-version &&
 git diff --exit-code "${docs_tip:?Resume the verified lab session}" HEAD &&
-python -B -m unittest -v tests.test_app.HealthTests.test_health &&
+python -B -m tests.test_app &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
 git push -u origin revert/health-version
 ```
 
@@ -395,8 +415,13 @@ Open a separate revert MR. Obtain review and passing CI, then merge it through G
 ```bash
 git switch main &&
 git pull --ff-only origin main &&
+main_tip=$(git rev-parse --verify HEAD) &&
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &&
+test "$main_tip" = "$fetched_tip" &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
 git diff --exit-code "${target:?Resume the verified lab session}^1" HEAD &&
-python -B -m unittest -v tests.test_app.HealthTests.test_health
+python -B -m tests.test_app
 ```
 
 ### Step 8 — Cleanup
@@ -465,6 +490,7 @@ Record the observed evidence for each control. The source lab does not publish a
 
 ## Official references
 
+- [Git porcelain status](https://git-scm.com/docs/git-status)
 - [GitLab overlapping protection rules](https://docs.gitlab.com/user/project/repository/branches/protection_rules/)
 - [Merge methods](https://docs.gitlab.com/user/project/merge_requests/methods/)
 - [Squash and merge](https://docs.gitlab.com/user/project/merge_requests/squash_and_merge/)

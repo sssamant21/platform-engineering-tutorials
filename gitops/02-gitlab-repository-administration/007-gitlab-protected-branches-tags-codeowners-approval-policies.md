@@ -263,7 +263,7 @@ check_training_tag() (
   set -eu
   tag=v0.0.0-training
   ref="refs/tags/$tag"
-  git fetch origin main || exit 2
+  git fetch --no-tags origin main || exit 2
   git tag -a "$tag" FETCH_HEAD -m "Disposable permission test" || exit 2
   trap 'git tag -d "$tag"' EXIT
   before=$(git ls-remote --refs origin "$ref") || exit 2
@@ -283,7 +283,7 @@ check_training_tag() (
 check_training_tag
 ```
 
-This negative probe deliberately returns nonzero. Run it separately. Status 1 flags an unexpected remote change. Status 2 requires inspection of the setup and server response, even when the remote tag is absent. Neither status alone proves enforcement. The push disables automatic following of other annotated tags. An existing local tag stops creation before the cleanup trap is installed. The trap removes only the newly created local tag. Require both an explicit server policy denial and remote tag absence. Authentication, transport or unrelated hook errors are inconclusive. Unexpected creation fails the control. Preserve evidence and have an authorized maintainer review the remote tag before cleanup.
+This negative probe deliberately returns nonzero. Run it separately. Status 1 flags an unexpected remote change. Status 2 requires inspection of the setup and server response, even when the remote tag is absent. Neither status alone proves enforcement. The fetch suppresses automatic tag following. The push disables automatic following of other annotated tags. An existing local tag stops creation before the cleanup trap is installed. The trap removes only the newly created local tag. Require both an explicit server policy denial and remote tag absence. Authentication, transport or unrelated hook errors are inconclusive. Unexpected creation fails the control. Preserve evidence and have an authorized maintainer review the remote tag before cleanup.
 
 ### Step 8 — Validate approval reset behavior
 
@@ -378,6 +378,7 @@ Use protected paths, appropriate reviewer separation, automated policy validatio
 
 ## Official references
 
+- [Git fetch and automatic tag following](https://git-scm.com/docs/git-fetch)
 - [GitLab MR pipeline eligibility](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
 - [Protected branches](https://docs.gitlab.com/user/project/repository/branches/protected/)
 - [Protected tags](https://docs.gitlab.com/user/project/protected_tags/)

@@ -287,7 +287,15 @@ Open an MR to main. Leave auto-merge off and keep the MR open. Confirm both expe
 Create a disposable file with this harmless value. Stop if the filename already exists.
 
 ```bash
-( set -C; printf '%s\n' DEMO_FORBIDDEN_MARKER_123 > security/lab-marker.txt )
+python - <<'PYTHON'
+from pathlib import Path
+
+folder = Path("security")
+if folder.is_symlink() or not folder.is_dir():
+    raise SystemExit("Expected the regular lab directory")
+with (folder / "lab-marker.txt").open("xb") as marker:
+    marker.write(b"DEMO_FORBIDDEN_MARKER_123\n")
+PYTHON
 ```
 
 Run `python security/check_repository.py` separately. Expect a nonzero exit with `FAIL: synthetic marker detected`. If the result differs, stop and investigate. Only commit the synthetic fixture in the isolated exercise.
@@ -423,6 +431,7 @@ Remove the synthetic marker, merge or close the training MR, and delete only dis
 
 ## Official references
 
+- [Python exclusive file creation](https://docs.python.org/3.12/library/functions.html)
 - [GitLab MR pipeline eligibility](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
 - [GitLab multiple approval rules](https://docs.gitlab.com/user/project/merge_requests/approvals/rules/)
 - [GitLab CODEOWNERS sections](https://docs.gitlab.com/user/project/codeowners/reference/)

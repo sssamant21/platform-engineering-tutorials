@@ -6,6 +6,23 @@
 
 [Curriculum](README.md) · [Chapter evidence](VALIDATION.md) · [Reference inventory](references.csv)
 
+## Additional checks for Chapters 001–010
+
+Reviewed the examples against [8ab68f8](https://github.com/sssamant21/platform-engineering-tutorials/commit/8ab68f80aa26689bedcbd006718a7d921aac9915). These results extend the earlier source review. The tests use temporary files, isolated local Git repositories, synthetic input and a simulated Kubernetes client.
+
+| Chapters | Claim and correction | Regression evidence |
+|---|---|---|
+| 001 | [Admission](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/) can reject an authorized write. Creation stops at the first failed request. | A simulated second creation failed. No third or fourth attempt occurred. |
+| 002, 008, 010 | A [fast-forward-only pull](https://git-scm.com/docs/git-pull) can succeed on local main ahead of the remote. A [two-commit diff](https://git-scm.com/docs/git-diff) cannot establish [worktree cleanliness](https://git-scm.com/docs/git-status). | All three labs stopped on an ahead branch. The recovery push scripts blocked modified, staged and untracked worktrees. Clean restores reached a local bare repository. Chapter 002 also checks branch and parent. |
+| 003, 004, 005, 008, 010 | [Python test results](https://docs.python.org/3.12/library/unittest.html) track skips and expected failures separately. [GitLab test reports](https://docs.gitlab.com/ci/testing/unit_test_reports/) cannot enforce the exit status. Use the module entry points in the lessons. | Each job accepted a passing test and rejected a failure, skip, expected failure and missing method. These checks assume trusted test code. |
+| 004 | A [file variable](https://docs.gitlab.com/ci/variables/) supplies a path. Matching any one line can admit contradictory settings. | The one-line fixture passed without a newline, with LF and with CRLF. A second assignment, trailing space and blank extra line failed. |
+| 005 | [JSON decoding](https://docs.python.org/3.12/library/json.html) can silently retain the last duplicate key. | The original package passed. A repeated pipeline ID failed even when the last value matched the expected ID. |
+| 006 | The [members API](https://docs.gitlab.com/api/project_members/) can consolidate grants. The helper compares lists and cannot determine whether a snapshot is complete. | A change in effective access was flagged. An object in place of a list, null row, incomplete record, duplicate ID and Boolean ID were rejected. |
+| 007 | [Git fetch](https://git-scm.com/docs/git-fetch) can follow tags independently of push settings. The lab now suppresses automatic following on fetch. | An unrelated remote tag stayed remote. A rejecting local hook exercised cleanup. It cannot establish GitLab protected-tag behavior. |
+| 009, 010 | [Exclusive creation](https://docs.python.org/3.12/library/functions.html) prevents replacement of the marker path. | Both examples created the fixture and preserved existing bytes on a second attempt. These exercises do not test native secret detection. |
+
+Run `python scripts/test_gitops_required_checks.py` in an isolated trusted checkout with the example checker dependencies, Python 3.12, Bash and Git. All ten groups passed. The separate foundations suite passed 85 tests. Live GitLab CI Lint, runner behavior, role enforcement, Kubernetes authorization and admission remain open. This pass does not certify every assertion or the production environment.
+
 ## Technical support for refreshed references
 
 **2026-12-28 · Source baseline [d3e56f7](https://github.com/sssamant21/platform-engineering-tutorials/commit/d3e56f70b2b299c28a6696f090cc4d146c1bc3d5).** Rechecked the [100 chapter claims](#chapter-source-review) against their cited sources and examined the subjects of all 79 refreshed citations in 27 chapters. The 42 destinations below are grouped by subject. Chapter numbers refer to the refreshed citations, excluding earlier uses of the same URL. Treat product introductions as background. Commands, environment-specific grants, thresholds and recovery results need separate evidence.
@@ -386,11 +403,11 @@ Separately ran the reviewed Python examples from Chapters 093–100 in an isolat
 
 ## Reference coverage
 
-The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
+The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The additional 001–010 checks added seven citations including one new destination, bringing the current total to 1,516 citations and 584 distinct URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
 
 | Method | Distinct URLs | Limitation |
 |---|---:|---|
-| Web reader | 567 | Retrieved source content, including replacement destinations |
+| Web reader | 568 | Retrieved source content, including replacement destinations |
 | GitHub file | 10 | Retrieved the referenced file at its specified ref through GitHub |
 | GitHub directory sample | 2 | Confirmed one representative child file per directory |
 | Provider source | 4 | Registry pages returned a JavaScript shell. Checked corresponding upstream provider documentation instead |

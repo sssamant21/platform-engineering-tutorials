@@ -146,6 +146,8 @@ Have a maintainer check these settings before the exercise.
 
 Replace the URL with the disposable project URL. Run each block in order in one Bash session in a fresh directory. Stop at any error or unexpected output. Configure your Git author name and email locally if needed. Never put a token in the URL.
 
+A fast-forward-only pull can succeed when local main is ahead. Check the fetched commit before continuing. A two-commit diff compares committed trees. Use porcelain status separately to detect staged, modified and untracked files. Ignored files remain outside that check. Stop at any failed command before starting another block.
+
 ```bash
 git clone https://gitlab.example.com/training/demo-app.git demo-app &&
 cd demo-app &&
@@ -155,6 +157,9 @@ git branch -a &&
 git log --oneline -5 &&
 git switch main &&
 git pull --ff-only origin main &&
+main_tip=$(git rev-parse --verify HEAD) &&
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &&
+test "$main_tip" = "$fetched_tip" &&
 cat docs/health-checks.md
 ```
 
@@ -192,6 +197,9 @@ After review and successful CI, have an authorized maintainer merge. Record the 
 ```bash
 git switch main &&
 git pull --ff-only origin main &&
+main_tip=$(git rev-parse --verify HEAD) &&
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &&
+test "$main_tip" = "$fetched_tip" &&
 git log --oneline -5 &&
 git show --stat --oneline HEAD &&
 git show -s --format='%H %P' HEAD
@@ -226,7 +234,14 @@ git revert --no-edit -m 1 "${target:?Resume the verified lab session}"
 If conflicts occur, stop. Use `git revert --abort` to cancel an in-progress revert. Reverting a merge affects what later merges can reintroduce. Review the Git documentation before reusing the original branch.
 
 ```bash
-git diff --exit-code "${target:?Resume the verified lab session}^1" HEAD &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
+test "$(git branch --show-current)" = revert/health-documentation &&
+head_parent=$(git rev-parse --verify HEAD^1) &&
+test "$head_parent" = "${target:?Resume the verified lab session}" &&
+git diff --exit-code "$target^1" HEAD &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
 git push -u origin revert/health-documentation
 ```
 
@@ -239,6 +254,11 @@ After both MRs have merged, remove their source branches in GitLab if needed. Re
 ```bash
 git switch main &&
 git pull --ff-only origin main &&
+main_tip=$(git rev-parse --verify HEAD) &&
+fetched_tip=$(git rev-parse --verify FETCH_HEAD) &&
+test "$main_tip" = "$fetched_tip" &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
 git diff --exit-code "${target:?Resume the verified lab session}^1" HEAD &&
 git branch --merged main
 ```

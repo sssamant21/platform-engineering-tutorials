@@ -314,8 +314,12 @@ Use the numeric ID of the relevant project or group. Encode the branch as one UR
 ```python
 def compare_members(direct, effective):
     def index(rows):
+        if type(rows) is not list:
+            raise ValueError("Expected a list of membership records")
         result = {}
         for row in rows:
+            if type(row) is not dict or not {"id", "access_level"} <= row.keys():
+                raise ValueError("Incomplete membership record")
             uid, level = row["id"], row["access_level"]
             if (type(uid) is not int or uid <= 0 or type(level) is not int
                     or level < 0 or uid in result):
@@ -341,6 +345,8 @@ if __name__ == "__main__":
                  {"id": 102, "access_level": 20}]
     print(compare_members(direct, effective))
 ```
+
+Two empty lists indicate no differences in the supplied snapshots. They cannot establish that pagination finished or that the caller could see all grants. An empty JSON object is invalid input.
 
 Expect 102 under `only_in_all` and 101 under `different_level`. For 101, investigate which path supplies Developer (30) instead of the direct Reporter (20). For 102, look for an indirect grant.
 

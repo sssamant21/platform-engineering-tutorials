@@ -127,9 +127,10 @@ if __name__ == "__main__":
             result = runner.run(unittest.defaultTestLoader.loadTestsFromName(
                 name, CalculatorTests
             ))
-            if result.testsRun != 1 or not result.wasSuccessful() or result.skipped:
+            if (result.testsRun != 1 or not result.wasSuccessful()
+                    or result.skipped or result.expectedFailures):
                 failures += 1
-                details = result.failures + result.errors + result.skipped
+                details = result.failures + result.errors + result.skipped + result.expectedFailures
                 ET.SubElement(case, "failure").text = (
                     details[0][1] if details else "Required test did not pass"
                 )
@@ -234,7 +235,17 @@ if not expected["source_commit"] or not expected["pipeline_id"]:
     raise SystemExit("Missing build identity")
 if (dist / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
     raise SystemExit("Checksum mismatch")
-if json.loads((dist / "release-manifest.json").read_text(encoding="utf-8")) != expected:
+
+
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise SystemExit("Duplicate manifest field")
+    return fields
+
+
+raw = (dist / "release-manifest.json").read_text(encoding="utf-8")
+if json.loads(raw, object_pairs_hook=unique_fields) != expected:
     raise SystemExit("Manifest mismatch")
 names = ["src/__init__.py", "src/calculator.py"]
 with tarfile.open(archive, "r:gz") as tar:
@@ -498,6 +509,7 @@ Record the result and evidence for each control. Leave Part 01 open until all ei
 
 ## Official references
 
+- [Python JSON repeated names](https://docs.python.org/3.12/library/json.html)
 - [GitLab overlapping protection rules](https://docs.gitlab.com/user/project/repository/branches/protection_rules/)
 - [Git status and porcelain output](https://git-scm.com/docs/git-status)
 - [GitLab YAML reference](https://docs.gitlab.com/ci/yaml/)

@@ -139,8 +139,14 @@ class TestCalculator(unittest.TestCase):
         self.assertEqual(add(2, 3), 5)
 
 if __name__ == "__main__":
-    unittest.main()
+    suite = unittest.defaultTestLoader.loadTestsFromName("test_add", TestCalculator)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    passed = (result.testsRun == 1 and result.wasSuccessful()
+              and not result.skipped and not result.expectedFailures)
+    raise SystemExit(0 if passed else 1)
 ```
+
+Run the test module from the project root as shown below. Its entry point requires one successful execution of the named test. A skip or an expected failure also blocks the lab. Generic discovery bypasses this entry point.
 
 ### Step B — Configure the complete `.gitlab-ci.yml`
 
@@ -166,7 +172,15 @@ compile_python:
   script:
     - test "${LAB_RELEASE_CHANNEL:-}" = "development"
     - test -f "${LAB_CONFIG:-}"
-    - grep -Fxq 'mode=training' "$LAB_CONFIG"
+    - |
+      python - <<'PYTHON'
+      import os
+      from pathlib import Path
+
+      data = Path(os.environ["LAB_CONFIG"]).read_bytes()
+      if data not in (b"mode=training", b"mode=training\n", b"mode=training\r\n"):
+          raise SystemExit("Unexpected lab configuration")
+      PYTHON
     - python -m compileall -q src tests
 
 unit_tests:
@@ -191,7 +205,7 @@ unit_tests:
       mkdir -p .cache/lab reports
       printf '%s\n' training > .cache/lab/marker
       status=0
-      python -m unittest -v tests.test_calculator.TestCalculator.test_add > reports/tests.txt 2>&1 || status=$?
+      python -B -m tests.test_calculator > reports/tests.txt 2>&1 || status=$?
       cat reports/tests.txt
       exit "$status"
   artifacts:
@@ -227,7 +241,7 @@ verify_package:
     - python -m tarfile -l demo-app-source.tar.gz
 ```
 
-The training image tag can change. Pin a reviewed digest for reproducibility. The workflow admits MR events and default-branch pushes. The test job checks whether a marker exists without executing cached content. This simulates a reusable cache without installing packages. Run only in the isolated project. A marker is not proof of a runner cache hit. Compare the runner logs.
+The file must contain exactly one mode=training line, optionally ending in LF or CRLF. Extra lines are rejected without logging the contents. The training image tag can change. Pin a reviewed digest for reproducibility. The workflow admits MR events and default-branch pushes. The test job checks whether a marker exists without executing cached content. This simulates a reusable cache without installing packages. Run only in the isolated project. A marker is not proof of a runner cache hit. Compare the runner logs.
 
 The test runs once. Redirection creates the report before the test starts. The shell captures a failure, prints only this synthetic test output and returns the original status. Packaging waits for successful tests without fetching the report. Verification downloads the package and checksum. Generate and check the manifest from inside `dist` so the recorded filename resolves in both jobs. A checksum mismatch flags possible corruption. A party able to replace both files can also replace the checksum, so verify signed provenance separately for releases.
 

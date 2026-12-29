@@ -192,7 +192,7 @@ Skip this step for a prepared lab. If any demo name already exists on a fresh cl
     fi
   done
   for ns in "${names[@]}"; do
-    labctl create namespace "$ns"
+    labctl create namespace "$ns" || exit 1
   done
 )
 ```
@@ -210,7 +210,7 @@ Skip this step for a prepared lab. If any demo name already exists on a fresh cl
 )
 ```
 
-Expect four Active namespaces. An empty workload list is normal on a new lab. A Forbidden response means access is missing. Neither this selection nor `kubectl get all` inventories every resource.
+Expect four Active namespaces. An empty workload list is normal on a new lab. A Forbidden response on a read calls for a review of the identity and grants. Permission to create namespaces does not guarantee a successful write. Admission controls can still reject an authorized creation. Neither this selection nor `kubectl get all` inventories every resource.
 
 ### Step D — Check policy and access
 
@@ -265,6 +265,7 @@ You can explain the complete delivery chain, verify a Kubernetes context, inspec
 
 ## Official references
 
+- [Kubernetes admission after authorization](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/)
 - [kubectl get and missing resources](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/)
 - [Workload Identity Federation for GKE](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 - [Microsoft Entra Workload ID](https://learn.microsoft.com/azure/aks/workload-identity-overview)
