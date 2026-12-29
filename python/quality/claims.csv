@@ -223,7 +223,7 @@ Chapter,Scope,Checked behavior or caveat,Official reference,Find in source
 101,Example,Unsupported strings trigger the explicit ValueError before export.,https://docs.python.org/3.12/library/exceptions.html,ValueError
 101,Boundary or procedure,Check inputs against a finite set of approved values at the trusted boundary.,https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html,allowlist
 102,Example,Permission membership is checked against the selected role's set.,https://docs.python.org/3.12/library/stdtypes.html,membership
-102,Boundary or procedure,Validate audience for tokens intended for multiple relying parties before using their claims.,https://www.rfc-editor.org/rfc/rfc8725.html,audience
+102,Boundary or procedure,Validate audience for tokens intended for multiple relying parties before using their claims.,https://datatracker.ietf.org/doc/html/rfc8725,audience
 103,Example,A field excluded from repr remains accessible as an attribute.,https://docs.python.org/3.12/library/dataclasses.html,repr
 103,Boundary or procedure,Base64 encoding provides no confidentiality. Restrict access and configure encryption at rest independently.,https://kubernetes.io/docs/concepts/configuration/secret/,base64
 104,Example,Starting enumerate at one provides human-readable row numbers.,https://docs.python.org/3.12/library/functions.html,enumerate

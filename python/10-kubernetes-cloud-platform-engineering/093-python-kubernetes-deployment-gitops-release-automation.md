@@ -26,7 +26,7 @@ Expected output
 Second
 ```
 
-Validate the draft before changing the active copy. A blank title leaves the second version in place. Try changing a valid draft after publishing and check that the active copy stays independent.
+Validate the draft before changing the active copy. A blank title leaves the second version in place. Try changing a valid draft after publishing and check that the active copy stays independent. ([1][doc-1], [2][doc-2])
 
 [Python reference · copy](https://docs.python.org/3.12/library/copy.html)
 
@@ -59,19 +59,23 @@ Pull request -> reviewed Git commit -> image digest -> GitOps repository
 
 The accompanying **offline lab** evaluates synthetic deployments and canary metrics. It never connects to or mutates a Kubernetes cluster. A production system needs authenticated approval, Git provider integration, verified metrics, change governance, controller permissions and audit retention.
 
+Sources [3][doc-3], [4][doc-4]
+
 ## 1. Kubernetes Python client and deployment orchestration
 
-The official `kubernetes` Python package exposes `AppsV1Api`, `CoreV1Api`, `Watch` and `config`. Use explicit kubeconfig context in development and projected service-account identity in-cluster. List/get Deployments and Pods to inspect rollout state. For writes, use a GitOps source-of-truth workflow rather than patching live Deployment specs outside Git. Direct writes can be overwritten by GitOps reconciliation.
+The official `kubernetes` Python package exposes `AppsV1Api`, `CoreV1Api`, `Watch` and `config`. Use explicit kubeconfig context in development and projected service-account identity in-cluster. List/get Deployments and Pods to inspect rollout state. For writes, use a GitOps source-of-truth workflow rather than patching live Deployment specs outside Git. Direct writes can be overwritten by GitOps reconciliation. ([5][doc-5], [6][doc-6], [7][doc-7])
 
 Readiness must compare `metadata.generation` with `status.observed_generation`, desired replicas with updated and available replicas, the running image digest with the intended image digest, and the deployed Git revision with the intended commit. Also inspect conditions, events, image pulls, scheduling, PVCs and app-level SLOs. A Deployment showing available replicas does not guarantee application health.
 
 ## 2. GitOps architecture: Argo CD and Flux
 
-**Argo CD:** An ApplicationSet generates Applications. The application controller compares rendered desired state with live objects and reports sync and health separately. Automatic correction of live drift depends on the sync policy and self-heal settings. Sync windows, RBAC, Projects, sync waves and hooks constrain change rollout. Avoid unreviewed automated prune/self-heal for stateful resources.
+**Argo CD:** An ApplicationSet generates Applications. The application controller compares rendered desired state with live objects and reports sync and health separately. Automatic correction of live drift depends on the sync policy and self-heal settings. Sync windows, RBAC, Projects, sync waves and hooks constrain change rollout. Avoid unreviewed automated prune/self-heal for stateful resources. ([8][doc-8], [9][doc-9], [10][doc-10])
 
-**Flux:** source-controller fetches Git/OCI/Helm sources; kustomize-controller and helm-controller reconcile desired state. Suspend/resume, dependency ordering and health checks support maintenance and recovery.
+**Flux:** source-controller fetches Git/OCI/Helm sources; kustomize-controller and helm-controller reconcile desired state. Suspend/resume, dependency ordering and health checks support maintenance and recovery. ([12][doc-12])
 
-Git remains authoritative. A rollback is normally a **reviewed Git revert or promotion of a known-good immutable image digest**; a live kubectl rollback can be immediately undone by the GitOps controller. Validate repository revision, deployment health and metrics after rollback.
+Git remains authoritative. A rollback is normally a **reviewed Git revert or promotion of a known-good immutable image digest**; a live kubectl rollback can be immediately undone by the GitOps controller. Validate repository revision, deployment health and metrics after rollback. ()
+
+Sources [11][doc-11] · Product documentation [13][doc-13], [14][doc-14]
 
 ## 3. Release artifact and idempotency
 
@@ -81,19 +85,27 @@ The lab rejects mutable image tags, invalid namespace/service names and malforme
 
 A Git revision can match while a rollout is still progressing. The lab models sync using only the release revision and image. A real GitOps comparison also checks rendered manifests. The simulator stores just the digest. A Pod image reference needs the repository too, for example `registry.example.invalid/catalog@sha256:<64 hex digits>`. The canary uses nearest-rank p95 across individual observations. Never average per-Pod percentiles.
 
+Sources [7][doc-7], [15][doc-15], [3][doc-3]
+
 ## 4. Progressive delivery
 
 Canary strategy: baseline -> 5% -> 20% -> 50% -> 100% (illustrative; real stages depend on traffic and risk). Gate each step using enough eligible requests, error rate, latency p95, availability SLI, saturation and telemetry freshness. Compare with baseline and control for low-traffic services. Hold if telemetry is missing or sample volume is insufficient; propose rollback when guardrails fail. Avoid treating one-minute averages as statistical proof.
 
 Blue/green strategies switch traffic after health checks, requiring backward-compatible schema changes and fast rollback paths. Stateful DB migrations should use expand/migrate/contract; never automatically roll back destructive schema changes.
 
+Sources [4][doc-4], [16][doc-16]
+
 ## 5. Approval and release gates
 
 Require an authenticated owner-approved plan, exact immutable digest, tested rollback, capacity readiness, fresh telemetry, no active Sev1, adequate error budget, and policy-compliant change window. Dry-run must be default. The offline lab uses booleans to *simulate* approval and emits no writes. Production enforcement belongs in CI/CD and GitOps policy, not user-supplied flags.
 
+Sources [17][doc-17], [3][doc-3]
+
 ## 6. Watch and retry semantics
 
-Kubernetes watch streams can disconnect or return 410 Gone; relist and rebuild cache from a fresh resourceVersion. Handle API 429 and transient 5xx with bounded exponential backoff, jitter and Retry-After. Do not retry 403. Avoid duplicate actions: re-read authoritative Git and Kubernetes state before applying changes.
+Kubernetes watch streams can disconnect or return 410 Gone; relist and rebuild cache from a fresh resourceVersion. Handle API 429 and transient 5xx with bounded exponential backoff, jitter and Retry-After. Do not retry 403. Avoid duplicate actions: re-read authoritative Git and Kubernetes state before applying changes. ([18][doc-18], [8][doc-8])
+
+Sources [11][doc-11]
 
 ## 7. SRE/DBRE incident simulations
 
@@ -116,13 +128,15 @@ Kubernetes watch streams can disconnect or return 410 Gone; relist and rebuild c
 | MongoDB primary election | Preserve quorum; no blind restart |
 | Kafka consumer lag | Diagnose broker/client/backpressure |
 
+Sources [19][doc-19], [4][doc-4] · Product documentation [20][doc-20], [21][doc-21], [22][doc-22], [23][doc-23]
+
 ## 8. Operational runbooks
 
 **Pre-release:** verify immutable image, signed/approved Git change, namespace scope, capacity, rollback, SLOs, backup/restore evidence, paging route and on-call ownership.
 
 **Stalled rollout:** inspect desired/updated/available replicas, observed generation, conditions, Pod events, quota, PVC and readiness. Pause risky promotion and escalate.
 
-**GitOps drift:** compare desired Git revision with cluster state, inspect Argo CD or Flux controller status, confirm whether emergency changes are being reverted. Repair in Git rather than fighting reconciliation.
+**GitOps drift:** compare desired Git revision with cluster state, inspect Argo CD or Flux controller status, confirm whether emergency changes are being reverted. Repair in Git rather than fighting reconciliation. ([8][doc-8], [24][doc-24])
 
 **Canary failure:** validate sample size and metric freshness; stop traffic increase, request reviewed rollback to known-good Git commit/image digest, and verify SLO recovery.
 
@@ -130,11 +144,80 @@ Kubernetes watch streams can disconnect or return 410 Gone; relist and rebuild c
 
 **API failure:** bound retries and concurrency, preserve context/namespace, investigate 403/429/410 separately.
 
+Sources [11][doc-11]
+
 ## 9. Acceptance and limitations
 
 The [executable lab](labs/093-kubernetes-gitops-release-sre-dbre-lab.md) includes deterministic Python, offline automated tests, 20+ incident exercises, runbooks and a **100-point assessment**.
 
 The implementation does **not** call the Kubernetes Python SDK, Argo CD, Flux or a Git provider: those integrations are taught conceptually and are production extension exercises. Offline simulation is not a production-ready deployment controller.
+
+Sources [25][doc-25], [4][doc-4]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [copy — Shallow and deep copy operations][doc-1]
+2. Python 3.12 — [Built-in Types][doc-2]
+3. OpenGitOps — [OpenGitOps principles][doc-3]
+4. Argo Rollouts — [Overview - Argo Rollouts - Kubernetes Progressive Delivery Controller][doc-4]
+5. Kubernetes — [Deployments][doc-5]
+6. Kubernetes — [Deployment][doc-6]
+7. Kubernetes — [Images][doc-7]
+8. Argo CD — [Automated Sync Policy - Argo CD - Declarative GitOps CD for Kubernetes][doc-8]
+9. Argo CD — [Resource Health - Argo CD - Declarative GitOps CD for Kubernetes][doc-9]
+10. Argo CD — [Introduction - Argo CD - Declarative GitOps CD for Kubernetes][doc-10]
+11. Flux — [Kustomization][doc-11]
+12. Flux — [Helm Releases][doc-12]
+13. Kubernetes — [Command line tool (kubectl)][doc-13]
+14. Helm — [Charts][doc-14]
+15. Python 3.12 — [hashlib — Secure hashes and message digests][doc-15]
+16. Google SRE — [Google SRE - Prometheus Alerting: Turn SLOs into Alerts][doc-16]
+17. GitHub — [Secure use reference - GitHub Docs][doc-17]
+18. Kubernetes — [Kubernetes API Concepts][doc-18]
+19. Google SRE — [Google SRE - Incident Management: Key to Restore Operations][doc-19]
+20. Elastic — [Tune Elasticsearch for search speed][doc-20]
+21. PostgreSQL current — [The Cumulative Statistics System][doc-21]
+22. Apache Kafka 4.1 — [Monitoring][doc-22]
+23. MongoDB — [Replica Set Elections - Database Manual - MongoDB Docs][doc-23]
+24. Argo CD — [Sync Options - Argo CD - Declarative GitOps CD for Kubernetes][doc-24]
+25. Python 3.12 — [unittest — Unit testing framework][doc-25]
+
+### Additional reading for the chapter and lab
+
+26. Python 3.12 — [Execution model][doc-26]
+27. Python 3.12 — [venv — Creation of virtual environments][doc-27]
+28. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-28]
+
+[doc-1]: https://docs.python.org/3.12/library/copy.html
+[doc-2]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-3]: https://opengitops.dev/
+[doc-4]: https://argo-rollouts.readthedocs.io/en/stable/features/analysis/
+[doc-5]: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+[doc-6]: https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/
+[doc-7]: https://kubernetes.io/docs/concepts/containers/images/
+[doc-8]: https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/
+[doc-9]: https://argo-cd.readthedocs.io/en/stable/operator-manual/health/
+[doc-10]: https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/
+[doc-11]: https://fluxcd.io/flux/components/kustomize/kustomizations/
+[doc-12]: https://fluxcd.io/flux/components/helm/helmreleases/
+[doc-13]: https://kubernetes.io/docs/reference/kubectl/
+[doc-14]: https://helm.sh/docs/topics/charts/
+[doc-15]: https://docs.python.org/3.12/library/hashlib.html
+[doc-16]: https://sre.google/workbook/alerting-on-slos/
+[doc-17]: https://docs.github.com/en/actions/reference/security/secure-use
+[doc-18]: https://kubernetes.io/docs/reference/using-api/api-concepts/
+[doc-19]: https://sre.google/sre-book/managing-incidents/
+[doc-20]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-21]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-22]: https://kafka.apache.org/41/operations/monitoring/
+[doc-23]: https://www.mongodb.com/docs/manual/core/replica-set-elections/
+[doc-24]: https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/
+[doc-25]: https://docs.python.org/3.12/library/unittest.html
+[doc-26]: https://docs.python.org/3.12/reference/executionmodel.html
+[doc-27]: https://docs.python.org/3.12/library/venv.html
+[doc-28]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
 
 ---
 

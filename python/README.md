@@ -2,6 +2,8 @@
 
 Learn Python by building small programs, predicting their output and testing changes. Start with a reading log and finish with a [community library](12-enterprise-capstones/community-library/README.md) that can recover its records from a backup. No experience in systems administration is required.
 
+Each chapter has numbered links that open the documentation for a concept or procedure. Look under **Official references and further reading** for the publisher and page title. The additional reading covers related topics and lab tools. Sample thresholds, scores and fictional records belong to the exercises.
+
 ## Choose a route
 
 - **New to Python?** [Start your reading log](01-python-fundamentals/001-introduction-to-python.md) and [set up Python](01-python-fundamentals/002-python-installation-vscode-git-virtual-environments.md). Use any text editor. Chapters 003–009 introduce page counts, decisions, loops, text, collections and input. Finish with the [reading report and five practice cases](01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.md).

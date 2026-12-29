@@ -11,7 +11,7 @@ print(area(4, height=3))
 
 Expected output is `12`.
 
-Omit height to use the default. Decide how to handle negative lengths.
+Omit height to use the default. Decide how to handle negative lengths. ([1][doc-1], [2][doc-2])
 
 ## Plan a week of reading
 
@@ -36,9 +36,11 @@ print(daily_goal(31, days=5))
 
 Reading four pages for seven days covers only 28 pages. The formula rounds the daily target up using integer arithmetic. The star requires you to name days. Try daily_goal(31, 5) to see why that matters. A call with zero pages returns zero. A call with zero days raises ValueError before division.
 
-The exact type checks deliberately reject True and False, which Python otherwise accepts as integers. The project uses plain whole numbers throughout.
+The exact type checks deliberately reject True and False, which Python otherwise accepts as integers. The project uses plain whole numbers throughout. ([3][doc-3])
 
 [Python reference](https://docs.python.org/3.12/tutorial/controlflow.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/022-function-scope-closures-higher-order-functions.md)
+
+Sources [2][doc-2]
 
 ## Optional engineering extension
 
@@ -48,7 +50,7 @@ The exact type checks deliberately reject True and False, which Python otherwise
 Design reusable functions with explicit contracts, choose positional and keyword parameters, understand positional-only and keyword-only arguments, avoid mutable defaults, use type hints and return values consistently, separate pure logic from I/O, and build a testable SRE alert-classification library.
 
 ## 1. Why functions matter to SREs
-Operational scripts often begin as command sequences. As workflows grow, unstructured code increases risk: validation gets duplicated, threshold definitions drift, and testing requires production access. Functions establish a stable boundary between data, decision logic and side effects.
+Operational scripts often begin as command sequences. As workflows grow, unstructured code increases risk: validation gets duplicated, threshold definitions drift, and testing requires production access. Functions establish a stable boundary between data, decision logic and side effects. ([1][doc-1])
 
 A reliable function answers:
 - What inputs are accepted?
@@ -64,7 +66,7 @@ def is_slow(latency_ms: float, threshold_ms: float = 250.0) -> bool:
     """Return whether a sample meets or exceeds a latency threshold."""
     return latency_ms >= threshold_ms
 ```
-The function name describes intent, parameters carry inputs, and `return` produces a value. The annotation `-> bool` documents expected output; Python does **not** enforce annotations at runtime. Validation remains necessary for untrusted data.
+The function name describes intent, parameters carry inputs, and `return` produces a value. The annotation `-> bool` documents expected output; Python does **not** enforce annotations at runtime. Validation remains necessary for untrusted data. ([1][doc-1], [3][doc-3])
 
 ## 3. Parameters and arguments
 ```python
@@ -89,8 +91,10 @@ def ratio(numerator: float, denominator: float, /) -> float:
 
 Read a function signature from left to right. Parameters between `/` and `*` accept either style. A bare `*` collects nothing. In contrast, `*args` collects extra positional arguments in a tuple and `**kwargs` collects unmatched keyword arguments in a dictionary. Passing the same ordinary parameter twice, once by position and once by name, raises `TypeError`.
 
+Sources [2][doc-2], [4][doc-4]
+
 ## 4. Return values and error signaling
-Prefer explicit return types and a single predictable output shape. For invalid input, raise `ValueError` or `TypeError` rather than returning a misleading default such as `0` or `"healthy"`. Catch exceptions at application boundaries, where a CLI can print an actionable error without masking the underlying problem.
+Prefer explicit return types and a single predictable output shape. For invalid input, raise `ValueError` or `TypeError` rather than returning a misleading default such as `0` or `"healthy"`. Catch exceptions at application boundaries, where a CLI can print an actionable error without masking the underlying problem. ([5][doc-5], [6][doc-6])
 
 ```python
 def error_rate(errors: int, total: int) -> float:
@@ -109,7 +113,9 @@ A **precondition** specifies valid inputs. A **postcondition** describes guarant
 - Postcondition: result is a finite float between 0 and 1.
 - Side effects: none.
 
-Avoid using `assert` to validate untrusted inputs: assertions can be disabled with `python -O`. Use explicit exceptions.
+Avoid using `assert` to validate untrusted inputs: assertions can be disabled with `python -O`. Use explicit exceptions. ([7][doc-7])
+
+Sources [3][doc-3]
 
 ## 6. Mutable default arguments
 ```python
@@ -125,7 +131,7 @@ def append_good(item, items=None):
     items.append(item)
     return items
 ```
-Default expressions are evaluated once when a function is defined, not once per call.
+Default expressions are evaluated once when a function is defined, not once per call. ([2][doc-2], [1][doc-1])
 
 ## 7. Scope, purity and dependency boundaries
 Local variables belong to a function invocation. Avoid global mutable counters and hidden configuration. A **pure** decision function returns the same result for the same inputs and does not perform external I/O. Keep reading JSON, printing, sending notifications and writing databases in separate adapters.
@@ -136,8 +142,10 @@ def should_escalate(error_rate_value: float, *, minimum_rate: float = 0.05) -> b
 ```
 In production, escalation requires traffic floors, freshness, error budgets and multiwindow checks. This example illustrates a reusable predicate, not a complete paging policy.
 
+Sources [8][doc-8], [4][doc-4]
+
 ## 8. Type hints and documentation
-Use Python 3.10+ unions (`float | int`), typed dictionaries or dataclasses when a contract grows. Write docstrings that describe units, inclusivity, error conditions and side effects. Static type checking can detect many interface mismatches but cannot replace runtime validation or unit tests.
+Use Python 3.10+ unions (`float | int`), typed dictionaries or dataclasses when a contract grows. Write docstrings that describe units, inclusivity, error conditions and side effects. Static type checking can detect many interface mismatches but cannot replace runtime validation or unit tests. ([3][doc-3])
 
 ## 9. Composition
 Small functions are easier to reason about:
@@ -153,8 +161,10 @@ def describe_latency(latency_ms: float, warning_ms: float, critical_ms: float) -
 ```
 Prefer explicit composition over deeply nested branches.
 
+Sources [4][doc-4]
+
 ## 10. Complexity and performance
-A scalar threshold function is O(1) time and space. Applying it to n events is O(n). Avoid repeatedly parsing configuration or making network calls inside pure classification functions. Benchmark only when there is a demonstrated performance problem.
+A scalar threshold function is O(1) time and space. Applying it to n events is O(n). Avoid repeatedly parsing configuration or making network calls inside pure classification functions. Benchmark only when there is a demonstrated performance problem. ([4][doc-4], [9][doc-9])
 
 ## 11. Operational use cases
 - Elasticsearch query-latency classification.
@@ -164,7 +174,9 @@ A scalar threshold function is O(1) time and space. Applying it to n events is O
 - Redis memory pressure signals.
 - Snowflake warehouse credit-usage categorization.
 
-Units and policy thresholds vary by system. Keep them configurable, versioned and reviewed by the owning team.
+Units and policy thresholds vary by system. Keep them configurable, versioned and reviewed by the owning team. ()
+
+Sources [6][doc-6] · Product documentation [10][doc-10], [11][doc-11], [12][doc-12], [13][doc-13], [14][doc-14], [15][doc-15]
 
 ## 12. Troubleshooting
 
@@ -178,8 +190,12 @@ Units and policy thresholds vary by system. Keep them configurable, versioned an
 | `None` returned unexpectedly | Missing `return` branch | Define explicit return contract |
 | Boolean accepted as numeric | `bool` subclasses `int` | Reject boolean explicitly |
 
+Sources [7][doc-7]
+
 ## 13. Hands-on lab
 [Chapter 021 — SRE Alert Classification Functions Lab](labs/021-sre-alert-classification-functions-lab.md) implements a reusable, validated library and CLI for latency/error-rate classification, with deterministic JSON reports, strict function contracts, unit tests and failure injection.
+
+Sources [16][doc-16]
 
 ## 14. Exercises
 1. Refactor a script that reads JSON and prints decisions into pure functions plus CLI.
@@ -187,6 +203,55 @@ Units and policy thresholds vary by system. Keep them configurable, versioned an
 3. Add a keyword-only threshold and test swapped values.
 4. Write preconditions/postconditions for a disk-usage percentage function.
 5. Explain why runtime validation is required even with type hints.
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Compound statements][doc-1]
+2. Python 3.12 — [More Control Flow Tools][doc-2]
+3. Python 3.12 — [typing — Support for type hints][doc-3]
+4. Python 3.12 — [Expressions][doc-4]
+5. Python 3.12 — [Simple statements][doc-5]
+6. Python 3.12 — [Errors and Exceptions][doc-6]
+7. Python 3.12 — [Built-in Exceptions][doc-7]
+8. Python 3.12 — [Execution model][doc-8]
+9. Python 3.12 — [Built-in Functions][doc-9]
+10. Elastic — [Tune Elasticsearch for search speed][doc-10]
+11. PostgreSQL current — [The Cumulative Statistics System][doc-11]
+12. Apache Kafka 4.1 — [Monitoring][doc-12]
+13. Redis — [Key eviction][doc-13]
+14. Snowflake — [Understanding overall cost][doc-14]
+15. Kubernetes — [Pod Lifecycle][doc-15]
+16. Python 3.12 — [unittest — Unit testing framework][doc-16]
+
+### Additional reading for the chapter and lab
+
+17. Python 3.12 — [json — JSON encoder and decoder][doc-17]
+18. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-18]
+19. Python 3.12 — [venv — Creation of virtual environments][doc-19]
+20. pip — [pip install - pip documentation v26.3.1][doc-20]
+
+[doc-1]: https://docs.python.org/3.12/reference/compound_stmts.html
+[doc-2]: https://docs.python.org/3.12/tutorial/controlflow.html
+[doc-3]: https://docs.python.org/3.12/library/typing.html
+[doc-4]: https://docs.python.org/3.12/reference/expressions.html
+[doc-5]: https://docs.python.org/3.12/reference/simple_stmts.html
+[doc-6]: https://docs.python.org/3.12/tutorial/errors.html
+[doc-7]: https://docs.python.org/3.12/library/exceptions.html
+[doc-8]: https://docs.python.org/3.12/reference/executionmodel.html
+[doc-9]: https://docs.python.org/3.12/library/functions.html
+[doc-10]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-11]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-12]: https://kafka.apache.org/41/operations/monitoring/
+[doc-13]: https://redis.io/docs/latest/develop/reference/eviction/
+[doc-14]: https://docs.snowflake.com/en/user-guide/cost-understanding-overall
+[doc-15]: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
+[doc-16]: https://docs.python.org/3.12/library/unittest.html
+[doc-17]: https://docs.python.org/3.12/library/json.html
+[doc-18]: https://docs.python.org/3.12/library/argparse.html
+[doc-19]: https://docs.python.org/3.12/library/venv.html
+[doc-20]: https://pip.pypa.io/en/stable/cli/pip_install/
 
 ---
 

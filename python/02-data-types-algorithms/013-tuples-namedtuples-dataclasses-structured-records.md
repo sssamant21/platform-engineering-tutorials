@@ -19,6 +19,8 @@ Expected output is `80`.
 
 A field name explains what the number means. Add an author.
 
+Sources [1][doc-1]
+
 ## Describe a loan with named fields
 
 The pair ("Atlas", 7) leaves a question open. Does 7 mean pages, days, or copies? A field name records the meaning. A class defines a type. Calling it makes one instance. The dataclass decorator supplies a constructor and other standard methods.
@@ -47,6 +49,8 @@ Creating a second record leaves the first intact. A frozen record rejects ordina
 
 [Python reference](https://docs.python.org/3.12/library/dataclasses.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/014-stacks-queues-deques-operational-workflows.md)
 
+Sources [1][doc-1]
+
 ## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes**
@@ -60,7 +64,7 @@ endpoint = ("api.internal", 443)
 host, port = endpoint
 print(host, port)
 ```
-Tuples preserve order and cannot be resized or have elements reassigned. They may still contain mutable objects. A tuple is hashable only when all its elements are hashable.
+Tuples preserve order and cannot be resized or have elements reassigned. They may still contain mutable objects. A tuple is hashable only when all its elements are hashable. ([2][doc-2])
 
 ## 2. NamedTuple
 ```python
@@ -73,7 +77,7 @@ class Endpoint(NamedTuple):
 endpoint = Endpoint("api.internal", 443)
 print(endpoint.host, endpoint[1])
 ```
-Named tuples are immutable tuple subclasses with named fields. Type annotations are documentation and static-checking inputs, not runtime validation.
+Named tuples are immutable tuple subclasses with named fields. Type annotations are documentation and static-checking inputs, not runtime validation. ([3][doc-3])
 
 ## 3. Dataclasses
 ```python
@@ -88,7 +92,7 @@ class Node:
 node = Node("node-a", 4)
 print(node.name, node)
 ```
-By default, a dataclass generates an initializer, representation and equality comparison. Generated equality requires identical classes and compares participating fields in definition order. A named tuple follows tuple equality, so a plain tuple with the same values can compare equal. Ordinary dataclasses are mutable and generally unhashable by default.
+By default, a dataclass generates an initializer, representation and equality comparison. Generated equality requires identical classes and compares participating fields in definition order. A named tuple follows tuple equality, so a plain tuple with the same values can compare equal. Ordinary dataclasses are mutable and generally unhashable by default. ([1][doc-1])
 
 ## 4. Frozen dataclasses and validation
 ```python
@@ -105,7 +109,7 @@ class Service:
         if isinstance(self.replicas, bool) or not isinstance(self.replicas, int) or self.replicas < 0:
             raise ValueError("replicas must be a nonnegative integer")
 ```
-`frozen=True` prevents normal field reassignment but does **not** recursively freeze nested lists or dictionaries. For immutable collections, prefer tuples and frozensets or create defensive copies.
+`frozen=True` prevents normal field reassignment but does **not** recursively freeze nested lists or dictionaries. For immutable collections, prefer tuples and frozensets or create defensive copies. ([1][doc-1], [4][doc-4])
 
 ## 5. Mutable defaults
 ```python
@@ -116,7 +120,7 @@ class NodeLabels:
     name: str
     labels: dict[str, str] = field(default_factory=dict)
 ```
-Use `default_factory` for mutable per-instance state. Sharing one mutable default across instances creates hard-to-debug cross-resource contamination.
+Use `default_factory` for mutable per-instance state. Sharing one mutable default across instances creates hard-to-debug cross-resource contamination. ([1][doc-1])
 
 ## 6. Serialization
 ```python
@@ -130,7 +134,7 @@ class Metric:
 
 print(json.dumps(asdict(Metric("api", 120))))
 ```
-`asdict` recursively copies nested dataclass structures; use carefully on large inventories. JSON decoding returns ordinary dict/list structures, not validated dataclass instances. Explicitly construct and validate objects after decoding.
+`asdict` recursively copies nested dataclass structures; use carefully on large inventories. JSON decoding returns ordinary dict/list structures, not validated dataclass instances. Explicitly construct and validate objects after decoding. ([1][doc-1], [5][doc-5])
 
 ## 7. Comparison and data modeling
 | Structure | Fields | Mutable? | Best use |
@@ -141,10 +145,10 @@ print(json.dumps(asdict(Metric("api", 120))))
 | frozen dataclass | Named | No normal reassignment | Records with fixed field bindings |
 | dict | Dynamic keys | Yes | Raw JSON and flexible payloads |
 
-For SRE/DBRE automation, prefer explicit schemas for infrastructure inventory. Composite identifiers such as `(environment, name)` prevent collisions across environments.
+For SRE/DBRE automation, prefer explicit schemas for infrastructure inventory. Composite identifiers such as `(environment, name)` prevent collisions across environments. ([1][doc-1], [3][doc-3])
 
 ## 8. Pattern matching and unpacking
-Python 3.10+ supports structural pattern matching. Use it when branches are genuinely clearer than `if/elif`, but do not assume it performs schema validation.
+Python 3.10+ supports structural pattern matching. Use it when branches are genuinely clearer than `if/elif`, but do not assume it performs schema validation. ([6][doc-6])
 
 ## 9. Operational pitfalls
 - Do not assume type hints enforce runtime types.
@@ -153,6 +157,8 @@ Python 3.10+ supports structural pattern matching. Use it when branches are genu
 - Keep identifiers normalized only according to an agreed resource naming policy.
 - Sort report output to make CI and incident evidence deterministic.
 - Do not auto-remediate inventory discrepancies without owner approval.
+
+Sources [1][doc-1]
 
 ## 10. Troubleshooting
 | Symptom | Cause | Resolution |
@@ -164,8 +170,10 @@ Python 3.10+ supports structural pattern matching. Use it when branches are genu
 | JSON output fails | Custom object not serializable | Use `asdict` or explicit mapping |
 | Duplicate host overwritten | Dict keyed by name | Validate composite identity |
 
+Sources [1][doc-1], [7][doc-7]
+
 ## 11. Hands-on lab
-Complete [Chapter 013 — Typed SRE Infrastructure Inventory Lab](labs/013-typed-infrastructure-inventory-lab.md). Build validated frozen dataclasses from local JSON, index by composite identity, filter and summarize records, and run unit tests.
+Complete [Chapter 013 — Typed SRE Infrastructure Inventory Lab](labs/013-typed-infrastructure-inventory-lab.md). Build validated frozen dataclasses from local JSON, index by composite identity, filter and summarize records, and run unit tests. ([8][doc-8])
 
 ## 12. Exercises
 1. Add a region field and validate it.
@@ -173,6 +181,37 @@ Complete [Chapter 013 — Typed SRE Infrastructure Inventory Lab](labs/013-typed
 3. Explain shallow versus deep immutability.
 4. Compare `NamedTuple` and `dataclass` ergonomics.
 5. Find the existing Boolean replica test. Extend it to check both True and False, then confirm that the integer 0 remains valid.
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [dataclasses — Data Classes][doc-1]
+2. Python 3.12 — [Built-in Types][doc-2]
+3. Python 3.12 — [typing — Support for type hints][doc-3]
+4. Python 3.12 — [Data model][doc-4]
+5. Python 3.12 — [json — JSON encoder and decoder][doc-5]
+6. Python 3.12 — [Compound statements][doc-6]
+7. Python 3.12 — [Built-in Exceptions][doc-7]
+8. Python 3.12 — [unittest — Unit testing framework][doc-8]
+
+### Additional reading for the chapter and lab
+
+9. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-9]
+10. Python 3.12 — [py\_compile — Compile Python source files][doc-10]
+11. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-11]
+
+[doc-1]: https://docs.python.org/3.12/library/dataclasses.html
+[doc-2]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-3]: https://docs.python.org/3.12/library/typing.html
+[doc-4]: https://docs.python.org/3.12/reference/datamodel.html
+[doc-5]: https://docs.python.org/3.12/library/json.html
+[doc-6]: https://docs.python.org/3.12/reference/compound_stmts.html
+[doc-7]: https://docs.python.org/3.12/library/exceptions.html
+[doc-8]: https://docs.python.org/3.12/library/unittest.html
+[doc-9]: https://docs.python.org/3.12/library/argparse.html
+[doc-10]: https://docs.python.org/3.12/library/py_compile.html
+[doc-11]: https://docs.python.org/3.12/library/pathlib.html
 
 ---
 

@@ -10,7 +10,7 @@ with ThreadPoolExecutor(max_workers=2) as pool:
 
 Expected output is `['A', 'B']`.
 
-Add handling for a missing name and compare ordered results with a sequential baseline.
+Add handling for a missing name and compare ordered results with a sequential baseline. ([1][doc-1])
 
 ## Check a concurrent result against a simple one
 
@@ -42,12 +42,16 @@ Add a third list containing only spaces. Expect a zero count and the same total.
 
 [Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.md)
 
+Sources [1][doc-1], [2][doc-2]
+
 ## Optional engineering extension
 
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.11+ | 8–12 hours**
 
 ## Capstone mission
 Build a production-minded **offline** SRE/DBRE telemetry processor that integrates asynchronous orchestration, bounded producer–consumer queues, thread-pool I/O adapters, process-pool CPU workers, thread-safe observability, cancellation, deadlines and deterministic reporting. The lab does not contact or mutate PostgreSQL, Elasticsearch, Kafka or any other live service.
+
+Sources [1][doc-1], [3][doc-3]
 
 ## Learning outcomes
 1. Choose the correct concurrency model for I/O, CPU and orchestration.
@@ -93,12 +97,14 @@ async producer -> bounded asyncio.Queue (1..16)
                    sanitized JSON report
 ```
 
+Sources [4][doc-4], [5][doc-5]
+
 ## 2. Concurrency design decisions
-**AsyncIO:** owns producer, queue, consumers and structured task lifetime. Asyncio tasks are cooperatively scheduled, not automatically parallel across cores.
+**AsyncIO:** owns producer, queue, consumers and structured task lifetime. Asyncio tasks are cooperatively scheduled, not automatically parallel across cores. ([1][doc-1], [7][doc-7])
 
 **ThreadPoolExecutor:** isolates a synthetic blocking I/O adapter from the event loop. Worker functions may execute on different threads, so shared counters require a real `threading.Lock`.
 
-**ProcessPoolExecutor:** isolates CPU-intensive deterministic hashing. Workers are top-level importable functions, and inputs/outputs are picklable dataclasses. Explicit `spawn` avoids inheriting multithreaded state through unsafe fork. Process startup and IPC overhead can dominate small workloads; benchmark before deploying.
+**ProcessPoolExecutor:** isolates CPU-intensive deterministic hashing. Workers are top-level importable functions, and inputs/outputs are picklable dataclasses. Explicit `spawn` avoids inheriting multithreaded state through unsafe fork. Process startup and IPC overhead can dominate small workloads; benchmark before deploying. ([6][doc-6])
 
 **Queue:** `asyncio.Queue(maxsize=N)` bounds queued events. `await queue.put` applies backpressure. Every successful `get` receives exactly one `task_done` in `finally`. One private sentinel per consumer initiates normal shutdown.
 
@@ -115,10 +121,12 @@ async producer -> bounded asyncio.Queue (1..16)
 - Report thread read/failure counts and the peak depth sampled after data puts. Shutdown tokens are excluded. Compare sorted results and counts when testing repeatability.
 - Never include credentials, network endpoints or worker PIDs in reports.
 
-## 4. Deadlines, cancellation and limitations
-`asyncio.timeout` cancels the current async scope cooperatively. It does **not** kill synchronous thread workers or process-pool workers. Executor context managers wait for running work at shutdown, potentially exceeding the apparent deadline. This capstone bounds input size and CPU iterations to limit normal work, but **does not provide a hard wall-clock execution guarantee**. Production systems requiring a hard kill need supervised subprocesses, driver-level I/O timeouts and tested termination/cleanup policies. Cancellation of `run_in_executor` futures does not stop already-running work.
+Sources [8][doc-8], [4][doc-4]
 
-The timeout starts after input validation and executor construction. It covers the task group, including time spent awaiting executor results. Synchronous pool shutdown happens outside that scope and can block the event loop. This design is for a short standalone command. A service sharing its loop with other requests would need separate ownership of pool shutdown.
+## 4. Deadlines, cancellation and limitations
+`asyncio.timeout` cancels the current async scope cooperatively. It does **not** kill synchronous thread workers or process-pool workers. Executor context managers wait for running work at shutdown, potentially exceeding the apparent deadline. This capstone bounds input size and CPU iterations to limit normal work, but **does not provide a hard wall-clock execution guarantee**. Production systems requiring a hard kill need supervised subprocesses, driver-level I/O timeouts and tested termination/cleanup policies. Cancellation of `run_in_executor` futures does not stop already-running work. ([3][doc-3], [1][doc-1])
+
+The timeout starts after input validation and executor construction. It covers the task group, including time spent awaiting executor results. Synchronous pool shutdown happens outside that scope and can block the event loop. This design is for a short standalone command. A service sharing its loop with other requests would need separate ownership of pool shutdown. ([5][doc-5])
 
 ## 5. Observability and reliability
 Collect queue peak depth, accepted/processed event counts, thread I/O failures, task failures, end-to-end latency, per-stage duration, timeout rate, process worker restarts, memory RSS and CPU quota pressure. The sample reports a small safe subset; extend with Prometheus/OpenTelemetry in a real deployment. Synthetic warning/critical thresholds are for training, not production SLOs.
@@ -128,6 +136,8 @@ Collect queue peak depth, accepted/processed event counts, thread I/O failures, 
 | PostgreSQL | replication_lag seconds | 30 | 120 |
 | Elasticsearch | search_latency milliseconds | 200 | 500 |
 | Kafka | consumer_lag messages | 1,000 | 10,000 |
+
+Sources [9][doc-9], [8][doc-8] · Product documentation [10][doc-10], [11][doc-11], [12][doc-12], [13][doc-13], [14][doc-14]
 
 ## 6. Failure modes
 | Failure | Detection | Mitigation |
@@ -143,6 +153,8 @@ Collect queue peak depth, accepted/processed event counts, thread I/O failures, 
 | Partial output | Count mismatch | Reject batch, never report healthy |
 | Credential exposure | Unexpected fields | Strict allowlist and redaction |
 
+Sources [1][doc-1], [3][doc-3]
+
 ## 7. Production runbooks
 **Queue overload:** pause intake, inspect producer and consumer rates, validate downstream health, reduce batch size, replay only idempotent telemetry.
 
@@ -150,16 +162,65 @@ Collect queue peak depth, accepted/processed event counts, thread I/O failures, 
 
 **Process crash or memory pressure:** inspect worker exit codes, RSS, cgroup limits and pickling errors; restart a fresh pool and lower concurrency.
 
-**Cancellation/timeout:** inspect active tasks and executor workers, enforce external hard-stop policy where needed, and verify cleanup.
+**Cancellation/timeout:** inspect active tasks and executor workers, enforce external hard-stop policy where needed, and verify cleanup. ([1][doc-1])
 
 **Corrupt telemetry:** quarantine the source export, reject partial reports, validate schemas and replay offline fixtures.
 
 **Rollback:** restore previous code and budgets, run full unit and integration tests, verify deterministic results, and resume scheduled operations only after acceptance.
 
+Sources [9][doc-9]
+
 ## 8. Acceptance gates
-See [Chapter 060 Capstone Lab](labs/060-advanced-python-concurrency-capstone-sre-dbre-lab.md) for complete executable source, tests, incident simulations and a 100-point rubric. Require at least 90/100, all safety tests passing, and independent verification of test execution before production promotion.
+See [Chapter 060 Capstone Lab](labs/060-advanced-python-concurrency-capstone-sre-dbre-lab.md) for complete executable source, tests, incident simulations and a 100-point rubric. Require at least 90/100, all safety tests passing, and independent verification of test execution before production promotion. ([15][doc-15])
 
 **Part 06 completion:** Chapter 060 completes Chapters 051–060.
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [concurrent.futures — Launching parallel tasks][doc-1]
+2. Python 3.12 — [Built-in Functions][doc-2]
+3. Python 3.12 — [Coroutines and Tasks][doc-3]
+4. Python 3.12 — [Queues][doc-4]
+5. Python 3.12 — [Event Loop][doc-5]
+6. Python 3.12 — [multiprocessing — Process-based parallelism][doc-6]
+7. Python 3.12 — [Synchronization Primitives][doc-7]
+8. Python 3.12 — [threading — Thread-based parallelism][doc-8]
+9. Python 3.12 — [Developing with asyncio][doc-9]
+10. Elastic — [Tune Elasticsearch for search speed][doc-10]
+11. PostgreSQL current — [The Cumulative Statistics System][doc-11]
+12. Apache Kafka 4.1 — [Monitoring][doc-12]
+13. Prometheus — [Metric types][doc-13]
+14. OpenTelemetry — [Instrumentation][doc-14]
+15. Python 3.12 — [unittest — Unit testing framework][doc-15]
+
+### Additional reading for the chapter and lab
+
+16. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-16]
+17. Python 3.12 — [py\_compile — Compile Python source files][doc-17]
+18. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-18]
+19. Python 3.12 — [io — Core tools for working with streams][doc-19]
+
+[doc-1]: https://docs.python.org/3.12/library/concurrent.futures.html
+[doc-2]: https://docs.python.org/3.12/library/functions.html
+[doc-3]: https://docs.python.org/3.12/library/asyncio-task.html
+[doc-4]: https://docs.python.org/3.12/library/asyncio-queue.html
+[doc-5]: https://docs.python.org/3.12/library/asyncio-eventloop.html
+[doc-6]: https://docs.python.org/3.12/library/multiprocessing.html
+[doc-7]: https://docs.python.org/3.12/library/asyncio-sync.html
+[doc-8]: https://docs.python.org/3.12/library/threading.html
+[doc-9]: https://docs.python.org/3.12/library/asyncio-dev.html
+[doc-10]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-11]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-12]: https://kafka.apache.org/41/operations/monitoring/
+[doc-13]: https://prometheus.io/docs/concepts/metric_types/
+[doc-14]: https://opentelemetry.io/docs/languages/python/instrumentation/
+[doc-15]: https://docs.python.org/3.12/library/unittest.html
+[doc-16]: https://docs.python.org/3.12/library/argparse.html
+[doc-17]: https://docs.python.org/3.12/library/py_compile.html
+[doc-18]: https://docs.python.org/3.12/library/pathlib.html
+[doc-19]: https://docs.python.org/3.12/library/io.html
 
 ---
 

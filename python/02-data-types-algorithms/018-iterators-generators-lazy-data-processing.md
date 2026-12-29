@@ -13,6 +13,8 @@ Expected output is `0 [1, 4]`.
 
 The first item has already been consumed. Call list again.
 
+Sources [1][doc-1], [2][doc-2]
+
 ## Read one session at a time
 
 A generator pauses at yield and resumes when asked for another item. Watch when each line appears.
@@ -47,6 +49,8 @@ The generator keeps only its progress and current item beyond the input. The ori
 
 [Python reference](https://docs.python.org/3.12/howto/functional.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/019-two-pointers-sliding-windows-frequency-maps.md)
 
+Sources [2][doc-2], [1][doc-1]
+
 ## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | Estimated 100–140 minutes**
@@ -73,6 +77,8 @@ assert list(services) == ["api", "worker", "db"]
 
 Calling `iter()` on a list creates a new iterator. Calling `iter()` on a generator returns that same one-shot generator. Reuse requires creating a new generator.
 
+Sources [3][doc-3], [1][doc-1]
+
 ## 2. Generators and yield
 
 A generator function returns a generator object immediately. Its body runs only when the caller advances the iterator.
@@ -90,6 +96,8 @@ rest = list(stream)
 
 The suspended function retains local variables between yields. When exhausted, it raises `StopIteration`. Do not manually raise `StopIteration` inside a generator; use `return` to end it.
 
+Sources [2][doc-2], [4][doc-4]
+
 ## 3. Generator expressions and short-circuiting
 
 ```python
@@ -98,7 +106,7 @@ critical = any(cpu >= 90 for cpu in cpu_values)
 average = sum(cpu_values) / len(cpu_values)
 ```
 
-`any()` stops at the first truthy result, and `all()` stops at the first falsy result. A generator expression avoids allocating an intermediate list, but the source list in this example still occupies memory.
+`any()` stops at the first truthy result, and `all()` stops at the first falsy result. A generator expression avoids allocating an intermediate list, but the source list in this example still occupies memory. ([2][doc-2], [1][doc-1])
 
 ## 4. yield from
 
@@ -108,7 +116,7 @@ def all_events(groups):
         yield from group
 ```
 
-`yield from` delegates iteration to a sub-iterable. It is convenient for composing streams, but does not magically limit memory if the source is already materialized.
+`yield from` delegates iteration to a sub-iterable. It is convenient for composing streams, but does not magically limit memory if the source is already materialized. ([2][doc-2])
 
 ## 5. File iteration and resource lifetime
 
@@ -122,7 +130,7 @@ def nonempty_lines(path: Path):
                 yield number, line
 ```
 
-The file remains open while the generator is suspended inside the `with` block. **Consume or explicitly close generators that own resources.** If a consumer stops early, use `contextlib.closing` or a context manager with a scoped file handle. Do not rely on garbage collection for timely cleanup.
+The file remains open while the generator is suspended inside the `with` block. **Consume or explicitly close generators that own resources.** If a consumer stops early, use `contextlib.closing` or a context manager with a scoped file handle. Do not rely on garbage collection for timely cleanup. ([5][doc-5], [6][doc-6])
 
 ## 6. JSONL versus JSON arrays
 
@@ -133,7 +141,7 @@ JSON Lines uses one valid JSON value per line. The lab tolerates blank lines as 
 {"service":"db","severity":"critical","latency_ms":950}
 ```
 
-A JSON array parsed using `json.load()` materializes the entire document. JSONL supports a per-record memory bound when the reader limits each line before decoding, but a full in-memory index or list of all records can still grow with the input.
+A JSON array parsed using `json.load()` materializes the entire document. JSONL supports a per-record memory bound when the reader limits each line before decoding, but a full in-memory index or list of all records can still grow with the input. ([7][doc-7], [8][doc-8])
 
 ## 7. Streaming transformations
 
@@ -144,13 +152,13 @@ def slow_events(events, threshold_ms):
             yield event
 ```
 
-Use a pipeline of validation, filtering and aggregation. Validate **before** trusting fields. For an aggregation by service, memory is O(k), where k is the number of distinct service keys, rather than O(n) for n events. A high-cardinality service field can still make k large, so production systems need explicit cardinality limits or external storage.
+Use a pipeline of validation, filtering and aggregation. Validate **before** trusting fields. For an aggregation by service, memory is O(k), where k is the number of distinct service keys, rather than O(n) for n events. A high-cardinality service field can still make k large, so production systems need explicit cardinality limits or external storage. ([9][doc-9], [10][doc-10])
 
 ## 8. Errors and partial processing
 
 A streaming parser may encounter a malformed record after earlier valid records. For batch audit reports, fail the entire operation and do **not** emit a partial success report. The lab writes a JSON report only after complete successful iteration. Diagnostics go to stderr through `argparse`; stdout is reserved for successful JSON.
 
-Production ingestion pipelines require a deliberate dead-letter, retry and checkpoint policy. Silently skipping malformed logs can hide incidents.
+Production ingestion pipelines require a deliberate dead-letter, retry and checkpoint policy. Silently skipping malformed logs can hide incidents. ([8][doc-8], [11][doc-11])
 
 ## 9. Complexity
 
@@ -166,6 +174,8 @@ Assume bounded record size, short keys and constant-cost validation. A generator
 
 File iteration uses buffering and one record at a time; exceptionally long lines still consume memory. The lab CLI limits the bytes read per line before decoding and caps distinct service keys. Close a partially consumed file generator explicitly so it releases its file handle.
 
+Sources [10][doc-10], [12][doc-12]
+
 ## 10. Operational use cases
 - Stream and summarize synthetic Elasticsearch slowlog-style records.
 - Count Kubernetes event severities from exported JSONL.
@@ -173,10 +183,12 @@ File iteration uses buffering and one record at a time; exceptionally long lines
 - Aggregate API gateway response-time records.
 - Detect high-latency samples without retaining every event.
 
-Do not put credentials, PHI, access tokens or sensitive log payloads in training fixtures.
+Do not put credentials, PHI, access tokens or sensitive log payloads in training fixtures. ()
+
+Sources [9][doc-9] · Product documentation [13][doc-13], [14][doc-14], [15][doc-15]
 
 ## 11. Hands-on lab
-Follow [Chapter 018 — SRE Streaming Log Analyzer Lab](labs/018-sre-streaming-log-analyzer-lab.md) to build a JSONL streaming CLI, validate event schemas, summarize severities and latency by service, enforce cardinality and line-size limits, and run unit tests.
+Follow [Chapter 018 — SRE Streaming Log Analyzer Lab](labs/018-sre-streaming-log-analyzer-lab.md) to build a JSONL streaming CLI, validate event schemas, summarize severities and latency by service, enforce cardinality and line-size limits, and run unit tests. ([16][doc-16])
 
 ## 12. Troubleshooting
 
@@ -190,6 +202,8 @@ Follow [Chapter 018 — SRE Streaming Log Analyzer Lab](labs/018-sre-streaming-l
 | Incorrect report | Partial output before parse completed | Emit report only after full validation |
 | Slow pipeline | Expensive per-record operations | Profile with representative fixtures |
 
+Sources [11][doc-11], [8][doc-8]
+
 ## 13. Acceptance criteria
 - Correct iterator and generator semantics.
 - Incremental file parsing, not `readlines()` or `json.load()` for the JSONL stream.
@@ -198,6 +212,55 @@ Follow [Chapter 018 — SRE Streaming Log Analyzer Lab](labs/018-sre-streaming-l
 - Line-size and cardinality limits.
 - Automated tests and failure-injection exercises.
 - No external service calls or mutations.
+
+Sources [16][doc-16]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Built-in Functions][doc-1]
+2. Python 3.12 — [Expressions][doc-2]
+3. Python 3.12 — [collections.abc — Abstract Base Classes for Containers][doc-3]
+4. Python 3.12 — [Simple statements][doc-4]
+5. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-5]
+6. Python 3.12 — [Compound statements][doc-6]
+7. JSON Lines — [JSON Lines][doc-7]
+8. Python 3.12 — [json — JSON encoder and decoder][doc-8]
+9. Python 3.12 — [Functional Programming HOWTO][doc-9]
+10. Python 3.12 — [collections — Container datatypes][doc-10]
+11. Python 3.12 — [Built-in Exceptions][doc-11]
+12. Python 3.12 — [Sorting Techniques][doc-12]
+13. Elastic — [Slow log settings][doc-13]
+14. PostgreSQL current — [PostgreSQL: Documentation: 19: F.34. pg\_stat\_statements — track statistics of SQL planning and execution][doc-14]
+15. Kubernetes — [Pod Lifecycle][doc-15]
+16. Python 3.12 — [unittest — Unit testing framework][doc-16]
+
+### Additional reading for the chapter and lab
+
+17. Python 3.12 — [Built-in Types][doc-17]
+18. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-18]
+19. Python 3.12 — [py\_compile — Compile Python source files][doc-19]
+
+[doc-1]: https://docs.python.org/3.12/library/functions.html
+[doc-2]: https://docs.python.org/3.12/reference/expressions.html
+[doc-3]: https://docs.python.org/3.12/library/collections.abc.html
+[doc-4]: https://docs.python.org/3.12/reference/simple_stmts.html
+[doc-5]: https://docs.python.org/3.12/library/pathlib.html
+[doc-6]: https://docs.python.org/3.12/reference/compound_stmts.html
+[doc-7]: https://jsonlines.org/
+[doc-8]: https://docs.python.org/3.12/library/json.html
+[doc-9]: https://docs.python.org/3.12/howto/functional.html
+[doc-10]: https://docs.python.org/3.12/library/collections.html
+[doc-11]: https://docs.python.org/3.12/library/exceptions.html
+[doc-12]: https://docs.python.org/3.12/howto/sorting.html
+[doc-13]: https://www.elastic.co/docs/reference/elasticsearch/index-settings/slow-log
+[doc-14]: https://www.postgresql.org/docs/current/pgstatstatements.html
+[doc-15]: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
+[doc-16]: https://docs.python.org/3.12/library/unittest.html
+[doc-17]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-18]: https://docs.python.org/3.12/library/argparse.html
+[doc-19]: https://docs.python.org/3.12/library/py_compile.html
 
 ---
 

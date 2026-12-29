@@ -25,7 +25,7 @@ Expected output
 True
 ```
 
-Convert units before comparing values. An unknown unit raises `ValueError`. Use a finite, nonnegative decimal string. Try comparing 0.25 seconds with 250 milliseconds. Equal durations alone cannot tell you why two deliveries were delayed.
+Convert units before comparing values. An unknown unit raises `ValueError`. Use a finite, nonnegative decimal string. Try comparing 0.25 seconds with 250 milliseconds. Equal durations alone cannot tell you why two deliveries were delayed. ([1][doc-1])
 
 [Python reference · decimal](https://docs.python.org/3.12/library/decimal.html)
 
@@ -60,45 +60,57 @@ OpenTelemetry traces ────┘                       SLI/SLO + burn-rate c
                                       no remediation writes in lab
 ```
 
+Sources [2][doc-2], [3][doc-3], [4][doc-4]
+
 ## 1. Cloud-native telemetry sources
 
-**AWS CloudWatch:** Use boto3 `cloudwatch.get_metric_data` for metrics with namespace, dimensions, period and time window. CloudWatch Logs Insights and X-Ray provide related logs/traces. Use explicit account and region; STS verifies identity. Handle delayed/missing datapoints.
+**AWS CloudWatch:** Use boto3 `cloudwatch.get_metric_data` for metrics with namespace, dimensions, period and time window. CloudWatch Logs Insights and X-Ray provide related logs/traces. Use explicit account and region; STS verifies identity. Handle delayed/missing datapoints. ([5][doc-5])
 
-**Azure Monitor:** Use `azure-monitor-querymetrics` for `MetricsClient` and `azure-monitor-query` for `LogsQueryClient` with `azure-identity`. Select the resource URI, metric namespace, aggregation, time grain and scope. Monitor diagnostic settings and Log Analytics ingestion latency. Azure subscription and Entra ID identity must be checked.
+**Azure Monitor:** Use `azure-monitor-querymetrics` for `MetricsClient` and `azure-monitor-query` for `LogsQueryClient` with `azure-identity`. Select the resource URI, metric namespace, aggregation, time grain and scope. Monitor diagnostic settings and Log Analytics ingestion latency. Azure subscription and Entra ID identity must be checked. ([6][doc-6], [7][doc-7])
 
-**Google Cloud Monitoring:** Use `google-cloud-monitoring` MetricServiceClient.list_time_series, scoped to `projects/PROJECT`, filter and interval. Cloud Logging and Cloud Trace supply related evidence. Verify ADC project, quota project and IAM.
+**Google Cloud Monitoring:** Use `google-cloud-monitoring` MetricServiceClient.list_time_series, scoped to `projects/PROJECT`, filter and interval. Cloud Logging and Cloud Trace supply related evidence. Verify ADC project, quota project and IAM. ([8][doc-8], [9][doc-9], [10][doc-10])
 
 **OpenTelemetry:** Instrument services with trace/span context, stable service/resource attributes and semantic conventions. In W3C traceparent, use 32 lowercase hexadecimal digits for the trace ID and 16 for the parent ID. Neither may be all zeros. An empty trace ID in the lab means no trace was supplied. Propagate W3C traceparent where applicable. Traces show temporal relationships and dependencies, but **correlation is not proof of causation**.
 
 These SDK calls are **design references**; the executable lab is offline and does not query live cloud services.
 
+Product documentation [11][doc-11]
+
 ## 2. Normalized telemetry model
 
-Use `provider, scope, service, metric, value, unit, timestamp, severity, trace_id`. Preserve raw provider metadata separately and convert units explicitly (milliseconds vs seconds, bytes vs GiB, percentages vs fractions). Avoid combining different metric semantics. Reject NaN, negative values where invalid, future/stale timestamps and malformed trace IDs. Mark missing metrics as **unknown**, not healthy.
+Use `provider, scope, service, metric, value, unit, timestamp, severity, trace_id`. Preserve raw provider metadata separately and convert units explicitly (milliseconds vs seconds, bytes vs GiB, percentages vs fractions). Avoid combining different metric semantics. Reject NaN, negative values where invalid, future/stale timestamps and malformed trace IDs. Mark missing metrics as **unknown**, not healthy. ([10][doc-10])
+
+Sources [2][doc-2], [3][doc-3], [12][doc-12]
 
 ## 3. SLOs, error budgets and burn rate
 
-Define request-based availability SLI as good requests / eligible requests. For target `T` over `N` eligible requests, allowable bad events = `N × (1−T)`; consumed budget = `N−good`; budget burn ratio = consumed/allowable. A burn ratio greater than one means the measured window exceeded its full allowed error budget, **not** a rate-of-consumption alarm across time windows. Production alerting should use multi-window burn-rate thresholds, minimum request volume, appropriate traffic weighting and SLO measurement windows.
+Define request-based availability SLI as good requests / eligible requests. For target `T` over `N` eligible requests, allowable bad events = `N × (1−T)`; consumed budget = `N−good`; budget burn ratio = consumed/allowable. A burn ratio greater than one means the measured window exceeded its full allowed error budget, **not** a rate-of-consumption alarm across time windows. Production alerting should use multi-window burn-rate thresholds, minimum request volume, appropriate traffic weighting and SLO measurement windows. ([14][doc-14])
 
 Example: 9,980 good of 10,000 at 99.9% target yields 20 bad requests against 10 allowed; budget burn ratio 2.0.
 
+Sources [13][doc-13], [1][doc-1]
+
 ## 4. Alert deduplication and incident correlation
 
-Use stable service identity and bounded time buckets to group related alerts. Deduplicate repeated provider/scope/metric/severity signals. Preserve original timestamps, trace IDs, provider scopes and source IDs for audit. A common incident group is a **hypothesis**, not an RCA. Do not automatically merge unrelated tenants or production and staging: production collectors must include environment/tenant in grouping keys.
+Use stable service identity and bounded time buckets to group related alerts. Deduplicate repeated provider/scope/metric/severity signals. Preserve original timestamps, trace IDs, provider scopes and source IDs for audit. A common incident group is a **hypothesis**, not an RCA. Do not automatically merge unrelated tenants or production and staging: production collectors must include environment/tenant in grouping keys. ([16][doc-16], [10][doc-10])
 
 Use topology, deploy events, logs and traces to investigate root cause. Keep incidents open while missing telemetry or partial collector results prevent reliable conclusions.
 
 The fixture assumes a single environment and embeds units in its metric names. Use an environment-qualified service key in a shared system. Fixed 300-second buckets put seconds 299 and 300 in different groups. Deduplication preserves the distinct trace IDs inside a group. Two observations sharing a trace ID still need investigation.
 
+Sources [15][doc-15]
+
 ## 5. Retries, pagination and backpressure
 
-Bound pagination, item counts, timeouts and concurrent calls. Retry transient 429 and 5xx with capped exponential backoff and jitter; honor Retry-After. Never retry 401/403 blindly. Account for CloudWatch API quotas, Azure Monitor throttling and Google Cloud Monitoring quota/retention limits. Persist checkpointed cursors only after complete pages and ensure deduplication across retries.
+Bound pagination, item counts, timeouts and concurrent calls. Retry transient 429 and 5xx with capped exponential backoff and jitter; honor Retry-After. Never retry 401/403 blindly. Account for CloudWatch API quotas, Azure Monitor throttling and Google Cloud Monitoring quota/retention limits. Persist checkpointed cursors only after complete pages and ensure deduplication across retries. ([17][doc-17], [18][doc-18], [8][doc-8])
 
 ## 6. Approval-gated remediation and idempotency
 
-Separate **observe → propose → authorize → execute → verify → rollback**. A deterministic SHA-256 plan fingerprint binds incident, action and scope, but does not authenticate approval. Require a distinct approver, expiring authorization, change ticket, maintenance window, backup/rollback evidence, blast-radius checks and post-change SLO validation.
+Separate **observe → propose → authorize → execute → verify → rollback**. A deterministic SHA-256 plan fingerprint binds incident, action and scope, but does not authenticate approval. Require a distinct approver, expiring authorization, change ticket, maintenance window, backup/rollback evidence, blast-radius checks and post-change SLO validation. ([16][doc-16])
 
 The lab deliberately supports only the advisory action `investigate`, even with simulated approval; **no restart, scale, delete or failover code exists**.
+
+Sources [19][doc-19], [20][doc-20]
 
 ## 7. Production incident simulations
 
@@ -118,23 +130,98 @@ The lab deliberately supports only the advisory action `investigate`, even with 
 | Unauthorized remediation | Hold and audit |
 | Failed rollback | Escalate, protect data and freeze further changes |
 
+Sources [21][doc-21], [16][doc-16], [22][doc-22] · Product documentation [23][doc-23], [24][doc-24]
+
 ## 8. SRE/DBRE runbooks
 
 **Collector failure:** verify cloud identity/scope, IAM/RBAC, rate limits, clock skew and telemetry freshness; mark coverage incomplete.
 
 **SLO alert:** validate numerator/denominator, eligible traffic, window and deployment timeline; check burn and customer impact.
 
-**Multi-cloud incident:** compare trace IDs, service topology, dependency health and per-provider evidence; document uncertain causality.
+**Multi-cloud incident:** compare trace IDs, service topology, dependency health and per-provider evidence; document uncertain causality. ([16][doc-16])
 
 **Database incident:** check connections, replication, storage latency/IOPS, backups, query plans and change history before intervention.
 
 **Approval/rollback:** verify incident ID, signed approval, expiry, resource scope, rollback rehearsal and post-change health. No automatic destructive actions.
+
+Sources [14][doc-14], [15][doc-15]
 
 ## 9. Hands-on lab
 
 The [Chapter 098 lab](labs/098-multi-cloud-observability-incident-sre-dbre-lab.md) includes a Python 3.11+ offline simulator, **38 local unit tests**, synthetic three-cloud telemetry, SLO/error-budget calculation, deduplication, incident correlation, advisory plan fingerprint and no-write approval gate. The project also includes a 100-point assessment.
 
 **Validation:** The offline Python code passed 38 local unit tests and syntax compilation on Linux. Real CloudWatch/Azure Monitor/GCP Monitoring/OpenTelemetry ingestion and GitHub CI are not executed.
+
+Sources [25][doc-25], [4][doc-4]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [decimal — Decimal fixed-point and floating-point arithmetic][doc-1]
+2. OpenTelemetry — [Cloud][doc-2]
+3. OpenTelemetry — [Kubernetes][doc-3]
+4. OpenTelemetry — [Signals][doc-4]
+5. AWS — [GetMetricData - Amazon CloudWatch][doc-5]
+6. Microsoft Learn — [azure.monitor.querymetrics.MetricsClient class][doc-6]
+7. Microsoft Learn — [Azure Monitor Query client library for Python][doc-7]
+8. Google Cloud — [Method: projects.timeSeries.list | Cloud Monitoring | Google Cloud Documentation][doc-8]
+9. Google Cloud — [Class MetricServiceClient (2.32.0) | Python client libraries | Google Cloud Documentation][doc-9]
+10. W3C — [Trace Context][doc-10]
+11. OpenTelemetry — [Traces][doc-11]
+12. OpenTelemetry — [Tracing API][doc-12]
+13. Google SRE — [Google SRE - Continuous Improvement To Get Reliability][doc-13]
+14. Google SRE — [Google SRE - Prometheus Alerting: Turn SLOs into Alerts][doc-14]
+15. Prometheus — [Alertmanager][doc-15]
+16. Google SRE — [Google SRE - Incident Management: Key to Restore Operations][doc-16]
+17. AWS Boto3 — [Retries][doc-17]
+18. Microsoft Learn — [Understand how Azure Resource Manager throttles requests - Azure Resource Manager][doc-18]
+19. Python 3.12 — [hashlib — Secure hashes and message digests][doc-19]
+20. Google SRE — [Google SRE - Google Automation For Reliability][doc-20]
+21. Google SRE — [Google SRE: SRE Responsibilities and Management Frameworks][doc-21]
+22. Google SRE — [Google SRE - Root Cause Analysis for Probing Incident][doc-22]
+23. Elastic — [Get cluster statistics][doc-23]
+24. PostgreSQL current — [The Cumulative Statistics System][doc-24]
+25. Python 3.12 — [unittest — Unit testing framework][doc-25]
+
+### Additional reading for the chapter and lab
+
+26. Prometheus — [Metric and label naming][doc-26]
+27. Python 3.12 — [venv — Creation of virtual environments][doc-27]
+28. Microsoft Learn — [Azure Monitor Query Metrics client library for Python][doc-28]
+29. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-29]
+30. GitHub — [Secure use reference - GitHub Docs][doc-30]
+
+[doc-1]: https://docs.python.org/3.12/library/decimal.html
+[doc-2]: https://opentelemetry.io/docs/specs/semconv/resource/cloud/
+[doc-3]: https://opentelemetry.io/docs/specs/semconv/resource/k8s/
+[doc-4]: https://opentelemetry.io/docs/concepts/signals/
+[doc-5]: https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_GetMetricData.html
+[doc-6]: https://learn.microsoft.com/en-us/python/api/azure-monitor-querymetrics/azure.monitor.querymetrics.metricsclient?view=azure-python
+[doc-7]: https://learn.microsoft.com/en-us/python/api/overview/azure/monitor-query-readme?view=azure-python
+[doc-8]: https://cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.timeSeries/list
+[doc-9]: https://docs.cloud.google.com/python/docs/reference/monitoring/latest/google.cloud.monitoring_v3.services.metric_service.MetricServiceClient
+[doc-10]: https://www.w3.org/TR/trace-context/
+[doc-11]: https://opentelemetry.io/docs/concepts/signals/traces/
+[doc-12]: https://opentelemetry.io/docs/specs/otel/trace/api/
+[doc-13]: https://sre.google/workbook/implementing-slos/
+[doc-14]: https://sre.google/workbook/alerting-on-slos/
+[doc-15]: https://prometheus.io/docs/alerting/latest/alertmanager/
+[doc-16]: https://sre.google/sre-book/managing-incidents/
+[doc-17]: https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html
+[doc-18]: https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/request-limits-and-throttling
+[doc-19]: https://docs.python.org/3.12/library/hashlib.html
+[doc-20]: https://sre.google/sre-book/automation-at-google/
+[doc-21]: https://sre.google/sre-book/monitoring-distributed-systems/
+[doc-22]: https://sre.google/workbook/incident-response/
+[doc-23]: https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats
+[doc-24]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-25]: https://docs.python.org/3.12/library/unittest.html
+[doc-26]: https://prometheus.io/docs/practices/naming/
+[doc-27]: https://docs.python.org/3.12/library/venv.html
+[doc-28]: https://learn.microsoft.com/en-us/python/api/overview/azure/monitor-querymetrics-readme?view=azure-python
+[doc-29]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+[doc-30]: https://docs.github.com/en/actions/reference/security/secure-use
 
 ---
 

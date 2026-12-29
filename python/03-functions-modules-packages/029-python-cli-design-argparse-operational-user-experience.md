@@ -11,11 +11,11 @@ print(parser.parse_args(["--copies", "3"]).copies)
 
 Expected output is `3`.
 
-Supplying an argument list makes the parser testable. Try a nonnumeric value.
+Supplying an argument list makes the parser testable. Try a nonnumeric value. ([1][doc-1])
 
 ## Parse a command without changing the terminal
 
-A command-line interface (CLI) turns text typed after the program name into values. Save as `readclub/arguments.py`. The pages argument is required. The days option is optional.
+A command-line interface (CLI) turns text typed after the program name into values. Save as `readclub/arguments.py`. The pages argument is required. The days option is optional. ([1][doc-1])
 
 ```python
 import argparse
@@ -59,7 +59,7 @@ Passing a list lets you test several commands in one script. With no list, parse
 Design an operational CLI with `argparse`, subcommands, validated options, stable machine-readable JSON, human-readable output, clear exit codes, dry-run and confirmation safeguards, predictable stderr/stdout contracts, offline unit tests, and release/runbook guidance.
 
 ## 1. CLI is an operational API
-A command-line interface is an API for humans, cron jobs, GitLab pipelines and incident automation. Changing exit codes or JSON field names can break downstream alerting. Design contracts before implementation.
+A command-line interface is an API for humans, cron jobs, GitLab pipelines and incident automation. Changing exit codes or JSON field names can break downstream alerting. Design contracts before implementation. ([1][doc-1])
 
 ```text
 operator/CI → argparse → strict validation → policy decision → read-only adapter
@@ -70,6 +70,8 @@ operator/CI → argparse → strict validation → policy decision → read-only
 ```
 
 Never let `--help` import cloud clients or contact a production cluster.
+
+Product documentation [2][doc-2]
 
 ## 2. argparse fundamentals
 ```python
@@ -83,13 +85,13 @@ args = parser.parse_args(["check", "--latency-ms", "300"])
 
 Prefer named flags for high-risk inputs. Add descriptions, examples and meaningful validation errors. `argparse` normally exits 0 for `--help` and 2 for usage errors.
 
-By default `argparse` accepts unambiguous long-option prefixes. The planner disables this so `--da 5` fails even when `--days` is the only match. Each subparser has its own setting. The labs disable abbreviations on the main parser and every subparser to keep the accepted spellings stable.
+By default `argparse` accepts unambiguous long-option prefixes. The planner disables this so `--da 5` fails even when `--days` is the only match. Each subparser has its own setting. The labs disable abbreviations on the main parser and every subparser to keep the accepted spellings stable. ([1][doc-1])
 
 ## 3. Subcommands and discoverability
-Subcommands separate actions with different contracts: `check`, `batch`, `config` and `version`. Keep names consistent and support `--help` at the root and subcommand levels. A CLI should not silently infer an environment or target.
+Subcommands separate actions with different contracts: `check`, `batch`, `config` and `version`. Keep names consistent and support `--help` at the root and subcommand levels. A CLI should not silently infer an environment or target. ([1][doc-1])
 
 ## 4. stdout, stderr and JSON
-Send successful structured results to stdout, errors to stderr, and avoid progress messages in JSON output. Use `json.dumps(..., sort_keys=True, allow_nan=False)` and a documented schema version. Never serialize secrets, environment dumps or raw credentials. Deterministic key and record ordering supports testing and reproducible incident artifacts.
+Send successful structured results to stdout, errors to stderr, and avoid progress messages in JSON output. Use `json.dumps(..., sort_keys=True, allow_nan=False)` and a documented schema version. Never serialize secrets, environment dumps or raw credentials. Deterministic key and record ordering supports testing and reproducible incident artifacts. ([3][doc-3], [4][doc-4])
 
 ## 5. Exit codes
 | Code | Meaning | Automation response |
@@ -102,13 +104,15 @@ Send successful structured results to stdout, errors to stderr, and avoid progre
 
 Document exit codes rather than relying on an exception's string. Keep exit semantics stable across versions. `argparse` uses 2 for usage errors; the lab maps file failures to 5.
 
+Sources [1][doc-1], [3][doc-3]
+
 ## 6. Dry-run and safety
 `--dry-run` must show the intended operation without performing a mutation. It is not a guarantee unless **every side-effecting adapter** honors it. Prefer a pure planner and a separate executor. This lab contains no executor: `plan` is always non-mutating and explicitly rejects requests to execute.
 
-For production changes, require independent authorization, least-privilege identity, explicit environment/cluster selection, idempotency and rollback. Do not rely solely on a confirmation prompt in CI.
+For production changes, require independent authorization, least-privilege identity, explicit environment/cluster selection, idempotency and rollback. Do not rely solely on a confirmation prompt in CI. ([1][doc-1])
 
 ## 7. Input validation
-Reject negative latency, booleans passed through APIs, NaN/infinity, invalid thresholds, malformed JSON, duplicate service IDs and unknown keys. Validate **before** filtering or planning. Avoid accepting arbitrary code, shell snippets or paths with unclear semantics.
+Reject negative latency, booleans passed through APIs, NaN/infinity, invalid thresholds, malformed JSON, duplicate service IDs and unknown keys. Validate **before** filtering or planning. Avoid accepting arbitrary code, shell snippets or paths with unclear semantics. ([1][doc-1], [4][doc-4])
 
 ## 8. CLI UX guidelines
 - Show units in flags: `--latency-ms`, `--timeout-seconds`.
@@ -119,11 +123,15 @@ Reject negative latency, booleans passed through APIs, NaN/infinity, invalid thr
 - Make dry-run plans visible and deterministic.
 - Ensure terminal output is safe to paste into tickets.
 
+Sources [1][doc-1]
+
 ## 9. Production SRE/DBRE examples
 - `srectl check --service api --latency-ms 350`: offline classification.
 - `srectl batch --input metrics.json`: synthetic multi-service report.
 - `srectl plan --environment staging --target elasticsearch`: non-mutating maintenance preview.
 - Similar patterns extend to PostgreSQL diagnostics, Kafka consumer checks, Kubernetes inventory and Snowflake metadata audit.
+
+Sources [1][doc-1] · Product documentation [5][doc-5], [6][doc-6], [7][doc-7], [8][doc-8], [9][doc-9]
 
 ## 10. Troubleshooting
 | Symptom | Root cause | Response |
@@ -136,6 +144,8 @@ Reject negative latency, booleans passed through APIs, NaN/infinity, invalid thr
 | Wrong subcommand | Parser design ambiguity | Required subparsers and help |
 | Secrets in logs | Raw exception/config printing | Sanitize and allowlist fields |
 
+Sources [1][doc-1], [10][doc-10]
+
 ## 11. Runbook
 1. Verify command version and `--help`.
 2. Confirm input units and target environment.
@@ -145,8 +155,47 @@ Reject negative latency, booleans passed through APIs, NaN/infinity, invalid thr
 6. Preserve sanitized results for audit.
 7. On unexpected behavior, stop automation, pin the known-good CLI artifact, and investigate schema/exit-code changes.
 
+Sources [3][doc-3], [1][doc-1]
+
 ## 12. Lab and acceptance
 [Chapter 029 — Operational SRE CLI Lab](labs/029-operational-sre-cli-argparse-lab.md) provides a complete single-file CLI, fixture, 30 unit tests, failure injection and operational guidance. It is entirely offline and read-only.
+
+Sources [11][doc-11]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-1]
+2. GitLab — [CI/CD pipelines][doc-2]
+3. Python 3.12 — [sys — System-specific parameters and functions][doc-3]
+4. Python 3.12 — [json — JSON encoder and decoder][doc-4]
+5. Elastic — [Stack monitoring][doc-5]
+6. PostgreSQL current — [The Cumulative Statistics System][doc-6]
+7. Apache Kafka 4.1 — [Design][doc-7]
+8. Snowflake — [Overview of warehouses][doc-8]
+9. Kubernetes — [The Kubernetes API][doc-9]
+10. Python 3.12 — [Built-in Exceptions][doc-10]
+11. Python 3.12 — [unittest — Unit testing framework][doc-11]
+
+### Additional reading for the chapter and lab
+
+12. Python 3.12 — [venv — Creation of virtual environments][doc-12]
+13. pip — [pip install - pip documentation v26.3.1][doc-13]
+
+[doc-1]: https://docs.python.org/3.12/library/argparse.html
+[doc-2]: https://docs.gitlab.com/ci/pipelines/
+[doc-3]: https://docs.python.org/3.12/library/sys.html
+[doc-4]: https://docs.python.org/3.12/library/json.html
+[doc-5]: https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring
+[doc-6]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-7]: https://kafka.apache.org/41/design/design/
+[doc-8]: https://docs.snowflake.com/en/user-guide/warehouses-overview
+[doc-9]: https://kubernetes.io/docs/concepts/overview/kubernetes-api/
+[doc-10]: https://docs.python.org/3.12/library/exceptions.html
+[doc-11]: https://docs.python.org/3.12/library/unittest.html
+[doc-12]: https://docs.python.org/3.12/library/venv.html
+[doc-13]: https://pip.pypa.io/en/stable/cli/pip_install/
 
 ---
 

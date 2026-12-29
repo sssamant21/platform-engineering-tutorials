@@ -15,6 +15,8 @@ Expected output is `[3, 2, 1] [3, 2, 1]`.
 
 Each call creates a new generator. Compare reusing a single iterator.
 
+Sources [1][doc-1], [2][doc-2], [3][doc-3]
+
 ## Visit available titles one at a time
 
 An iterable supplies an iterator. An iterator remembers where it stopped. A generator function uses yield to produce an item and pause. This catalog creates a fresh generator for each traversal.
@@ -53,6 +55,8 @@ Filtering is lazy. The catalog itself stores all the titles in a tuple. For a la
 
 [Python reference](https://docs.python.org/3.12/library/stdtypes.html#iterator-types) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/039-context-managers-resource-management-exception-safe-operations.md)
 
+Sources [1][doc-1], [4][doc-4]
+
 ## Optional engineering extension
 
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
@@ -63,7 +67,7 @@ Implement the iterator protocol (`__iter__`, `__next__`), generator functions an
 
 ## 1. Why streaming matters to SRE and DBRE
 
-Log exports, PostgreSQL replication samples, Elasticsearch query metrics and Kafka consumer lag can produce millions of records. Loading an entire file with `readlines()` or `json.load()` creates unnecessary memory pressure. Lazy pipelines process records incrementally and permit early termination, provided downstream stages do not materialize the stream.
+Log exports, PostgreSQL replication samples, Elasticsearch query metrics and Kafka consumer lag can produce millions of records. Loading an entire file with `readlines()` or `json.load()` creates unnecessary memory pressure. Lazy pipelines process records incrementally and permit early termination, provided downstream stages do not materialize the stream. ([5][doc-5])
 
 ```python
 def valid_lines(lines):
@@ -101,16 +105,18 @@ class Counter:
 
 This iterator is **single-use**. A reusable iterable can create a fresh iterator each time. Document whether a consumer may iterate twice.
 
+Sources [6][doc-6], [7][doc-7], [4][doc-4]
+
 ## 3. Generator functions
 
-A regular `def` containing `yield` in its own body creates a generator object when called; its body runs when advanced. Local variables persist between yields. Generator expressions are concise for simple transforms:
+A regular `def` containing `yield` in its own body creates a generator object when called; its body runs when advanced. Local variables persist between yields. Generator expressions are concise for simple transforms: ([1][doc-1])
 
 ```python
 squared = (x * x for x in range(1000))
 first = next(squared)
 ```
 
-`yield from other_iterable` delegates iteration to another iterable and propagates values. Errors in a generator function body appear when it advances. In a generator expression, Python evaluates the leftmost iterable expression and obtains its iterator immediately. For example, `(x for x in None)` raises `TypeError` immediately. End a generator with `return`. An escaping `StopIteration` becomes `RuntimeError`.
+`yield from other_iterable` delegates iteration to another iterable and propagates values. Errors in a generator function body appear when it advances. In a generator expression, Python evaluates the leftmost iterable expression and obtains its iterator immediately. For example, `(x for x in None)` raises `TypeError` immediately. End a generator with `return`. An escaping `StopIteration` becomes `RuntimeError`. ([8][doc-8])
 
 ## 4. Lazy composition
 
@@ -129,7 +135,7 @@ pipeline = services(warnings(source))
 assert list(pipeline) == ["api"]
 ```
 
-Avoid `list(pipeline)` on unbounded sources. For a bounded summary, retain counters and a capped preview. A lazy pipeline is only as memory efficient as its most eager stage.
+Avoid `list(pipeline)` on unbounded sources. For a bounded summary, retain counters and a capped preview. A lazy pipeline is only as memory efficient as its most eager stage. ([1][doc-1], [9][doc-9])
 
 ## 5. Backpressure, early termination and cleanup
 
@@ -137,9 +143,13 @@ Synchronous pull-based iteration naturally advances upstream only when downstrea
 
 File handles should be owned by a `with` block. Closing a suspended generator raises `GeneratorExit` at its yield point so active `finally` blocks can run. Closing a generator before its first iteration never enters its body. A loop that breaks early does not automatically call `close()`, but do not rely on garbage collection timing. If a consumer exits early, close generators that own resources or keep resources scoped to the outer context.
 
+Sources [1][doc-1], [10][doc-10]
+
 ## 6. Validation and security boundaries
 
 The telemetry contract in this lab requires the reader to reject malformed JSON, oversized lines, unknown fields, invalid units, negative metrics, NaN/infinity and booleans. Treat incoming records as untrusted. Do not evaluate expressions from input or dynamically import arbitrary handlers. Include line numbers in sanitized errors without echoing secrets.
+
+Sources [11][doc-11], [5][doc-5]
 
 ## 7. Architecture
 
@@ -161,6 +171,8 @@ synthetic .jsonl fixture
 
 The executable lab uses only the standard library and never contacts live services.
 
+Sources [9][doc-9], [12][doc-12]
+
 ## 8. Production SRE/DBRE applications
 
 | Domain | Stream | Operational concern |
@@ -172,6 +184,8 @@ The executable lab uses only the standard library and never contacts live servic
 | Snowflake | Query-history exports | Pagination and credit budgets |
 
 Synthetic thresholds in the lab are examples, not universal SLOs. Production integrations need reviewed alert policies, read-only identities, bounded timeouts and retention limits.
+
+Sources [5][doc-5] · Product documentation [13][doc-13], [14][doc-14], [15][doc-15], [16][doc-16], [17][doc-17]
 
 ## 9. Common mistakes
 
@@ -187,6 +201,8 @@ Synthetic thresholds in the lab are examples, not universal SLOs. Production int
 | One enormous JSONL line | No size cap | Enforce per-line byte/character limit |
 | False healthy state | Exception swallowed | Fail closed and alert |
 
+Sources [18][doc-18], [8][doc-8]
+
 ## 10. Production runbooks
 
 **Malformed telemetry:** stop report publication, record line number and safe error category, preserve sanitized fixture, correct upstream schema, replay through tests.
@@ -197,9 +213,72 @@ Synthetic thresholds in the lab are examples, not universal SLOs. Production int
 
 **Release:** run unit tests and performance checks, verify no live connections in CI, stage on synthetic data and preserve rollback.
 
+Sources [5][doc-5], [11][doc-11]
+
 ## 11. Hands-on lab
 
 [Chapter 038 — Streaming SRE/DBRE Telemetry Pipeline Lab](labs/038-streaming-sre-dbre-telemetry-pipeline-lab.md) includes executable source, synthetic JSONL fixture, **32 unit tests**, failure injection and runbooks.
+
+Sources [19][doc-19]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Expressions][doc-1]
+2. Python 3.12 — [Classes][doc-2]
+3. Python 3.12 — [Data model][doc-3]
+4. Python 3.12 — [Built-in Types][doc-4]
+5. Python 3.12 — [io — Core tools for working with streams][doc-5]
+6. Python 3.12 — [Built-in Functions][doc-6]
+7. Python 3.12 — [collections.abc — Abstract Base Classes for Containers][doc-7]
+8. Python PEPs — [PEP 479 – Change StopIteration handling inside generators][doc-8]
+9. Python 3.12 — [itertools — Functions creating iterators for efficient looping][doc-9]
+10. Python 3.12 — [contextlib — Utilities for with-statement contexts][doc-10]
+11. Python 3.12 — [json — JSON encoder and decoder][doc-11]
+12. Python 3.12 — [collections — Container datatypes][doc-12]
+13. Elastic — [Slow log settings][doc-13]
+14. PostgreSQL current — [The Cumulative Statistics System][doc-14]
+15. Apache Kafka 4.1 — [Monitoring][doc-15]
+16. Snowflake — [QUERY\_HISTORY view][doc-16]
+17. Kubernetes — [Pod Lifecycle][doc-17]
+18. Python 3.12 — [Built-in Exceptions][doc-18]
+19. Python 3.12 — [unittest — Unit testing framework][doc-19]
+
+### Additional reading for the chapter and lab
+
+20. JSON Lines — [JSON Lines][doc-20]
+21. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-21]
+22. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-22]
+23. Python 3.12 — [venv — Creation of virtual environments][doc-23]
+24. Python 3.12 — [py\_compile — Compile Python source files][doc-24]
+25. Python 3.12 — [Built-in Types · iterator-types][doc-25]
+
+[doc-1]: https://docs.python.org/3.12/reference/expressions.html
+[doc-2]: https://docs.python.org/3.12/tutorial/classes.html
+[doc-3]: https://docs.python.org/3.12/reference/datamodel.html
+[doc-4]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-5]: https://docs.python.org/3.12/library/io.html
+[doc-6]: https://docs.python.org/3.12/library/functions.html
+[doc-7]: https://docs.python.org/3.12/library/collections.abc.html
+[doc-8]: https://peps.python.org/pep-0479/
+[doc-9]: https://docs.python.org/3.12/library/itertools.html
+[doc-10]: https://docs.python.org/3.12/library/contextlib.html
+[doc-11]: https://docs.python.org/3.12/library/json.html
+[doc-12]: https://docs.python.org/3.12/library/collections.html
+[doc-13]: https://www.elastic.co/docs/reference/elasticsearch/index-settings/slow-log
+[doc-14]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-15]: https://kafka.apache.org/41/operations/monitoring/
+[doc-16]: https://docs.snowflake.com/en/sql-reference/account-usage/query_history
+[doc-17]: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
+[doc-18]: https://docs.python.org/3.12/library/exceptions.html
+[doc-19]: https://docs.python.org/3.12/library/unittest.html
+[doc-20]: https://jsonlines.org/
+[doc-21]: https://docs.python.org/3.12/library/argparse.html
+[doc-22]: https://docs.python.org/3.12/library/pathlib.html
+[doc-23]: https://docs.python.org/3.12/library/venv.html
+[doc-24]: https://docs.python.org/3.12/library/py_compile.html
+[doc-25]: https://docs.python.org/3.12/library/stdtypes.html#iterator-types
 
 ---
 

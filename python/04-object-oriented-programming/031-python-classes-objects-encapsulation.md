@@ -14,7 +14,7 @@ print(a.points, b.points)
 
 Expected output is `1 0`.
 
-Each instance owns its score. Add a method that awards points.
+Each instance owns its score. Add a method that awards points. ([1][doc-1])
 
 ## Give each book its own state
 
@@ -52,6 +52,8 @@ Try calling atlas.borrow() again. Why does that fail even though you borrowed th
 
 [Python reference](https://docs.python.org/3.12/tutorial/classes.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/032-instance-class-static-methods-object-lifecycle.md)
 
+Sources [1][doc-1], [2][doc-2]
+
 ## Optional engineering extension
 
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
@@ -61,7 +63,7 @@ Explain classes, instances, attributes, methods, constructors, identity and enca
 
 ## 1. Why object-oriented design matters to SRE/DBRE
 
-A health probe combines a target, thresholds, measurements and a reporting policy. Plain functions are excellent for stateless transformations, but classes can keep related state and invariants together. Poorly designed classes introduce shared mutable state, hidden network calls and surprising behavior during incidents.
+A health probe combines a target, thresholds, measurements and a reporting policy. Plain functions are excellent for stateless transformations, but classes can keep related state and invariants together. Poorly designed classes introduce shared mutable state, hidden network calls and surprising behavior during incidents. ([1][doc-1])
 
 An object is an instance of a class. Its **identity** distinguishes it from other instances, **state** represents its data, and **behavior** is exposed through methods. Python uses reference semantics: assigning an object to another variable does not copy it.
 
@@ -74,6 +76,8 @@ first = Target("postgres")
 alias = first
 assert alias is first
 ```
+
+Product documentation [3][doc-3]
 
 ## 2. Constructor and instance attributes
 
@@ -103,7 +107,9 @@ class Monitor:
         self.observations = []
 ```
 
-In the earlier book example, `Book("Atlas")` creates another book even if its title matches. For the ordinary classes here, `__new__` creates the instance and `__init__` must return `None`. Put a fresh list in `__init__` when each instance needs its own history.
+In the earlier book example, `Book("Atlas")` creates another book even if its title matches. For the ordinary classes here, `__new__` creates the instance and `__init__` must return `None`. Put a fresh list in `__init__` when each instance needs its own history. ([1][doc-1])
+
+Sources [4][doc-4]
 
 ## 3. Encapsulation and properties
 
@@ -125,6 +131,8 @@ class Threshold:
 ```
 
 A property with no setter blocks ordinary assignment but does not make an object fully immutable. `dataclass(frozen=True)` helps model immutable snapshots, yet nested mutable members still require care.
+
+Sources [1][doc-1], [2][doc-2], [5][doc-5]
 
 ## 4. Architecture for operational monitoring
 
@@ -149,13 +157,15 @@ Deterministic JSON report (no credentials)
 
 **Separation of concerns:** snapshots validate data, policy decides severity, monitor owns per-service history, fleet coordinates monitors, CLI performs input/output. The lab does not create any cloud client.
 
+Sources [6][doc-6], [7][doc-7]
+
 ## 5. Composition vs inheritance
 
-Prefer composition when a fleet **has** monitors, or a monitor **has** a policy. Use inheritance when a true substitutable “is-a” relationship exists and the abstraction is stable. Avoid giant base classes that mix transport, retry, configuration, metrics and business logic. Later chapters will cover inheritance, protocols and polymorphism.
+Prefer composition when a fleet **has** monitors, or a monitor **has** a policy. Use inheritance when a true substitutable “is-a” relationship exists and the abstraction is stable. Avoid giant base classes that mix transport, retry, configuration, metrics and business logic. Later chapters will cover inheritance, protocols and polymorphism. ([1][doc-1])
 
 ## 6. State lifecycle and invariants
 
-A monitor must reject nonfinite latency, negative counts, duplicate/invalid services, and invalid thresholds. Its history is bounded to prevent unbounded memory growth. Return tuples or copies of internal collections rather than exposing mutable lists. Never store live secrets in report objects or `repr` output.
+A monitor must reject nonfinite latency, negative counts, duplicate/invalid services, and invalid thresholds. Its history is bounded to prevent unbounded memory growth. Return tuples or copies of internal collections rather than exposing mutable lists. Never store live secrets in report objects or `repr` output. ([8][doc-8], [9][doc-9])
 
 ## 7. Production considerations
 
@@ -166,6 +176,8 @@ A monitor must reject nonfinite latency, negative counts, duplicate/invalid serv
 - **Testing:** use synthetic data and deterministic policies; isolate I/O at boundaries.
 - **Security:** encapsulation is API discipline, not authentication or authorization.
 
+Sources [10][doc-10], [4][doc-4]
+
 ## 8. SRE/DBRE applications
 
 | Domain | Model | Operational invariant |
@@ -175,6 +187,8 @@ A monitor must reject nonfinite latency, negative counts, duplicate/invalid serv
 | Kafka | ConsumerGroupHealth / Fleet | Unique group identity |
 | Kubernetes | WorkloadState / Monitor | Cluster context explicit |
 | Snowflake | QueryLatencySnapshot / Report | No query text or credentials in output |
+
+Sources [6][doc-6] · Product documentation [11][doc-11], [12][doc-12], [13][doc-13], [14][doc-14]
 
 ## 9. Troubleshooting
 
@@ -191,6 +205,8 @@ A monitor must reject nonfinite latency, negative counts, duplicate/invalid serv
 | Data races | Shared object updated concurrently | Add explicit synchronization |
 | Sensitive data in logs | Dumping `__dict__` | Use allowlisted summary |
 
+Sources [15][doc-15], [1][doc-1]
+
 ## 10. Runbooks
 
 **Preflight:** verify Python version, input schema, policy thresholds, retention limit, read-only mode and expected service names.
@@ -203,11 +219,70 @@ A monitor must reject nonfinite latency, negative counts, duplicate/invalid serv
 
 **Change control:** require review for threshold changes, test boundary cases, document rollback to previous policy.
 
+Sources [16][doc-16]
+
 ## 11. Hands-on and assessment
 
 [Chapter 031 — Object-Oriented SRE/DBRE Monitoring Lab](labs/031-object-oriented-sre-dbre-monitoring-lab.md) provides complete code, a synthetic fixture, 30 automated tests, failure injection and an operational checklist.
 
 **Acceptance:** all tests run locally, independent monitor state, immutable snapshots, bounded history, validated thresholds, deterministic output, and no network or destructive actions. Repeat the tests in your environment.
+
+Sources [17][doc-17]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Classes][doc-1]
+2. Python 3.12 — [Built-in Functions][doc-2]
+3. PostgreSQL current — [The Cumulative Statistics System][doc-3]
+4. Python 3.12 — [Data model][doc-4]
+5. Python 3.12 — [Descriptor Guide][doc-5]
+6. Python 3.12 — [dataclasses — Data Classes][doc-6]
+7. Python 3.12 — [collections — Container datatypes][doc-7]
+8. Python 3.12 — [Built-in Types][doc-8]
+9. Python 3.12 — [copy — Shallow and deep copy operations][doc-9]
+10. Python 3.12 — [logging — Logging facility for Python][doc-10]
+11. Elastic — [Tune Elasticsearch for search speed][doc-11]
+12. Apache Kafka 4.1 — [Design][doc-12]
+13. Snowflake — [QUERY\_HISTORY view][doc-13]
+14. Kubernetes — [The Kubernetes API][doc-14]
+15. Python 3.12 — [Built-in Exceptions][doc-15]
+16. Python 3.12 — [Errors and Exceptions][doc-16]
+17. Python 3.12 — [unittest — Unit testing framework][doc-17]
+
+### Additional reading for the chapter and lab
+
+18. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-18]
+19. Python 3.12 — [json — JSON encoder and decoder][doc-19]
+20. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-20]
+21. Python 3.12 — [io — Core tools for working with streams][doc-21]
+22. Python 3.12 — [venv — Creation of virtual environments][doc-22]
+23. Python 3.12 — [py\_compile — Compile Python source files][doc-23]
+
+[doc-1]: https://docs.python.org/3.12/tutorial/classes.html
+[doc-2]: https://docs.python.org/3.12/library/functions.html
+[doc-3]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-4]: https://docs.python.org/3.12/reference/datamodel.html
+[doc-5]: https://docs.python.org/3.12/howto/descriptor.html
+[doc-6]: https://docs.python.org/3.12/library/dataclasses.html
+[doc-7]: https://docs.python.org/3.12/library/collections.html
+[doc-8]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-9]: https://docs.python.org/3.12/library/copy.html
+[doc-10]: https://docs.python.org/3.12/library/logging.html
+[doc-11]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-12]: https://kafka.apache.org/41/design/design/
+[doc-13]: https://docs.snowflake.com/en/sql-reference/account-usage/query_history
+[doc-14]: https://kubernetes.io/docs/concepts/overview/kubernetes-api/
+[doc-15]: https://docs.python.org/3.12/library/exceptions.html
+[doc-16]: https://docs.python.org/3.12/tutorial/errors.html
+[doc-17]: https://docs.python.org/3.12/library/unittest.html
+[doc-18]: https://docs.python.org/3.12/library/argparse.html
+[doc-19]: https://docs.python.org/3.12/library/json.html
+[doc-20]: https://docs.python.org/3.12/library/pathlib.html
+[doc-21]: https://docs.python.org/3.12/library/io.html
+[doc-22]: https://docs.python.org/3.12/library/venv.html
+[doc-23]: https://docs.python.org/3.12/library/py_compile.html
 
 ---
 

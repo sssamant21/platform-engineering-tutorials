@@ -12,7 +12,7 @@ else:
 
 Expected output is `standard`.
 
-At the boundary, 12 is excluded from the first branch. Which operator would include it?
+At the boundary, 12 is excluded from the first branch. Which operator would include it? ([1][doc-1], [2][doc-2])
 
 ## Decide what to display
 
@@ -44,9 +44,13 @@ Replace the first `or` with `and` and try 54. Explain why the invalid count now 
 
 [Course directory](../README.md) · [Python reference](https://docs.python.org/3.12/tutorial/controlflow.html) · [Next chapter](006-loops-iteration-control-flow.md)
 
+Sources [3][doc-3], [1][doc-1]
+
 ## Optional extension
 
 **Part 01 — Python Fundamentals | Python 3.10+ | 60–90 minutes**
+
+Sources [4][doc-4], [5][doc-5]
 
 ## Learning objectives
 Use `if`, `elif`, and `else` correctly; understand Boolean expressions, short-circuiting, nested decisions, guard clauses, conditional expressions and `match`; design a classification rule with tested thresholds and missing-data handling.
@@ -67,6 +71,8 @@ else:
 
 Indent with four spaces, avoid mixing tabs and spaces, and test boundary values. **Branch order matters**: check the most severe threshold first.
 
+Sources [3][doc-3]
+
 ## 2. Comparisons and Boolean logic
 ```python
 latency_ms = 1200
@@ -86,6 +92,8 @@ if total > 0 and 10 / total > 1:
 ```
 
 Truthiness is not the same as parsing: `bool("False")` is `True`. An absent metric must not be silently interpreted as zero.
+
+Sources [1][doc-1]
 
 ## 3. Nested conditions versus guard clauses
 Nested logic can become difficult to maintain:
@@ -115,12 +123,14 @@ def status_guarded(value: float | None) -> str:
     return "healthy"
 ```
 
+Sources [3][doc-3]
+
 ## 4. Conditional expressions
 ```python
 replicas = 2
 message = "insufficient" if replicas < 3 else "sufficient"
 ```
-Use for simple expressions, not multi-step incident decision trees.
+Use for simple expressions, not multi-step incident decision trees. ([1][doc-1])
 
 ## 5. Structural pattern matching (Python 3.10+)
 ```python
@@ -135,7 +145,7 @@ def action_for(severity: str) -> str:
         case _:
             return "manual-review"
 ```
-`match` dispatches based on patterns; it does not replace threshold comparison. Avoid routing production actions directly from untrusted labels without authorization.
+`match` dispatches based on patterns; it does not replace threshold comparison. Avoid routing production actions directly from untrusted labels without authorization. ([3][doc-3])
 
 ## 6. Alert policy: precedence and unknown states
 Apply this illustrative policy in order. First check every required value. A missing or invalid value makes the result unknown even if another metric is critical.
@@ -161,6 +171,8 @@ def classify(cpu: float | None, memory: float | None, errors: float | None) -> s
 
 For production alerting, use monitoring-system alert rules, evaluation windows, rate-of-change, deduplication, inhibition, ownership, and runbooks. A single sample is not enough to establish an incident.
 
+Sources [6][doc-6], [3][doc-3]
+
 ## 7. Troubleshooting
 | Problem | Cause | Resolution |
 |---|---|---|
@@ -172,8 +184,12 @@ For production alerting, use monitoring-system alert rules, evaluation windows, 
 | Complex nested branches | Excessive indentation | Extract functions and use guards |
 | `SyntaxError` on `match` | Python < 3.10 | Use supported Python version |
 
+Sources [7][doc-7], [6][doc-6]
+
 ## 8. Hands-on lab
 [Chapter 005 — Alert Classification Engine](labs/005-alert-classification-engine-lab.md) builds a read-only CLI with JSON output, deterministic severity rules, explicit unknown states, tests and failure injection.
+
+Sources [8][doc-8], [9][doc-9]
 
 ## 9. Exercises
 1. Explain why critical rules run before warning rules.
@@ -188,6 +204,39 @@ For production alerting, use monitoring-system alert rules, evaluation windows, 
 - Boundary and invalid-input tests pass.
 - CLI emits machine-readable JSON.
 - No external system is modified.
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Expressions][doc-1]
+2. Python 3.12 — [More Control Flow Tools][doc-2]
+3. Python 3.12 — [Compound statements][doc-3]
+4. Python 3.12 — [Using the Python Interpreter][doc-4]
+5. Python Developer’s Guide — [Status of Python versions][doc-5]
+6. Python 3.12 — [Built-in Types][doc-6]
+7. Python 3.12 — [Built-in Exceptions][doc-7]
+8. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-8]
+9. Python 3.12 — [json — JSON encoder and decoder][doc-9]
+
+### Additional reading for the chapter and lab
+
+10. Python 3.12 — [unittest — Unit testing framework][doc-10]
+11. Python 3.12 — [py\_compile — Compile Python source files][doc-11]
+12. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-12]
+
+[doc-1]: https://docs.python.org/3.12/reference/expressions.html
+[doc-2]: https://docs.python.org/3.12/tutorial/controlflow.html
+[doc-3]: https://docs.python.org/3.12/reference/compound_stmts.html
+[doc-4]: https://docs.python.org/3.12/tutorial/interpreter.html
+[doc-5]: https://devguide.python.org/versions/
+[doc-6]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-7]: https://docs.python.org/3.12/library/exceptions.html
+[doc-8]: https://docs.python.org/3.12/library/argparse.html
+[doc-9]: https://docs.python.org/3.12/library/json.html
+[doc-10]: https://docs.python.org/3.12/library/unittest.html
+[doc-11]: https://docs.python.org/3.12/library/py_compile.html
+[doc-12]: https://docs.python.org/3.12/library/pathlib.html
 
 ---
 

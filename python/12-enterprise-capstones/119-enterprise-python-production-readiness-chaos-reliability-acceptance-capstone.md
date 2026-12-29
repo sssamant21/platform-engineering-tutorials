@@ -30,7 +30,7 @@ Storage unavailable
 reserved
 ```
 
-The assignment runs only after the function returns. Replace the mock with `Mock()` to see the success path. In a database, group the related writes in a transaction so a failure can roll them back together.
+The assignment runs only after the function returns. Replace the mock with `Mock()` to see the success path. In a database, group the related writes in a transaction so a failure can roll them back together. ([1][doc-1], [2][doc-2])
 
 [Python reference · unittest.mock](https://docs.python.org/3.12/library/unittest.mock.html) · [Community library](community-library/README.md)
 
@@ -73,41 +73,51 @@ Establish evidence-based production readiness reviews (PRRs) for Python API serv
 
 **Design rule:** A numerical readiness score is never a substitute for mandatory safety controls. Critical failure in deployment, security, reliability or disaster recovery blocks approval regardless of total points. Evidence must be attributable to a named owner and linked to a real artifact. The offline simulator evaluates sample metadata, not actual infrastructure.
 
+Sources [3][doc-3]
+
 ## 2. Architecture validation and service boundaries
 
-Document context/container/deployment diagrams, API contracts, data ownership, tenancy boundaries, authentication, message schemas, idempotency, retries, dead-letter handling, rate limits, timeout budgets, backpressure and dependency graphs. For PostgreSQL, MongoDB, Elasticsearch/OpenSearch, Redis, Kafka, Snowflake and Kubernetes, specify the system of record, read consistency, write ownership, disaster recovery tier, credential boundary and responsible team. Review synchronous fanout, cyclic dependencies, shared failure modes and blast radius. Use ADRs for tradeoffs.
+Document context/container/deployment diagrams, API contracts, data ownership, tenancy boundaries, authentication, message schemas, idempotency, retries, dead-letter handling, rate limits, timeout budgets, backpressure and dependency graphs. For PostgreSQL, MongoDB, Elasticsearch/OpenSearch, Redis, Kafka, Snowflake and Kubernetes, specify the system of record, read consistency, write ownership, disaster recovery tier, credential boundary and responsible team. Review synchronous fanout, cyclic dependencies, shared failure modes and blast radius. Use ADRs for tradeoffs. ([3][doc-3], [4][doc-4])
 
 ## 3. Production readiness review (PRR)
 
-Gather: architecture diagram and ADRs; threat model and access review; signed artifacts/SBOM/dependency scan; CI test evidence; runbooks; on-call rotation; SLO document and alert routes; capacity/load/soak evidence; backup restore drill and RPO/RTO; incident exercises; deployment and rollback rehearsal; cost and data retention controls. Define owners, dates, evidence links, risk acceptance and exception expiration. PRR is a repeatable process for major architectural changes, not a one-time checklist.
+Gather: architecture diagram and ADRs; threat model and access review; signed artifacts/SBOM/dependency scan; CI test evidence; runbooks; on-call rotation; SLO document and alert routes; capacity/load/soak evidence; backup restore drill and RPO/RTO; incident exercises; deployment and rollback rehearsal; cost and data retention controls. Define owners, dates, evidence links, risk acceptance and exception expiration. PRR is a repeatable process for major architectural changes, not a one-time checklist. ([3][doc-3], [5][doc-5])
 
 ## 4. Deployment gates and progressive delivery
 
-Require deterministic builds, protected branches, code review, pinned dependencies, vulnerability triage, immutable images, least-privilege CI, staging integration tests, database migration rollback compatibility, change window, canary analysis and rollback automation. Define progressive traffic stages (for example 1%, 5%, 25%, 100%) only after measuring stable cohorts and sufficient sample size; percentages are illustrative, not universal defaults. Stop on 5xx, p99, saturation, DB pool exhaustion, Kafka lag, stale CDC or security anomalies. Production promotion requires a human or approved governance process, not merely a passing script.
+Require deterministic builds, protected branches, code review, pinned dependencies, vulnerability triage, immutable images, least-privilege CI, staging integration tests, database migration rollback compatibility, change window, canary analysis and rollback automation. Define progressive traffic stages (for example 1%, 5%, 25%, 100%) only after measuring stable cohorts and sufficient sample size; percentages are illustrative, not universal defaults. Stop on 5xx, p99, saturation, DB pool exhaustion, Kafka lag, stale CDC or security anomalies. Production promotion requires a human or approved governance process, not merely a passing script. ([6][doc-6], [7][doc-7])
 
 ## 5. Observability and SLO acceptance
 
-Instrument OpenTelemetry traces with propagation across API -> Kafka -> CDC -> database, structured logs with secret/PII redaction, Prometheus RED metrics for request rate/errors/duration, USE metrics for CPU/memory/IOPS/queue saturation, and business freshness/availability SLIs. Define SLO windows, measurement source, low-traffic/no-data policy, error-budget ownership and burn-rate alert routing. Calculate remaining budget as allowed bad events minus observed bad events; burn rate compares current bad-event ratio to the permitted fraction. Use multiwindow confirmation and distinguish alert quality from service quality. No traffic is **unknown**, not automatic success.
+Instrument OpenTelemetry traces with propagation across API -> Kafka -> CDC -> database, structured logs with secret/PII redaction, Prometheus RED metrics for request rate/errors/duration, USE metrics for CPU/memory/IOPS/queue saturation, and business freshness/availability SLIs. Define SLO windows, measurement source, low-traffic/no-data policy, error-budget ownership and burn-rate alert routing. Calculate remaining budget as allowed bad events minus observed bad events; burn rate compares current bad-event ratio to the permitted fraction. Use multiwindow confirmation and distinguish alert quality from service quality. No traffic is **unknown**, not automatic success. ([8][doc-8], [10][doc-10])
+
+Sources [9][doc-9] · Product documentation [11][doc-11], [12][doc-12]
 
 ## 6. Security and compliance acceptance
 
-Review workload identity federation, IAM/RBAC, tenant authorization, network policies, TLS, KMS/secret rotation, artifact signatures, SBOMs, dependency scanning, audit retention, sensitive-data access, backup encryption and break-glass. Capture security review owner, critical findings and approved mitigations. Regulatory mappings (e.g., HIPAA, SOC 2, ISO 27001) require organizational evidence and expert review; a green checklist is not a certification.
+Review workload identity federation, IAM/RBAC, tenant authorization, network policies, TLS, KMS/secret rotation, artifact signatures, SBOMs, dependency scanning, audit retention, sensitive-data access, backup encryption and break-glass. Capture security review owner, critical findings and approved mitigations. Regulatory mappings (e.g., HIPAA, SOC 2, ISO 27001) require organizational evidence and expert review; a green checklist is not a certification. ([4][doc-4])
+
+Sources [5][doc-5], [13][doc-13]
 
 ## 7. Capacity and performance acceptance
 
 Profile Python CPU/heap and async blocking; baseline throughput, p95/p99, memory RSS, disk IOPS/throughput and queue age. Budget Kubernetes replicas and node headroom, PostgreSQL connections (pods × pool), MongoDB cache, Elasticsearch shard/merge pressure, Redis hot-key load, Kafka partitions/lag and Snowflake credits. Run staging ramp/spike/soak tests with synthetic data and explicit traffic limits. Gate on latency, errors, CPU, memory and DB connection utilization; preserve N+1 failure headroom and rollback capacity.
 
+Sources [14][doc-14], [15][doc-15] · Product documentation [16][doc-16], [17][doc-17], [18][doc-18]
+
 ## 8. Backup, disaster recovery and data correctness
 
-Define RPO/RTO for each service and end-to-end business workflow. Verify actual recoverability: PostgreSQL PITR/WAL, MongoDB snapshot/oplog, Elasticsearch snapshot/CCR where supported, Redis persistence or controlled cache rebuild, Kafka topic/schema/ACL/offset reconciliation, Snowflake replication/failover capabilities, Kubernetes manifests and identity/KMS prerequisites. Test isolated restores and writer fencing; avoid split-brain and double CDC ingestion. Confirm data counts/checksums and idempotent replay before reopening traffic.
+Define RPO/RTO for each service and end-to-end business workflow. Verify actual recoverability: PostgreSQL PITR/WAL, MongoDB snapshot/oplog, Elasticsearch snapshot/CCR where supported, Redis persistence or controlled cache rebuild, Kafka topic/schema/ACL/offset reconciliation, Snowflake replication/failover capabilities, Kubernetes manifests and identity/KMS prerequisites. Test isolated restores and writer fencing; avoid split-brain and double CDC ingestion. Confirm data counts/checksums and idempotent replay before reopening traffic. ([19][doc-19], [20][doc-20], [21][doc-21])
+
+Sources [22][doc-22] · Product documentation [23][doc-23], [24][doc-24], [25][doc-25], [26][doc-26]
 
 ## 9. Chaos engineering
 
-Begin with a falsifiable steady-state hypothesis, measurable SLI, fault scope, expected recovery, experiment owner and explicit abort trigger. Use approved staging experiments for pod kill, node loss, region outage, network partition, database latency, Kafka lag, Redis outage and telemetry gap. Limit blast radius, duration and concurrent faults; preserve evidence and stop when SLO/error-budget or safety limits are breached. Fault injection must be implemented with reviewed tooling in isolated environments; the included Python lab only **plans** faults, never injects them.
+Begin with a falsifiable steady-state hypothesis, measurable SLI, fault scope, expected recovery, experiment owner and explicit abort trigger. Use approved staging experiments for pod kill, node loss, region outage, network partition, database latency, Kafka lag, Redis outage and telemetry gap. Limit blast radius, duration and concurrent faults; preserve evidence and stop when SLO/error-budget or safety limits are breached. Fault injection must be implemented with reviewed tooling in isolated environments; the included Python lab only **plans** faults, never injects them. ([27][doc-27])
 
 ## 10. Incident response and reliability game days
 
-Assign incident commander, operations lead, communications and scribe. Define SEV1/SEV2/SEV3 based on impact and urgency, with escalation, status cadence, UTC timeline, hypothesis/evidence separation, mitigations, customer communication and postmortem action tracking. Run game days covering database connection exhaustion, Elasticsearch IOPS saturation, MongoDB elections, Redis stampede, Kafka lag, Snowflake pipeline freshness, Kubernetes OOM, credential compromise and multi-region failover. Validate on-call paging and service ownership; a runbook without a practiced responder is incomplete.
+Assign incident commander, operations lead, communications and scribe. Define SEV1/SEV2/SEV3 based on impact and urgency, with escalation, status cadence, UTC timeline, hypothesis/evidence separation, mitigations, customer communication and postmortem action tracking. Run game days covering database connection exhaustion, Elasticsearch IOPS saturation, MongoDB elections, Redis stampede, Kafka lag, Snowflake pipeline freshness, Kubernetes OOM, credential compromise and multi-region failover. Validate on-call paging and service ownership; a runbook without a practiced responder is incomplete. ([28][doc-28], [29][doc-29])
 
 ## 11. Reliability acceptance scoring
 
@@ -125,6 +135,8 @@ Assign incident commander, operations lead, communications and scribe. Define SE
 
 Acceptance: **90+ points**, all mandatory critical domains passing, named owners and evidence for every domain, approval recorded, and rollback tested. A missing domain, stale or future evidence, critical failure, untested rollback or absent approval means HOLD. The offline exercise uses a 30-day evidence window. Real acceptance additionally requires security/DBRE/SRE sign-off and live staging evidence.
 
+Sources [3][doc-3], [30][doc-30]
+
 ## 12. Production troubleshooting runbooks
 
 **API regression:** inspect RED, trace critical path, p99, recent changes, DB pool and retries; throttle/rollback safely.
@@ -133,11 +145,11 @@ Acceptance: **90+ points**, all mandatory critical domains passing, named owners
 
 **MongoDB:** inspect elections, replication lag, WiredTiger cache, query plans and write concern; reconcile uncertain writes.
 
-**Elasticsearch:** inspect shard fanout, fetch latency, disk IOPS/queue, merges and threadpool rejections; reduce query pressure.
+**Elasticsearch:** inspect shard fanout, fetch latency, disk IOPS/queue, merges and threadpool rejections; reduce query pressure. ()
 
 **Redis:** inspect hot keys, evictions and origin amplification; apply request coalescing and TTL jitter.
 
-**Kafka/CDC:** inspect partition skew, offsets, lag, DLQ, source WAL/oplog and idempotency; replay under bounded rate.
+**Kafka/CDC:** inspect partition skew, offsets, lag, DLQ, source WAL/oplog and idempotency; replay under bounded rate. ()
 
 **Snowflake:** inspect warehouse credits, query/task history, COPY/MERGE errors and data freshness.
 
@@ -145,13 +157,98 @@ Acceptance: **90+ points**, all mandatory critical domains passing, named owners
 
 **DR invocation:** declare commander, verify backup and RPO/RTO, fence old writers, restore isolated dependencies, reconcile and approve cutover.
 
-**Security incident:** isolate, revoke, rotate, preserve evidence, verify tenant boundaries and notify owners.
+**Security incident:** isolate, revoke, rotate, preserve evidence, verify tenant boundaries and notify owners. ([28][doc-28])
+
+Sources [6][doc-6] · Product documentation [31][doc-31], [32][doc-32]
 
 ## 13. Hands-on capstone
 
 The [full lab](labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.md) and [offline project](labs/119/README.md) provide a typed evidence model, 100-point scoring, critical-domain gates, SLO/burn calculations, load-test guardrails, synthetic chaos plans, incident triage and automated regression tests. Exercise 40 production-style scenarios and document acceptance evidence.
 
 **Validation boundary:** No real CI/CD gates, IAM validation, OTel/Prometheus integrations, cloud API calls, fault injection, live load testing or production writes. Source and tests published; staging validation, CI and production acceptance remain pending.
+
+Sources [33][doc-33], [3][doc-3]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [unittest.mock — mock object library][doc-1]
+2. Python 3.12 — [Built-in Types][doc-2]
+3. Google SRE — [Google SRE - Production Readiness Review: Engagement Insight][doc-3]
+4. OWASP — [Authorization - OWASP Cheat Sheet Series][doc-4]
+5. NIST — [SP 800-218, Secure Software Development Framework (SSDF) Version 1.1: Recommendations for Mitigating the Risk of Software Vulnerabilities][doc-5]
+6. Google SRE — [Google SRE - Canary Release: Deployment Safety and Efficiency][doc-6]
+7. Kubernetes — [Deployments][doc-7]
+8. Google SRE — [Google SRE - Prometheus Alerting: Turn SLOs into Alerts][doc-8]
+9. Google SRE — [Google SRE - Continuous Improvement To Get Reliability][doc-9]
+10. OpenTelemetry — [Instrumentation][doc-10]
+11. Prometheus — [Alerting rules][doc-11]
+12. OpenTelemetry — [Traces][doc-12]
+13. OWASP — [Secrets Management - OWASP Cheat Sheet Series][doc-13]
+14. Google SRE — [Google SRE: Load Balancing with Client Side Throttling][doc-14]
+15. Kubernetes — [Horizontal Pod Autoscaling][doc-15]
+16. Elastic — [Size your Elasticsearch shards][doc-16]
+17. Kubernetes — [Resource Management for Pods and Containers][doc-17]
+18. PostgreSQL current — [Connections and Authentication][doc-18]
+19. AWS — [REL13-BP01 Define recovery objectives for downtime and data loss - AWS Well-Architected Framework (2023-04-10)][doc-19]
+20. PostgreSQL current — [Continuous Archiving and Point-in-Time Recovery (PITR)][doc-20]
+21. MongoDB — [Backup Methods for a Self-Managed Deployment - Database Manual - MongoDB Docs][doc-21]
+22. Elastic — [Snapshot and restore in Elasticsearch][doc-22]
+23. OpenSearch — [Take and restore snapshots][doc-23]
+24. Redis — [Redis persistence][doc-24]
+25. Snowflake — [Introduction to replication and failover across multiple accounts][doc-25]
+26. Apache Kafka 4.1 — [Geo-Replication (Cross-Cluster Data Mirroring)][doc-26]
+27. AWS — [Stop conditions for AWS FIS - AWS Fault Injection Service][doc-27]
+28. Google SRE — [Google SRE - Root Cause Analysis for Probing Incident][doc-28]
+29. Google SRE — [Google SRE - Blameless Postmortem for System Resilience][doc-29]
+30. Python 3.12 — [datetime — Basic date and time types][doc-30]
+31. Apache Kafka 4.1 — [Monitoring][doc-31]
+32. Elastic — [Thread pool settings][doc-32]
+33. Python 3.12 — [unittest — Unit testing framework][doc-33]
+
+### Additional reading for the chapter and lab
+
+34. Principles of Chaos Engineering — [PRINCIPLES OF CHAOS ENGINEERING - Principles of chaos engineering][doc-34]
+35. GitHub — [Building and testing Python - GitHub Docs][doc-35]
+36. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-36]
+
+[doc-1]: https://docs.python.org/3.12/library/unittest.mock.html
+[doc-2]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-3]: https://sre.google/sre-book/evolving-sre-engagement-model/
+[doc-4]: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
+[doc-5]: https://csrc.nist.gov/pubs/sp/800/218/final
+[doc-6]: https://sre.google/workbook/canarying-releases/
+[doc-7]: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+[doc-8]: https://sre.google/workbook/alerting-on-slos/
+[doc-9]: https://sre.google/workbook/implementing-slos/
+[doc-10]: https://opentelemetry.io/docs/languages/python/instrumentation/
+[doc-11]: https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/
+[doc-12]: https://opentelemetry.io/docs/concepts/signals/traces/
+[doc-13]: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+[doc-14]: https://sre.google/sre-book/handling-overload/
+[doc-15]: https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/
+[doc-16]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/size-shards
+[doc-17]: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+[doc-18]: https://www.postgresql.org/docs/current/runtime-config-connection.html
+[doc-19]: https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_planning_for_recovery_objective_defined_recovery.html
+[doc-20]: https://www.postgresql.org/docs/current/continuous-archiving.html
+[doc-21]: https://www.mongodb.com/docs/manual/core/backups/
+[doc-22]: https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore
+[doc-23]: https://docs.opensearch.org/latest/tuning-your-cluster/availability-and-recovery/snapshots/snapshot-restore/
+[doc-24]: https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/
+[doc-25]: https://docs.snowflake.com/en/user-guide/account-replication-intro
+[doc-26]: https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/
+[doc-27]: https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html
+[doc-28]: https://sre.google/workbook/incident-response/
+[doc-29]: https://sre.google/sre-book/postmortem-culture/
+[doc-30]: https://docs.python.org/3.12/library/datetime.html
+[doc-31]: https://kafka.apache.org/41/operations/monitoring/
+[doc-32]: https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings
+[doc-33]: https://docs.python.org/3.12/library/unittest.html
+[doc-34]: https://principlesofchaos.org/
+[doc-35]: https://docs.github.com/en/actions/tutorials/build-and-test-code/python
+[doc-36]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
 
 ---
 

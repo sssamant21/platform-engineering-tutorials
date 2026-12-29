@@ -34,6 +34,8 @@ For this list, True contributes one and False contributes zero. The mean is 19 d
 
 [Course directory](../README.md) · [Extended lab](labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md) · [Next example](090-python-devops-sre-automation-production-capstone.md)
 
+Sources [1][doc-1], [2][doc-2], [3][doc-3]
+
 ## Optional engineering extension
 
 **Part 09 — DevOps, SRE and Automation | Chapter 089/120 | Python 3.11+**
@@ -56,7 +58,7 @@ requests / probes / telemetry -> validated SLI events
     -> manual remediation / controlled rollout
 ```
 
-An SLO is a user-centric objective, not a promise of zero failures. Define service boundary, eligible requests, exclusions, target, measurement window and ownership. Do not silently exclude failed requests from the denominator.
+An SLO is a user-centric objective, not a promise of zero failures. Define service boundary, eligible requests, exclusions, target, measurement window and ownership. Do not silently exclude failed requests from the denominator. ([4][doc-4], [5][doc-5])
 
 ## 2. Service-level indicators
 
@@ -66,19 +68,25 @@ An SLO is a user-centric objective, not a promise of zero failures. Define servi
 
 **Freshness SLI** for pipelines = expected datasets/partitions delivered before deadline / eligible expected deliveries. For DBRE workloads, combine availability with data correctness, lag, recovery point and restore confidence.
 
+Sources [4][doc-4]
+
 ## 3. Error budgets
 
 For SLO target `T` and `N` eligible requests, permitted bad events = `N × (1 - T)`. Actual bad events = `N - good`. Remaining budget = permitted - actual. The fractional remaining budget = `(permitted - actual)/permitted`. A negative number indicates budget overspend. For `T=0.999` and `N=100000`, budget is about 100 bad requests. If 150 are bad, budget is exhausted by 50. In a low-traffic service, fractional budgets can be smaller than one event; establish minimum sample thresholds and time-based monitoring policies before paging.
 
 **Burn rate** = observed bad-event fraction / allowed bad-event fraction. Burn rate 1 consumes the budget at the planned rate; burn rate 14.4 means roughly 14.4 times the allowed rate. The lab implements two-window burn evaluation with a minimum-event gate. It is an educational model, not a complete Prometheus multiwindow, multi-burn alert design.
 
+Sources [6][doc-6], [4][doc-4], [7][doc-7]
+
 ## 4. Alerting and operational gates
 
-A fast-burn alert should require a high burn rate in both a short and a longer corroborating window to avoid noise. A slow-burn alert uses lower burn thresholds across longer windows. Production systems commonly combine 1h/5m, 6h/30m, and 3d/6h windows; tune for SLO period, traffic and response capacity. Use Alertmanager grouping, routing and inhibition, not one alert per request.
+A fast-burn alert should require a high burn rate in both a short and a longer corroborating window to avoid noise. A slow-burn alert uses lower burn thresholds across longer windows. Production systems commonly combine 1h/5m, 6h/30m, and 3d/6h windows; tune for SLO period, traffic and response capacity. Use Alertmanager grouping, routing and inhibition, not one alert per request. ([9][doc-9])
 
 A release gate should evaluate: recent burn, remaining budget, monitoring health, rollback plan, deployment ownership, current incident severity and dependency status. Fail closed on missing evidence, but allow explicit, auditable emergency override by authorized personnel. A Python CLI flag is **not** an authentication mechanism.
 
 For a 30-day period with steady traffic, one hour at 14.4× uses about 14.4 ÷ 720 = 2% of the period budget. With uneven traffic, use actual event counts. The last five minutes are inside the hour, so never add the two windows. The lab uses [start, end) and the CLI sets a teaching threshold of 2×. One failure in 100 at 99% gives 1× and zero remaining budget. Chapter 089 checks fast burn, while Chapter 090 also blocks at zero budget.
+
+Sources [8][doc-8], [7][doc-7]
 
 ## 5. Readiness dimensions
 
@@ -89,7 +97,9 @@ For a 30-day period with steady traffic, one hour at 14.4× uses about 14.4 ÷ 7
 - **Security:** least-privilege identities, secrets, TLS and change permissions.
 - **Operations:** ownership, runbooks, escalation, incident response, maintenance windows and SLO review.
 
-Readiness is not the same as Kubernetes readiness probes. A green Pod can coexist with severe database lag or an exhausted error budget.
+Readiness is not the same as Kubernetes readiness probes. A green Pod can coexist with severe database lag or an exhausted error budget. ([5][doc-5])
+
+Sources [4][doc-4] · Product documentation [10][doc-10]
 
 ## 6. Production SRE/DBRE scenarios
 
@@ -102,11 +112,15 @@ Readiness is not the same as Kubernetes readiness probes. A green Pod can coexis
 | Snowflake | pipeline freshness, task success, warehouse queueing, credits |
 | Kubernetes | workload availability, API error rate, Pod readiness, node pressure |
 
-Do not use host CPU as a direct substitute for user-visible service reliability. Correlate infrastructure saturation with SLI degradation.
+Do not use host CPU as a direct substitute for user-visible service reliability. Correlate infrastructure saturation with SLI degradation. ([4][doc-4])
+
+Sources [11][doc-11] · Product documentation [12][doc-12], [13][doc-13], [14][doc-14], [15][doc-15], [16][doc-16], [17][doc-17]
 
 ## 7. Common failure modes
 
 1. Wrong denominator; 2. success-only instrumentation; 3. stale metrics; 4. missing telemetry treated as zero failures; 5. no-traffic window; 6. low-volume false alarms; 7. window boundary errors; 8. late-arriving events; 9. duplicated events; 10. counter resets; 11. 4xx classification mismatch; 12. latency threshold drift; 13. timezone confusion; 14. negative budget; 15. fast burn; 16. slow burn; 17. simultaneous alerts; 18. alert routing failure; 19. error-budget policy bypass; 20. rollback unavailable; 21. backup restore not tested; 22. database quorum risk; 23. storage IOPS saturation; 24. cross-region dependency failure; 25. maintenance exclusion misuse; 26. false green readiness; 27. capacity forecasting error; 28. unauthorized release override; 29. collector outage; 30. deployment-induced SLO regression.
+
+Sources [4][doc-4], [7][doc-7]
 
 ## 8. Troubleshooting matrix
 
@@ -120,9 +134,11 @@ Do not use host CPU as a direct substitute for user-visible service reliability.
 | High disk with good SLI | storage trend, IOPS, capacity | Plan capacity; avoid unnecessary paging |
 | Burn alert storm | thresholds, dedup, routing | Tune sustained windows and grouping |
 
+Sources [18][doc-18], [7][doc-7]
+
 ## 9. Operational runbooks
 
-**SLO breach:** validate telemetry and eligibility, quantify impact, identify recent changes, assign incident commander, mitigate, record timeline and postmortem.
+**SLO breach:** validate telemetry and eligibility, quantify impact, identify recent changes, assign incident commander, mitigate, record timeline and postmortem. ([19][doc-19])
 
 **Release gate blocked:** collect fresh evidence, confirm budget, investigate active incidents, verify rollback and escalate; never bypass via unreviewed script changes.
 
@@ -130,11 +146,70 @@ Do not use host CPU as a direct substitute for user-visible service reliability.
 
 **Database saturation:** check lag, quorum, storage latency, queue depth and backups; avoid blind restart or destructive cleanup.
 
-**Error-budget policy:** slow or freeze nonessential releases while budget is exhausted; document exceptions with independent approval.
+**Error-budget policy:** slow or freeze nonessential releases while budget is exhausted; document exceptions with independent approval. ([5][doc-5])
 
 ## 10. Executable lab and assessment
 
 The [Chapter 089 lab](labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md) contains actual standalone Python code and offline tests for SLI windows, budgets, burn rates, readiness gates and incident scenarios. The 100-point assessment requires tests and an operator-reviewed runbook. No live cloud or database mutation is part of this chapter.
+
+Sources [20][doc-20], [4][doc-4], [7][doc-7]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [statistics — Mathematical statistics functions][doc-1]
+2. Python 3.12 — [Built-in Types][doc-2]
+3. Python 3.12 — [string — Common string operations][doc-3]
+4. Google SRE — [Google SRE - Continuous Improvement To Get Reliability][doc-4]
+5. Google SRE — [Google SRE - Error Budget Policy for Service Reliability][doc-5]
+6. Python 3.12 — [decimal — Decimal fixed-point and floating-point arithmetic][doc-6]
+7. Google SRE — [Google SRE - Prometheus Alerting: Turn SLOs into Alerts][doc-7]
+8. Prometheus — [Alerting rules][doc-8]
+9. Prometheus — [Alertmanager][doc-9]
+10. Kubernetes — [Liveness, Readiness, and Startup Probes][doc-10]
+11. Google SRE — [Google SRE: SRE Responsibilities and Management Frameworks][doc-11]
+12. Elastic — [Thread pool settings][doc-12]
+13. OpenSearch — [Cluster Health API][doc-13]
+14. PostgreSQL current — [PostgreSQL: Documentation: 19: F.34. pg\_stat\_statements — track statistics of SQL planning and execution][doc-14]
+15. Apache Kafka 4.1 — [Design][doc-15]
+16. MongoDB — [replSetGetStatus (database command) - Database Manual - MongoDB Docs][doc-16]
+17. Snowflake — [WAREHOUSE\_LOAD\_HISTORY][doc-17]
+18. Prometheus — [Query functions][doc-18]
+19. Google SRE — [Google SRE - Incident Management: Key to Restore Operations][doc-19]
+20. Python 3.12 — [unittest — Unit testing framework][doc-20]
+
+### Additional reading for the chapter and lab
+
+21. Google SRE — [Google SRE - Defining slo: service level objective meaning][doc-21]
+22. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-22]
+23. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-23]
+24. GitHub — [Secure use reference - GitHub Docs][doc-24]
+
+[doc-1]: https://docs.python.org/3.12/library/statistics.html
+[doc-2]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-3]: https://docs.python.org/3.12/library/string.html
+[doc-4]: https://sre.google/workbook/implementing-slos/
+[doc-5]: https://sre.google/workbook/error-budget-policy/
+[doc-6]: https://docs.python.org/3.12/library/decimal.html
+[doc-7]: https://sre.google/workbook/alerting-on-slos/
+[doc-8]: https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/
+[doc-9]: https://prometheus.io/docs/alerting/latest/alertmanager/
+[doc-10]: https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/
+[doc-11]: https://sre.google/sre-book/monitoring-distributed-systems/
+[doc-12]: https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings
+[doc-13]: https://docs.opensearch.org/latest/api-reference/cluster-api/cluster-health/
+[doc-14]: https://www.postgresql.org/docs/current/pgstatstatements.html
+[doc-15]: https://kafka.apache.org/41/design/design/
+[doc-16]: https://www.mongodb.com/docs/manual/reference/command/replSetGetStatus/
+[doc-17]: https://docs.snowflake.com/en/sql-reference/functions/warehouse_load_history
+[doc-18]: https://prometheus.io/docs/prometheus/latest/querying/functions/
+[doc-19]: https://sre.google/sre-book/managing-incidents/
+[doc-20]: https://docs.python.org/3.12/library/unittest.html
+[doc-21]: https://sre.google/sre-book/service-level-objectives/
+[doc-22]: https://docs.python.org/3.12/library/argparse.html
+[doc-23]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+[doc-24]: https://docs.github.com/en/actions/reference/security/secure-use
 
 ---
 

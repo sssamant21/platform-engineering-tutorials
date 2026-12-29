@@ -10,7 +10,7 @@ print(max((a + b for a, b in pairwise(counts)), default=None))
 
 Expected output is `13`.
 
-Pairs overlap. With fewer than two days, there is no complete pair and the result is None. pairwise avoids allocating a copy of the input slice.
+Pairs overlap. With fewer than two days, there is no complete pair and the result is None. pairwise avoids allocating a copy of the input slice. ([1][doc-1], [2][doc-2])
 
 ## Track the busiest reading period
 
@@ -43,6 +43,8 @@ Each entry must represent one day for a two-entry window to mean two days. Inclu
 
 [Python reference](https://docs.python.org/3.12/library/itertools.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.md)
 
+Sources [3][doc-3]
+
 ## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 100–140 minutes**
@@ -51,7 +53,7 @@ Each entry must represent one day for a two-entry window to mean two days. Inclu
 Apply two-pointer scanning, fixed and variable sliding windows, and frequency maps; reason about complexity and sorted-input assumptions; build deterministic SRE error-rate analysis; validate event ordering, timestamps and schemas; and test edge cases and production failure modes.
 
 ## 1. Why patterns matter
-Repeated scans of telemetry can turn an O(n) analysis into O(n²). Algorithmic patterns reuse state to reduce repeated work. Choose the pattern based on the actual input contract, not just a familiar code shape.
+Repeated scans of telemetry can turn an O(n) analysis into O(n²). Algorithmic patterns reuse state to reduce repeated work. Choose the pattern based on the actual input contract, not just a familiar code shape. ([3][doc-3], [4][doc-4])
 
 | Pattern | Typical problem | Time | Auxiliary space |
 |---|---|---|---|
@@ -78,7 +80,7 @@ def intersect_sorted(left: list[int], right: list[int]) -> list[int]:
 
 assert intersect_sorted([1, 3, 5], [2, 3, 5]) == [3, 5]
 ```
-This implementation preserves duplicate matches up to the minimum multiplicity of each value. **Both inputs must be sorted.** For unsorted data, sort both lists first if duplicate counts matter. A set intersection would reduce two matches for the same value to one. For example, `[1, 1, 2]` and `[1, 1, 1]` produce `[1, 1]` here.
+This implementation preserves duplicate matches up to the minimum multiplicity of each value. **Both inputs must be sorted.** For unsorted data, sort both lists first if duplicate counts matter. A set intersection would reduce two matches for the same value to one. For example, `[1, 1, 2]` and `[1, 1, 1]` produce `[1, 1]` here. ([5][doc-5], [3][doc-3])
 
 ## 3. Fixed-size sliding window
 ```python
@@ -99,7 +101,7 @@ def rolling_sums(values, k):
 
 assert list(rolling_sums([2, 4, 6, 8], 2)) == [6, 10, 14]
 ```
-A generator avoids materializing all output windows. The deque retains O(k) values. A window of k samples is **not** the same as a window of k seconds when event arrival is irregular.
+A generator avoids materializing all output windows. The deque retains O(k) values. A window of k samples is **not** the same as a window of k seconds when event arrival is irregular. ([3][doc-3], [6][doc-6])
 
 ## 4. Time-based sliding window
 For timestamp-sorted events, keep a deque of records in the trailing interval and evict old records from the left. This lab uses the explicit inclusive interval **[t − window_seconds, t]**. A record at exactly the left boundary is included; evict only when its timestamp is strictly less than the boundary.
@@ -125,7 +127,9 @@ def rolling_error_counts(events, window_seconds):
 ```
 This demonstration assumes already validated, nondecreasing timestamps and positive window size. Production code must also handle out-of-order delivery, duplicate events, lateness, and time-zone conventions.
 
-Use the decimal spelling of each parsed number to decide window membership. With times 0.1 and 0.4 and a duration of 0.3, both events belong in the final window. Binary floating-point subtraction alone can move the cutoff just above 0.1. `Fraction(str(value))` computes the boundary exactly for the displayed values. It cannot recover digits already lost during JSON or command-line conversion. For a high-volume feed, prefer integer timestamps and durations in the same documented unit.
+Use the decimal spelling of each parsed number to decide window membership. With times 0.1 and 0.4 and a duration of 0.3, both events belong in the final window. Binary floating-point subtraction alone can move the cutoff just above 0.1. `Fraction(str(value))` computes the boundary exactly for the displayed values. It cannot recover digits already lost during JSON or command-line conversion. For a high-volume feed, prefer integer timestamps and durations in the same documented unit. ([7][doc-7])
+
+Sources [3][doc-3], [8][doc-8]
 
 ## 5. Frequency maps
 ```python
@@ -134,18 +138,20 @@ codes = ["timeout", "timeout", "rate-limit", "timeout"]
 counts = Counter(codes)
 assert counts["timeout"] == 3
 ```
-Use `Counter` for category counts and dictionaries for richer aggregates. Guard against unbounded label cardinality: unique request IDs should not become metric labels.
+Use `Counter` for category counts and dictionaries for richer aggregates. Guard against unbounded label cardinality: unique request IDs should not become metric labels. ([3][doc-3])
 
 ## 6. Error-rate and SLO interpretation
 A rolling error rate is `errors / total_events` within a defined window. It is an event-weighted rate, not necessarily a request-weighted SLO unless every event corresponds to exactly one eligible request. This lab's alert threshold is an educational signal, not a production paging policy. Real burn-rate alerts need traffic floors, multiwindow checks, error-budget context and reliable telemetry.
 
+Sources [9][doc-9]
+
 ## 7. Complexity analysis
 These complexity bounds assume bounded key and numeric sizes. Exact rational arithmetic on increasingly large values is not constant-cost. The lab keeps the last window for each service. With k services and W retained events across their separate windows, memory is O(k + W). Sorting the final service names adds O(k log k).
 
-A naive time-window implementation may rescan all prior events for each event: O(n²). With sorted timestamps, every event is inserted once and evicted at most once: O(n) total time. Memory is O(w), where w is the maximum number of events simultaneously in the window; a time limit alone does not cap memory during a high-volume burst.
+A naive time-window implementation may rescan all prior events for each event: O(n²). With sorted timestamps, every event is inserted once and evicted at most once: O(n) total time. Memory is O(w), where w is the maximum number of events simultaneously in the window; a time limit alone does not cap memory during a high-volume burst. ([3][doc-3], [10][doc-10])
 
 ## 8. Validation and ordering
-Require strict record schemas, nonnegative finite timestamps, boolean `is_error`, nonempty service names, and nondecreasing timestamps. Reject unsorted input rather than silently sorting: sorting changes streaming semantics and consumes O(n) memory. For distributed systems, event time versus processing time must be defined separately.
+Require strict record schemas, nonnegative finite timestamps, boolean `is_error`, nonempty service names, and nondecreasing timestamps. Reject unsorted input rather than silently sorting: sorting changes streaming semantics and consumes O(n) memory. For distributed systems, event time versus processing time must be defined separately. ([11][doc-11], [7][doc-7])
 
 ## 9. Production SRE use cases
 - API gateway rolling error rate and service-level incident triage.
@@ -153,6 +159,8 @@ Require strict record schemas, nonnegative finite timestamps, boolean `is_error`
 - Kubernetes pod restart bursts from synthetic event exports.
 - Database connection-failure trends.
 - Elasticsearch timeout bursts and slow-query counts.
+
+Sources [9][doc-9] · Product documentation [12][doc-12], [13][doc-13], [14][doc-14]
 
 ## 10. Failure modes and troubleshooting
 | Symptom | Cause | Remediation |
@@ -166,8 +174,10 @@ Require strict record schemas, nonnegative finite timestamps, boolean `is_error`
 | Wrong cross-service rate | Mixed service events | Maintain separate windows per service |
 | Flaky test | Wall-clock timestamps | Use deterministic fixture timestamps |
 
+Sources [3][doc-3], [15][doc-15]
+
 ## 11. Hands-on lab
-Complete [Chapter 019 — Rolling SRE Error Rate Lab](labs/019-rolling-sre-error-rate-lab.md). Build a local read-only JSONL CLI using per-service deques, frequency maps, deterministic reporting, strict validation and automated tests.
+Complete [Chapter 019 — Rolling SRE Error Rate Lab](labs/019-rolling-sre-error-rate-lab.md). Build a local read-only JSONL CLI using per-service deques, frequency maps, deterministic reporting, strict validation and automated tests. ([16][doc-16])
 
 ## 12. Exercises
 1. Implement a fixed-count moving average with a deque.
@@ -175,6 +185,55 @@ Complete [Chapter 019 — Rolling SRE Error Rate Lab](labs/019-rolling-sre-error
 3. Add a count of errors by service and by error category.
 4. Compare two-pointer intersection with set intersection.
 5. Design a production policy for late-arriving telemetry.
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [itertools — Functions creating iterators for efficient looping][doc-1]
+2. Python 3.12 — [Built-in Functions][doc-2]
+3. Python 3.12 — [collections — Container datatypes][doc-3]
+4. python/cpython — [3.12 · Objects/dictobject.c][doc-4]
+5. Python 3.12 — [Built-in Types][doc-5]
+6. Python 3.12 — [Expressions][doc-6]
+7. Python 3.12 — [Floating-Point Arithmetic: Issues and Limitations][doc-7]
+8. Python 3.12 — [fractions — Rational numbers][doc-8]
+9. Google SRE — [Google SRE - Defining slo: service level objective meaning][doc-9]
+10. Python 3.12 — [Sorting Techniques][doc-10]
+11. Python 3.12 — [json — JSON encoder and decoder][doc-11]
+12. Elastic — [Tune Elasticsearch for search speed][doc-12]
+13. Apache Kafka 4.1 — [Design][doc-13]
+14. Kubernetes — [Pod Lifecycle][doc-14]
+15. Python 3.12 — [Built-in Exceptions][doc-15]
+16. Python 3.12 — [unittest — Unit testing framework][doc-16]
+
+### Additional reading for the chapter and lab
+
+17. JSON Lines — [JSON Lines][doc-17]
+18. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-18]
+19. Python 3.12 — [py\_compile — Compile Python source files][doc-19]
+20. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-20]
+
+[doc-1]: https://docs.python.org/3.12/library/itertools.html
+[doc-2]: https://docs.python.org/3.12/library/functions.html
+[doc-3]: https://docs.python.org/3.12/library/collections.html
+[doc-4]: https://github.com/python/cpython/blob/3.12/Objects/dictobject.c
+[doc-5]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-6]: https://docs.python.org/3.12/reference/expressions.html
+[doc-7]: https://docs.python.org/3.12/tutorial/floatingpoint.html
+[doc-8]: https://docs.python.org/3.12/library/fractions.html
+[doc-9]: https://sre.google/sre-book/service-level-objectives/
+[doc-10]: https://docs.python.org/3.12/howto/sorting.html
+[doc-11]: https://docs.python.org/3.12/library/json.html
+[doc-12]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-13]: https://kafka.apache.org/41/design/design/
+[doc-14]: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
+[doc-15]: https://docs.python.org/3.12/library/exceptions.html
+[doc-16]: https://docs.python.org/3.12/library/unittest.html
+[doc-17]: https://jsonlines.org/
+[doc-18]: https://docs.python.org/3.12/library/argparse.html
+[doc-19]: https://docs.python.org/3.12/library/py_compile.html
+[doc-20]: https://docs.python.org/3.12/library/pathlib.html
 
 ---
 

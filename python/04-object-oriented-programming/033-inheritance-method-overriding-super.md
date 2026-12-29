@@ -16,11 +16,11 @@ print(PartyCard().text())
 
 Expected output is `Welcome!`.
 
-super() delegates to the next implementation. Change the base message.
+super() delegates to the next implementation. Change the base message. ([1][doc-1], [2][doc-2])
 
 ## Extend a loan with inheritance
 
-A standard loan lasts fourteen days. A member with an extension gets seven more. The subclass overrides one method and reuses the date calculation.
+A standard loan lasts fourteen days. A member with an extension gets seven more. The subclass overrides one method and reuses the date calculation. ([3][doc-3])
 
 ```python
 from datetime import date, timedelta
@@ -52,6 +52,8 @@ Try changing fourteen to ten in StandardLoan. Both dates move. Would you want th
 
 [Python reference](https://docs.python.org/3.12/library/functions.html#super) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/034-polymorphism-duck-typing-protocol-based-design.md)
 
+Sources [1][doc-1]
+
 ## Optional engineering extension
 
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
@@ -62,7 +64,7 @@ Explain base and derived classes, inherited state and behavior, method overridin
 
 ## 1. Why inheritance matters in operational tooling
 
-An SRE fleet may share a validation/reporting contract while applying different health policies for PostgreSQL replication lag, Elasticsearch search latency and Kafka consumer lag. A base class can own shared invariants; subclasses can implement domain-specific classification. Inheritance is appropriate only when subclasses truly satisfy the base contract. Otherwise use composition and explicit strategy objects.
+An SRE fleet may share a validation/reporting contract while applying different health policies for PostgreSQL replication lag, Elasticsearch search latency and Kafka consumer lag. A base class can own shared invariants; subclasses can implement domain-specific classification. Inheritance is appropriate only when subclasses truly satisfy the base contract. Otherwise use composition and explicit strategy objects. ()
 
 ```text
                    BaseHealthCheck
@@ -73,6 +75,8 @@ An SRE fleet may share a validation/reporting contract while applying different 
 ```
 
 The lab uses **synthetic metrics only**; no database or cluster is contacted.
+
+Sources [2][doc-2] · Product documentation [4][doc-4], [5][doc-5], [6][doc-6]
 
 ## 2. Base and derived classes
 
@@ -94,15 +98,19 @@ The subclass inherits the base constructor unless it overrides it. `super()` del
 
 If a subclass defines its own `__init__`, Python does not automatically call the base initializer. In a cooperative hierarchy, each participating initializer passes the remaining arguments to `super()`. By the time the chain reaches `object.__init__`, there should be no extra arguments.
 
+Sources [2][doc-2], [1][doc-1]
+
 ## 3. Method overriding and contracts
 
 An override replaces inherited behavior for instances of the subclass. Preserve input and output contracts, exception behavior, safety guarantees and the base class's documented invariants. Do not make a subclass require unexpected credentials, perform mutations, or change JSON field types.
 
 **Liskov substitution principle:** code that expects a base check should be able to use a derived check without breaking assumptions. Keep all adapters read-only, deterministic, and bounded.
 
+Sources [2][doc-2], [7][doc-7]
+
 ## 4. Abstract base classes
 
-`abc.ABC` and `@abstractmethod` can enforce implementation of a required method:
+`abc.ABC` and `@abstractmethod` can enforce implementation of a required method: ([8][doc-8])
 
 ```python
 from abc import ABC, abstractmethod
@@ -117,7 +125,7 @@ Instantiating an abstract class before implementing required methods raises `Typ
 
 ## 5. `super()` and method resolution order
 
-Python uses C3 linearization to determine MRO. Inspect `SomeClass.__mro__` or `SomeClass.mro()`. Cooperative mixins should call `super()` when their chain is designed for it, and avoid directly invoking a named parent, which can skip or duplicate work in diamond inheritance.
+Python uses C3 linearization to determine MRO. Inspect `SomeClass.__mro__` or `SomeClass.mro()`. Cooperative mixins should call `super()` when their chain is designed for it, and avoid directly invoking a named parent, which can skip or duplicate work in diamond inheritance. ([9][doc-9])
 
 ```python
 class Root:
@@ -140,6 +148,8 @@ assert Tool().tags() == ["audit", "retry", "root"]
 
 MRO for `Tool`: `Tool → AuditMixin → RetryMixin → Root → object`. Be cautious with multiple inheritance and incompatible constructor signatures.
 
+Sources [1][doc-1]
+
 ## 6. Architecture and safety
 
 ```text
@@ -154,7 +164,7 @@ JSON fixture → strict input validation → BaseHealthCheck contract
                                  Fleet report + JSON
 ```
 
-Base class owns service identity, threshold validation, sanitized report schema and severity ordering. Derived classes supply domain names and units; overriding classification is permitted only within a documented contract. Do not allow subclasses to bypass validation.
+Base class owns service identity, threshold validation, sanitized report schema and severity ordering. Derived classes supply domain names and units; overriding classification is permitted only within a documented contract. Do not allow subclasses to bypass validation. ([8][doc-8])
 
 ## 7. Production SRE/DBRE scenarios
 
@@ -164,7 +174,7 @@ Base class owns service identity, threshold validation, sanitized report schema 
 | Elasticsearch | query latency milliseconds | warning 200 ms, critical 500 ms |
 | Kafka | consumer lag messages | warning 1,000, critical 10,000 |
 
-These thresholds are **illustrative**, not universal production SLOs. Actual values require workload-specific baselines and service-owner approval.
+These thresholds are **illustrative**, not universal production SLOs. Actual values require workload-specific baselines and service-owner approval. ([2][doc-2])
 
 ## 8. Troubleshooting
 
@@ -180,6 +190,8 @@ These thresholds are **illustrative**, not universal production SLOs. Actual val
 | Shared mutable class state | Mutable class attribute | Use per-instance state |
 | Wrong severity at boundary | Inclusive threshold mismatch | Test exact warning/critical limits |
 
+Sources [1][doc-1], [9][doc-9]
+
 ## 9. Runbooks
 
 **Preflight:** confirm adapter type, approved thresholds, source schema, read-only mode, Python version and test results.
@@ -190,9 +202,58 @@ These thresholds are **illustrative**, not universal production SLOs. Actual val
 
 **Incident response:** stop automated action on schema drift, preserve sanitized JSON and package version, roll back the adapter, and escalate to service owners. Never infer production health from a synthetic fixture.
 
+Sources [10][doc-10]
+
 ## 10. Hands-on lab and assessment
 
 [Chapter 033 — Inheritance and Health Adapter Lab](labs/033-inheritance-sre-dbre-health-adapters-lab.md) includes complete code, executable synthetic fixtures, 32 unit tests, failure injection, operational runbooks and acceptance criteria.
+
+Sources [11][doc-11]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Built-in Functions][doc-1]
+2. Python 3.12 — [Classes][doc-2]
+3. Python 3.12 — [datetime — Basic date and time types][doc-3]
+4. Elastic — [Tune Elasticsearch for search speed][doc-4]
+5. PostgreSQL current — [The Cumulative Statistics System][doc-5]
+6. Apache Kafka 4.1 — [Monitoring][doc-6]
+7. Python 3.12 — [typing — Support for type hints][doc-7]
+8. Python 3.12 — [abc — Abstract Base Classes][doc-8]
+9. Python 3.12 — [The Python 2.3 Method Resolution Order][doc-9]
+10. Python 3.12 — [Errors and Exceptions][doc-10]
+11. Python 3.12 — [unittest — Unit testing framework][doc-11]
+
+### Additional reading for the chapter and lab
+
+12. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-12]
+13. Python 3.12 — [json — JSON encoder and decoder][doc-13]
+14. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-14]
+15. Python 3.12 — [io — Core tools for working with streams][doc-15]
+16. Python 3.12 — [venv — Creation of virtual environments][doc-16]
+17. Python 3.12 — [py\_compile — Compile Python source files][doc-17]
+18. Python 3.12 — [Built-in Functions · super][doc-18]
+
+[doc-1]: https://docs.python.org/3.12/library/functions.html
+[doc-2]: https://docs.python.org/3.12/tutorial/classes.html
+[doc-3]: https://docs.python.org/3.12/library/datetime.html
+[doc-4]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-5]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-6]: https://kafka.apache.org/41/operations/monitoring/
+[doc-7]: https://docs.python.org/3.12/library/typing.html
+[doc-8]: https://docs.python.org/3.12/library/abc.html
+[doc-9]: https://docs.python.org/3.12/howto/mro.html
+[doc-10]: https://docs.python.org/3.12/tutorial/errors.html
+[doc-11]: https://docs.python.org/3.12/library/unittest.html
+[doc-12]: https://docs.python.org/3.12/library/argparse.html
+[doc-13]: https://docs.python.org/3.12/library/json.html
+[doc-14]: https://docs.python.org/3.12/library/pathlib.html
+[doc-15]: https://docs.python.org/3.12/library/io.html
+[doc-16]: https://docs.python.org/3.12/library/venv.html
+[doc-17]: https://docs.python.org/3.12/library/py_compile.html
+[doc-18]: https://docs.python.org/3.12/library/functions.html#super
 
 ---
 

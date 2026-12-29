@@ -16,7 +16,7 @@ print(Ticket.parse("07").seat)
 
 Expected output is `7`.
 
-The class method calls the receiving class. Try an invalid seat.
+The class method calls the receiving class. Try an invalid seat. ([1][doc-1])
 
 ## Choose the right kind of method
 
@@ -60,6 +60,8 @@ Try Card.from_line(" "). Validation still runs because cls(line) calls the const
 
 [Python reference](https://docs.python.org/3.12/library/functions.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/033-inheritance-method-overriding-super.md)
 
+Sources [1][doc-1], [2][doc-2]
+
 ## Optional engineering extension
 
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
@@ -93,7 +95,7 @@ class Probe:
         return isinstance(name, str) and bool(name.strip())
 ```
 
-A function stored on the class acts as a descriptor. Reading `obj.describe` produces a bound method that supplies `obj` as `self`. A class method receives the class used for lookup. An inherited factory that calls `cls(...)` constructs the subclass if its constructor accepts those arguments. Hard-coding `Probe(...)` would always construct a Probe. A static method receives no automatic first argument and can still have side effects.
+A function stored on the class acts as a descriptor. Reading `obj.describe` produces a bound method that supplies `obj` as `self`. A class method receives the class used for lookup. An inherited factory that calls `cls(...)` constructs the subclass if its constructor accepts those arguments. Hard-coding `Probe(...)` would always construct a Probe. A static method receives no automatic first argument and can still have side effects. ([2][doc-2], [1][doc-1])
 
 ## 2. Factory methods and validation
 
@@ -114,6 +116,8 @@ assert ProbeConfig.for_staging("api").environment == "staging"
 
 Factories are not dependency injection by themselves: pass a transport, clock, or data source explicitly when external interactions are introduced.
 
+Sources [1][doc-1], [3][doc-3]
+
 ## 3. Object lifecycle
 
 ```text
@@ -123,7 +127,7 @@ __new__ allocates object → __init__ validates and initializes
   → references may be collected later
 ```
 
-Do **not** depend on `__del__` for timely cleanup. Reference cycles, interpreter shutdown, and implementation-specific garbage collection make finalizers unreliable. For files, connections, sessions and locks, use explicit `close()` plus `with` (context manager) or `contextlib.closing`. An object may be reused only if its lifecycle contract permits it.
+Do **not** depend on `__del__` for timely cleanup. Reference cycles, interpreter shutdown, and implementation-specific garbage collection make finalizers unreliable. For files, connections, sessions and locks, use explicit `close()` plus `with` (context manager) or `contextlib.closing`. An object may be reused only if its lifecycle contract permits it. ([4][doc-4])
 
 ## 4. Context managers
 
@@ -137,7 +141,7 @@ assert resource.closed
 # __exit__ runs even if body raises
 ```
 
-`__enter__` supplies the value bound by `as`, which can differ from the manager itself. After a successful entry, `__exit__` performs cleanup. Returning `False` (or `None`) does not suppress exceptions. Cleanup should be idempotent, including repeated `close()`. If resource acquisition fails before entering the context, the factory/acquisition method must clean up partial state.
+`__enter__` supplies the value bound by `as`, which can differ from the manager itself. After a successful entry, `__exit__` performs cleanup. Returning `False` (or `None`) does not suppress exceptions. Cleanup should be idempotent, including repeated `close()`. If resource acquisition fails before entering the context, the factory/acquisition method must clean up partial state. ([5][doc-5], [6][doc-6])
 
 ## 5. SRE/DBRE architecture
 
@@ -160,6 +164,8 @@ sanitized JSON summary
 
 The lab's source is an in-memory sequence; it never contacts PostgreSQL, Elasticsearch, Kafka, Kubernetes, or cloud APIs. Production adapters should be separately authorized, read-only, bounded by timeouts, and observable.
 
+Sources [6][doc-6]
+
 ## 6. Production reliability patterns
 
 - **Ownership:** the creator of a connection should have an explicit contract for who closes it.
@@ -170,6 +176,8 @@ The lab's source is an in-memory sequence; it never contacts PostgreSQL, Elastic
 - **Secrets:** use references/identity, not passwords in object representations or exceptions.
 - **Error taxonomy:** distinguish bad configuration, closed-session use, and source failures.
 - **Observability:** emit sanitized lifecycle state and durations without raw payloads.
+
+Sources [6][doc-6], [7][doc-7]
 
 ## 7. Common mistakes
 
@@ -185,6 +193,8 @@ The lab's source is an in-memory sequence; it never contacts PostgreSQL, Elastic
 | Reusing closed session | Stale state | Raise clear lifecycle error |
 | Repeated close crashes | Fragile cleanup | Make close idempotent |
 
+Sources [4][doc-4], [1][doc-1]
+
 ## 8. Incident and change runbooks
 
 **Resource leak:** inspect active session count, compare opens/closes, reproduce exception path, and add a regression test before release.
@@ -193,11 +203,54 @@ The lab's source is an in-memory sequence; it never contacts PostgreSQL, Elastic
 
 **Factory mismatch:** inspect input schema and version; reject unknown fields, correct the reviewed configuration and retest.
 
-**Production rollout:** validate in staging, use read-only identity, monitor errors and resource counts, pin the package version, and keep a rollback artifact.
+**Production rollout:** validate in staging, use read-only identity, monitor errors and resource counts, pin the package version, and keep a rollback artifact. ([8][doc-8])
+
+Sources [6][doc-6]
 
 ## 9. Hands-on lab
 
 [Chapter 032 — SRE/DBRE Probe Factories and Lifecycle Lab](labs/032-sre-dbre-probe-factories-lifecycle-lab.md) includes offline Python scripts, sample data, 32 automated unit tests, exception-injection exercises, troubleshooting and acceptance.
+
+Sources [9][doc-9]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Built-in Functions][doc-1]
+2. Python 3.12 — [Descriptor Guide][doc-2]
+3. Python 3.12 — [dataclasses — Data Classes][doc-3]
+4. Python 3.12 — [Data model][doc-4]
+5. Python 3.12 — [Compound statements][doc-5]
+6. Python 3.12 — [contextlib — Utilities for with-statement contexts][doc-6]
+7. Python 3.12 — [Built-in Exceptions][doc-7]
+8. Python 3.12 — [Errors and Exceptions][doc-8]
+9. Python 3.12 — [unittest — Unit testing framework][doc-9]
+
+### Additional reading for the chapter and lab
+
+10. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-10]
+11. Python 3.12 — [json — JSON encoder and decoder][doc-11]
+12. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-12]
+13. Python 3.12 — [io — Core tools for working with streams][doc-13]
+14. Python 3.12 — [venv — Creation of virtual environments][doc-14]
+15. Python 3.12 — [py\_compile — Compile Python source files][doc-15]
+
+[doc-1]: https://docs.python.org/3.12/library/functions.html
+[doc-2]: https://docs.python.org/3.12/howto/descriptor.html
+[doc-3]: https://docs.python.org/3.12/library/dataclasses.html
+[doc-4]: https://docs.python.org/3.12/reference/datamodel.html
+[doc-5]: https://docs.python.org/3.12/reference/compound_stmts.html
+[doc-6]: https://docs.python.org/3.12/library/contextlib.html
+[doc-7]: https://docs.python.org/3.12/library/exceptions.html
+[doc-8]: https://docs.python.org/3.12/tutorial/errors.html
+[doc-9]: https://docs.python.org/3.12/library/unittest.html
+[doc-10]: https://docs.python.org/3.12/library/argparse.html
+[doc-11]: https://docs.python.org/3.12/library/json.html
+[doc-12]: https://docs.python.org/3.12/library/pathlib.html
+[doc-13]: https://docs.python.org/3.12/library/io.html
+[doc-14]: https://docs.python.org/3.12/library/venv.html
+[doc-15]: https://docs.python.org/3.12/library/py_compile.html
 
 ---
 

@@ -10,7 +10,7 @@ print(options["font"], options["theme"])
 
 Expected output is `14 dark`.
 
-The first matching setting wins. Reverse the mappings.
+The first matching setting wins. Reverse the mappings. ([1][doc-1], [2][doc-2])
 
 ## Choose a default
 
@@ -39,6 +39,8 @@ The program can call `verbose(os.environ)`. Try `bool("0")`. It returns True bec
 
 [Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/046-python-command-line-arguments-argparse-operations.md)
 
+Sources [3][doc-3]
+
 ## Optional engineering extension
 
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
@@ -49,7 +51,7 @@ Build an immutable validated configuration model, merge default/file/environment
 
 ## 1. Configuration as an operational contract
 
-Configuration is part of the production system, not an unvalidated dictionary. A single incorrect timeout, retry budget or datastore endpoint can cause a reliability incident. Explicit schemas and allowlisted values reduce accidental behavior.
+Configuration is part of the production system, not an unvalidated dictionary. A single incorrect timeout, retry budget or datastore endpoint can cause a reliability incident. Explicit schemas and allowlisted values reduce accidental behavior. ([3][doc-3])
 
 ## 2. Precedence
 
@@ -62,27 +64,29 @@ The lab applies **defaults → JSON file → environment variables → explicit 
 | Environment | `SRE_TIMEOUT_SECONDS=15` | 3 |
 | CLI override | `timeout_seconds=20` | Highest |
 
-This order is an intentional application contract, not a universal rule. Document precedence and make it consistent across deployments.
+This order is an intentional application contract, not a universal rule. Document precedence and make it consistent across deployments. ([3][doc-3], [1][doc-1])
 
 ## 3. Environment variables
 
-Use `os.environ` with a specific allowlist, not a dump of all environment variables. Variables arrive as strings; convert explicitly. Reject `True` as an integer, negative values, out-of-range timeouts, invalid service names, and unexpected keys. Environment variables can be visible to processes and diagnostics; avoid using them as a general-purpose secret store.
+Use `os.environ` with a specific allowlist, not a dump of all environment variables. Variables arrive as strings; convert explicitly. Reject `True` as an integer, negative values, out-of-range timeouts, invalid service names, and unexpected keys. Environment variables can be visible to processes and diagnostics; avoid using them as a general-purpose secret store. ([3][doc-3], [1][doc-1])
 
 Only `None` means a file or override layer was omitted. An empty dictionary is a valid layer, while an empty list is an input error. The example checks each layer for unknown keys, then validates the winning values. A CLI override can therefore replace an invalid file value. The baseline is resolved with defaults and the baseline file alone.
 
 ## 4. Immutable configuration
 
-Use `@dataclass(frozen=True, slots=True)` to represent validated effective settings. Immutable objects prevent accidental in-process mutation but do not prevent external configuration changes or eliminate the need for rollout coordination.
+Use `@dataclass(frozen=True, slots=True)` to represent validated effective settings. Immutable objects prevent accidental in-process mutation but do not prevent external configuration changes or eliminate the need for rollout coordination. ([4][doc-4])
 
 ## 5. Secrets
 
 The lab stores **secret references**, not credentials. Supported synthetic reference schemes are `vault:`, `aws-sm:`, and `azure-kv:`. It never resolves those references or contacts a secret manager. In production, use managed identity, least-privilege secret retrieval, rotation, audited access, short-lived credentials and redacted diagnostics. A reference string may itself reveal sensitive resource naming; keep it out of reports.
 
+Sources [5][doc-5]
+
 ## 6. Configuration drift
 
 Compare a desired baseline to the effective configuration. Emit a sorted list of changed *public* fields. The lab reports only whether a secret reference is configured, never its value; it intentionally cannot detect changes between two nonempty secret references. Production secret-version drift requires a separate authorized check.
 
-A SHA-256 fingerprint of sanitized public settings supports change detection; it is **not a security signature**, and it does not prove integrity of secret values.
+A SHA-256 fingerprint of sanitized public settings supports change detection; it is **not a security signature**, and it does not prove integrity of secret values. ([6][doc-6], [7][doc-7])
 
 ## 7. Architecture
 
@@ -95,6 +99,8 @@ CLI overrides -+                            safe report + provenance
                                           baseline drift analysis
 ```
 
+Sources [4][doc-4], [3][doc-3]
+
 ## 8. SRE/DBRE use cases
 
 - PostgreSQL: validate synthetic replication-check timeout and retry budget.
@@ -104,6 +110,8 @@ CLI overrides -+                            safe report + provenance
 - Kubernetes: map approved ConfigMap settings and secret references to an application schema.
 
 All labs are offline; there are no real cloud or database connections.
+
+Sources [3][doc-3] · Product documentation [8][doc-8], [9][doc-9]
 
 ## 9. Troubleshooting matrix
 
@@ -120,6 +128,8 @@ All labs are offline; there are no real cloud or database connections.
 | Duplicate JSON keys | Silent last-value-wins risk | Reject duplicate keys |
 | Unknown env variable | Typo or unsupported name | Confirm documented prefix/allowlist |
 
+Sources [10][doc-10], [7][doc-7]
+
 ## 10. Production runbooks
 
 **Misconfiguration incident:** freeze rollout, inspect sanitized effective values and source provenance, restore approved baseline, validate and redeploy incrementally.
@@ -132,9 +142,52 @@ All labs are offline; there are no real cloud or database connections.
 
 **Schema migration:** introduce new keys compatibly, test old and new configuration formats, enforce deprecation windows and coordinate with service owners.
 
+Sources [3][doc-3], [6][doc-6]
+
 ## 11. Hands-on lab and acceptance
 
 [Chapter 045 — Configuration Precedence, Secrets and Drift SRE/DBRE Lab](labs/045-configuration-precedence-secrets-drift-sre-dbre-lab.md) includes a complete executable project, CLI, synthetic fixtures, **50 automated tests**, failure injection and operational runbooks. The 50 tests passed in the Linux authoring sandbox.
+
+Sources [11][doc-11]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Built-in Types][doc-1]
+2. Python 3.12 — [collections — Container datatypes][doc-2]
+3. Python 3.12 — [os — Miscellaneous operating system interfaces][doc-3]
+4. Python 3.12 — [dataclasses — Data Classes][doc-4]
+5. OWASP — [Logging - OWASP Cheat Sheet Series][doc-5]
+6. Python 3.12 — [hashlib — Secure hashes and message digests][doc-6]
+7. Python 3.12 — [json — JSON encoder and decoder][doc-7]
+8. Kubernetes — [ConfigMaps][doc-8]
+9. Kubernetes — [Secrets][doc-9]
+10. Python 3.12 — [Built-in Exceptions][doc-10]
+11. Python 3.12 — [unittest — Unit testing framework][doc-11]
+
+### Additional reading for the chapter and lab
+
+12. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-12]
+13. Python 3.12 — [sys — System-specific parameters and functions][doc-13]
+14. Python 3.12 — [venv — Creation of virtual environments][doc-14]
+15. Python 3.12 — [py\_compile — Compile Python source files][doc-15]
+
+[doc-1]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-2]: https://docs.python.org/3.12/library/collections.html
+[doc-3]: https://docs.python.org/3.12/library/os.html
+[doc-4]: https://docs.python.org/3.12/library/dataclasses.html
+[doc-5]: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+[doc-6]: https://docs.python.org/3.12/library/hashlib.html
+[doc-7]: https://docs.python.org/3.12/library/json.html
+[doc-8]: https://kubernetes.io/docs/concepts/configuration/configmap/
+[doc-9]: https://kubernetes.io/docs/concepts/configuration/secret/
+[doc-10]: https://docs.python.org/3.12/library/exceptions.html
+[doc-11]: https://docs.python.org/3.12/library/unittest.html
+[doc-12]: https://docs.python.org/3.12/library/argparse.html
+[doc-13]: https://docs.python.org/3.12/library/sys.html
+[doc-14]: https://docs.python.org/3.12/library/venv.html
+[doc-15]: https://docs.python.org/3.12/library/py_compile.html
 
 ---
 

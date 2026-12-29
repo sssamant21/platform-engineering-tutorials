@@ -23,7 +23,7 @@ Expected output
 0 True
 ```
 
-The list separates the executable from its argument. `check=True` raises an exception for a nonzero exit. Try printing `result.stdout.strip()` to see your exact version. A timeout raises `TimeoutExpired`.
+The list separates the executable from its argument. `check=True` raises an exception for a nonzero exit. Try printing `result.stdout.strip()` to see your exact version. A timeout raises `TimeoutExpired`. ([1][doc-1], [2][doc-2])
 
 [Reference for this lesson](https://docs.python.org/3.12/library/subprocess.html) · [Photo planner](photo-plan/README.md)
 
@@ -44,26 +44,40 @@ operator/CI -> Python CLI -> policy and workspace validation
   -> dry-run / explicit mutation approval
 ```
 
+Sources [3][doc-3], [1][doc-1], [4][doc-4]
+
 ## 1. Filesystem automation
-`pathlib.Path` provides portable path operations, `os` exposes environment and process interfaces, and `shutil` handles high-level file operations. Treat paths as untrusted: normalize and constrain them to an approved workspace, reject symlink escapes and never recursively delete an arbitrary user-supplied path. `Path.resolve()` and preflight checks alone are not sufficient against concurrent symlink replacement; production security-sensitive operations need descriptor-relative APIs or dedicated sandboxing. Use `tempfile` for disposable data and `os.replace` for atomic same-filesystem replacement. For crash durability, flush and fsync data and consider directory fsync where supported.
+`pathlib.Path` provides portable path operations, `os` exposes environment and process interfaces, and `shutil` handles high-level file operations. Treat paths as untrusted: normalize and constrain them to an approved workspace, reject symlink escapes and never recursively delete an arbitrary user-supplied path. `Path.resolve()` and preflight checks alone are not sufficient against concurrent symlink replacement; production security-sensitive operations need descriptor-relative APIs or dedicated sandboxing. Use `tempfile` for disposable data and `os.replace` for atomic same-filesystem replacement. For crash durability, flush and fsync data and consider directory fsync where supported. ([3][doc-3], [5][doc-5], [6][doc-6])
+
+Sources [7][doc-7]
 
 ## 2. Processes and subprocess
-`subprocess.Popen` starts a child and exposes `poll()`, `wait()`, `terminate()` and `kill()`. Use argument arrays with `shell=False`, fixed allowlisted executables, and explicit timeouts. A process exit code of zero does not prove service health. Never send signals to an arbitrary PID supplied by a caller: PIDs can be reused and ownership may be unclear. Only terminate processes your automation created and retained a handle to. A `Popen.wait(timeout=...)` timeout leaves the child running. On POSIX, send SIGTERM, wait a grace period and use SIGKILL if needed. On Windows, `terminate()` uses TerminateProcess and `kill()` is an alias. Wait for the child after cleanup. Descendant cleanup requires OS-specific process-group or job-object design.
+`subprocess.Popen` starts a child and exposes `poll()`, `wait()`, `terminate()` and `kill()`. Use argument arrays with `shell=False`, fixed allowlisted executables, and explicit timeouts. A process exit code of zero does not prove service health. Never send signals to an arbitrary PID supplied by a caller: PIDs can be reused and ownership may be unclear. Only terminate processes your automation created and retained a handle to. A `Popen.wait(timeout=...)` timeout leaves the child running. On POSIX, send SIGTERM, wait a grace period and use SIGKILL if needed. On Windows, `terminate()` uses TerminateProcess and `kill()` is an alias. Wait for the child after cleanup. Descendant cleanup requires OS-specific process-group or job-object design. ([1][doc-1], [8][doc-8])
 
 ## 3. psutil resource monitoring
-`psutil.Process(pid)` can inspect RSS, CPU, status and create time; `psutil.virtual_memory()`, `psutil.disk_usage()`, and `psutil.cpu_percent()` provide host signals. CPU percent is sampling-dependent; a first nonblocking sample may be zero or unrepresentative. Container metrics and host metrics differ; for Kubernetes, consult cgroup and pod limits rather than assuming host memory equals allocatable memory. Catch `NoSuchProcess`, `AccessDenied`, and `ZombieProcess` as appropriate. Do not enumerate or log other tenants' command lines.
+`psutil.Process(pid)` can inspect RSS, CPU, status and create time; `psutil.virtual_memory()`, `psutil.disk_usage()`, and `psutil.cpu_percent()` provide host signals. CPU percent is sampling-dependent; a first nonblocking sample may be zero or unrepresentative. Container metrics and host metrics differ; for Kubernetes, consult cgroup and pod limits rather than assuming host memory equals allocatable memory. Catch `NoSuchProcess`, `AccessDenied`, and `ZombieProcess` as appropriate. Do not enumerate or log other tenants' command lines. ([4][doc-4])
+
+Product documentation [9][doc-9]
 
 ## 4. Service health
 Separate liveness (process exists), readiness (can serve requests), and dependency health (database, Kafka, Elasticsearch, Redis, DNS). A running PID is not proof of readiness. Use synthetic probes with finite deadlines and clear failure classification. The lab checks a synthetic child process and its exit status; production readiness should probe an authenticated, approved service endpoint or native service manager.
 
+Sources [4][doc-4], [10][doc-10] · Product documentation [11][doc-11], [12][doc-12]
+
 ## 5. Cross-platform service operations
-Linux `systemd`, Windows Service Control Manager and Kubernetes controllers have different lifecycle semantics. Prefer official APIs and least-privilege roles. Do not assume `systemctl` exists in containers or Windows. For managed cloud services, use provider APIs and change windows. Restart loops can amplify outages; apply backoff and escalation thresholds.
+Linux `systemd`, Windows Service Control Manager and Kubernetes controllers have different lifecycle semantics. Prefer official APIs and least-privilege roles. Do not assume `systemctl` exists in containers or Windows. For managed cloud services, use provider APIs and change windows. Restart loops can amplify outages; apply backoff and escalation thresholds. ([13][doc-13], [14][doc-14])
+
+Sources [1][doc-1], [5][doc-5]
 
 ## 6. Disk and capacity
-`shutil.disk_usage(path)` reports filesystem totals and free bytes, not cloud storage IOPS or quota. Track growth rates, inode pressure on Linux, mount-specific metrics, temp files, open file descriptors and deleted-but-open files. Avoid cleaning directories without owner approval and retention validation. For DBRE, consider PostgreSQL WAL, MongoDB WiredTiger, Elasticsearch shard storage and Kafka log segments separately.
+`shutil.disk_usage(path)` reports filesystem totals and free bytes, not cloud storage IOPS or quota. Track growth rates, inode pressure on Linux, mount-specific metrics, temp files, open file descriptors and deleted-but-open files. Avoid cleaning directories without owner approval and retention validation. For DBRE, consider PostgreSQL WAL, MongoDB WiredTiger, Elasticsearch shard storage and Kafka log segments separately. ([6][doc-6])
+
+Sources [4][doc-4] · Product documentation [15][doc-15], [16][doc-16], [17][doc-17]
 
 ## 7. Operational security
-Run with least privilege; never use root/admin by default. Avoid logging environment variables or raw process arguments because they may contain secrets. Use bounded file sizes, redaction, secure temporary paths and approval gates for mutations. Distinguish read-only inventory from service changes.
+Run with least privilege; never use root/admin by default. Avoid logging environment variables or raw process arguments because they may contain secrets. Use bounded file sizes, redaction, secure temporary paths and approval gates for mutations. Distinguish read-only inventory from service changes. ([3][doc-3])
+
+Sources [1][doc-1], [18][doc-18]
 
 ## 8. Incident simulations
 1. Process exits unexpectedly.
@@ -87,6 +101,8 @@ Run with least privilege; never use root/admin by default. Avoid logging environ
 19. Secret leakage in command-line arguments.
 20. Unapproved directory cleanup.
 
+Sources [1][doc-1], [4][doc-4], [19][doc-19]
+
 ## 9. Troubleshooting matrix
 | Symptom | Signal | Action |
 |---|---|---|
@@ -99,8 +115,10 @@ Run with least privilege; never use root/admin by default. Avoid logging environ
 | Permission denied | AccessDenied | Use approved identity, no privilege bypass |
 | Restart loop | Frequent exit/restart | Stop automation loop and escalate |
 
+Sources [1][doc-1], [4][doc-4], [13][doc-13], [14][doc-14]
+
 ## 10. Runbooks
-**High CPU:** capture baseline, host/container limits and process ownership; identify expensive work and mitigate through approved throttling.
+**High CPU:** capture baseline, host/container limits and process ownership; identify expensive work and mitigate through approved throttling. ([4][doc-4])
 
 **Memory pressure:** measure RSS and cgroup pressure, inspect OOM events, reduce concurrency and validate recovery.
 
@@ -110,8 +128,69 @@ Run with least privilege; never use root/admin by default. Avoid logging environ
 
 **Failed service health:** distinguish liveness/readiness/dependency failure, validate configuration and rollback only through approved change.
 
+Sources [19][doc-19]
+
 ## 11. Lab and assessment
 [Chapter 082 — OS, Process and Service Automation SRE/DevOps/DBRE Lab](labs/082-os-process-service-automation-sre-devops-dbre-lab.md) includes complete executable source, psutil inventory, safe filesystem operations, child process lifecycle and timeout handling, automated tests, incident exercises, runbooks and a 100-point assessment.
+
+Sources [1][doc-1], [4][doc-4], [20][doc-20]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [subprocess — Subprocess management][doc-1]
+2. Python 3.12 — [sys — System-specific parameters and functions][doc-2]
+3. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-3]
+4. psutil — [psutil: Process and System Utilities for Python][doc-4]
+5. Python 3.12 — [os — Miscellaneous operating system interfaces][doc-5]
+6. Python 3.12 — [shutil — High-level file operations][doc-6]
+7. Python 3.12 — [tempfile — Generate temporary files and directories][doc-7]
+8. Python 3.12 — [signal — Set handlers for asynchronous events][doc-8]
+9. Kubernetes — [Resource Management for Pods and Containers][doc-9]
+10. Kubernetes — [Pod Lifecycle][doc-10]
+11. Apache Kafka 4.1 — [Design][doc-11]
+12. Redis — [INFO][doc-12]
+13. freedesktop.org — [systemctl][doc-13]
+14. Microsoft Learn — [Get-Service (Microsoft.PowerShell.Management) - PowerShell][doc-14]
+15. Elastic — [Get cluster statistics][doc-15]
+16. PostgreSQL current — [The Cumulative Statistics System][doc-16]
+17. MongoDB — [serverStatus (database command) - Database Manual - MongoDB Docs][doc-17]
+18. Python 3.12 — [stat — Interpreting stat() results][doc-18]
+19. Google SRE — [Google SRE - Incident Management: Key to Restore Operations][doc-19]
+20. Python 3.12 — [unittest — Unit testing framework][doc-20]
+
+### Additional reading for the chapter and lab
+
+21. Google SRE — [Google SRE - Google Automation For Reliability][doc-21]
+22. Python 3.12 — [venv — Creation of virtual environments][doc-22]
+23. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-23]
+24. GitHub — [Secure use reference - GitHub Docs][doc-24]
+
+[doc-1]: https://docs.python.org/3.12/library/subprocess.html
+[doc-2]: https://docs.python.org/3.12/library/sys.html
+[doc-3]: https://docs.python.org/3.12/library/pathlib.html
+[doc-4]: https://psutil.readthedocs.io/en/latest/
+[doc-5]: https://docs.python.org/3.12/library/os.html
+[doc-6]: https://docs.python.org/3.12/library/shutil.html
+[doc-7]: https://docs.python.org/3.12/library/tempfile.html
+[doc-8]: https://docs.python.org/3.12/library/signal.html
+[doc-9]: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+[doc-10]: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
+[doc-11]: https://kafka.apache.org/41/design/design/
+[doc-12]: https://redis.io/docs/latest/commands/info/
+[doc-13]: https://www.freedesktop.org/software/systemd/man/latest/systemctl.html
+[doc-14]: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-service
+[doc-15]: https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats
+[doc-16]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-17]: https://www.mongodb.com/docs/manual/reference/command/serverStatus/
+[doc-18]: https://docs.python.org/3.12/library/stat.html
+[doc-19]: https://sre.google/sre-book/managing-incidents/
+[doc-20]: https://docs.python.org/3.12/library/unittest.html
+[doc-21]: https://sre.google/sre-book/automation-at-google/
+[doc-22]: https://docs.python.org/3.12/library/venv.html
+[doc-23]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+[doc-24]: https://docs.github.com/en/actions/reference/security/secure-use
 
 ---
 

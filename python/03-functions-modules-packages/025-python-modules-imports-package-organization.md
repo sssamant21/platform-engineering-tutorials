@@ -9,7 +9,7 @@ print(statistics.median([2, 8, 4]))
 
 Expected output is `4`.
 
-The module supplies a namespace. Compare importing median directly.
+The module supplies a namespace. Compare importing median directly. ([1][doc-1])
 
 ## Create a small package
 
@@ -37,9 +37,11 @@ if __name__ == "__main__":
 
 Run `python -m readclub`. Expect 7. The dot in .goals means “look inside this package.” The -m option gives Python that package context. Running the file directly by its path can break relative imports.
 
-Try `python -c "import readclub.goals"`. A clean import prints nothing. Then run `python -c "from readclub.goals import daily_goal; print(daily_goal(31))"` and expect 5. This separates reusable code from program startup.
+Try `python -c "import readclub.goals"`. A clean import prints nothing. Then run `python -c "from readclub.goals import daily_goal; print(daily_goal(31))"` and expect 5. This separates reusable code from program startup. ([3][doc-3])
 
 [Python reference](https://docs.python.org/3.12/tutorial/modules.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/026-virtual-environments-dependency-management-reproducible-builds.md)
+
+Sources [2][doc-2], [4][doc-4]
 
 ## Optional engineering extension
 
@@ -49,7 +51,7 @@ Try `python -c "import readclub.goals"`. A clean import prints nothing. Then run
 Understand modules versus packages, absolute and relative imports, `sys.path`, `__name__`, `__init__.py`, `__main__.py`, package boundaries, CLI entry points, editable installs, `pyproject.toml`, import side effects, namespace collisions, test discovery and packaging a reusable read-only SRE tool.
 
 ## 1. Why packaging matters for SRE/DBRE
-A single-file script is convenient for experiments, but copied scripts diverge across teams and environments. A package gives versionable interfaces, repeatable installation, isolated tests, explicit dependency boundaries and a consistent CLI. Treat package distribution as software supply chain: pin trusted sources, review artifacts and do not install unreviewed dependencies on production hosts.
+A single-file script is convenient for experiments, but copied scripts diverge across teams and environments. A package gives versionable interfaces, repeatable installation, isolated tests, explicit dependency boundaries and a consistent CLI. Treat package distribution as software supply chain: pin trusted sources, review artifacts and do not install unreviewed dependencies on production hosts. ([2][doc-2])
 
 ## 2. Module, package and distribution
 - **Module:** a unit of code with its own namespace, often a file such as `policy.py`. Built-in and extension modules also exist.
@@ -73,9 +75,11 @@ sre-probe-kit/
     test_cli.py
 ```
 
-The **src layout** reduces accidental imports from the repository root and helps tests exercise the installed package.
+The **src layout** reduces accidental imports from the repository root and helps tests exercise the installed package. ([6][doc-6])
 
 The planner is a regular package. Its empty `__init__.py` runs when the package first loads. Python also supports namespace packages whose portions can span directories without that file. To run the planner from source, start in the directory containing `readclub` and use `python -m readclub`. Running `readclub/__main__.py` by file path loses the package context needed by its relative imports.
+
+Sources [5][doc-5]
 
 ## 3. Import mechanics and sys.path
 
@@ -84,7 +88,7 @@ Install the optional lab package first. The next two blocks use that installed p
 import sre_probe_kit.policy
 from sre_probe_kit.policy import classify
 ```
-Python resolves modules using import finders and search paths including `sys.path`. The current working directory or script directory may be present, so files named `json.py`, `typing.py`, `logging.py` or `requests.py` can shadow standard or third-party modules. Inspect `module.__file__` when debugging. Avoid changing `sys.path` inside production application code to make imports work.
+Python resolves modules using import finders and search paths including `sys.path`. The current working directory or script directory may be present, so files named `json.py`, `typing.py`, `logging.py` or `requests.py` can shadow standard or third-party modules. Inspect `module.__file__` when debugging. Avoid changing `sys.path` inside production application code to make imports work. ([5][doc-5], [7][doc-7])
 
 Imports cache module objects in `sys.modules` within a process. Repeated imports do not rerun normal top-level code; however, import-time side effects can still create hidden coupling, and explicit reload has additional caveats.
 
@@ -94,9 +98,11 @@ Inside the lab package, save this example as `src/sre_probe_kit/check_imports.py
 from .policy import classify
 from .reporting import build_report
 ```
-These are explicit relative imports. For application code, absolute imports are often easier to navigate; relative imports are useful within a cohesive package. Avoid `from module import *`, which hides names and makes review harder.
+These are explicit relative imports. For application code, absolute imports are often easier to navigate; relative imports are useful within a cohesive package. Avoid `from module import *`, which hides names and makes review harder. ([5][doc-5])
 
 Running `python src/sre_probe_kit/cli.py` may break relative imports because that file is treated as a script without package context. Use `python -m sre_probe_kit` after installing the package, or the declared console entry point.
+
+Sources [2][doc-2]
 
 ## 5. __init__, __main__ and entry points
 - `__init__.py` initializes a regular package and can expose a small public API.
@@ -104,7 +110,7 @@ Running `python src/sre_probe_kit/cli.py` may break relative imports because tha
 - A `[project.scripts]` entry in `pyproject.toml` creates an installed CLI command.
 - `if __name__ == "__main__":` prevents CLI execution during normal imports.
 
-Avoid file I/O, cloud SDK clients, credential discovery or network calls during import. Keep startup logic in `main()`.
+Avoid file I/O, cloud SDK clients, credential discovery or network calls during import. Keep startup logic in `main()`. ([3][doc-3], [8][doc-8])
 
 ## 6. Public APIs and dependency direction
 ```text
@@ -116,12 +122,14 @@ reporting (aggregation)
        v
 policy + models (pure validation)
 ```
-Low-level policy modules should not import CLI code. Circular imports often indicate poor boundaries; move shared types and contracts into a small foundational module.
+Low-level policy modules should not import CLI code. Circular imports often indicate poor boundaries; move shared types and contracts into a small foundational module. ([2][doc-2])
 
 `__all__` documents intended wildcard-export names but is not a security boundary. Python module internals are not private access controls.
 
 ## 7. Packaging with pyproject.toml
 Use a modern PEP 517 build backend and declare supported Python versions. The lab uses setuptools with an explicit `src` package directory. Install in a virtual environment using `python -m pip install -e .` for development; a regular wheel install is more representative of deployment. Editable installs are for development, not immutable production releases.
+
+Sources [9][doc-9], [10][doc-10]
 
 ## 8. Reproducibility and security
 - Use an isolated virtual environment.
@@ -132,8 +140,10 @@ Use a modern PEP 517 build backend and declare supported Python versions. The la
 - Use `python -m pip` to target the intended interpreter.
 - Do not rely on `PYTHONPATH` hacks or copying source folders into production images.
 
+Sources [11][doc-11], [12][doc-12]
+
 ## 9. Testing imports and execution paths
-Test from outside the package's source directory after installation. Exercise `python -m sre_probe_kit` and the console script. Unit tests should import public interfaces and assert import itself performs no external I/O. Use `python -m unittest discover -s tests -v`.
+Test from outside the package's source directory after installation. Exercise `python -m sre_probe_kit` and the console script. Unit tests should import public interfaces and assert import itself performs no external I/O. Use `python -m unittest discover -s tests -v`. ([13][doc-13], [4][doc-4])
 
 ## 10. Operational use cases
 - Reusable PostgreSQL replication-lag classifier consumed by a CLI and scheduled report.
@@ -141,6 +151,8 @@ Test from outside the package's source directory after installation. Exercise `p
 - Kubernetes read-only inventory package with a separately reviewed API adapter.
 - Kafka consumer-lag diagnostics with a pure policy core.
 - Snowflake metadata audit reporting with independent configuration and I/O layers.
+
+Sources [14][doc-14] · Product documentation [15][doc-15], [16][doc-16], [17][doc-17], [18][doc-18], [19][doc-19]
 
 ## 11. Troubleshooting and runbooks
 
@@ -155,11 +167,72 @@ Test from outside the package's source directory after installation. Exercise `p
 | Unexpected import side effect | Work executed at module top level | Move work into main or explicit factory |
 | Different Python version | Multiple interpreters | Check `python -V` and `python -m pip -V` |
 
+Sources [5][doc-5], [7][doc-7]
+
 ## 12. Hands-on lab
 [Chapter 025 — Packaged SRE Health Classifier Lab](labs/025-packaged-sre-health-classifier-lab.md) provides a complete installable package, JSON CLI, deterministic reporting, unit tests, negative-path validation, and local cleanup.
 
+Sources [13][doc-13], [20][doc-20]
+
 ## 13. Review and acceptance
-Explain the difference between module, package and distribution; why src layout matters; when to use `-m`; how to avoid circular imports; and how to build an artifact that does not execute cloud calls on import.
+Explain the difference between module, package and distribution; why src layout matters; when to use `-m`; how to avoid circular imports; and how to build an artifact that does not execute cloud calls on import. ([2][doc-2])
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [statistics — Mathematical statistics functions][doc-1]
+2. Python 3.12 — [Modules][doc-2]
+3. Python 3.12 — [\_\_main\_\_ — Top-level code environment][doc-3]
+4. Python 3.12 — [Command line and environment][doc-4]
+5. Python 3.12 — [The import system][doc-5]
+6. Python Packaging Authority — [Distribution package vs. import package - Python Packaging User Guide][doc-6]
+7. Python 3.12 — [sys — System-specific parameters and functions][doc-7]
+8. Python Packaging Authority — [Entry points specification - Python Packaging User Guide][doc-8]
+9. Python Packaging Authority — [Writing your pyproject.toml - Python Packaging User Guide][doc-9]
+10. Setuptools — [Package Discovery and Namespace Packages][doc-10]
+11. pip — [Secure installs - pip documentation v26.3.1][doc-11]
+12. pip — [Repeatable Installs - pip documentation v26.3.1][doc-12]
+13. Python 3.12 — [unittest — Unit testing framework][doc-13]
+14. Python Packaging Authority — [src layout vs flat layout - Python Packaging User Guide][doc-14]
+15. Elastic — [Tune Elasticsearch for search speed][doc-15]
+16. PostgreSQL current — [The Cumulative Statistics System][doc-16]
+17. Apache Kafka 4.1 — [Monitoring][doc-17]
+18. Snowflake — [Overview of warehouses][doc-18]
+19. Kubernetes — [The Kubernetes API][doc-19]
+20. pip — [pip install - pip documentation v26.3.1][doc-20]
+
+### Additional reading for the chapter and lab
+
+21. pip — [Build System Interface - pip documentation v26.3.1][doc-21]
+22. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-22]
+23. Python 3.12 — [json — JSON encoder and decoder][doc-23]
+24. Python 3.12 — [venv — Creation of virtual environments][doc-24]
+
+[doc-1]: https://docs.python.org/3.12/library/statistics.html
+[doc-2]: https://docs.python.org/3.12/tutorial/modules.html
+[doc-3]: https://docs.python.org/3.12/library/__main__.html
+[doc-4]: https://docs.python.org/3.12/using/cmdline.html
+[doc-5]: https://docs.python.org/3.12/reference/import.html
+[doc-6]: https://packaging.python.org/en/latest/discussions/distribution-package-vs-import-package/
+[doc-7]: https://docs.python.org/3.12/library/sys.html
+[doc-8]: https://packaging.python.org/en/latest/specifications/entry-points/
+[doc-9]: https://packaging.python.org/en/latest/guides/writing-pyproject-toml/
+[doc-10]: https://setuptools.pypa.io/en/latest/userguide/package_discovery.html
+[doc-11]: https://pip.pypa.io/en/stable/topics/secure-installs/
+[doc-12]: https://pip.pypa.io/en/stable/topics/repeatable-installs/
+[doc-13]: https://docs.python.org/3.12/library/unittest.html
+[doc-14]: https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/
+[doc-15]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-16]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-17]: https://kafka.apache.org/41/operations/monitoring/
+[doc-18]: https://docs.snowflake.com/en/user-guide/warehouses-overview
+[doc-19]: https://kubernetes.io/docs/concepts/overview/kubernetes-api/
+[doc-20]: https://pip.pypa.io/en/stable/cli/pip_install/
+[doc-21]: https://pip.pypa.io/en/stable/reference/build-system/
+[doc-22]: https://docs.python.org/3.12/library/argparse.html
+[doc-23]: https://docs.python.org/3.12/library/json.html
+[doc-24]: https://docs.python.org/3.12/library/venv.html
 
 ---
 

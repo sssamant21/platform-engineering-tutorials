@@ -25,7 +25,7 @@ Expected output
 ['no copies', 'timeout']
 ```
 
-The denominator includes every attempt. No copies is a valid business outcome and a timeout may need investigation. Decide which categories belong in a service reliability measure. Try an empty list.
+The denominator includes every attempt. No copies is a valid business outcome and a timeout may need investigation. Decide which categories belong in a service reliability measure. Try an empty list. ([1][doc-1], [2][doc-2])
 
 [Python reference · collections](https://docs.python.org/3.12/library/collections.html) · [Community library](community-library/README.md)
 
@@ -58,21 +58,27 @@ Grafana dashboards -> SLO/burn-rate alerts -> on-call
 incident timeline -> mitigation -> rollback -> postmortem
 ```
 
-Use explicit resource attributes (service.name, deployment.environment.name, service.version), propagate context over HTTP and Kafka headers, and link asynchronous batch spans to source events. Treat tracing, metrics and logs as complementary evidence; missing telemetry is unknown, not healthy.
+Use explicit resource attributes (service.name, deployment.environment.name, service.version), propagate context over HTTP and Kafka headers, and link asynchronous batch spans to source events. Treat tracing, metrics and logs as complementary evidence; missing telemetry is unknown, not healthy. ([4][doc-4])
+
+Sources [3][doc-3] · Product documentation [5][doc-5]
 
 ## 1. OpenTelemetry implementation
 
-Instrument Python HTTP server/client, DB drivers and Kafka with supported OpenTelemetry SDK/instrumentation versions. Configure exporters to an OTel Collector using OTLP/gRPC or HTTP, with TLS, bounded queues, sampling and resource controls. Use W3C traceparent/tracestate where supported, preserve baggage only for approved low-risk fields and avoid PHI/PII, secrets or full SQL literals in span attributes. Monitor exporter failures and dropped spans. Use trace IDs to pivot from API 5xx to PostgreSQL pool wait, Elasticsearch search, MongoDB election, Redis miss and Kafka lag.
+Instrument Python HTTP server/client, DB drivers and Kafka with supported OpenTelemetry SDK/instrumentation versions. Configure exporters to an OTel Collector using OTLP/gRPC or HTTP, with TLS, bounded queues, sampling and resource controls. Use W3C traceparent/tracestate where supported, preserve baggage only for approved low-risk fields and avoid PHI/PII, secrets or full SQL literals in span attributes. Monitor exporter failures and dropped spans. Use trace IDs to pivot from API 5xx to PostgreSQL pool wait, Elasticsearch search, MongoDB election, Redis miss and Kafka lag. ([3][doc-3], [4][doc-4])
 
 **Offline distinction:** The bundled `validate_trace` verifies a synthetic span graph. It does not install OTel, export spans, or verify live propagation.
+
+Product documentation [6][doc-6]
 
 ## 2. Structured logging
 
 Use JSON logs with timestamp, severity, service, environment, trace/span IDs, error class, retryable flag and operation. Avoid raw request bodies, credentials, patient identifiers, bearer tokens, high-cardinality labels and uncontrolled exception details. Set retention, RBAC, integrity and incident evidence preservation. The offline redactor allows a few fixed field and value pairs. It assumes trusted field names. In production, real privacy controls require schema-aware filtering and testing.
 
+Sources [7][doc-7]
+
 ## 3. Prometheus and RED/USE
 
-RED for services: **Rate** (requests/second), **Errors** (eligible failure ratio) and **Duration** (histogram distributions, not average alone). USE for resources: **Utilization**, **Saturation** and **Errors**. Instrument `http_server_request_duration_seconds_bucket`, request totals, pool acquisition wait, PostgreSQL locks, Elasticsearch threadpool rejections, MongoDB connection checkout, Redis evictions, Kafka consumer lag and event age, Snowflake load latency and Kubernetes CPU throttling. Use bounded label cardinality; never label with request IDs, patient IDs or SQL strings.
+RED for services: **Rate** (requests/second), **Errors** (eligible failure ratio) and **Duration** (histogram distributions, not average alone). USE for resources: **Utilization**, **Saturation** and **Errors**. Instrument `http_server_request_duration_seconds_bucket`, request totals, pool acquisition wait, PostgreSQL locks, Elasticsearch threadpool rejections, MongoDB connection checkout, Redis evictions, Kafka consumer lag and event age, Snowflake load latency and Kubernetes CPU throttling. Use bounded label cardinality; never label with request IDs, patient IDs or SQL strings. ()
 
 Run each expression separately. These examples assume a classic histogram, a status label and a service label. Inspect your exported series before using them.
 
@@ -98,29 +104,35 @@ Estimated p99 in seconds
 histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name="python-api"}[5m])))
 ```
 
+Sources [8][doc-8], [9][doc-9], [10][doc-10] · Product documentation [11][doc-11], [12][doc-12], [13][doc-13], [14][doc-14], [15][doc-15], [16][doc-16], [17][doc-17]
+
 ## 4. SLI/SLO and error budgets
 
-Define service ownership, eligible events, measurement windows, target, exclusions and no-traffic policy. Availability SLI = successful eligible requests / total eligible requests. For a 99.9% SLO, the allowed bad-event fraction is 0.1%; over 1,000 eligible requests, a single failure consumes the full fractional budget. Define separate latency and pipeline freshness SLIs; avoid mixing API requests with CDC events. Budget remaining = total × (1 − target) − bad. A zero-event window must be unknown rather than a fabricated 100% pass.
+Define service ownership, eligible events, measurement windows, target, exclusions and no-traffic policy. Availability SLI = successful eligible requests / total eligible requests. For a 99.9% SLO, the allowed bad-event fraction is 0.1%; over 1,000 eligible requests, a single failure consumes the full fractional budget. Define separate latency and pipeline freshness SLIs; avoid mixing API requests with CDC events. Budget remaining = total × (1 − target) − bad. A zero-event window must be unknown rather than a fabricated 100% pass. ([2][doc-2])
 
 ## 5. Burn-rate alerting
 
 Burn rate = observed bad fraction / permitted bad fraction. A multiwindow, multi-burn policy pages only when both a short and a longer window breach a threshold, reducing false positives. For a 30-day budget, a sustained 14.4× burn for an hour consumes 2% of the budget under uniform traffic. For a 99.9% objective that rate means 1.44% bad requests. The example pages only above the threshold in both windows. Equality alone does not page. Check both five minutes and one hour for a fast page, then design a separate rule for slower burns. Real alert windows, budget consumption and page severity should follow an approved SLO policy. The offline `multiwindow` computes the simplified two-window decision and does not implement alert routing.
 
+Sources [18][doc-18]
+
 ## 6. Incident correlation and triage
 
-Correlate by incident ID, trace ID, deployment version, environment, dependency, timestamp and error class. Distinguish causation from co-occurrence. For example, API p99 + PostgreSQL pool wait + Kubernetes HPA scaling suggests connection amplification; Elasticsearch fetch latency + disk queueing suggests IOPS pressure; Kafka lag + MongoDB election suggests downstream retry backlog. Verify evidence, blast radius, and whether a recent change is involved before declaring root cause.
+Correlate by incident ID, trace ID, deployment version, environment, dependency, timestamp and error class. Distinguish causation from co-occurrence. For example, API p99 + PostgreSQL pool wait + Kubernetes HPA scaling suggests connection amplification; Elasticsearch fetch latency + disk queueing suggests IOPS pressure; Kafka lag + MongoDB election suggests downstream retry backlog. Verify evidence, blast radius, and whether a recent change is involved before declaring root cause. ([19][doc-19], [3][doc-3])
 
 ## 7. On-call workflows
 
 Severity model: SEV1 for critical customer/data impact; SEV2 for significant degradation; SEV3 for limited impact (calibrate to organizational policy). Assign incident commander, communications lead and technical responders; start a timeline, establish customer impact, protect data integrity, mitigate first and preserve evidence. Escalate to DBRE/Infra/Security as appropriate. Announce status at agreed intervals, document commands, change IDs, rollback criteria and handoff. Do not automatically page or mutate production from the offline lab.
 
+Sources [19][doc-19] · Product documentation [20][doc-20]
+
 ## 8. Reliability operations and release gates
 
-Require service SLO health, minimum trace coverage, tested rollback, named owner and human approval before advisory promotion. Track error-budget policy, alert fatigue, runbook freshness, backup/restore drills and change windows. Use progressive rollout with canary comparisons and a reversible immutable artifact. Unknown telemetry or SLO state blocks release rather than silently passing.
+Require service SLO health, minimum trace coverage, tested rollback, named owner and human approval before advisory promotion. Track error-budget policy, alert fatigue, runbook freshness, backup/restore drills and change windows. Use progressive rollout with canary comparisons and a reversible immutable artifact. Unknown telemetry or SLO state blocks release rather than silently passing. ([21][doc-21], [18][doc-18])
 
 ## 9. Postmortems and continuous improvement
 
-Capture timeline (UTC), impact and duration, detection gap, contributing factors, what helped/hindered, remediation, owners, due dates and verification evidence. Separate trigger from systemic causes; avoid blame. Example action: reduce API replica connection pool, add aggregate connection budget alert, add HPA scaling guardrail and run a staging saturation test. Close actions only with measured evidence.
+Capture timeline (UTC), impact and duration, detection gap, contributing factors, what helped/hindered, remediation, owners, due dates and verification evidence. Separate trigger from systemic causes; avoid blame. Example action: reduce API replica connection pool, add aggregate connection budget alert, add HPA scaling guardrail and run a staging saturation test. Close actions only with measured evidence. ([22][doc-22])
 
 ## 10. Production runbooks
 
@@ -136,15 +148,80 @@ Capture timeline (UTC), impact and duration, detection gap, contributing factors
 
 **Kafka lag/CDC freshness:** inspect end/committed offsets, event age, rebalances, connector lag, WAL/oplog retention and DLQ; bound catch-up.
 
-**Snowflake load failures:** inspect stage manifests, `COPY INTO`, `MERGE`, rejected rows and warehouse availability; replay idempotently.
+**Snowflake load failures:** inspect stage manifests, `COPY INTO`, `MERGE`, rejected rows and warehouse availability; replay idempotently. ([18][doc-18])
 
 **Telemetry outage:** inspect Collector queues, credentials, exporter failures and sampling; flag SLI evidence unknown and protect application throughput.
+
+Sources [19][doc-19]
 
 ## 11. Labs and final assessment
 
 The [full lab](labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.md) and [offline project](labs/115/README.md) cover trace graph validation, privacy-aware sample redaction, RED/USE, percentile latency, availability SLI/error budget, multiwindow burn rate, signal correlation and advisory release gates, with automated tests and 40 guided incident scenarios.
 
 **Validation boundary:** No real OTel SDK/Collector, Prometheus server, Grafana, PagerDuty, cloud connection, database or production mutation is included. CI, live telemetry integration and production acceptance remain pending.
+
+Sources [23][doc-23], [18][doc-18]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [collections — Container datatypes][doc-1]
+2. Google SRE — [Google SRE - Continuous Improvement To Get Reliability][doc-2]
+3. OpenTelemetry — [Instrumentation][doc-3]
+4. OpenTelemetry — [Deployment][doc-4]
+5. Grafana Labs — [Dashboards][doc-5]
+6. OpenTelemetry — [Collector][doc-6]
+7. OWASP — [Logging - OWASP Cheat Sheet Series][doc-7]
+8. Prometheus — [Histograms and summaries][doc-8]
+9. Prometheus — [Operators][doc-9]
+10. Prometheus — [Query functions][doc-10]
+11. Elastic — [Thread pool settings][doc-11]
+12. Apache Kafka 4.1 — [Monitoring][doc-12]
+13. PostgreSQL current — [PostgreSQL: Documentation: 19: F.34. pg\_stat\_statements — track statistics of SQL planning and execution][doc-13]
+14. MongoDB — [Connection Pools - PyMongo Driver - MongoDB Docs][doc-14]
+15. Redis — [Key eviction][doc-15]
+16. Snowflake — [WAREHOUSE\_LOAD\_HISTORY][doc-16]
+17. Kubernetes — [Resource Management for Pods and Containers][doc-17]
+18. Google SRE — [Google SRE - Prometheus Alerting: Turn SLOs into Alerts][doc-18]
+19. Google SRE — [Google SRE - Root Cause Analysis for Probing Incident][doc-19]
+20. PagerDuty — [Incidents Overview][doc-20]
+21. Google SRE — [Google SRE - Canary Release: Deployment Safety and Efficiency][doc-21]
+22. Google SRE — [Google SRE - Blameless Postmortem for System Resilience][doc-22]
+23. Python 3.12 — [unittest — Unit testing framework][doc-23]
+
+### Additional reading for the chapter and lab
+
+24. Google SRE — [Google SRE - Production Readiness Review: Engagement Insight][doc-24]
+25. GitHub — [Building and testing Python - GitHub Docs][doc-25]
+26. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-26]
+
+[doc-1]: https://docs.python.org/3.12/library/collections.html
+[doc-2]: https://sre.google/workbook/implementing-slos/
+[doc-3]: https://opentelemetry.io/docs/languages/python/instrumentation/
+[doc-4]: https://opentelemetry.io/docs/specs/semconv/resource/deployment-environment/
+[doc-5]: https://grafana.com/docs/grafana/latest/dashboards/
+[doc-6]: https://opentelemetry.io/docs/collector/
+[doc-7]: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+[doc-8]: https://prometheus.io/docs/practices/histograms/
+[doc-9]: https://prometheus.io/docs/prometheus/latest/querying/operators/
+[doc-10]: https://prometheus.io/docs/prometheus/latest/querying/functions/
+[doc-11]: https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings
+[doc-12]: https://kafka.apache.org/41/operations/monitoring/
+[doc-13]: https://www.postgresql.org/docs/current/pgstatstatements.html
+[doc-14]: https://www.mongodb.com/docs/languages/python/pymongo-driver/current/connect/connection-options/connection-pools/
+[doc-15]: https://redis.io/docs/latest/develop/reference/eviction/
+[doc-16]: https://docs.snowflake.com/en/sql-reference/functions/warehouse_load_history
+[doc-17]: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+[doc-18]: https://sre.google/workbook/alerting-on-slos/
+[doc-19]: https://sre.google/workbook/incident-response/
+[doc-20]: https://support.pagerduty.com/main/docs/incidents
+[doc-21]: https://sre.google/workbook/canarying-releases/
+[doc-22]: https://sre.google/sre-book/postmortem-culture/
+[doc-23]: https://docs.python.org/3.12/library/unittest.html
+[doc-24]: https://sre.google/sre-book/evolving-sre-engagement-model/
+[doc-25]: https://docs.github.com/en/actions/tutorials/build-and-test-code/python
+[doc-26]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
 
 ---
 

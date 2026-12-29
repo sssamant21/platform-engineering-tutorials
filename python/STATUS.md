@@ -151,7 +151,7 @@ Ran 475 tests and 18 CLI examples in the ten engineering capstones. Checked exac
 
 ### Course-wide local regression
 
-The December 29 rerun passed 4,021 tests. Five Chapter 065 Docker tests were skipped. The total includes 23 PostgreSQL integration tests on an isolated loopback server. The separate Chapter 080 migration and readback check also passed. The local Markdown preview reached all 289 pages. The consolidated source audit covers 619 URLs. See the quality report for the scope, methods and remaining limits. These counts supersede earlier snapshots below.
+The December 29 rerun passed 4,021 tests. Five Chapter 065 Docker tests were skipped. The total includes 23 PostgreSQL integration tests on an isolated loopback server. The separate Chapter 080 migration and readback check also passed. The local Markdown preview reached all 289 pages. The consolidated source audit covers 691 URLs. See the quality report for the scope, methods and remaining limits. These counts supersede earlier snapshots below.
 
 All 120 chapters and their 120 lab guides are linked from the course directory. Ran 1,473 tests across the 36 standalone engineering labs in Chapters 085–120 and 90 tests in ten general projects. These totals include the Chapter 111–120 tests above. The earlier embedded lab results are recorded by part. Compiled the Python files and fenced Python snippets and checked relative Markdown destinations. A destination check does not verify the contents of an external reference or rendered page.
 

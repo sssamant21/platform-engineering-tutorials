@@ -33,7 +33,7 @@ Atlas 3
 stopped 3
 ```
 
-The fake reader times out on every call in the second case. Only a temporary timeout is retried. Change the failure to ValueError and it propagates immediately. Use this pattern for safe repeatable reads.
+The fake reader times out on every call in the second case. Only a temporary timeout is retried. Change the failure to ValueError and it propagates immediately. Use this pattern for safe repeatable reads. ([1][doc-1], [2][doc-2])
 
 [Python reference · unittest.mock](https://docs.python.org/3.12/library/unittest.mock.html)
 
@@ -66,47 +66,59 @@ HTTP / Kafka / CronJob -> admission + queue limits -> request deadline
          error budget + chaos gate + rollback / incident review
 ```
 
+Sources [3][doc-3], [4][doc-4]
+
 ## 1. Resilience engineering foundations
 
-A resilient system degrades gracefully when dependencies fail, recovers without amplifying an outage and protects data integrity. Classify transient failures, permanent errors, timeouts, overload, network partitions, stale reads, unavailable storage and dependency corruption. Distinguish resilience from availability: a successful retry that takes 90 seconds may violate user latency SLOs.
+A resilient system degrades gracefully when dependencies fail, recovers without amplifying an outage and protects data integrity. Classify transient failures, permanent errors, timeouts, overload, network partitions, stale reads, unavailable storage and dependency corruption. Distinguish resilience from availability: a successful retry that takes 90 seconds may violate user latency SLOs. ([4][doc-4])
 
 Failure modes include retry storms, thundering herds, queue amplification, cascading timeouts, resource leaks, duplicated writes, partial commits, failover split brain and noisy neighbors. Favor bounded work, observability and explicit service contracts over hidden retries.
+
+Sources [3][doc-3]
 
 ## 2. Retries, exponential backoff and jitter
 
 Use retries only for transient, retryable failures and **idempotent operations** or writes protected by idempotency keys and server-side deduplication. Typical schedule: `min(cap, base * 2**attempt)`, with randomized jitter. Full jitter chooses a random delay between zero and the capped exponential delay; equal jitter and decorrelated jitter are alternatives. The offline lab implements a deterministic bounded jitter variant for reproducibility, **not cryptographic randomness or a production retry library**.
 
-Budget retries by maximum attempts, end-to-end deadline, downstream capacity and error budget. Honor server `Retry-After` when applicable, including 429/503 semantics. Do not retry authentication failures, validation errors or non-idempotent DB writes blindly.
+Budget retries by maximum attempts, end-to-end deadline, downstream capacity and error budget. Honor server `Retry-After` when applicable, including 429/503 semantics. Do not retry authentication failures, validation errors or non-idempotent DB writes blindly. ([5][doc-5], [6][doc-6])
+
+Sources [7][doc-7], [8][doc-8]
 
 ## 3. Timeout design and deadline propagation
 
-Define connection, TLS handshake, read, write, pool-acquisition and total request deadlines. Ensure nested retries fit the overall deadline, including backoff, scheduling and cleanup. Propagate deadlines across HTTP/gRPC and async boundaries. Local cancellation does not guarantee remote transaction rollback; verify remote operation outcomes before retrying a write.
+Define connection, TLS handshake, read, write, pool-acquisition and total request deadlines. Ensure nested retries fit the overall deadline, including backoff, scheduling and cleanup. Propagate deadlines across HTTP/gRPC and async boundaries. Local cancellation does not guarantee remote transaction rollback; verify remote operation outcomes before retrying a write. ([5][doc-5])
 
 Two retries mean three attempts. At 100 ms for connection and 200 ms for reading per attempt, the planned work takes 900 ms. Add waits of 100 and 200 ms and the total reaches 1,200 ms, exceeding a one-second budget. The simulator takes total backoff separately and assumes zero attempt duration unless supplied to `retry_plan`. Real clients must also budget pool waits, DNS, TLS, writes and cleanup against a monotonic deadline.
 
+Sources [9][doc-9], [10][doc-10]
+
 ## 4. Circuit breakers
 
-A circuit breaker transitions from **closed** (requests permitted) to **open** (fail fast after threshold) to **half-open** (limited probe requests after reset interval). Count failures by dependency and failure class, not indiscriminately. Ensure half-open probe concurrency is bounded and breaker state is thread-safe in production. Use observability to detect flapping and ensure recovery does not trigger a surge.
+A circuit breaker transitions from **closed** (requests permitted) to **open** (fail fast after threshold) to **half-open** (limited probe requests after reset interval). Count failures by dependency and failure class, not indiscriminately. Ensure half-open probe concurrency is bounded and breaker state is thread-safe in production. Use observability to detect flapping and ensure recovery does not trigger a surge. ([11][doc-11])
 
 The teaching simulator models state transitions sequentially; it does not implement concurrent half-open probe admission, distributed state or actual network requests.
 
 ## 5. Bulkheads and backpressure
 
-Partition worker pools, semaphores, queues and connection budgets by dependency or priority. For example, isolate PostgreSQL writes from Elasticsearch read fanout so one slow dependency cannot exhaust all Python threads. Bound active tasks and queue depth, reject excess requests predictably, and preserve critical traffic. Backpressure is preferable to an unbounded backlog.
+Partition worker pools, semaphores, queues and connection budgets by dependency or priority. For example, isolate PostgreSQL writes from Elasticsearch read fanout so one slow dependency cannot exhaust all Python threads. Bound active tasks and queue depth, reject excess requests predictably, and preserve critical traffic. Backpressure is preferable to an unbounded backlog. ([13][doc-13], [14][doc-14])
+
+Sources [12][doc-12]
 
 ## 6. Fault injection and chaos engineering
 
 Chaos experiments start with a steady-state hypothesis, defined blast radius, observation window, approved target, rollback and abort criteria. Begin with unit tests and synthetic faults, then isolated staging. Examples: delayed database responses, 429/503 bursts, packet loss, pod restarts, DNS resolution failure, Kafka consumer rebalance, storage latency and injected OOM. **Never inject faults into production without explicit authorization, risk assessment and controls.**
 
-Use tooling such as Toxiproxy, Chaos Mesh or LitmusChaos only in approved environments with access control and audit logs. The executable lab **does not inject real faults**, even when its gate says `simulation-authorized`.
+Use tooling such as Toxiproxy, Chaos Mesh or LitmusChaos only in approved environments with access control and audit logs. The executable lab **does not inject real faults**, even when its gate says `simulation-authorized`. ([15][doc-15], [16][doc-16])
 
 ## 7. SLO/error-budget guardrails
 
 Before experiments, check service health, baseline p95/p99, error ratio, queue saturation, backup/restore readiness, active incidents and remaining error budget. Define abort triggers: elevated errors, budget burn, data inconsistency, critical dependency impact or inability to restore. Require change ticket, owner, independent approval and clear rollback steps. The offline policy gate intentionally refuses production chaos and experiments with no approval, unhealthy baseline, no rollback, exhausted budget or blast radius over 5%.
 
+Sources [17][doc-17], [18][doc-18]
+
 ## 8. Python implementation patterns
 
-Use `asyncio.wait_for` or modern `asyncio.timeout` with explicit cancellation cleanup, bounded `asyncio.Semaphore` for concurrency and well-maintained retry/circuit-breaker libraries where appropriate. Validate exception classes and retry budgets. For threads, guard shared breaker state with locks; for processes, understand per-process state divergence. Instrument attempts, timeouts, rejected calls, breaker transitions and downstream latency with low-cardinality metrics.
+Use `asyncio.wait_for` or modern `asyncio.timeout` with explicit cancellation cleanup, bounded `asyncio.Semaphore` for concurrency and well-maintained retry/circuit-breaker libraries where appropriate. Validate exception classes and retry budgets. For threads, guard shared breaker state with locks; for processes, understand per-process state divergence. Instrument attempts, timeouts, rejected calls, breaker transitions and downstream latency with low-cardinality metrics. ([10][doc-10], [19][doc-19], [20][doc-20])
 
 ## 9. SRE/DBRE incident scenarios
 
@@ -123,11 +135,13 @@ Use `asyncio.wait_for` or modern `asyncio.timeout` with explicit cancellation cl
 | Redis cache outage | Protect source database from cache stampede |
 | Multi-region failover | Enforce fencing and split-brain prevention |
 
+Sources [21][doc-21], [4][doc-4] · Product documentation [22][doc-22], [23][doc-23], [24][doc-24], [25][doc-25], [26][doc-26], [27][doc-27]
+
 ## 10. Troubleshooting and production runbooks
 
-**Retry storm:** identify error rate, request amplification, downstream 429/503 and synchronized retry timing; cap attempts, add jitter, shed load and restore upstream capacity.
+**Retry storm:** identify error rate, request amplification, downstream 429/503 and synchronized retry timing; cap attempts, add jitter, shed load and restore upstream capacity. ([21][doc-21], [5][doc-5])
 
-**Circuit breaker stuck open:** inspect failure-class policy, reset timer, probe behavior and underlying dependency; avoid force-closing before recovery.
+**Circuit breaker stuck open:** inspect failure-class policy, reset timer, probe behavior and underlying dependency; avoid force-closing before recovery. ([11][doc-11])
 
 **Database write uncertainty:** query transaction/idempotency outcome, preserve audit evidence, avoid duplicate execution and escalate consistency risk.
 
@@ -142,6 +156,79 @@ Use `asyncio.wait_for` or modern `asyncio.timeout` with explicit cancellation cl
 The [complete SRE/DBRE lab](labs/109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.md) and [offline Python project](labs/109/README.md) implement retry/backoff/jitter policies, breaker state transitions, bulkhead admission, deadline calculations, SLO budgets, simulated chaos approval gates, synthetic incident response and automated tests.
 
 **Validation boundary:** This project is an offline deterministic simulator. It makes no network calls, creates no cloud resources, injects no faults and performs no production mutations. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.
+
+Sources [28][doc-28], [15][doc-15]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [unittest.mock — mock object library][doc-1]
+2. Python 3.12 — [Built-in Exceptions][doc-2]
+3. Google SRE — [Google SRE: Load Balancing with Client Side Throttling][doc-3]
+4. Google SRE — [Google SRE - Cascading Failures: Reducing System Outage][doc-4]
+5. AWS Builders’ Library — [Timeouts, retries, and backoff with jitter][doc-5]
+6. RFC Editor — [RFC 9110: HTTP Semantics][doc-6]
+7. RFC Editor — [RFC 6585 · Additional HTTP status codes][doc-7]
+8. Python 3.12 — [random — Generate pseudo-random numbers][doc-8]
+9. Python 3.12 — [time — Time access and conversions][doc-9]
+10. Python 3.12 — [Coroutines and Tasks][doc-10]
+11. Microsoft Learn — [Circuit Breaker Pattern - Azure Architecture Center][doc-11]
+12. Microsoft Learn — [Bulkhead Pattern - Azure Architecture Center][doc-12]
+13. Python 3.12 — [Queues][doc-13]
+14. Python 3.12 — [queue — A synchronized queue class][doc-14]
+15. Principles of Chaos Engineering — [PRINCIPLES OF CHAOS ENGINEERING - Principles of chaos engineering][doc-15]
+16. AWS — [Stop conditions for AWS FIS - AWS Fault Injection Service][doc-16]
+17. Google SRE — [Google SRE - Continuous Improvement To Get Reliability][doc-17]
+18. Google SRE — [Google SRE - Error Budget Policy for Service Reliability][doc-18]
+19. Python 3.12 — [Synchronization Primitives][doc-19]
+20. Python 3 — [Coroutines and tasks][doc-20]
+21. Google SRE — [Google SRE - Incident Management: Key to Restore Operations][doc-21]
+22. Elastic — [Thread pool settings][doc-22]
+23. PostgreSQL current — [Connections and Authentication][doc-23]
+24. Apache Kafka 4.1 — [Monitoring][doc-24]
+25. Redis — [INFO][doc-25]
+26. MongoDB — [Replica Set Elections - Database Manual - MongoDB Docs][doc-26]
+27. Kubernetes — [Disruptions][doc-27]
+28. Python 3.12 — [unittest — Unit testing framework][doc-28]
+
+### Additional reading for the chapter and lab
+
+29. Python 3.12 — [venv — Creation of virtual environments][doc-29]
+30. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-30]
+31. GitHub — [Secure use reference - GitHub Docs][doc-31]
+
+[doc-1]: https://docs.python.org/3.12/library/unittest.mock.html
+[doc-2]: https://docs.python.org/3.12/library/exceptions.html
+[doc-3]: https://sre.google/sre-book/handling-overload/
+[doc-4]: https://sre.google/sre-book/addressing-cascading-failures/
+[doc-5]: https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/
+[doc-6]: https://www.rfc-editor.org/rfc/rfc9110.html
+[doc-7]: https://www.rfc-editor.org/rfc/rfc6585.html
+[doc-8]: https://docs.python.org/3.12/library/random.html
+[doc-9]: https://docs.python.org/3.12/library/time.html
+[doc-10]: https://docs.python.org/3.12/library/asyncio-task.html
+[doc-11]: https://learn.microsoft.com/en-gb/azure/architecture/patterns/circuit-breaker
+[doc-12]: https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead
+[doc-13]: https://docs.python.org/3.12/library/asyncio-queue.html
+[doc-14]: https://docs.python.org/3.12/library/queue.html
+[doc-15]: https://principlesofchaos.org/
+[doc-16]: https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html
+[doc-17]: https://sre.google/workbook/implementing-slos/
+[doc-18]: https://sre.google/workbook/error-budget-policy/
+[doc-19]: https://docs.python.org/3.12/library/asyncio-sync.html
+[doc-20]: https://docs.python.org/3/library/asyncio-task.html
+[doc-21]: https://sre.google/sre-book/managing-incidents/
+[doc-22]: https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings
+[doc-23]: https://www.postgresql.org/docs/current/runtime-config-connection.html
+[doc-24]: https://kafka.apache.org/41/operations/monitoring/
+[doc-25]: https://redis.io/docs/latest/commands/info/
+[doc-26]: https://www.mongodb.com/docs/manual/core/replica-set-elections/
+[doc-27]: https://kubernetes.io/docs/concepts/workloads/pods/disruptions/
+[doc-28]: https://docs.python.org/3.12/library/unittest.html
+[doc-29]: https://docs.python.org/3.12/library/venv.html
+[doc-30]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+[doc-31]: https://docs.github.com/en/actions/reference/security/secure-use
 
 ---
 

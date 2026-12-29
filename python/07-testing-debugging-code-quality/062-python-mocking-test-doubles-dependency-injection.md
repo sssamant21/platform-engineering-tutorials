@@ -11,13 +11,13 @@ lookup.assert_called_once_with("Atlas")
 
 Expected output is `available`.
 
-Change the expected title to see a call assertion fail.
+Change the expected title to see a call assertion fail. ([1][doc-1])
 
 ## Check whether a message would be sent
 
 Pass in a function so the test can record a call without delivering a real message.
 
-Save this block as `test_example.py`. Run `python -m pytest -q test_example.py` after the [one-time setup](reading-goal/README.md).
+Save this block as `test_example.py`. Run `python -m pytest -q test_example.py` after the [one-time setup](reading-goal/README.md). ([2][doc-2])
 
 ```python
 from unittest.mock import Mock
@@ -34,7 +34,7 @@ def test_celebration():
     notify.assert_called_once_with("Goal reached")
 ```
 
-The same mock remembers both steps. Add another call with two books and predict why the last assertion fails. This checks how the function uses its collaborator. A real delivery service would need its own integration test.
+The same mock remembers both steps. Add another call with two books and predict why the last assertion fails. This checks how the function uses its collaborator. A real delivery service would need its own integration test. ([1][doc-1])
 
 [Reference for this lesson](https://docs.python.org/3.12/library/unittest.mock.html) · [Reading goal project](reading-goal/README.md)
 
@@ -48,7 +48,9 @@ The same mock remembers both steps. Add another call with two books and predict 
 Design testable SRE/DBRE adapters; distinguish stubs, fakes, spies and mocks; use `unittest.mock.Mock`, `MagicMock`, `AsyncMock`, `patch` and `side_effect`; inject clients and clocks; simulate transient failures without sleeping; and validate safe retry/deadline policies.
 
 ## 1. Why operational automation needs test doubles
-Real PostgreSQL, Elasticsearch and Kafka connections make unit tests slow, fragile and potentially destructive. Dependency injection lets tests replace network clients, clocks and retry policies with deterministic objects. A mock verifies interactions; a stub returns configured values; a fake implements lightweight working behavior; a spy records calls. The distinction is conceptual rather than enforced by Python types.
+Real PostgreSQL, Elasticsearch and Kafka connections make unit tests slow, fragile and potentially destructive. Dependency injection lets tests replace network clients, clocks and retry policies with deterministic objects. A mock verifies interactions; a stub returns configured values; a fake implements lightweight working behavior; a spy records calls. The distinction is conceptual rather than enforced by Python types. ([1][doc-1])
+
+Product documentation [3][doc-3]
 
 ## 2. Dependency inversion and Protocol
 ```python
@@ -58,8 +60,10 @@ class Client(Protocol):
 ```
 Pass `Client` and `Clock` as arguments instead of constructing live SDK clients inside business logic. The lab uses structural Protocol typing, an in-memory `FakeClient`, and a `FakeClock`. Python type hints do not validate runtime inputs.
 
+Sources [4][doc-4]
+
 ## 3. Mock and MagicMock
-`Mock` records call arguments and can supply `return_value`, `side_effect` and `spec`. Use `spec_set` or `autospec` where practical to catch invalid attribute access. `MagicMock` supplies magic methods, such as `__enter__` and `__exit__`, for testing context managers. Do not use a mock as a substitute for real integration contract testing.
+`Mock` records call arguments and can supply `return_value`, `side_effect` and `spec`. Use `spec_set` or `autospec` where practical to catch invalid attribute access. `MagicMock` supplies magic methods, such as `__enter__` and `__exit__`, for testing context managers. Do not use a mock as a substitute for real integration contract testing. ([1][doc-1])
 
 A spec limits attribute lookup. A spec set also limits assignment. Use `create_autospec` to check call signatures. When an async mock is called, a coroutine is created. The await assertion checks that the caller actually awaited it.
 
@@ -77,19 +81,25 @@ async def main():
 
 asyncio.run(main())
 ```
-A plain `Mock` is not a reliable substitute for an awaited coroutine. Inspect `await_count`, `await_args_list` and `assert_awaited_once_with` for asynchronous interactions.
+A plain `Mock` is not a reliable substitute for an awaited coroutine. Inspect `await_count`, `await_args_list` and `assert_awaited_once_with` for asynchronous interactions. ([1][doc-1])
+
+Sources [5][doc-5]
 
 ## 5. patch and lookup sites
-Patch **where the name is looked up**, not where it was originally declared. For example, if `my_module` imports `from clock import monotonic`, patch `my_module.monotonic`. Use context-manager or decorator scope so patches are restored even when assertions fail. Avoid global patches leaking into other tests.
+Patch **where the name is looked up**, not where it was originally declared. For example, if `my_module` imports `from clock import monotonic`, patch `my_module.monotonic`. Use context-manager or decorator scope so patches are restored even when assertions fail. Avoid global patches leaking into other tests. ([1][doc-1])
 
 ## 6. side_effect and failure injection
 `side_effect` can raise an exception, call a function or return a sequence of outcomes. The lab scripts a transient failure followed by success to verify retry counts. For async clients, use `AsyncMock(side_effect=[TransientReadError(...), reading])`. Never retry permanent validation errors or uncertain non-idempotent writes.
 
+Sources [1][doc-1]
+
 ## 7. Fake clocks and deadlines
-Wall-clock sleeps make tests slow and flaky. Inject a monotonic clock and a sleep abstraction; a fake advances simulated time immediately. This is useful for deterministic backoff assertions. **Important limitation:** fake time cannot interrupt a hung awaited network operation. Production code still needs real I/O timeouts, cooperative cancellation and an overall deadline enforced by the runtime or driver.
+Wall-clock sleeps make tests slow and flaky. Inject a monotonic clock and a sleep abstraction; a fake advances simulated time immediately. This is useful for deterministic backoff assertions. **Important limitation:** fake time cannot interrupt a hung awaited network operation. Production code still needs real I/O timeouts, cooperative cancellation and an overall deadline enforced by the runtime or driver. ([6][doc-6], [5][doc-5])
 
 ## 8. Retry and testability contracts
 The lab uses at most five attempts, exponential backoff, strict schema validation, source identity checks and a synthetic deadline. Backoff is capped by validated input but does not include jitter, which real distributed clients should use. No production network I/O is performed.
+
+Sources [1][doc-1], [5][doc-5]
 
 ## 9. Architecture
 ```text
@@ -113,6 +123,8 @@ fetch_with_retry(Client, Clock)
 
 These thresholds and telemetry readings are synthetic training data.
 
+Sources [4][doc-4], [1][doc-1] · Product documentation [7][doc-7], [8][doc-8]
+
 ## 10. Troubleshooting
 | Symptom | Cause | Remedy |
 |---|---|---|
@@ -125,12 +137,14 @@ These thresholds and telemetry readings are synthetic training data.
 | Deadline not enforced | Fake time only | Add real driver/async timeout |
 | Credentials in logs | Unsanitized mock exception | Redact errors and fixtures |
 
+Sources [1][doc-1], [5][doc-5]
+
 ## 11. Production runbooks
-**Mock drift:** compare fake responses with provider schemas in isolated contract tests, update fake and rerun safety checks.
+**Mock drift:** compare fake responses with provider schemas in isolated contract tests, update fake and rerun safety checks. ([1][doc-1])
 
 **Retry incident:** inspect attempts and error taxonomy, stop unsafe retries, enforce rate limits and total deadlines.
 
-**Clock-dependent flakes:** replace sleeps with fake monotonic time and deterministic scheduling.
+**Clock-dependent flakes:** replace sleeps with fake monotonic time and deterministic scheduling. ([6][doc-6])
 
 **Credential leak:** remove unsafe fixture/logging, rotate exposed credentials if real, and add redaction tests.
 
@@ -138,6 +152,37 @@ These thresholds and telemetry readings are synthetic training data.
 
 ## 12. Lab
 [Chapter 062 — Mocking and Dependency Injection SRE/DBRE Lab](labs/062-mocking-test-doubles-dependency-injection-sre-dbre-lab.md) provides complete executable code, automated tests, fake clocks, fake clients, interaction assertions, failure simulations and a 100-point assessment.
+
+Sources [9][doc-9], [1][doc-1]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [unittest.mock — mock object library][doc-1]
+2. pytest — [How to invoke pytest][doc-2]
+3. PostgreSQL current — [The Cumulative Statistics System][doc-3]
+4. Python 3.12 — [typing — Support for type hints][doc-4]
+5. Python 3.12 — [Coroutines and Tasks][doc-5]
+6. Python 3.12 — [time — Time access and conversions][doc-6]
+7. Elastic — [Tune Elasticsearch for search speed][doc-7]
+8. Apache Kafka 4.1 — [Monitoring][doc-8]
+9. Python 3.12 — [unittest — Unit testing framework][doc-9]
+
+### Additional reading for the chapter and lab
+
+10. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-10]
+
+[doc-1]: https://docs.python.org/3.12/library/unittest.mock.html
+[doc-2]: https://docs.pytest.org/en/stable/how-to/usage.html
+[doc-3]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-4]: https://docs.python.org/3.12/library/typing.html
+[doc-5]: https://docs.python.org/3.12/library/asyncio-task.html
+[doc-6]: https://docs.python.org/3.12/library/time.html
+[doc-7]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-8]: https://kafka.apache.org/41/operations/monitoring/
+[doc-9]: https://docs.python.org/3.12/library/unittest.html
+[doc-10]: https://docs.python.org/3.12/library/argparse.html
 
 ---
 

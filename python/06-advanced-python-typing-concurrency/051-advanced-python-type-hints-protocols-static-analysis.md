@@ -11,11 +11,11 @@ print(initials(["Ada", "", "Bo"]))
 
 Expected output is `['A', 'B']`.
 
-Annotations help tools check calls. Try passing a nonempty integer list and observe when it fails.
+Annotations help tools check calls. Try passing a nonempty integer list and observe when it fails. ([1][doc-1])
 
 ## Describe a reader by what it can do
 
-A reading club receives titles from different places. A protocol tells a type checker which method every source must provide.
+A reading club receives titles from different places. A protocol tells a type checker which method every source must provide. ([1][doc-1], [2][doc-2])
 
 ```python
 from typing import Protocol
@@ -64,7 +64,7 @@ def lag_seconds(service: str, value: float) -> float:
 lag_seconds("replica", "not a number")  # Python permits this at runtime!
 ```
 
-Python annotations are normally not enforced by the interpreter. Static analyzers such as mypy and pyright can flag invalid calls, but untrusted JSON, environment variables and network responses **still require runtime validation**.
+Python annotations are normally not enforced by the interpreter. Static analyzers such as mypy and pyright can flag invalid calls, but untrusted JSON, environment variables and network responses **still require runtime validation**. ([1][doc-1])
 
 ## 2. Fundamental annotation vocabulary
 
@@ -83,6 +83,8 @@ Avoid `Any` when the value's shape can be represented accurately. Prefer `object
 
 Allowing `None` does not make an argument optional at the call site. With `def find(name: str | None): ...` the caller must still pass a value. Use `name: str | None = None` to allow omission. The union syntax used here requires Python 3.10 or later in ordinary evaluated annotations.
 
+Sources [1][doc-1], [3][doc-3]
+
 ## 3. TypedDict for external payloads
 
 ```python
@@ -94,7 +96,7 @@ class RawEvent(TypedDict):
     value: float
 ```
 
-A `TypedDict` provides static shape information; it does **not** validate a JSON object at runtime. Use explicit key checks, numeric validation and allowlisted engine names at the I/O boundary.
+A `TypedDict` provides static shape information; it does **not** validate a JSON object at runtime. Use explicit key checks, numeric validation and allowlisted engine names at the I/O boundary. ([4][doc-4], [5][doc-5])
 
 ## 4. Protocols and dependency inversion
 
@@ -109,6 +111,8 @@ A concrete object with a compatible `read_events` method satisfies the interface
 
 In the lab, `cast(Engine, engine)` tells a checker what the preceding membership test has established. It returns the original object without converting or validating it. Similarly, `@runtime_checkable` checks for protocol members without verifying their signatures. Keep the runtime checks for data supplied by a caller.
 
+Sources [2][doc-2], [1][doc-1]
+
 ## 5. Generics and immutable operational data
 
 ```python
@@ -122,9 +126,11 @@ class Batch(Generic[T]):
         return len(self.items)
 ```
 
-`Batch[Event]` preserves item-type information for static analysis. The frozen dataclass prevents attribute reassignment, but it does not recursively freeze arbitrary nested mutable objects.
+`Batch[Event]` preserves item-type information for static analysis. The frozen dataclass prevents attribute reassignment, but it does not recursively freeze arbitrary nested mutable objects. ([1][doc-1])
 
 A function that accepts `list[object]` could append an integer, so a checker cannot safely accept a `list[str]` there. A reader that needs only indexing and length can accept `Sequence[object]`. Chapters 058 and 060 use this read-only interface for their input batches.
+
+Sources [6][doc-6]
 
 ## 6. Static analysis workflows
 
@@ -136,7 +142,7 @@ python -m mypy --strict typed_ops.py
 python -m pyright typed_ops.py
 ```
 
-Use a pinned virtual environment and CI dependency lockfile for repeatable production builds. An example `mypy.ini`:
+Use a pinned virtual environment and CI dependency lockfile for repeatable production builds. An example `mypy.ini`: ([7][doc-7], [9][doc-9])
 
 ```ini
 [mypy]
@@ -152,6 +158,8 @@ A minimal `pyrightconfig.json`:
 ```
 
 These tools have different inference rules and may require different refinements. **Do not treat a green unit test run as proof that both static analyzers pass.** Avoid suppressing type errors with `# type: ignore` without documented justification.
+
+Sources [8][doc-8] · Product documentation [10][doc-10]
 
 ## 7. Architecture for SRE/DBRE
 
@@ -175,6 +183,8 @@ Synthetic metric thresholds:
 
 These thresholds are illustrative only.
 
+Sources [1][doc-1], [5][doc-5] · Product documentation [11][doc-11], [12][doc-12], [13][doc-13]
+
 ## 8. Common mistakes and troubleshooting
 
 - **Runtime TypeError despite annotations:** add runtime validation at ingress.
@@ -186,6 +196,8 @@ These thresholds are illustrative only.
 - **mypy/pyright disagree:** inspect configuration and inferred types; test both in CI.
 - **Suppression masks a regression:** remove unnecessary `type: ignore` and document unavoidable exceptions.
 
+Sources [1][doc-1], [2][doc-2]
+
 ## 9. Production runbooks
 
 **Type regression during deployment:** stop rollout, identify changed public API, run strict analysis and contract tests, roll back incompatible adapter.
@@ -196,9 +208,52 @@ These thresholds are illustrative only.
 
 **Protocol adapter outage:** switch to a tested read-only adapter, verify equivalent output, restore the production adapter after remediation.
 
+Sources [7][doc-7], [8][doc-8]
+
 ## 10. Hands-on lab and acceptance
 
 [Chapter 051 — Typed SRE/DBRE Telemetry Analyzer Lab](labs/051-typed-sre-dbre-telemetry-analyzer-lab.md) contains a complete offline project, 40 unit tests, negative cases, static-analysis configuration, incident simulations, troubleshooting and a 100-point rubric.
+
+Sources [14][doc-14], [7][doc-7], [8][doc-8]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [typing — Support for type hints][doc-1]
+2. Python typing — [Protocols][doc-2]
+3. Python 3.12 — [Built-in Types][doc-3]
+4. Python typing — [Typed dictionaries][doc-4]
+5. Python 3.12 — [json — JSON encoder and decoder][doc-5]
+6. Python 3.12 — [dataclasses — Data Classes][doc-6]
+7. mypy — [The mypy configuration file][doc-7]
+8. microsoft/pyright — [Configuration options][doc-8]
+9. Python 3.12 — [venv — Creation of virtual environments][doc-9]
+10. pip — [pip install - pip documentation v26.3.1][doc-10]
+11. Elastic — [Tune Elasticsearch for search speed][doc-11]
+12. PostgreSQL current — [The Cumulative Statistics System][doc-12]
+13. Apache Kafka 4.1 — [Monitoring][doc-13]
+14. Python 3.12 — [unittest — Unit testing framework][doc-14]
+
+### Additional reading for the chapter and lab
+
+15. Python 3.12 — [Built-in Exceptions][doc-15]
+
+[doc-1]: https://docs.python.org/3.12/library/typing.html
+[doc-2]: https://typing.python.org/en/latest/spec/protocol.html
+[doc-3]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-4]: https://typing.python.org/en/latest/spec/typeddict.html
+[doc-5]: https://docs.python.org/3.12/library/json.html
+[doc-6]: https://docs.python.org/3.12/library/dataclasses.html
+[doc-7]: https://mypy.readthedocs.io/en/stable/config_file.html
+[doc-8]: https://github.com/microsoft/pyright/blob/main/docs/configuration.md
+[doc-9]: https://docs.python.org/3.12/library/venv.html
+[doc-10]: https://pip.pypa.io/en/stable/cli/pip_install/
+[doc-11]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-12]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-13]: https://kafka.apache.org/41/operations/monitoring/
+[doc-14]: https://docs.python.org/3.12/library/unittest.html
+[doc-15]: https://docs.python.org/3.12/library/exceptions.html
 
 ---
 

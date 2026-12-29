@@ -11,7 +11,7 @@ print(sorted([2, 1, 3], reverse=p.parse_args(["--reverse"]).reverse))
 
 Expected output is `[3, 2, 1]`.
 
-Pass an empty list to see the default ordering.
+Pass an empty list to see the default ordering. ([1][doc-1], [2][doc-2])
 
 ## Accept a filename and a date
 
@@ -33,7 +33,7 @@ Expected output
 loans.csv 2024-03-01
 ```
 
-The hyphen becomes an underscore in `args.as_of`. Remove the date option and its value to see the usage error. In a script, `parse_args()` reads the actual command line.
+The hyphen becomes an underscore in `args.as_of`. Remove the date option and its value to see the usage error. In a script, `parse_args()` reads the actual command line. ([1][doc-1])
 
 [Python reference · argparse](https://docs.python.org/3.12/library/argparse.html) · [Loan report project](loan-report/README.md)
 
@@ -55,8 +55,10 @@ operator/CI -> argparse -> strict local JSON inventory -> validated records
 
 The chapter uses synthetic PostgreSQL replication lag, Elasticsearch query latency and Kafka consumer lag. No credentials, cloud calls or infrastructure changes.
 
+Sources [1][doc-1], [3][doc-3] · Product documentation [4][doc-4], [5][doc-5], [6][doc-6]
+
 ## 1. CLI contracts
-A CLI is an API for humans and automation. Treat option names, help, subcommand semantics, stdout/stderr, exit status and output schema as versioned contracts. Use `ArgumentParser` and `add_subparsers(required=True)`. Global flags appear before subcommands; command-specific flags appear afterward.
+A CLI is an API for humans and automation. Treat option names, help, subcommand semantics, stdout/stderr, exit status and output schema as versioned contracts. Use `ArgumentParser` and `add_subparsers(required=True)`. Global flags appear before subcommands; command-specific flags appear afterward. ([1][doc-1])
 
 ```python
 import argparse
@@ -76,6 +78,8 @@ The lab supports:
 ## 2. Input validation
 JSON parsing should reject duplicate keys and nonfinite numbers. Validate expected fields, value types, service names, record counts and size limits. Avoid treating boolean as a number: `isinstance(True,int)` is true in Python. Limit input to 1 MiB and 1,000 records. Reject symlinks and malformed UTF-8. This lab assumes a trusted local directory, not a hostile multiuser filesystem.
 
+Sources [3][doc-3], [7][doc-7]
+
 ## 3. Synthetic thresholds
 | Engine | Unit | Warning | Critical |
 |---|---|---:|---:|
@@ -83,7 +87,7 @@ JSON parsing should reject duplicate keys and nonfinite numbers. Validate expect
 | Elasticsearch | query latency milliseconds | 200 | 500 |
 | Kafka | consumer lag messages | 1,000 | 10,000 |
 
-These are **teaching thresholds**, not production alerting recommendations.
+These are **teaching thresholds**, not production alerting recommendations. ([3][doc-3])
 
 ## 4. Exit codes
 | Code | Meaning |
@@ -95,11 +99,15 @@ These are **teaching thresholds**, not production alerting recommendations.
 
 **Design caveat:** standard `argparse` also exits with 2 for command-line usage errors, so code 2 is ambiguous. This lab exposes that limitation intentionally. In production, reserve distinct codes (for example 64 for usage errors using a custom parser) or place health status in a structured result and reserve exit codes for execution success/failure. CI consumers must inspect stderr and the output schema rather than assuming code 2 always means critical health.
 
+Sources [1][doc-1], [8][doc-8]
+
 ## 5. Output contracts
 `validate` returns JSON with `valid` and `records`. The JSON for `check` and `plan` contains `total`, severity `counts` and sorted `results`. The plan adds `advisory`. All three JSON outputs include `schema_version` and `dry_run`. Only `check` supports `--format csv`. The other commands reject that option with a usage error to avoid dropping information. Spell out option names in the lab. Write intended output to stdout and errors to stderr. Restrict service names to alphanumeric/dash/underscore to reduce spreadsheet formula injection; broader CSV exporters need explicit cell escaping.
 
+Sources [9][doc-9], [3][doc-3], [10][doc-10]
+
 ## 6. Safety and idempotency
-All three commands are read-only. A `plan` operation produces advice only. Do not introduce an `--execute` switch that silently turns inspection into deletion, failover or restarts. Future mutation tools require separate approval, RBAC, target confirmation, idempotency, auditing and rollback.
+All three commands are read-only. A `plan` operation produces advice only. Do not introduce an `--execute` switch that silently turns inspection into deletion, failover or restarts. Future mutation tools require separate approval, RBAC, target confirmation, idempotency, auditing and rollback. ([1][doc-1])
 
 ## 7. Troubleshooting
 | Symptom | Cause | Response |
@@ -113,6 +121,8 @@ All three commands are read-only. A `plan` operation produces advice only. Do no
 | Automation false positive | Synthetic thresholds used in production | Calibrate against SLOs |
 | Unexpected writes | Unreviewed feature | Disable and audit command implementation |
 
+Sources [1][doc-1], [11][doc-11]
+
 ## 8. Production runbooks
 **Invalid inventory:** halt automation, preserve sanitized metadata, correct export schema and replay known-good fixtures.
 
@@ -120,10 +130,49 @@ All three commands are read-only. A `plan` operation produces advice only. Do no
 
 **CLI compatibility incident:** pin previous CLI version, compare JSON schema and exit codes, run contract tests before resuming CI jobs.
 
-**Security review:** prohibit secret-bearing command-line flags, validate filesystem access and audit imports/dependencies.
+**Security review:** prohibit secret-bearing command-line flags, validate filesystem access and audit imports/dependencies. ([1][doc-1])
 
 ## 9. Lab and assessment
 [Chapter 046 — Production-Style SRE/DBRE argparse CLI Lab](labs/046-production-style-sre-dbre-argparse-cli-lab.md) contains executable source, a synthetic fixture, unit tests, failure injection, runbooks and a 100-point assessment. An authoring implementation passed 50 unit tests in Linux; learners must run the published lab independently.
+
+Sources [12][doc-12]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-1]
+2. Python 3.12 — [Built-in Functions][doc-2]
+3. Python 3.12 — [json — JSON encoder and decoder][doc-3]
+4. Elastic — [Tune Elasticsearch for search speed][doc-4]
+5. PostgreSQL current — [The Cumulative Statistics System][doc-5]
+6. Apache Kafka 4.1 — [Monitoring][doc-6]
+7. Python 3.12 — [Built-in Types][doc-7]
+8. Python 3.12 — [sys — System-specific parameters and functions][doc-8]
+9. Python 3.12 — [csv — CSV File Reading and Writing][doc-9]
+10. OWASP — [CSV Injection][doc-10]
+11. Python 3.12 — [Built-in Exceptions][doc-11]
+12. Python 3.12 — [unittest — Unit testing framework][doc-12]
+
+### Additional reading for the chapter and lab
+
+13. Python 3.12 — [venv — Creation of virtual environments][doc-13]
+14. Python 3.12 — [py\_compile — Compile Python source files][doc-14]
+
+[doc-1]: https://docs.python.org/3.12/library/argparse.html
+[doc-2]: https://docs.python.org/3.12/library/functions.html
+[doc-3]: https://docs.python.org/3.12/library/json.html
+[doc-4]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-5]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-6]: https://kafka.apache.org/41/operations/monitoring/
+[doc-7]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-8]: https://docs.python.org/3.12/library/sys.html
+[doc-9]: https://docs.python.org/3.12/library/csv.html
+[doc-10]: https://owasp.org/www-community/attacks/CSV_Injection
+[doc-11]: https://docs.python.org/3.12/library/exceptions.html
+[doc-12]: https://docs.python.org/3.12/library/unittest.html
+[doc-13]: https://docs.python.org/3.12/library/venv.html
+[doc-14]: https://docs.python.org/3.12/library/py_compile.html
 
 ---
 

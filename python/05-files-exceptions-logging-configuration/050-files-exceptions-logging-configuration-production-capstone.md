@@ -10,11 +10,11 @@ print(json.dumps({row["book"]: int(row["pages"]) for row in rows}))
 
 Expected output is `{"Atlas": 20, "Poems": 15}`.
 
-Duplicate titles overwrite an earlier count. Detect duplicates and report the row before exporting.
+Duplicate titles overwrite an earlier count. Detect duplicates and report the row before exporting. ([1][doc-1], [2][doc-2])
 
 ## Build an overdue report
 
-Start with one decision. A book becomes overdue the day after its due date. Subtracting two dates gives a duration.
+Start with one decision. A book becomes overdue the day after its due date. Subtracting two dates gives a duration. ([3][doc-3])
 
 ```python
 from datetime import date
@@ -45,6 +45,8 @@ Change the report date to March 2. Both books should appear. Now [run the comple
 ## Mission and acceptance criteria
 Build an **offline** SRE/DBRE pipeline that reads synthetic inputs and writes a local report using lessons from Chapters 041–049: safe filesystem access, strict JSON serialization, exception classification and chaining, bounded retries, structured JSON logs, configuration validation, CLI contracts, and deterministic operational reporting. Complete the linked lab, run automated tests and demonstrate incident simulations. No live infrastructure or destructive operations.
 
+Sources [1][doc-1], [4][doc-4]
+
 ## Architecture
 ```text
 CLI arguments
@@ -56,10 +58,12 @@ CLI arguments
    -> sanitized structured logging / error exit code
 ```
 
+Sources [1][doc-1], [5][doc-5], [4][doc-4]
+
 ## 1. Operational data contract
 Config v1 requires `schema_version`, `environment`, `max_attempts`, and `secret_ref`. Secret references are validated but **never included in the report**; only `secret_configured` is exposed. No secrets are resolved.
 
-Each event requires `service`, `engine`, `metric`, `unit`, `value`, and a UTC timestamp. Unknown fields, wrong units, NaN/Infinity, negative metrics, invalid calendar dates, duplicate JSON keys and symlinks are rejected.
+Each event requires `service`, `engine`, `metric`, `unit`, `value`, and a UTC timestamp. Unknown fields, wrong units, NaN/Infinity, negative metrics, invalid calendar dates, duplicate JSON keys and symlinks are rejected. ([1][doc-1])
 
 | Engine | Metric | Unit | Warning | Critical |
 |---|---|---|---:|---:|
@@ -69,21 +73,31 @@ Each event requires `service`, `engine`, `metric`, `unit`, `value`, and a UTC ti
 
 Thresholds are synthetic teaching examples, not approved production alert rules.
 
+Sources [3][doc-3] · Product documentation [6][doc-6], [7][doc-7], [8][doc-8]
+
 ## 2. Safe filesystem boundaries
 The input reader caps each file at 64 KiB and accepts UTF-8 with or without an initial byte order mark. Use separate input and output paths. The lab refuses to replace an existing `report.json` that is also an input. Output is restricted to `report.json` in a trusted, existing directory. The writer creates a temporary file in the same directory, flushes and `fsync`s it, then calls `os.replace` for atomic replacement on a supported local filesystem.
 
-**Security limitations:** This is an educational implementation for a private, trusted directory. It is not hardened against hostile multiuser path races, symlink swaps between validation and open, or cross-filesystem behavior. Directory fsync, cross-platform ACL hardening and durability guarantees beyond the file fsync are not implemented. Production code should use hardened dirfd/openat patterns where available and platform-specific ACLs.
+**Security limitations:** This is an educational implementation for a private, trusted directory. It is not hardened against hostile multiuser path races, symlink swaps between validation and open, or cross-filesystem behavior. Directory fsync, cross-platform ACL hardening and durability guarantees beyond the file fsync are not implemented. Production code should use hardened dirfd/openat patterns where available and platform-specific ACLs. ([9][doc-9])
+
+Sources [4][doc-4], [10][doc-10]
 
 ## 3. Exceptions and resilience
-Use a small hierarchy: `OpsError`, `InputFailure`, `TransientFailure`, `PermanentFailure`. Only explicitly transient, **read-only** operations may be retried. The retry helper calculates capped exponential delays and stops after at most four attempts. Its default sleeper does nothing. Inject a recording function to check the delays without waiting. The current file reader does not translate ordinary filesystem failures into transient exceptions; it therefore **does not retry arbitrary I/O errors**. Real HTTP/DB clients need connect/read timeouts, overall deadlines, jitter, Retry-After support and retry budgets. A synchronous Python loop cannot forcibly interrupt a blocked network call.
+Use a small hierarchy: `OpsError`, `InputFailure`, `TransientFailure`, `PermanentFailure`. Only explicitly transient, **read-only** operations may be retried. The retry helper calculates capped exponential delays and stops after at most four attempts. Its default sleeper does nothing. Inject a recording function to check the delays without waiting. The current file reader does not translate ordinary filesystem failures into transient exceptions; it therefore **does not retry arbitrary I/O errors**. Real HTTP/DB clients need connect/read timeouts, overall deadlines, jitter, Retry-After support and retry budgets. A synchronous Python loop cannot forcibly interrupt a blocked network call. ([11][doc-11])
 
 Preserve exception causes with `raise ... from exc`, but return sanitized public error messages. Never emit secret-bearing config or raw rejected records in logs.
+
+Sources [12][doc-12], [13][doc-13]
 
 ## 4. Structured logging
 Use `logging` and `JsonFormatter` with a fixed event vocabulary. The optional `RotatingFileHandler` uses a 32 KiB rollover threshold and two backups. Reconfiguration removes and closes the previous handlers owned by this lab. This capstone uses a `NullHandler` by default to avoid unexpected log writes. For production, supply a managed sink, correlation IDs, trace context, rotation retention, access controls and central ingestion.
 
+Sources [5][doc-5], [14][doc-14]
+
 ## 5. Deterministic reports
 Canonical JSON uses sorted keys and compact separators. A SHA-256 digest supports change detection; it does **not** prove authenticity or replace a digital signature. Output status is in the report's `counts` object. CLI exit code 0 means processing succeeded, **not** that the synthetic datastores are healthy. Exit code 3 indicates a handled execution failure; `argparse` uses code 2 for invalid CLI syntax.
+
+Sources [1][doc-1], [15][doc-15], [16][doc-16]
 
 ## 6. SRE/DBRE use cases
 - PostgreSQL replica lag pre-maintenance assessment.
@@ -91,6 +105,8 @@ Canonical JSON uses sorted keys and compact separators. A SHA-256 digest support
 - Kafka consumer lag trend snapshots.
 - Read-only change-control evidence collection.
 - CI schema validation and operational reporting.
+
+Sources [1][doc-1]
 
 ## 7. Troubleshooting
 | Symptom | Root cause | Action |
@@ -104,6 +120,8 @@ Canonical JSON uses sorted keys and compact separators. A SHA-256 digest support
 | Non-atomic output | Unsupported filesystem semantics | Use approved local filesystem |
 | Stale telemetry | Export not refreshed | Check timestamp and producer freshness |
 
+Sources [11][doc-11], [4][doc-4]
+
 ## 8. Production incident runbooks
 **Schema drift:** stop scheduled ingestion, retain sanitized error category, pin compatible producer/consumer versions, replay synthetic and real approved fixtures.
 
@@ -111,14 +129,69 @@ Canonical JSON uses sorted keys and compact separators. A SHA-256 digest support
 
 **Output integrity incident:** compare report fingerprints and source snapshots; do not assume a hash alone proves authenticity.
 
-**Secret exposure:** revoke affected access, rotate exposed credentials and audit logging/reporting paths.
+**Secret exposure:** revoke affected access, rotate exposed credentials and audit logging/reporting paths. ([5][doc-5])
 
 **Rollback:** disable scheduled invocation, restore known-good CLI and schema, rerun acceptance tests, verify output schema before resuming.
 
 **Change approval:** the capstone is strictly read-only with respect to infrastructure; adding remediation requires separate explicit authorization and rollback design.
 
+Sources [4][doc-4]
+
 ## 9. Capstone lab
 [Chapter 050 — Integrated Production Operations SRE/DBRE Lab](labs/050-integrated-files-exceptions-logging-configuration-sre-dbre-capstone-lab.md) contains complete runnable code, synthetic fixtures, **65 unit tests**, incident simulations and a 100-point assessment. Test execution is a separate validation step; publication alone is not proof of a passing suite.
+
+Sources [17][doc-17]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [json — JSON encoder and decoder][doc-1]
+2. Python 3.12 — [csv — CSV File Reading and Writing][doc-2]
+3. Python 3.12 — [datetime — Basic date and time types][doc-3]
+4. Python 3.12 — [os — Miscellaneous operating system interfaces][doc-4]
+5. Python 3.12 — [logging — Logging facility for Python][doc-5]
+6. Elastic — [Tune Elasticsearch for search speed][doc-6]
+7. PostgreSQL current — [The Cumulative Statistics System][doc-7]
+8. Apache Kafka 4.1 — [Monitoring][doc-8]
+9. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-9]
+10. Python 3.12 — [tempfile — Generate temporary files and directories][doc-10]
+11. Python 3.12 — [Built-in Exceptions][doc-11]
+12. Python 3.12 — [Simple statements][doc-12]
+13. Python 3.12 — [time — Time access and conversions][doc-13]
+14. Python 3.12 — [logging.handlers — Logging handlers][doc-14]
+15. Python 3.12 — [hashlib — Secure hashes and message digests][doc-15]
+16. RFC Editor — [RFC 8785: JSON Canonicalization Scheme (JCS)][doc-16]
+17. Python 3.12 — [unittest — Unit testing framework][doc-17]
+
+### Additional reading for the chapter and lab
+
+18. Python 3.12 — [Expressions][doc-18]
+19. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-19]
+20. Python 3.12 — [venv — Creation of virtual environments][doc-20]
+21. Python 3.12 — [py\_compile — Compile Python source files][doc-21]
+
+[doc-1]: https://docs.python.org/3.12/library/json.html
+[doc-2]: https://docs.python.org/3.12/library/csv.html
+[doc-3]: https://docs.python.org/3.12/library/datetime.html
+[doc-4]: https://docs.python.org/3.12/library/os.html
+[doc-5]: https://docs.python.org/3.12/library/logging.html
+[doc-6]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-7]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-8]: https://kafka.apache.org/41/operations/monitoring/
+[doc-9]: https://docs.python.org/3.12/library/pathlib.html
+[doc-10]: https://docs.python.org/3.12/library/tempfile.html
+[doc-11]: https://docs.python.org/3.12/library/exceptions.html
+[doc-12]: https://docs.python.org/3.12/reference/simple_stmts.html
+[doc-13]: https://docs.python.org/3.12/library/time.html
+[doc-14]: https://docs.python.org/3.12/library/logging.handlers.html
+[doc-15]: https://docs.python.org/3.12/library/hashlib.html
+[doc-16]: https://www.rfc-editor.org/rfc/rfc8785
+[doc-17]: https://docs.python.org/3.12/library/unittest.html
+[doc-18]: https://docs.python.org/3.12/reference/expressions.html
+[doc-19]: https://docs.python.org/3.12/library/argparse.html
+[doc-20]: https://docs.python.org/3.12/library/venv.html
+[doc-21]: https://docs.python.org/3.12/library/py_compile.html
 
 ---
 

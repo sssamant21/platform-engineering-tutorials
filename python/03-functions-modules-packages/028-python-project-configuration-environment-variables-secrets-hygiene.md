@@ -9,7 +9,7 @@ print(settings.get("theme", "light"))
 
 Expected output is `light`.
 
-Add a theme key. Compare a missing key with an explicit None.
+Add a theme key. Compare a missing key with an explicit None. ([1][doc-1])
 
 ## Choose a default from an environment variable
 
@@ -51,6 +51,8 @@ An explicit argument wins over the environment, which wins over the default. An 
 
 [Python reference](https://docs.python.org/3.12/library/os.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/029-python-cli-design-argparse-operational-user-experience.md)
 
+Sources [2][doc-2], [3][doc-3]
+
 ## Optional engineering extension
 
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
@@ -67,6 +69,8 @@ built-in safe defaults → reviewed TOML file → explicitly supplied environmen
 ```
 Do not silently read every environment variable in the host process. Use a documented prefix and allowlist. Distinguish an **absent** override from an explicitly empty value: empty secrets, targets and environments should fail validation.
 
+Sources [2][doc-2]
+
 ## 2. Python sources
 - `os.environ`: process environment strings; values may be inherited from parent processes, CI jobs or container configuration.
 - `argparse`: explicit operator overrides with clear help and errors.
@@ -75,6 +79,8 @@ Do not silently read every environment variable in the host process. Use a docum
 - Secret manager clients: separate, authenticated interfaces; not demonstrated with live credentials in this offline lab.
 
 Environment values in `os.environ` are strings. For the planner, a missing `READCLUB_DAYS` selects seven days. An empty string is present and fails integer conversion. An explicit `--days 5` takes priority even over a malformed environment value. Checking `override is not None` keeps zero visible for validation. Using `override or default` would silently replace zero.
+
+Sources [2][doc-2], [4][doc-4], [5][doc-5]
 
 ## 3. Safe precedence example
 ```python
@@ -85,10 +91,10 @@ cli_overrides = {"environment": "dev"}
 effective = defaults | file_config | env_overrides | cli_overrides
 assert effective == {"environment": "dev", "timeout_seconds": 12}
 ```
-For Python 3.10+, `dict | dict` produces a new mapping. Never mutate a shared defaults dictionary.
+For Python 3.10+, `dict | dict` produces a new mapping. Never mutate a shared defaults dictionary. ([1][doc-1], [2][doc-2])
 
 ## 4. Types and validation
-Environment variables are strings; do not use `bool(os.getenv("FLAG"))` because `bool("false")` is true. Use a strict parser for `true/false`, reject unknown fields, reject booleans as numeric values, validate ranges and allowed environment names, and avoid treating `NaN` as a valid timeout.
+Environment variables are strings; do not use `bool(os.getenv("FLAG"))` because `bool("false")` is true. Use a strict parser for `true/false`, reject unknown fields, reject booleans as numeric values, validate ranges and allowed environment names, and avoid treating `NaN` as a valid timeout. ([3][doc-3], [6][doc-6])
 
 ```python
 def parse_bool(value: str) -> bool:
@@ -107,6 +113,8 @@ def parse_bool(value: str) -> bool:
 - Keep secret references separate from secret values. This lab accepts a placeholder secret reference (e.g., `vault://team/service`) and never retrieves its contents.
 - Do not assume `repr()`, stack traces or JSON serialization automatically redact secrets.
 
+Sources [7][doc-7], [8][doc-8]
+
 ## 6. Production design
 ```text
 operator CLI ─┐
@@ -115,10 +123,10 @@ reviewed file ├─> merge → validate → immutable Config → read-only SRE 
 safe defaults ┘                     |
                                     └─> sanitized summary
 ```
-Prefer explicit configuration injection into functions instead of accessing global environment variables deep inside business logic. This makes tests deterministic and avoids hidden dependencies.
+Prefer explicit configuration injection into functions instead of accessing global environment variables deep inside business logic. This makes tests deterministic and avoids hidden dependencies. ([7][doc-7], [2][doc-2])
 
 ## 7. Configuration drift and change control
-Treat configuration as versioned operational policy. Record which **sources** provided values, not secret values. Require review for production targets, endpoint changes, credential scope and destructive flags. Add validation to CI and verify that staging and production use intentionally different identities and endpoints.
+Treat configuration as versioned operational policy. Record which **sources** provided values, not secret values. Require review for production targets, endpoint changes, credential scope and destructive flags. Add validation to CI and verify that staging and production use intentionally different identities and endpoints. ([8][doc-8])
 
 ## 8. SRE/DBRE use cases
 - Elasticsearch diagnostics: choose staging/prod endpoint via an allowlisted profile; never infer prod from missing settings.
@@ -126,6 +134,8 @@ Treat configuration as versioned operational policy. Record which **sources** pr
 - Kubernetes inventory: namespace allowlist, read-only credentials and explicit cluster context.
 - Kafka consumer health: configured bootstrap endpoints and sanitized logs.
 - Snowflake metadata checks: external secret reference and bounded query timeout.
+
+Sources [2][doc-2] · Product documentation [9][doc-9], [10][doc-10], [11][doc-11], [12][doc-12], [13][doc-13]
 
 ## 9. Troubleshooting
 | Symptom | Cause | Safe action |
@@ -139,6 +149,8 @@ Treat configuration as versioned operational policy. Record which **sources** pr
 | Different local and CI behavior | Hidden host environment | Inject explicit environment map |
 | Config file missing | Incorrect path or deployment packaging | Use explicit path and fail clearly |
 
+Sources [2][doc-2], [6][doc-6]
+
 ## 10. Operational runbook
 1. Identify source layers and expected precedence.
 2. Validate file schema, environment keys, types and cross-field constraints.
@@ -148,8 +160,55 @@ Treat configuration as versioned operational policy. Record which **sources** pr
 6. Record change approval for production profiles.
 7. On failure, roll back the reviewed file or environment deployment, not a credential value copied into logs.
 
+Sources [7][doc-7]
+
 ## 11. Lab and acceptance
 [Chapter 028 — Layered SRE Configuration and Secrets Hygiene Lab](labs/028-layered-sre-configuration-secrets-hygiene-lab.md) provides executable code, synthetic JSON fixtures, 31 unit tests, failure injection and CLI validation. The lab never contacts a secret manager or real cluster.
+
+Sources [14][doc-14]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Built-in Types][doc-1]
+2. Python 3.12 — [os — Miscellaneous operating system interfaces][doc-2]
+3. Python 3.12 — [Built-in Functions][doc-3]
+4. Python 3.12 — [tomllib — Parse TOML files][doc-4]
+5. Python 3.12 — [json — JSON encoder and decoder][doc-5]
+6. Python 3.12 — [Built-in Exceptions][doc-6]
+7. OWASP — [Secrets Management - OWASP Cheat Sheet Series][doc-7]
+8. OWASP — [Logging - OWASP Cheat Sheet Series][doc-8]
+9. Elastic — [Stack monitoring][doc-9]
+10. PostgreSQL current — [The Cumulative Statistics System][doc-10]
+11. Apache Kafka 4.1 — [Design][doc-11]
+12. Snowflake — [QUERY\_HISTORY view][doc-12]
+13. Kubernetes — [Namespaces][doc-13]
+14. Python 3.12 — [unittest — Unit testing framework][doc-14]
+
+### Additional reading for the chapter and lab
+
+15. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-15]
+16. Python 3.12 — [venv — Creation of virtual environments][doc-16]
+17. pip — [pip install - pip documentation v26.3.1][doc-17]
+
+[doc-1]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-2]: https://docs.python.org/3.12/library/os.html
+[doc-3]: https://docs.python.org/3.12/library/functions.html
+[doc-4]: https://docs.python.org/3.12/library/tomllib.html
+[doc-5]: https://docs.python.org/3.12/library/json.html
+[doc-6]: https://docs.python.org/3.12/library/exceptions.html
+[doc-7]: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+[doc-8]: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+[doc-9]: https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring
+[doc-10]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-11]: https://kafka.apache.org/41/design/design/
+[doc-12]: https://docs.snowflake.com/en/sql-reference/account-usage/query_history
+[doc-13]: https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/
+[doc-14]: https://docs.python.org/3.12/library/unittest.html
+[doc-15]: https://docs.python.org/3.12/library/argparse.html
+[doc-16]: https://docs.python.org/3.12/library/venv.html
+[doc-17]: https://pip.pypa.io/en/stable/cli/pip_install/
 
 ---
 

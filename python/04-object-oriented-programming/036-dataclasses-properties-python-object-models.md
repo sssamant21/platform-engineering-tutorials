@@ -18,7 +18,7 @@ print(Square(5).area)
 
 Expected output is `25`.
 
-The property derives area on access. Change side after construction.
+The property derives area on access. Change side after construction. ([1][doc-1], [2][doc-2])
 
 ## Store facts and calculate a property
 
@@ -57,6 +57,8 @@ Freezing prevents ordinary attribute assignment. A list stored inside a frozen o
 
 [Python reference](https://docs.python.org/3.12/library/dataclasses.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/037-magic-methods-dunder-protocols-operator-overloading.md)
 
+Sources [1][doc-1], [2][doc-2]
+
 ## Optional engineering extension
 
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
@@ -67,7 +69,7 @@ Use `@dataclass`, `field()`, `__post_init__`, `frozen=True`, `slots=True` (Pytho
 
 ## 1. Why object models matter
 
-Production diagnostics pass structured data across ingestion, policy, reporting and alerting boundaries. Mutable dictionaries make it easy to change units, thresholds or labels inadvertently. Dataclasses provide concise constructors, readable representations, value equality and optional immutability while keeping validation explicit.
+Production diagnostics pass structured data across ingestion, policy, reporting and alerting boundaries. Mutable dictionaries make it easy to change units, thresholds or labels inadvertently. Dataclasses provide concise constructors, readable representations, value equality and optional immutability while keeping validation explicit. ([1][doc-1])
 
 ```python
 from dataclasses import dataclass
@@ -96,6 +98,8 @@ class ProbeState:
 
 Avoid `observations=[]` or other shared mutable defaults. `default_factory` creates a new list for each instance.
 
+Sources [1][doc-1]
+
 ## 3. `__post_init__` and frozen validation
 
 ```python
@@ -114,7 +118,7 @@ class Thresholds:
             raise ValueError("thresholds must be ordered")
 ```
 
-With frozen dataclasses, use `object.__setattr__` only when essential for normalized derived fields during `__post_init__`; do not use it to bypass invariants later.
+With frozen dataclasses, use `object.__setattr__` only when essential for normalized derived fields during `__post_init__`; do not use it to bypass invariants later. ([1][doc-1])
 
 The generated initializer calls `__post_init__`. If you write your own initializer, call the validation yourself. `dataclasses.replace(before, pages_read=20)` constructs a new instance through its initializer, so the example checks the range again. Try `pages_read=81` for an 80-page book and expect `ValueError`. A `default_factory=list` gives each instance a fresh list.
 
@@ -131,6 +135,8 @@ class UnsafeSnapshot:
 ```
 
 Use tuples of immutable pairs or defensive copies. Avoid claiming that `frozen=True` protects secrets, thread safety or authorization.
+
+Sources [1][doc-1], [3][doc-3]
 
 ## 5. Properties and derived data
 
@@ -155,7 +161,9 @@ class ErrorStats:
         return self.errors / self.requests
 ```
 
-Validate `requests > 0` and `0 <= errors <= requests` before constructing a production-quality model. Properties with setters can enforce controlled mutation on non-frozen classes; choose immutability when a telemetry snapshot should never change.
+Validate `requests > 0` and `0 <= errors <= requests` before constructing a production-quality model. Properties with setters can enforce controlled mutation on non-frozen classes; choose immutability when a telemetry snapshot should never change. ([1][doc-1])
+
+Sources [2][doc-2]
 
 ## 6. Architecture
 
@@ -180,9 +188,13 @@ deterministic JSON report
 
 The lab uses immutable value objects for configuration and measurements and a mutable, bounded `SnapshotBuffer` with defensive tuple exposure. No live service connections are made.
 
+Sources [1][doc-1], [4][doc-4]
+
 ## 7. Object representation, equality and serialization
 
-`repr` is useful for debugging but must be sanitized. `dataclasses.asdict` recursively copies dataclass fields, which can unintentionally include credentials or large payloads. Prefer an explicit `to_public_dict()` method with an allowlist and a schema version. Generated equality compares the fields marked `compare=True` in declaration order and requires identical concrete types. Two different instances can compare equal. Use `is` to check identity.
+`repr` is useful for debugging but must be sanitized. `dataclasses.asdict` recursively copies dataclass fields, which can unintentionally include credentials or large payloads. Prefer an explicit `to_public_dict()` method with an allowlist and a schema version. Generated equality compares the fields marked `compare=True` in declaration order and requires identical concrete types. Two different instances can compare equal. Use `is` to check identity. ([1][doc-1])
+
+Sources [5][doc-5], [3][doc-3]
 
 ## 8. SRE/DBRE use cases
 
@@ -195,6 +207,8 @@ The lab uses immutable value objects for configuration and measurements and a mu
 | Redis | MemorySnapshot | Utilization ratio |
 
 Units, timestamps, freshness, ownership and environment must be explicit in real production telemetry.
+
+Sources [1][doc-1] · Product documentation [6][doc-6], [7][doc-7], [8][doc-8], [9][doc-9], [10][doc-10]
 
 ## 9. Troubleshooting
 
@@ -209,6 +223,8 @@ Units, timestamps, freshness, ownership and environment must be explicit in real
 | Invalid NaN accepted | Type hints not enforced | Runtime finite validation |
 | High memory use | Unbounded telemetry buffer | Bound retention and test it |
 
+Sources [1][doc-1], [11][doc-11]
+
 ## 10. Production runbooks
 
 **Schema drift:** stop report publication, compare fixture to documented schema, preserve sanitized failing example, add regression test, then deploy compatible parser.
@@ -219,9 +235,60 @@ Units, timestamps, freshness, ownership and environment must be explicit in real
 
 **Release and rollback:** run unit tests, pin Python/runtime dependencies, stage on synthetic fixtures, validate JSON consumers and preserve previous artifact.
 
+Sources [1][doc-1], [12][doc-12]
+
 ## 11. Hands-on and acceptance
 
 [Chapter 036 — Immutable SRE/DBRE Telemetry Object Models Lab](labs/036-immutable-sre-dbre-telemetry-object-models-lab.md) contains full source code, CLI, synthetic fixture, **32 automated tests**, failure injection and operational runbooks.
+
+Sources [13][doc-13]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [dataclasses — Data Classes][doc-1]
+2. Python 3.12 — [Built-in Functions][doc-2]
+3. Python 3.12 — [copy — Shallow and deep copy operations][doc-3]
+4. Python 3.12 — [collections — Container datatypes][doc-4]
+5. Python 3.12 — [Data model][doc-5]
+6. Elastic — [Tune Elasticsearch for search speed][doc-6]
+7. PostgreSQL current — [The Cumulative Statistics System][doc-7]
+8. Apache Kafka 4.1 — [KafkaConsumer (clients 4.1.2 API)][doc-8]
+9. Redis — [INFO][doc-9]
+10. Kubernetes — [The Kubernetes API][doc-10]
+11. Python 3.12 — [Built-in Exceptions][doc-11]
+12. Python 3.12 — [logging — Logging facility for Python][doc-12]
+13. Python 3.12 — [unittest — Unit testing framework][doc-13]
+
+### Additional reading for the chapter and lab
+
+14. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-14]
+15. Python 3.12 — [json — JSON encoder and decoder][doc-15]
+16. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-16]
+17. Python 3.12 — [io — Core tools for working with streams][doc-17]
+18. Python 3.12 — [venv — Creation of virtual environments][doc-18]
+19. Python 3.12 — [py\_compile — Compile Python source files][doc-19]
+
+[doc-1]: https://docs.python.org/3.12/library/dataclasses.html
+[doc-2]: https://docs.python.org/3.12/library/functions.html
+[doc-3]: https://docs.python.org/3.12/library/copy.html
+[doc-4]: https://docs.python.org/3.12/library/collections.html
+[doc-5]: https://docs.python.org/3.12/reference/datamodel.html
+[doc-6]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-7]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-8]: https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html
+[doc-9]: https://redis.io/docs/latest/commands/info/
+[doc-10]: https://kubernetes.io/docs/concepts/overview/kubernetes-api/
+[doc-11]: https://docs.python.org/3.12/library/exceptions.html
+[doc-12]: https://docs.python.org/3.12/library/logging.html
+[doc-13]: https://docs.python.org/3.12/library/unittest.html
+[doc-14]: https://docs.python.org/3.12/library/argparse.html
+[doc-15]: https://docs.python.org/3.12/library/json.html
+[doc-16]: https://docs.python.org/3.12/library/pathlib.html
+[doc-17]: https://docs.python.org/3.12/library/io.html
+[doc-18]: https://docs.python.org/3.12/library/venv.html
+[doc-19]: https://docs.python.org/3.12/library/py_compile.html
 
 ---
 

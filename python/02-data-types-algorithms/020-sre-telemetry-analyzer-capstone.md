@@ -15,6 +15,8 @@ Expected output is `[('red', 2)]`.
 
 Normalize before counting. Extend the report to show all tied winners and ignore blank votes.
 
+Sources [1][doc-1]
+
 ## Project — Choose the next club book
 
 Each reader has one vote. Keep the first valid vote from a reader, skip blank fields and count later votes from that reader as repeats. Ignore differences in capitalization and surrounding spaces. Report every tied winner in Python’s default string order after case folding. This compares Unicode code points and may differ from the order in a local dictionary.
@@ -58,6 +60,8 @@ print(summarize(iter(votes)))
 
 Read the result as winners, votes per winner, blank rows and repeated votes. Ana's second vote is ignored. Cy's blank vote leaves Cy eligible to vote later. The first example in this chapter used most_common(1), which returns just one result in a tie.
 
+Sources [2][doc-2], [1][doc-1]
+
 ### Check the rules
 
 Replace the votes list with each input and compare the returned tuple.
@@ -76,14 +80,20 @@ Try changing the rule to allow one vote per reader per book. Which key needs to 
 
 [Python reference](https://docs.python.org/3.12/library/json.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.md)
 
+Sources [1][doc-1], [3][doc-3]
+
 ## Optional engineering extension — Telemetry analyzer
 
 **Part 02 — Data Types, Collections and Algorithms | Python 3.10+ | 2–3 hours**
+
+Sources [4][doc-4]
 
 ## Capstone mission
 Build an offline, read-only telemetry analyzer for synthetic SRE events. Combine the previous chapters into a single reproducible workflow: validated records, tuple identities, dictionaries and sets, lazy JSONL parsing, deques for sliding windows, frequency maps, stable sorting, and deterministic JSON output.
 
 **Safety:** No Kubernetes, cloud, database, paging, or network access. Never put secrets or patient data in fixtures.
+
+Sources [1][doc-1], [4][doc-4]
 
 ## Architecture
 
@@ -112,6 +122,8 @@ severity    identity    rolling error window
  stdout JSON (only after full validation)
 ```
 
+Sources [5][doc-5], [1][doc-1]
+
 ## Functional requirements
 1. Parse one JSON object per nonblank line using a generator, without `readlines()` or materializing all events.
 2. Require `timestamp`, `environment`, `service`, `severity`, `latency_ms`, and `is_error`.
@@ -123,6 +135,8 @@ severity    identity    rolling error window
 8. Generate stable ordering by environment then service; do not emit a success report if any line fails.
 9. Limit the combined retained event count across all service windows and the byte length of each physical line. Reject overflow. A quiet service retains its last window until its next event.
 10. Include automated tests, failure injection, and a production-readiness discussion.
+
+Sources [4][doc-4], [6][doc-6]
 
 ## Data structures and why they fit
 
@@ -138,6 +152,8 @@ severity    identity    rolling error window
 
 Assume bounded record and numeric sizes and ordinary hash behavior. For n records, k unique services, and maximum retained window occupancy w across services, expected processing is O(n), final sorting O(k log k), and auxiliary memory O(k + w). Window duration does not by itself cap memory: a burst can contain many events. The lab enforces a configurable event-capacity limit.
 
+Sources [1][doc-1], [3][doc-3]
+
 ## Algorithm: streaming event-time window
 For each event in nondecreasing timestamp order:
 1. Validate the event and its timestamp.
@@ -149,6 +165,8 @@ For each event in nondecreasing timestamp order:
 
 Each event enters and leaves its deque at most once. A record exactly on the left boundary remains in the window.
 
+Sources [1][doc-1], [6][doc-6]
+
 ## Operational interpretation
 - **Slow event:** `latency_ms >= slow_threshold_ms`.
 - **Rolling error rate:** errors / events in the service's current window.
@@ -157,12 +175,16 @@ Each event enters and leaves its deque at most once. A record exactly on the lef
 - **Percentiles:** not calculated in this streaming capstone; exact ranks can be obtained by sorting retained samples or using exact frequency counts over a bounded domain. Common streaming quantile sketches approximate ranks and have an error bound that depends on the algorithm.
 - **No actual paging:** `would_alert` is a simulation flag.
 
+Sources [7][doc-7], [8][doc-8]
+
 ## Production SRE/DBRE scenarios
 - Compare synthetic Elasticsearch timeout and latency bursts by cluster service.
 - Summarize exported Kubernetes warning/error events by namespace-equivalent environment.
 - Review PostgreSQL query error/latency events from sanitized fixtures.
 - Detect repeated Kafka consumer errors in an offline incident exercise.
 - Generate a deterministic artifact for incident review without touching production.
+
+Sources [8][doc-8] · Product documentation [9][doc-9], [10][doc-10], [11][doc-11], [12][doc-12]
 
 ## Failure modes and troubleshooting
 
@@ -178,6 +200,8 @@ Each event enters and leaves its deque at most once. A record exactly on the lef
 | Duplicate data | Replayed events | Define event IDs and idempotency separately |
 | Sensitive output | Raw production logs | Use sanitized synthetic data |
 
+Sources [4][doc-4], [13][doc-13]
+
 ## Operational acceptance
 - All input-validation tests pass.
 - Fixture output matches documented counts and rates.
@@ -186,8 +210,10 @@ Each event enters and leaves its deque at most once. A record exactly on the lef
 - No network, infrastructure mutation or alert delivery.
 - Document remaining gaps: durable ingestion, idempotency, late events, common-time windows, telemetry sampling, alert policy, retention and observability.
 
+Sources [14][doc-14]
+
 ## Hands-on implementation
-Follow the complete [Chapter 020 — SRE Telemetry Analyzer Capstone Lab](labs/020-sre-telemetry-analyzer-capstone-lab.md), which includes a fixture, full executable Python source, unit tests, commands, expected results, failure injection, and acceptance checklist.
+Follow the complete [Chapter 020 — SRE Telemetry Analyzer Capstone Lab](labs/020-sre-telemetry-analyzer-capstone-lab.md), which includes a fixture, full executable Python source, unit tests, commands, expected results, failure injection, and acceptance checklist. ([14][doc-14])
 
 ## Part 02 review questions
 1. Why are tuple composite keys safer than service name alone?
@@ -196,6 +222,53 @@ Follow the complete [Chapter 020 — SRE Telemetry Analyzer Capstone Lab](labs/0
 4. Why is `hash()` not a durable event fingerprint?
 5. What is the distinction between a batch-local simulated alert and a production SLO alert?
 6. How would you incorporate late events without changing prior reports silently?
+
+Sources [1][doc-1], [3][doc-3]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [collections — Container datatypes][doc-1]
+2. Python 3.12 — [Built-in Types][doc-2]
+3. Python 3.12 — [Sorting Techniques][doc-3]
+4. Python 3.12 — [json — JSON encoder and decoder][doc-4]
+5. Python 3.12 — [Expressions][doc-5]
+6. Python 3.12 — [fractions — Rational numbers][doc-6]
+7. Python 3.12 — [statistics — Mathematical statistics functions][doc-7]
+8. Google SRE — [Google SRE - Defining slo: service level objective meaning][doc-8]
+9. Elastic — [Tune Elasticsearch for search speed][doc-9]
+10. PostgreSQL current — [PostgreSQL: Documentation: 19: F.34. pg\_stat\_statements — track statistics of SQL planning and execution][doc-10]
+11. Apache Kafka 4.1 — [Design][doc-11]
+12. Kubernetes — [Namespaces][doc-12]
+13. Python 3.12 — [Built-in Exceptions][doc-13]
+14. Python 3.12 — [unittest — Unit testing framework][doc-14]
+
+### Additional reading for the chapter and lab
+
+15. JSON Lines — [JSON Lines][doc-15]
+16. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-16]
+17. Python 3.12 — [py\_compile — Compile Python source files][doc-17]
+18. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-18]
+
+[doc-1]: https://docs.python.org/3.12/library/collections.html
+[doc-2]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-3]: https://docs.python.org/3.12/howto/sorting.html
+[doc-4]: https://docs.python.org/3.12/library/json.html
+[doc-5]: https://docs.python.org/3.12/reference/expressions.html
+[doc-6]: https://docs.python.org/3.12/library/fractions.html
+[doc-7]: https://docs.python.org/3.12/library/statistics.html
+[doc-8]: https://sre.google/sre-book/service-level-objectives/
+[doc-9]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-10]: https://www.postgresql.org/docs/current/pgstatstatements.html
+[doc-11]: https://kafka.apache.org/41/design/design/
+[doc-12]: https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/
+[doc-13]: https://docs.python.org/3.12/library/exceptions.html
+[doc-14]: https://docs.python.org/3.12/library/unittest.html
+[doc-15]: https://jsonlines.org/
+[doc-16]: https://docs.python.org/3.12/library/argparse.html
+[doc-17]: https://docs.python.org/3.12/library/py_compile.html
+[doc-18]: https://docs.python.org/3.12/library/pathlib.html
 
 ---
 

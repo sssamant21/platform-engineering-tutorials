@@ -23,7 +23,7 @@ Expected output
 ('.odt', 'unsupported', 'Choose a different converter')
 ```
 
-Only the extension and category appear alongside the suggested action. The function opens no file. Try an unknown category and check the fallback before considering any automatic action.
+Only the extension and category appear alongside the suggested action. The function opens no file. Try an unknown category and check the fallback before considering any automatic action. ([1][doc-1], [2][doc-2])
 
 [Reference for this lesson](https://docs.python.org/3.12/library/pathlib.html) · [Photo planner](photo-plan/README.md)
 
@@ -38,6 +38,8 @@ Only the extension and category appear alongside the suggested action. The funct
 Build a safety-first incident-response pipeline that collects redacted diagnostics, correlates signals, proposes a remediation, requires explicit approval, verifies preconditions, applies a narrowly allowlisted **lab-only** action, records a durable audit trail, and supports idempotent retries and recovery. The project uses standard-library Python and synthetic incident fixtures. No production services are changed.
 
 [Hands-on lab](labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.md) · [Standalone executable project](labs/088/README.md).
+
+Sources [3][doc-3], [4][doc-4]
 
 ## 1. Incident automation architecture
 
@@ -56,6 +58,8 @@ Alert / ticket / operator
 
 **Safety invariant:** a diagnostic signal is never sufficient authorization to change a production system. The chapter lab's only automated action writes a marker into a sandbox directory, demonstrating the control plane without touching external systems.
 
+Sources [3][doc-3], [5][doc-5], [4][doc-4]
+
 ## 2. Diagnostic collection
 
 Collect the minimum evidence needed to distinguish symptom from cause: service status, time window, deployment version, saturation, error rate, dependencies, database health, and recent changes. Use timeouts and record budgets. Preserve UTC timestamps, provenance, trace/incident IDs and explicit gaps in evidence. Redact tokens, authorization headers, DSNs, private keys and sensitive patient/customer data. A redaction regex is a teaching control, not a substitute for structured allowlisting and data classification.
@@ -66,11 +70,15 @@ Python tooling:
 - `logging` or JSONL audit events for traceability; never log secret-bearing environment variables.
 - `psutil` and cloud SDKs can supply metrics, but permissions and resource budgets still apply.
 
+Sources [6][doc-6], [7][doc-7], [8][doc-8]
+
 ## 3. Correlation and causality
 
-Correlate by service, incident ID, time window and dependency. A spike in disk usage alongside query latency is a **hypothesis**, not proof of storage root cause. Compare baseline and post-change data, check whether the signal precedes the symptom, and inspect confounders. For example, Elasticsearch search latency and queue depth may rise together due to storage IOPS pressure; a separate load change may drive both. Do not automate an index deletion from that correlation.
+Correlate by service, incident ID, time window and dependency. A spike in disk usage alongside query latency is a **hypothesis**, not proof of storage root cause. Compare baseline and post-change data, check whether the signal precedes the symptom, and inspect confounders. For example, Elasticsearch search latency and queue depth may rise together due to storage IOPS pressure; a separate load change may drive both. Do not automate an index deletion from that correlation. ([3][doc-3])
 
 A deterministic scoring function can rank candidate diagnoses. Scores are advisory; explain supporting evidence and missing data. Distinguish event correlation, root-cause hypothesis, approved remediation and verified recovery.
+
+Sources [7][doc-7]
 
 ## 4. Policy and approval gates
 
@@ -87,15 +95,21 @@ Never treat an approval flag supplied by an untrusted client as authentication. 
 
 Use an existing private sandbox with trusted parent directories and one writer. Approval must still be valid at the check, with at most one hour left. A matching digest binds the plan fields only. Anyone can supply the simulated approver name. A crash can leave an incomplete marker or a missing audit record. Stop and reconcile both before any retry.
 
+Sources [3][doc-3], [4][doc-4], [8][doc-8]
+
 ## 5. Idempotency and durable state
 
 An idempotency key identifies a logical operation across retries. Persist the key and plan digest before executing; distinguish `planned`, `approved`, `running`, `succeeded`, `failed` and `unknown`. If a worker crashes after an external side effect but before recording success, a retry can duplicate the action unless the downstream system supports conditional writes or reconciliation. The lab uses exclusive marker-file creation as a local idempotent side effect; it is **not** a distributed exactly-once guarantee.
 
-Use SQLite/PostgreSQL with unique keys and transactional claims for a real coordinator; distributed workers need leases, fencing tokens and recovery of unknown outcomes.
+Use SQLite/PostgreSQL with unique keys and transactional claims for a real coordinator; distributed workers need leases, fencing tokens and recovery of unknown outcomes. ()
+
+Sources [9][doc-9], [10][doc-10], [4][doc-4] · Product documentation [11][doc-11]
 
 ## 6. Dry-run and change safety
 
 Dry-run is the default. It validates the plan and emits a redacted JSON proposal without performing remediation. An explicit `--apply` must pass an approved plan digest and a scoped approval. All actions are allowlisted; arbitrary shell commands, Kubernetes deletion, database restart, cloud mutation and credential rotation are excluded from the lab. Enforce a hard execution budget and an emergency stop.
+
+Sources [3][doc-3], [4][doc-4]
 
 ## 7. SRE/DBRE production scenarios
 
@@ -108,21 +122,27 @@ Dry-run is the default. It validates the plan and emits a redacted JSON proposal
 | Kubernetes/EKS/AKS | Pod events, probes, rollout, node pressure | Blind restarts can worsen stateful incidents |
 | Snowflake | queueing, warehouse usage, task failures | Warehouse resizing and task changes affect costs/data freshness |
 
+Sources [7][doc-7], [3][doc-3] · Product documentation [12][doc-12], [13][doc-13], [14][doc-14], [15][doc-15], [16][doc-16], [17][doc-17], [18][doc-18]
+
 ## 8. Retry and failure classification
 
-Retry only transient, idempotent reads or actions with verified downstream idempotency. Use capped exponential backoff with jitter and total deadlines; honor Retry-After. Do **not** retry authorization errors, invalid scopes, schema failures or ambiguous external side effects blindly. A timeout during apply produces `unknown` until reconciliation proves whether the action occurred.
+Retry only transient, idempotent reads or actions with verified downstream idempotency. Use capped exponential backoff with jitter and total deadlines; honor Retry-After. Do **not** retry authorization errors, invalid scopes, schema failures or ambiguous external side effects blindly. A timeout during apply produces `unknown` until reconciliation proves whether the action occurred. ([19][doc-19], [3][doc-3])
 
 ## 9. Audit logging and security
 
-Audit each state transition with UTC time, incident ID, service, action, plan digest, actor reference, result and evidence checksum. Use append-only protected storage with restricted access and retention. JSONL on a local filesystem is educational; a production audit store needs tamper evidence, durable writes, access control, central retention and reconciliation. Never include raw secrets, kubeconfigs, DSNs, patient records or token contents.
+Audit each state transition with UTC time, incident ID, service, action, plan digest, actor reference, result and evidence checksum. Use append-only protected storage with restricted access and retention. JSONL on a local filesystem is educational; a production audit store needs tamper evidence, durable writes, access control, central retention and reconciliation. Never include raw secrets, kubeconfigs, DSNs, patient records or token contents. ([3][doc-3], [8][doc-8])
+
+Sources [20][doc-20]
 
 ## 10. Incident simulations
 
 1. Invalid incident ID; 2. invalid service; 3. unauthorized action; 4. stale diagnostic; 5. conflicting evidence; 6. missing diagnostic; 7. secret-bearing evidence; 8. dry-run side-effect check; 9. missing approval; 10. approval-plan mismatch; 11. expired approval; 12. precondition drift; 13. duplicate apply; 14. concurrent apply race; 15. process crash before marker; 16. process crash after marker; 17. audit-write failure; 18. disk full; 19. path traversal; 20. tampered marker; 21. false-positive correlation; 22. dependency outage; 23. rollback failure; 24. alert storm; 25. API 429; 26. PostgreSQL failover risk; 27. Elasticsearch index-deletion risk; 28. MongoDB quorum risk; 29. Kubernetes rollout regression; 30. Snowflake cost spike.
 
+Sources [3][doc-3], [5][doc-5]
+
 ## 11. Troubleshooting and runbooks
 
-**Triage:** establish incident commander, impact and start time; collect sanitized evidence and verify alert freshness.
+**Triage:** establish incident commander, impact and start time; collect sanitized evidence and verify alert freshness. ([3][doc-3])
 
 **Approval failure:** stop; confirm authenticated approver, exact plan digest, scope, expiry and separation of duties. Never bypass.
 
@@ -134,9 +154,74 @@ Audit each state transition with UTC time, incident ID, service, action, plan di
 
 **Database incident:** preserve backups and quorum; never automate destructive cleanup or primary restart from a single metric.
 
+Sources [7][doc-7]
+
 ## 12. Assessment
 
 The [lab](labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.md) provides real Python files, a JSONL audit trail, simulated approvals, a sandbox-only idempotent action, offline tests, incident drills and a 100-point final assessment. **Publication is not runtime or production certification.**
+
+Sources [21][doc-21], [3][doc-3]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-1]
+2. Python 3.12 — [Built-in Types][doc-2]
+3. Google SRE — [Google SRE - Incident Management: Key to Restore Operations][doc-3]
+4. Google SRE — [Google SRE - Google Automation For Reliability][doc-4]
+5. Google SRE — [Google SRE - Root Cause Analysis for Probing Incident][doc-5]
+6. psutil — [psutil: Process and System Utilities for Python][doc-6]
+7. Google SRE — [Google SRE: SRE Responsibilities and Management Frameworks][doc-7]
+8. OWASP — [Secrets Management - OWASP Cheat Sheet Series][doc-8]
+9. Python 3.12 — [os — Miscellaneous operating system interfaces][doc-9]
+10. Python 3.12 — [hashlib — Secure hashes and message digests][doc-10]
+11. Python 3.12 — [sqlite3 — DB-API 2.0 interface for SQLite databases][doc-11]
+12. Elastic — [Thread pool settings][doc-12]
+13. OpenSearch — [Cluster Health API][doc-13]
+14. PostgreSQL current — [Explicit Locking][doc-14]
+15. Apache Kafka 4.1 — [Monitoring][doc-15]
+16. MongoDB — [replSetGetStatus (database command) - Database Manual - MongoDB Docs][doc-16]
+17. Snowflake — [WAREHOUSE\_LOAD\_HISTORY][doc-17]
+18. Kubernetes — [Deployments][doc-18]
+19. AWS Boto3 — [Retries][doc-19]
+20. Python 3.12 — [logging — Logging facility for Python][doc-20]
+21. Python 3.12 — [unittest — Unit testing framework][doc-21]
+
+### Additional reading for the chapter and lab
+
+22. OWASP — [Logging - OWASP Cheat Sheet Series][doc-22]
+23. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-23]
+24. Python 3.12 — [json — JSON encoder and decoder][doc-24]
+25. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-25]
+26. GitHub — [Secure use reference - GitHub Docs][doc-26]
+
+[doc-1]: https://docs.python.org/3.12/library/pathlib.html
+[doc-2]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-3]: https://sre.google/sre-book/managing-incidents/
+[doc-4]: https://sre.google/sre-book/automation-at-google/
+[doc-5]: https://sre.google/workbook/incident-response/
+[doc-6]: https://psutil.readthedocs.io/en/latest/
+[doc-7]: https://sre.google/sre-book/monitoring-distributed-systems/
+[doc-8]: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+[doc-9]: https://docs.python.org/3.12/library/os.html
+[doc-10]: https://docs.python.org/3.12/library/hashlib.html
+[doc-11]: https://docs.python.org/3.12/library/sqlite3.html
+[doc-12]: https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings
+[doc-13]: https://docs.opensearch.org/latest/api-reference/cluster-api/cluster-health/
+[doc-14]: https://www.postgresql.org/docs/current/explicit-locking.html
+[doc-15]: https://kafka.apache.org/41/operations/monitoring/
+[doc-16]: https://www.mongodb.com/docs/manual/reference/command/replSetGetStatus/
+[doc-17]: https://docs.snowflake.com/en/sql-reference/functions/warehouse_load_history
+[doc-18]: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+[doc-19]: https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html
+[doc-20]: https://docs.python.org/3.12/library/logging.html
+[doc-21]: https://docs.python.org/3.12/library/unittest.html
+[doc-22]: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+[doc-23]: https://docs.python.org/3.12/library/argparse.html
+[doc-24]: https://docs.python.org/3.12/library/json.html
+[doc-25]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+[doc-26]: https://docs.github.com/en/actions/reference/security/secure-use
 
 ---
 

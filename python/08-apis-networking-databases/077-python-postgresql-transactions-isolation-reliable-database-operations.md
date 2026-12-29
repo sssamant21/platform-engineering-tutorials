@@ -17,9 +17,11 @@ Expected output is `0`.
 
 Compare commit. This illustrates rollback locally and leaves PostgreSQL isolation for the lab.
 
+Sources [1][doc-1], [2][doc-2]
+
 ## Undo a partially completed batch
 
-The second insert repeats a unique ID. Let the error leave the transaction block before catching it.
+The second insert repeats a unique ID. Let the error leave the transaction block before catching it. ([1][doc-1], [2][doc-2])
 
 ```python
 import sqlite3
@@ -64,13 +66,15 @@ Python worker -> psycopg 3 connection -> explicit transaction
   -> idempotency ledger + reconciliation for ambiguous commits
 ```
 
-## 1. Transaction semantics
-A transaction groups changes into an atomic unit. PostgreSQL provides atomicity, consistency, isolation and durability subject to configured durability and replication semantics. A successful COMMIT confirms the server accepted the transaction; a client-side network error during COMMIT can leave the outcome **unknown**. Never blindly repeat an externally visible write after an ambiguous outcome. Use a stable idempotency key and query the authoritative database before replay.
+Sources [3][doc-3], [4][doc-4]
 
-With psycopg 3, `with psycopg.connect(dsn) as conn:` manages commit/rollback and closes the connection. Explicit `with conn.transaction():` creates a transaction or savepoint according to connection state; avoid mixing implicit transactions and explicit transaction blocks unintentionally. psycopg defaults to non-autocommit, so even SELECT can start a transaction. Keep transactions short and close idle-in-transaction sessions.
+## 1. Transaction semantics
+A transaction groups changes into an atomic unit. PostgreSQL provides atomicity, consistency, isolation and durability subject to configured durability and replication semantics. A successful COMMIT confirms the server accepted the transaction; a client-side network error during COMMIT can leave the outcome **unknown**. Never blindly repeat an externally visible write after an ambiguous outcome. Use a stable idempotency key and query the authoritative database before replay. ([5][doc-5])
+
+With psycopg 3, `with psycopg.connect(dsn) as conn:` manages commit/rollback and closes the connection. Explicit `with conn.transaction():` creates a transaction or savepoint according to connection state; avoid mixing implicit transactions and explicit transaction blocks unintentionally. psycopg defaults to non-autocommit, so even SELECT can start a transaction. Keep transactions short and close idle-in-transaction sessions. ([3][doc-3])
 
 ## 2. MVCC
-PostgreSQL Multi-Version Concurrency Control lets readers observe consistent row versions while writers create new versions. Visibility depends on snapshots and isolation level. Long-lived snapshots delay cleanup of dead tuples, increasing bloat and vacuum pressure. Monitor `pg_stat_activity.xact_start`, `backend_xmin`, wait events and autovacuum. A row version visible to one transaction may not be visible to another.
+PostgreSQL Multi-Version Concurrency Control lets readers observe consistent row versions while writers create new versions. Visibility depends on snapshots and isolation level. Long-lived snapshots delay cleanup of dead tuples, increasing bloat and vacuum pressure. Monitor `pg_stat_activity.xact_start`, `backend_xmin`, wait events and autovacuum. A row version visible to one transaction may not be visible to another. ([6][doc-6])
 
 ## 3. Isolation levels
 | Isolation | Snapshot/behavior | Operational risk |
@@ -80,16 +84,16 @@ PostgreSQL Multi-Version Concurrency Control lets readers observe consistent row
 | SERIALIZABLE | Serializable Snapshot Isolation | SQLSTATE 40001; retry complete safe transaction |
 | READ UNCOMMITTED | Treated as READ COMMITTED by PostgreSQL | No dirty reads despite name |
 
-Isolation is not a substitute for uniqueness constraints, conditional updates or application idempotency. PostgreSQL's REPEATABLE READ prevents phantoms within the transaction snapshot, unlike some generic SQL descriptions.
+Isolation is not a substitute for uniqueness constraints, conditional updates or application idempotency. PostgreSQL's REPEATABLE READ prevents phantoms within the transaction snapshot, unlike some generic SQL descriptions. ([6][doc-6], [7][doc-7])
 
 ## 4. Locks and deadlocks
-`SELECT ... FOR UPDATE` obtains row locks. Two transactions locking resources in opposite order can deadlock; PostgreSQL detects a cycle and aborts one transaction with SQLSTATE `40P01`. Use a consistent lock order, short transactions and targeted indexes. `lock_timeout` bounds waiting for locks; `statement_timeout` bounds statement execution. Do not kill sessions without operational authorization.
+`SELECT ... FOR UPDATE` obtains row locks. Two transactions locking resources in opposite order can deadlock; PostgreSQL detects a cycle and aborts one transaction with SQLSTATE `40P01`. Use a consistent lock order, short transactions and targeted indexes. `lock_timeout` bounds waiting for locks; `statement_timeout` bounds statement execution. Do not kill sessions without operational authorization. ([4][doc-4], [8][doc-8], [9][doc-9])
 
 ## 5. Savepoints
-`SAVEPOINT name`, `ROLLBACK TO SAVEPOINT name`, and `RELEASE SAVEPOINT name` allow a transaction to recover from a local error without aborting all prior work. psycopg's nested `conn.transaction()` can manage savepoints. Savepoints do not commit independently; an outer rollback still undoes all changes.
+`SAVEPOINT name`, `ROLLBACK TO SAVEPOINT name`, and `RELEASE SAVEPOINT name` allow a transaction to recover from a local error without aborting all prior work. psycopg's nested `conn.transaction()` can manage savepoints. Savepoints do not commit independently; an outer rollback still undoes all changes. ([3][doc-3], [10][doc-10])
 
 ## 6. Safe retries
-Retry the **entire transaction**, not just the last failed statement, for retryable `40001` and `40P01`. Use a small attempt cap, jitter, deadline and metrics. Do not retry arbitrary `OperationalError` or unknown commit outcomes. Keep non-database side effects (emails, Kafka publishes, HTTP calls) outside retried blocks or use transactional outbox patterns. Preserve stable idempotency keys across retries. SQLSTATE `23505` unique violations are usually business conflicts, not automatically retryable.
+Retry the **entire transaction**, not just the last failed statement, for retryable `40001` and `40P01`. Use a small attempt cap, jitter, deadline and metrics. Do not retry arbitrary `OperationalError` or unknown commit outcomes. Keep non-database side effects (emails, Kafka publishes, HTTP calls) outside retried blocks or use transactional outbox patterns. Preserve stable idempotency keys across retries. SQLSTATE `23505` unique violations are usually business conflicts, not automatically retryable. ([11][doc-11], [12][doc-12])
 
 ## 7. psycopg 3 patterns
 ```python
@@ -110,10 +114,14 @@ def locked_balance(test_dsn, account_id):
 ```
 This helper assumes the lab schema exists. The row lock ends when its transaction finishes. Put any dependent write inside that transaction. For practice, use a disposable test database and configure TLS verification and scoped credentials. Avoid changing isolation level while a transaction is active.
 
-Under Read Committed, two SELECT statements in one transaction can see different committed balances. The revised test commits a change on another connection between reads. Under Repeatable Read, the second query keeps the original snapshot. A serialization failure may occur at commit, so the retry boundary must include transaction exit.
+Under Read Committed, two SELECT statements in one transaction can see different committed balances. The revised test commits a change on another connection between reads. Under Repeatable Read, the second query keeps the original snapshot. A serialization failure may occur at commit, so the retry boundary must include transaction exit. ([6][doc-6])
+
+Sources [3][doc-3], [13][doc-13], [4][doc-4]
 
 ## 8. PostgreSQL production observability
-Inspect `pg_stat_activity`, `pg_locks`, `pg_stat_database.deadlocks`, `pg_stat_statements` where installed, transaction age and `pg_blocking_pids(pid)`. Track SQLSTATE classes, retry attempts, lock wait duration, serialization failures, connection utilization and idempotency conflicts without exposing parameters or PII. Never log raw DSNs or customer identifiers.
+Inspect `pg_stat_activity`, `pg_locks`, `pg_stat_database.deadlocks`, `pg_stat_statements` where installed, transaction age and `pg_blocking_pids(pid)`. Track SQLSTATE classes, retry attempts, lock wait duration, serialization failures, connection utilization and idempotency conflicts without exposing parameters or PII. Never log raw DSNs or customer identifiers. ([15][doc-15], [16][doc-16])
+
+Sources [14][doc-14], [17][doc-17]
 
 ## 9. Production incident simulations
 1. Concurrent updates to the same account.
@@ -135,6 +143,8 @@ Inspect `pg_stat_activity`, `pg_locks`, `pg_stat_database.deadlocks`, `pg_stat_s
 17. Connection pool holds idle-in-transaction sessions.
 18. Replica lag causes stale reads after a write.
 
+Sources [4][doc-4], [11][doc-11] · Product documentation [18][doc-18]
+
 ## 10. Troubleshooting matrix
 | Symptom | SQLSTATE/Signal | Response |
 |---|---|---|
@@ -147,10 +157,12 @@ Inspect `pg_stat_activity`, `pg_locks`, `pg_stat_database.deadlocks`, `pg_stat_s
 | Idle in transaction | `pg_stat_activity` | Close transactions, set session timeouts |
 | Bloat and vacuum lag | Long `backend_xmin` | Investigate long snapshots and vacuum |
 
+Sources [12][doc-12], [14][doc-14]
+
 ## 11. Runbooks
 **Deadlock storm:** capture SQLSTATE, identify conflicting statements and lock order, limit retries, inspect `pg_locks` and deploy consistent lock ordering.
 
-**Serialization failures:** verify isolation and retry eligibility, cap whole-transaction attempts, reduce contention and confirm no external side effects.
+**Serialization failures:** verify isolation and retry eligibility, cap whole-transaction attempts, reduce contention and confirm no external side effects. ([11][doc-11])
 
 **Ambiguous COMMIT:** stop blind replay, query idempotency ledger on primary, reconcile transaction outcome and record evidence.
 
@@ -160,8 +172,81 @@ Inspect `pg_stat_activity`, `pg_locks`, `pg_stat_database.deadlocks`, `pg_stat_s
 
 **Rollback:** restore approved isolation, retry and timeout policies, rerun tests and production canaries, verify SLO and record change approval.
 
+Sources [4][doc-4]
+
 ## 12. Lab
 [Chapter 077 — PostgreSQL Transactions, Isolation and Reliability SRE/DBRE Lab](labs/077-postgresql-transactions-isolation-reliability-sre-dbre-lab.md) contains complete psycopg 3 source, an explicitly gated disposable PostgreSQL test profile, automated integration tests, fault injection, runbooks and a 100-point assessment. PostgreSQL is required for the live integration tests; they are not represented as SQLite-equivalent.
+
+Sources [3][doc-3], [19][doc-19]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [sqlite3 — DB-API 2.0 interface for SQLite databases][doc-1]
+2. SQLite — [Transaction][doc-2]
+3. Psycopg — [Transactions management][doc-3]
+4. PostgreSQL 16 — [Explicit Locking][doc-4]
+5. PostgreSQL 16 — [Transactions][doc-5]
+6. PostgreSQL 16 — [Transaction Isolation][doc-6]
+7. PostgreSQL 16 — [PostgreSQL: Documentation: 16: SET TRANSACTION][doc-7]
+8. PostgreSQL 16 — [Client Connection Defaults][doc-8]
+9. PostgreSQL 16 — [Lock Management][doc-9]
+10. PostgreSQL 16 — [PostgreSQL: Documentation: 16: SAVEPOINT][doc-10]
+11. PostgreSQL 16 — [Serialization Failure Handling][doc-11]
+12. PostgreSQL 16 — [PostgreSQL: Documentation: 16: Appendix A. PostgreSQL Error Codes][doc-12]
+13. Psycopg — [Passing parameters to SQL queries][doc-13]
+14. PostgreSQL 16 — [The Cumulative Statistics System][doc-14]
+15. PostgreSQL 16 — [pg\_locks][doc-15]
+16. PostgreSQL 16 — [PostgreSQL: Documentation: 16: F.32. pg\_stat\_statements — track statistics of SQL planning and execution][doc-16]
+17. PostgreSQL 16 — [System Information Functions and Operators][doc-17]
+18. Apache Kafka 4.1 — [Design][doc-18]
+19. PostgreSQL 16 — [PostgreSQL: Documentation: 16: INSERT][doc-19]
+
+### Additional reading for the chapter and lab
+
+20. PostgreSQL current — [Transaction Isolation][doc-20]
+21. PostgreSQL 16 — [PostgreSQL: Documentation: 16: TRUNCATE][doc-21]
+22. PostgreSQL 16 — [PostgreSQL: Documentation: 16: DROP SCHEMA][doc-22]
+23. PostgreSQL 16 — [Database Connection Control Functions][doc-23]
+24. PostgreSQL 16 — [Numeric Types][doc-24]
+25. Python 3.12 — [concurrent.futures — Launching parallel tasks][doc-25]
+26. Python 3.12 — [unittest — Unit testing framework][doc-26]
+27. PostgreSQL 16 — [SSL Support][doc-27]
+28. Python 3.12 — [venv — Creation of virtual environments][doc-28]
+29. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-29]
+30. GitHub — [Secure use reference - GitHub Docs][doc-30]
+
+[doc-1]: https://docs.python.org/3.12/library/sqlite3.html
+[doc-2]: https://www.sqlite.org/lang_transaction.html
+[doc-3]: https://www.psycopg.org/psycopg3/docs/basic/transactions.html
+[doc-4]: https://www.postgresql.org/docs/16/explicit-locking.html
+[doc-5]: https://www.postgresql.org/docs/16/tutorial-transactions.html
+[doc-6]: https://www.postgresql.org/docs/16/transaction-iso.html
+[doc-7]: https://www.postgresql.org/docs/16/sql-set-transaction.html
+[doc-8]: https://www.postgresql.org/docs/16/runtime-config-client.html
+[doc-9]: https://www.postgresql.org/docs/16/runtime-config-locks.html
+[doc-10]: https://www.postgresql.org/docs/16/sql-savepoint.html
+[doc-11]: https://www.postgresql.org/docs/16/mvcc-serialization-failure-handling.html
+[doc-12]: https://www.postgresql.org/docs/16/errcodes-appendix.html
+[doc-13]: https://www.psycopg.org/psycopg3/docs/basic/params.html
+[doc-14]: https://www.postgresql.org/docs/16/monitoring-stats.html
+[doc-15]: https://www.postgresql.org/docs/16/view-pg-locks.html
+[doc-16]: https://www.postgresql.org/docs/16/pgstatstatements.html
+[doc-17]: https://www.postgresql.org/docs/16/functions-info.html
+[doc-18]: https://kafka.apache.org/41/design/design/
+[doc-19]: https://www.postgresql.org/docs/16/sql-insert.html
+[doc-20]: https://www.postgresql.org/docs/current/transaction-iso.html
+[doc-21]: https://www.postgresql.org/docs/16/sql-truncate.html
+[doc-22]: https://www.postgresql.org/docs/16/sql-dropschema.html
+[doc-23]: https://www.postgresql.org/docs/16/libpq-connect.html
+[doc-24]: https://www.postgresql.org/docs/16/datatype-numeric.html
+[doc-25]: https://docs.python.org/3.12/library/concurrent.futures.html
+[doc-26]: https://docs.python.org/3.12/library/unittest.html
+[doc-27]: https://www.postgresql.org/docs/16/libpq-ssl.html
+[doc-28]: https://docs.python.org/3.12/library/venv.html
+[doc-29]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+[doc-30]: https://docs.github.com/en/actions/reference/security/secure-use
 
 ---
 

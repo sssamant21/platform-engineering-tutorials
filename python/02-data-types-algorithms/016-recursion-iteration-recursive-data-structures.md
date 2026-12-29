@@ -17,6 +17,8 @@ Expected output is `6`.
 
 Numbers end the recursion. Test an empty list and explain why deeply nested inputs need care.
 
+Sources [1][doc-1], [2][doc-2]
+
 ## Visit nested shelves
 
 A shelf contains titles or smaller shelves. A string ends the search along that branch. An empty shelf contributes no titles. Only use lists and strings in this small, acyclic example.
@@ -57,6 +59,8 @@ Both visit each item once. With n items and h levels, recursion uses O(h) active
 
 [Python reference](https://docs.python.org/3.12/library/sys.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/017-hashing-lookup-tables-deduplication.md)
 
+Sources [3][doc-3], [4][doc-4]
+
 ## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes**
@@ -78,6 +82,8 @@ def factorial(n: int) -> int:
 
 There are O(n) calls and multiplications with O(n) active frames at peak. Large factorials require growing integers, so multiplication cost and storage per value are not constant. Python does not guarantee tail-call optimization; deeply nested input can raise `RecursionError`.
 
+Sources [4][doc-4], [5][doc-5]
+
 ## 2. Iteration as an alternative
 ```python
 def factorial_iterative(n: int) -> int:
@@ -88,7 +94,7 @@ def factorial_iterative(n: int) -> int:
         result *= value
     return result
 ```
-This version avoids recursive stack growth. Prefer iterative algorithms when input depth is untrusted or potentially large.
+This version avoids recursive stack growth. Prefer iterative algorithms when input depth is untrusted or potentially large. ([1][doc-1])
 
 ## 3. Trees as operational models
 A service-dependency or configuration hierarchy can be modeled as nested nodes:
@@ -106,6 +112,8 @@ A service-dependency or configuration hierarchy can be modeled as nested nodes:
 ```
 A tree has one root and each non-root node has one parent. Arbitrary service dependency graphs can have shared nodes and cycles; do not treat all dependency graphs as trees.
 
+Sources [6][doc-6] · Product documentation [7][doc-7], [8][doc-8]
+
 ## 4. Recursive depth-first traversal
 ```python
 def names_recursive(node: dict) -> list[str]:
@@ -114,7 +122,7 @@ def names_recursive(node: dict) -> list[str]:
         result.extend(names_recursive(child))
     return result
 ```
-This form copies child results into each ancestor. On a chain of V nodes it copies 1 + 2 + … + (V − 1) references, taking quadratic time. The iterative version below appends each name once. Both examples assume trusted, acyclic input. For untrusted data, validate types and depth and avoid recursion on very deep trees.
+This form copies child results into each ancestor. On a chain of V nodes it copies 1 + 2 + … + (V − 1) references, taking quadratic time. The iterative version below appends each name once. Both examples assume trusted, acyclic input. For untrusted data, validate types and depth and avoid recursion on very deep trees. ([3][doc-3], [9][doc-9])
 
 ## 5. Iterative depth-first traversal
 ```python
@@ -127,7 +135,7 @@ def names_iterative(root: dict) -> list[str]:
         stack.extend(reversed(node["children"]))
     return result
 ```
-Reversing children preserves left-to-right pre-order traversal with a LIFO stack. Time complexity is O(V) for V tree nodes; the explicit stack uses O(1 + height × maximum branching factor) in the worst case, bounded by O(V).
+Reversing children preserves left-to-right pre-order traversal with a LIFO stack. Time complexity is O(V) for V tree nodes; the explicit stack uses O(1 + height × maximum branching factor) in the worst case, bounded by O(V). ([3][doc-3], [1][doc-1])
 
 ## 6. Breadth-first traversal
 ```python
@@ -146,10 +154,12 @@ BFS visits nodes level by level and may retain an entire wide level in memory.
 
 Breadth-first traversal enqueues and removes each tree node once. With a deque this costs O(V) time and O(w) auxiliary queue space for maximum level width w, excluding the O(V) result list. During a level transition the queue can contain parts of two levels. These tree examples assume no cycles or shared subtrees.
 
+Sources [10][doc-10]
+
 ## 7. Depth, node count and leaf count
 The lab also builds full paths. If P counts the characters in all paths, traversal and path construction take O(V + P) time and the report uses O(V + P) space for bounded-size node labels. Even with one-character labels a chain can produce quadratic output. JSON decoding occurs before traversal budgets apply.
 
-Depth is measured from root depth 0. A leaf has no children. Define these terms explicitly in reports: maximum depth 2 means the deepest node is two edges below the root.
+Depth is measured from root depth 0. A leaf has no children. Define these terms explicitly in reports: maximum depth 2 means the deepest node is two edges below the root. ([11][doc-11], [4][doc-4])
 
 ## 8. Operational safety
 - Use a node-count and maximum-depth budget to reject unexpectedly large inputs.
@@ -158,6 +168,8 @@ Depth is measured from root depth 0. A leaf has no children. Define these terms 
 - Keep output order deterministic.
 - Do not assume that static dependency inventory reflects current production state.
 - Never raise Python's global recursion limit just to accommodate untrusted data.
+
+Sources [4][doc-4], [6][doc-6]
 
 ## 9. Failure scenarios
 | Symptom | Cause | Mitigation |
@@ -170,8 +182,12 @@ Depth is measured from root depth 0. A leaf has no children. Define these terms 
 | Duplicate labels | Names not unique globally | Use path-based identities |
 | Infinite traversal in graphs | Cyclic references | Track visited identities for graph inputs |
 
+Sources [12][doc-12]
+
 ## 10. Hands-on lab
 [Chapter 016 — SRE Configuration Tree Analyzer Lab](labs/016-configuration-tree-analyzer-lab.md) provides a complete Python CLI using iterative DFS, validated JSON tree input, maximum depth and node limits, deterministic summaries, automated tests and failure injection.
+
+Sources [6][doc-6], [13][doc-13]
 
 ## 11. Exercises
 1. Run the supplied BFS and DFS on a root with two children and a grandchild under the first child. Predict which traversal reaches the grandchild first.
@@ -179,6 +195,47 @@ Depth is measured from root depth 0. A leaf has no children. Define these terms 
 3. Analyze time and space for a chain versus a wide tree.
 4. Add a search function that returns all paths matching a label.
 5. Explain why cycles require graph-aware traversal.
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Built-in Functions][doc-1]
+2. Python 3.12 — [Expressions][doc-2]
+3. Python 3.12 — [Data Structures][doc-3]
+4. Python 3.12 — [sys — System-specific parameters and functions][doc-4]
+5. Python 3.12 — [Compound statements][doc-5]
+6. Python 3.12 — [json — JSON encoder and decoder][doc-6]
+7. PostgreSQL current — [The Cumulative Statistics System][doc-7]
+8. Redis — [INFO][doc-8]
+9. python/cpython — [3.12 · Objects/listobject.c][doc-9]
+10. Python 3.12 — [collections — Container datatypes][doc-10]
+11. Python 3.12 — [Built-in Types][doc-11]
+12. Python 3.12 — [Built-in Exceptions][doc-12]
+13. Python 3.12 — [unittest — Unit testing framework][doc-13]
+
+### Additional reading for the chapter and lab
+
+14. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-14]
+15. Python 3.12 — [py\_compile — Compile Python source files][doc-15]
+16. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-16]
+
+[doc-1]: https://docs.python.org/3.12/library/functions.html
+[doc-2]: https://docs.python.org/3.12/reference/expressions.html
+[doc-3]: https://docs.python.org/3.12/tutorial/datastructures.html
+[doc-4]: https://docs.python.org/3.12/library/sys.html
+[doc-5]: https://docs.python.org/3.12/reference/compound_stmts.html
+[doc-6]: https://docs.python.org/3.12/library/json.html
+[doc-7]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-8]: https://redis.io/docs/latest/commands/info/
+[doc-9]: https://github.com/python/cpython/blob/3.12/Objects/listobject.c
+[doc-10]: https://docs.python.org/3.12/library/collections.html
+[doc-11]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-12]: https://docs.python.org/3.12/library/exceptions.html
+[doc-13]: https://docs.python.org/3.12/library/unittest.html
+[doc-14]: https://docs.python.org/3.12/library/argparse.html
+[doc-15]: https://docs.python.org/3.12/library/py_compile.html
+[doc-16]: https://docs.python.org/3.12/library/pathlib.html
 
 ---
 

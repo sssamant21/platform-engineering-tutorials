@@ -1,86 +1,692 @@
 url,uses,retrieved_page,page_title,fragment_check
-https://alembic.sqlalchemy.org/en/latest/tutorial.html,1,https://alembic.sqlalchemy.org/en/latest/tutorial.html,Tutorial — Alembic 1.20.1 documentation,n/a
-https://coverage.readthedocs.io/en/latest/branch.html,1,https://coverage.readthedocs.io/en/latest/branch.html,Branch coverage measurement — Coverage.py 7.18.1 documentation,n/a
-https://docs.astral.sh/ruff/formatter/,1,https://docs.astral.sh/ruff/formatter/,The Ruff Formatter | Ruff,n/a
-https://docs.pytest.org/en/stable/how-to/logging.html,1,https://docs.pytest.org/en/stable/how-to/logging.html,How to manage logging - pytest documentation,n/a
-https://docs.pytest.org/en/stable/how-to/parametrize.html,1,https://docs.pytest.org/en/stable/how-to/parametrize.html,How to parametrize fixtures and test functions - pytest documentation,n/a
-https://docs.python.org/3.12/glossary.html,1,https://docs.python.org/3.12/glossary.html,Glossary — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/howto/functional.html,2,https://docs.python.org/3.12/howto/functional.html,Functional Programming HOWTO — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/__main__.html,1,https://docs.python.org/3.12/library/__main__.html,__main__ — Top-level code environment — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/abc.html,1,https://docs.python.org/3.12/library/abc.html,abc — Abstract Base Classes — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/argparse.html,2,https://docs.python.org/3.12/library/argparse.html,"argparse — Parser for command-line options, arguments and subcommands — Python 3.12.16 documentation",n/a
-https://docs.python.org/3.12/library/asyncio-queue.html,1,https://docs.python.org/3.12/library/asyncio-queue.html,Queues — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/asyncio-sync.html,1,https://docs.python.org/3.12/library/asyncio-sync.html,Synchronization Primitives — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/asyncio-task.html,1,https://docs.python.org/3.12/library/asyncio-task.html,Coroutines and Tasks — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/bisect.html,1,https://docs.python.org/3.12/library/bisect.html,bisect — Array bisection algorithm — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/collections.abc.html,1,https://docs.python.org/3.12/library/collections.abc.html,collections.abc — Abstract Base Classes for Containers — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/collections.html,4,https://docs.python.org/3.12/library/collections.html,collections — Container datatypes — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/concurrent.futures.html,3,https://docs.python.org/3.12/library/concurrent.futures.html,concurrent.futures — Launching parallel tasks — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/contextlib.html,1,https://docs.python.org/3.12/library/contextlib.html,contextlib — Utilities for with-statement contexts — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/contextlib.html#contextlib.ExitStack,1,https://docs.python.org/3.12/library/contextlib.html,contextlib — Utilities for with-statement contexts — Python 3.12.16 documentation,passed
-https://docs.python.org/3.12/library/copy.html,2,https://docs.python.org/3.12/library/copy.html,copy — Shallow and deep copy operations — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/csv.html,1,https://docs.python.org/3.12/library/csv.html,csv — CSV File Reading and Writing — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/dataclasses.html,3,https://docs.python.org/3.12/library/dataclasses.html,dataclasses — Data Classes — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/datetime.html,4,https://docs.python.org/3.12/library/datetime.html,datetime — Basic date and time types — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/decimal.html,2,https://docs.python.org/3.12/library/decimal.html,decimal — Decimal fixed-point and floating-point arithmetic — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/enum.html,1,https://docs.python.org/3.12/library/enum.html,enum — Support for enumerations — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/exceptions.html,1,https://docs.python.org/3.12/library/exceptions.html,Built-in Exceptions — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/exceptions.html#TimeoutError,1,https://docs.python.org/3.12/library/exceptions.html,Built-in Exceptions — Python 3.12.16 documentation,passed
-https://docs.python.org/3.12/library/exceptions.html#ValueError,1,https://docs.python.org/3.12/library/exceptions.html,Built-in Exceptions — Python 3.12.16 documentation,passed
-https://docs.python.org/3.12/library/functions.html,4,https://docs.python.org/3.12/library/functions.html,Built-in Functions — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/functions.html#max,1,https://docs.python.org/3.12/library/functions.html,Built-in Functions — Python 3.12.16 documentation,passed
-https://docs.python.org/3.12/library/functions.html#super,1,https://docs.python.org/3.12/library/functions.html,Built-in Functions — Python 3.12.16 documentation,passed
-https://docs.python.org/3.12/library/functools.html,2,https://docs.python.org/3.12/library/functools.html,functools — Higher-order functions and operations on callable objects — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/importlib.metadata.html,1,https://docs.python.org/3.12/library/importlib.metadata.html,importlib.metadata – Accessing package metadata — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/itertools.html,2,https://docs.python.org/3.12/library/itertools.html,itertools — Functions creating iterators for efficient looping — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/json.html,4,https://docs.python.org/3.12/library/json.html,json — JSON encoder and decoder — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/logging.html,1,https://docs.python.org/3.12/library/logging.html,logging — Logging facility for Python — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/os.html,2,https://docs.python.org/3.12/library/os.html,os — Miscellaneous operating system interfaces — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/pathlib.html,3,https://docs.python.org/3.12/library/pathlib.html,pathlib — Object-oriented filesystem paths — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/profile.html,1,https://docs.python.org/3.12/library/profile.html,The Python Profilers — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/re.html,1,https://docs.python.org/3.12/library/re.html,re — Regular expression operations — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/socket.html,1,https://docs.python.org/3.12/library/socket.html,socket — Low-level networking interface — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/sqlite3.html,3,https://docs.python.org/3.12/library/sqlite3.html,sqlite3 — DB-API 2.0 interface for SQLite databases — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/statistics.html,1,https://docs.python.org/3.12/library/statistics.html,statistics — Mathematical statistics functions — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/stdtypes.html,6,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/stdtypes.html#iterator-types,1,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,passed
-https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict,2,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,passed
-https://docs.python.org/3.12/library/stdtypes.html#set-types-set-frozenset,2,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,passed
-https://docs.python.org/3.12/library/subprocess.html,1,https://docs.python.org/3.12/library/subprocess.html,subprocess — Subprocess management — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/sys.html,1,https://docs.python.org/3.12/library/sys.html,sys — System-specific parameters and functions — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/tempfile.html,1,https://docs.python.org/3.12/library/tempfile.html,tempfile — Generate temporary files and directories — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/threading.html,1,https://docs.python.org/3.12/library/threading.html,threading — Thread-based parallelism — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/time.html,1,https://docs.python.org/3.12/library/time.html,time — Time access and conversions — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/timeit.html,1,https://docs.python.org/3.12/library/timeit.html,timeit — Measure execution time of small code snippets — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/typing.html,2,https://docs.python.org/3.12/library/typing.html,typing — Support for type hints — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/typing.html#typing.Protocol,1,https://docs.python.org/3.12/library/typing.html,typing — Support for type hints — Python 3.12.16 documentation,passed
-https://docs.python.org/3.12/library/unittest.html,1,https://docs.python.org/3.12/library/unittest.html,unittest — Unit testing framework — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/unittest.mock.html,4,https://docs.python.org/3.12/library/unittest.mock.html,unittest.mock — mock object library — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/urllib.parse.html,1,https://docs.python.org/3.12/library/urllib.parse.html,urllib.parse — Parse URLs into components — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/uuid.html,1,https://docs.python.org/3.12/library/uuid.html,uuid — UUID objects according to RFC 4122 — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/library/venv.html,3,https://docs.python.org/3.12/library/venv.html,venv — Creation of virtual environments — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/reference/compound_stmts.html#the-with-statement,1,https://docs.python.org/3.12/reference/compound_stmts.html,8. Compound statements — Python 3.12.16 documentation,passed
-https://docs.python.org/3.12/reference/datamodel.html,1,https://docs.python.org/3.12/reference/datamodel.html,3. Data model — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/reference/executionmodel.html,1,https://docs.python.org/3.12/reference/executionmodel.html,4. Execution model — Python 3.12.16 documentation,n/a
+https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html,2,https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html,Dags — Airflow 3.4.1 Documentation,n/a
+https://alembic.sqlalchemy.org/en/latest/api/commands.html,10,https://alembic.sqlalchemy.org/en/latest/api/commands.html,Commands — Alembic 1.20.1 documentation,n/a
+https://alembic.sqlalchemy.org/en/latest/autogenerate.html,4,https://alembic.sqlalchemy.org/en/latest/autogenerate.html,Auto Generating Migrations — Alembic 1.20.1 documentation,n/a
+https://alembic.sqlalchemy.org/en/latest/batch.html,2,https://alembic.sqlalchemy.org/en/latest/batch.html,Running “Batch” Migrations for SQLite and Other Databases — Alembic 1.20.1 documentation,n/a
+https://alembic.sqlalchemy.org/en/latest/ops.html,3,https://alembic.sqlalchemy.org/en/latest/ops.html,Operation Reference — Alembic 1.20.1 documentation,n/a
+https://alembic.sqlalchemy.org/en/latest/tutorial.html,8,https://alembic.sqlalchemy.org/en/latest/tutorial.html,Tutorial — Alembic 1.20.1 documentation,n/a
+https://apscheduler.readthedocs.io/en/3.x/faq.html,3,https://apscheduler.readthedocs.io/en/3.x/faq.html,Frequently Asked Questions — APScheduler 3.11.4.post1 documentation,n/a
+https://apscheduler.readthedocs.io/en/3.x/modules/triggers/cron.html,3,https://apscheduler.readthedocs.io/en/3.x/modules/triggers/cron.html,apscheduler.triggers.cron — APScheduler 3.11.4.post1 documentation,n/a
+https://apscheduler.readthedocs.io/en/3.x/userguide.html,8,https://apscheduler.readthedocs.io/en/3.x/userguide.html,User guide — APScheduler 3.11.4.post1 documentation,n/a
+https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/,2,https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/,Introduction - Argo CD - Declarative GitOps CD for Kubernetes,n/a
+https://argo-cd.readthedocs.io/en/stable/operator-manual/health/,2,https://argo-cd.readthedocs.io/en/stable/operator-manual/health/,Resource Health - Argo CD - Declarative GitOps CD for Kubernetes,n/a
+https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/,6,https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/,Automated Sync Policy - Argo CD - Declarative GitOps CD for Kubernetes,n/a
+https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/,2,https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/,Sync Options - Argo CD - Declarative GitOps CD for Kubernetes,n/a
+https://argo-rollouts.readthedocs.io/en/stable/features/analysis/,5,https://argo-rollouts.readthedocs.io/en/stable/features/analysis/,Overview - Argo Rollouts - Kubernetes Progressive Delivery Controller,n/a
+https://argo-workflows.readthedocs.io/en/latest/walk-through/dag/,2,https://argo-workflows.readthedocs.io/en/latest/walk-through/dag/,DAG - Argo Workflows - The workflow engine for Kubernetes,n/a
+https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/,15,https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/,"Timeouts, retries, and backoff with jitter | AWS Builder Center",n/a
+https://bandit.readthedocs.io/en/latest/,2,https://bandit.readthedocs.io/en/latest/,Welcome to Bandit — Bandit documentation,n/a
+https://bandit.readthedocs.io/en/latest/man/bandit.html,8,https://bandit.readthedocs.io/en/latest/man/bandit.html,bandit — Bandit documentation,n/a
+https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html,13,https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html,Credentials - Boto3 1.45.9 documentation,n/a
+https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html,18,https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html,Retries - Boto3 1.45.9 documentation,n/a
+https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeInstances.html,10,https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/paginator/DescribeInstances.html,DescribeInstances - Boto3 1.45.9 documentation,n/a
+https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/eks/paginator/ListClusters.html,2,https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/eks/paginator/ListClusters.html,ListClusters - Boto3 1.45.9 documentation,n/a
+https://botocore.amazonaws.com/v1/documentation/api/latest/reference/config.html,6,https://botocore.amazonaws.com/v1/documentation/api/latest/reference/config.html,Config Reference - botocore 1.45.9 documentation,n/a
+https://build.pypa.io/en/stable/,3,https://build.pypa.io/en/stable/,build - 1.6.1,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html,4,https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html,Authentication - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html,31,https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html,Authorization - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html,2,https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html,Cryptographic Storage - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html,2,https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html,Deserialization - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html,5,https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html,Input Validation - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html,5,https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html,Key Management - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html,42,https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html,Logging - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html,2,https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html,OAuth2 - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html,2,https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html,OS Command Injection Defense - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html,2,https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html,Password Storage - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html,3,https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html,REST Security - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html,2,https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html,SQL Injection Prevention - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html,58,https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html,Secrets Management - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html,5,https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html,Software Supply Chain Security - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html,6,https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html,Threat Modeling - OWASP Cheat Sheet Series,n/a
+https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html,2,https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html,Transport Layer Security - OWASP Cheat Sheet Series,n/a
+https://cloud.google.com/apis/design/resource_names,4,https://cloud.google.com/apis/design/resource_names,AIP-122: Resource names,n/a
+https://cloud.google.com/asset-inventory/docs/overview,5,https://cloud.google.com/asset-inventory/docs/overview,Cloud Asset Inventory overview  |  Google Cloud Documentation,n/a
+https://cloud.google.com/billing/docs/how-to/export-data-bigquery,6,https://cloud.google.com/billing/docs/how-to/export-data-bigquery,Export Cloud Billing data to BigQuery  |  Google Cloud Documentation,n/a
+https://cloud.google.com/compute/docs/reference/rest/v1/instances/list,5,https://cloud.google.com/compute/docs/reference/rest/v1/instances/list,Method: instances.list  |  Compute Engine  |  Google Cloud Documentation,n/a
+https://cloud.google.com/compute/docs/regions-zones,3,https://cloud.google.com/compute/docs/regions-zones,Regions and zones  |  Compute Engine  |  Google Cloud Documentation,n/a
+https://cloud.google.com/docs/authentication/application-default-credentials,10,https://cloud.google.com/docs/authentication/application-default-credentials,How Application Default Credentials works  |  Authentication  |  Google Cloud Documentation,n/a
+https://cloud.google.com/iam/docs/best-practices-service-accounts,5,https://cloud.google.com/iam/docs/best-practices-service-accounts,Best practices for using service accounts securely  |  Identity and Access Management (IAM)  |  Google Cloud Documentation,n/a
+https://cloud.google.com/iam/docs/overview,2,https://cloud.google.com/iam/docs/overview,IAM overview  |  Identity and Access Management (IAM)  |  Google Cloud Documentation,n/a
+https://cloud.google.com/kms/docs/destroy-restore,3,https://cloud.google.com/kms/docs/destroy-restore,Destroy and restore key versions  |  Cloud Key Management Service  |  Google Cloud Documentation,n/a
+https://cloud.google.com/kms/docs/envelope-encryption,4,https://cloud.google.com/kms/docs/envelope-encryption,Envelope encryption  |  Cloud Key Management Service  |  Google Cloud Documentation,n/a
+https://cloud.google.com/kms/docs/key-rotation,2,https://cloud.google.com/kms/docs/key-rotation,Key rotation  |  Cloud Key Management Service  |  Google Cloud Documentation,n/a
+https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity,20,https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity,About Workload Identity Federation for GKE  |  GKE security  |  Google Cloud Documentation,n/a
+https://cloud.google.com/kubernetes-engine/docs/reference/rest/v1/projects.locations.clusters/list,3,https://cloud.google.com/kubernetes-engine/docs/reference/rest/v1/projects.locations.clusters/list,Method: projects.locations.clusters.list  |  Google Kubernetes Engine (GKE)  |  Google Cloud Documentation,n/a
+https://cloud.google.com/logging/docs/audit,11,https://cloud.google.com/logging/docs/audit,Cloud Audit Logs overview  |  Cloud Logging  |  Google Cloud Documentation,n/a
+https://cloud.google.com/logging/docs/audit/configure-data-access,3,https://cloud.google.com/logging/docs/audit/configure-data-access,Enable Data Access audit logs  |  Cloud Logging  |  Google Cloud Documentation,n/a
+https://cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.timeSeries/list,7,https://cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.timeSeries/list,Method: projects.timeSeries.list  |  Cloud Monitoring  |  Google Cloud Documentation,n/a
+https://cloud.google.com/python/docs/reference/cloudresourcemanager/latest/google.cloud.resourcemanager_v3.services.projects.ProjectsClient,2,https://cloud.google.com/python/docs/reference/cloudresourcemanager/latest/google.cloud.resourcemanager_v3.services.projects.ProjectsClient,Class ProjectsClient (1.19.0)  |  Python client libraries  |  Google Cloud Documentation,n/a
+https://cloud.google.com/python/docs/reference/compute/latest/google.cloud.compute_v1.services.instances.InstancesClient,3,https://cloud.google.com/python/docs/reference/compute/latest/google.cloud.compute_v1.services.instances.InstancesClient,Class InstancesClient (1.59.0)  |  Python client libraries  |  Google Cloud Documentation,n/a
+https://cloud.google.com/python/docs/reference/container/latest/google.cloud.container_v1.services.cluster_manager.ClusterManagerClient,3,https://cloud.google.com/python/docs/reference/container/latest/google.cloud.container_v1.services.cluster_manager.ClusterManagerClient,Class ClusterManagerClient (2.67.0)  |  Python client libraries  |  Google Cloud Documentation,n/a
+https://cloud.google.com/resource-manager/docs/creating-managing-projects,2,https://cloud.google.com/resource-manager/docs/creating-managing-projects,Create projects  |  Resource Manager  |  Google Cloud Documentation,n/a
+https://cloud.google.com/resource-manager/reference/rest/v3/projects/list,7,https://cloud.google.com/resource-manager/reference/rest/v3/projects/list,Method: projects.list  |  Resource Manager  |  Google Cloud Documentation,n/a
+https://cloud.google.com/secret-manager/docs/overview,4,https://cloud.google.com/secret-manager/docs/overview,Secret Manager overview  |  Google Cloud Documentation,n/a
+https://cloud.google.com/secret-manager/docs/reference/rest/v1/projects.secrets.versions/list,2,https://cloud.google.com/secret-manager/docs/reference/rest/v1/projects.secrets.versions/list,Method: projects.secrets.versions.list  |  Secret Manager  |  Google Cloud Documentation,n/a
+https://cloud.google.com/secret-manager/docs/reference/rest/v1/projects.secrets/list,3,https://cloud.google.com/secret-manager/docs/reference/rest/v1/projects.secrets/list,Method: projects.secrets.list  |  Secret Manager  |  Google Cloud Documentation,n/a
+https://cloud.google.com/secret-manager/docs/rotation-recommendations,6,https://cloud.google.com/secret-manager/docs/rotation-recommendations,About rotation schedules  |  Secret Manager  |  Google Cloud Documentation,n/a
+https://cloud.google.com/security-command-center/docs/concepts-security-sources,2,https://cloud.google.com/security-command-center/docs/concepts-security-sources,Choose the services to enable  |  Security Command Center  |  Google Cloud Documentation,n/a
+https://cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances/list,3,https://cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances/list,Method: instances.list  |  Cloud SQL for PostgreSQL  |  Google Cloud Documentation,n/a
+https://code.visualstudio.com/docs/python/environments,2,https://code.visualstudio.com/docs/python/environments,Python environments in VS Code,n/a
+https://coverage.readthedocs.io/en/latest/branch.html,9,https://coverage.readthedocs.io/en/latest/branch.html,Branch coverage measurement — Coverage.py 7.18.1 documentation,n/a
+https://coverage.readthedocs.io/en/latest/config.html,3,https://coverage.readthedocs.io/en/latest/config.html,Configuration reference — Coverage.py 7.18.1 documentation,n/a
+https://cryptography.io/en/latest/hazmat/primitives/aead/,3,https://cryptography.io/en/latest/hazmat/primitives/aead/,Authenticated encryption — Cryptography 52.0.0-dev1 documentation,n/a
+https://csrc.nist.gov/pubs/sp/800/218/final,14,https://csrc.nist.gov/pubs/sp/800/218/final,"SP 800-218, Secure Software Development Framework (SSDF) Version 1.1: Recommendations for Mitigating the Risk of Software Vulnerabilities | CSRC",n/a
+https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final,7,https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final,"SP 800-53 Rev. 5, Security and Privacy Controls for Information Systems and Organizations | CSRC",n/a
+https://cyclonedx.org/specification/overview/,3,https://cyclonedx.org/specification/overview/,Specification Overview | CycloneDX,n/a
+https://datatracker.ietf.org/doc/html/rfc8725,11,https://datatracker.ietf.org/doc/html/rfc8725,RFC 8725 · JSON Web Token Best Current Practices,n/a
+https://debezium.io/documentation/reference/stable/connectors/postgresql.html,4,https://debezium.io/documentation/reference/stable/connectors/postgresql.html,Debezium connector for PostgreSQL :: Debezium Documentation,n/a
+https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html,2,https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html,Outbox Event Router :: Debezium Documentation,n/a
+https://developer.hashicorp.com/terraform/language/state/sensitive-data,2,https://developer.hashicorp.com/terraform/language/state/sensitive-data,Manage sensitive data in your configuration | Terraform | HashiCorp Developer,n/a
+https://developer.hashicorp.com/vault/docs/secrets/kv,2,https://developer.hashicorp.com/vault/docs/secrets/kv,KV - Secrets Engines | Vault | HashiCorp Developer,n/a
+https://devguide.python.org/versions/,20,https://devguide.python.org/versions/,Status of Python versions,n/a
+https://docker-py.readthedocs.io/en/stable/client.html,4,https://docker-py.readthedocs.io/en/stable/client.html,Client — Docker SDK for Python 7.2.0 documentation,n/a
+https://docker-py.readthedocs.io/en/stable/containers.html,3,https://docker-py.readthedocs.io/en/stable/containers.html,Containers — Docker SDK for Python 7.2.0 documentation,n/a
+https://docs.aiohttp.org/en/stable/client_quickstart.html,2,https://docs.aiohttp.org/en/stable/client_quickstart.html,Client Quickstart — aiohttp 3.14.5 documentation,n/a
+https://docs.astral.sh/ruff/,2,https://docs.astral.sh/ruff/,Ruff,n/a
+https://docs.astral.sh/ruff/formatter/,10,https://docs.astral.sh/ruff/formatter/,The Ruff Formatter | Ruff,n/a
+https://docs.astral.sh/ruff/integrations/,1,https://docs.astral.sh/ruff/integrations/,Integrations | Ruff,n/a
+https://docs.astral.sh/ruff/linter/,8,https://docs.astral.sh/ruff/linter/,The Ruff Linter | Ruff,n/a
+https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/viewing_metrics_with_cloudwatch.html,2,https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/viewing_metrics_with_cloudwatch.html,CloudWatch metrics that are available for your instances - Amazon Elastic Compute Cloud,n/a
+https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_GetMetricData.html,5,https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_GetMetricData.html,GetMetricData - Amazon CloudWatch,n/a
+https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusters.html,2,https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusters.html,DescribeDBClusters - Amazon Relational Database Service,n/a
+https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBInstances.html,2,https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBInstances.html,DescribeDBInstances - Amazon Relational Database Service,n/a
+https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html,3,https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html,Amazon CloudWatch metrics for Amazon RDS - Amazon Relational Database Service,n/a
+https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html,10,https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html,Security best practices in IAM - AWS Identity and Access Management,n/a
+https://docs.aws.amazon.com/IAM/latest/UserGuide/id_tags.html,3,https://docs.aws.amazon.com/IAM/latest/UserGuide/id_tags.html,Tags for AWS Identity and Access Management resources - AWS Identity and Access Management,n/a
+https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html,4,https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html,Identify AWS resources with Amazon Resource Names (ARNs) - AWS Identity and Access Management,n/a
+https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html,2,https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html,Using AWS Identity and Access Management Access Analyzer - AWS Identity and Access Management,n/a
+https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html,9,https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html,GetCallerIdentity - AWS Security Token Service,n/a
+https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html,2,https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html,GetCostAndUsage - AWS Billing and Cost Management,n/a
+https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/ce-what-is.html,6,https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/ce-what-is.html,Analyzing your costs and usage with AWS Cost Explorer - AWS Cost Management,n/a
+https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html,10,https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html,What Is AWS CloudTrail? - AWS CloudTrail,n/a
+https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html,2,https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html,Logging data events - AWS CloudTrail,n/a
+https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-management-events-with-cloudtrail.html,2,https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-management-events-with-cloudtrail.html,Logging management events - AWS CloudTrail,n/a
+https://docs.aws.amazon.com/boto3/latest/guide/retries.html,2,https://docs.aws.amazon.com/boto3/latest/guide/retries.html,Retries - Boto3 1.45.8 documentation,n/a
+https://docs.aws.amazon.com/boto3/latest/reference/services/kms.html,2,https://docs.aws.amazon.com/boto3/latest/reference/services/kms.html,KMS - Boto3 1.44.17 documentation,n/a
+https://docs.aws.amazon.com/boto3/latest/reference/services/secretsmanager.html,4,https://docs.aws.amazon.com/boto3/latest/reference/services/secretsmanager.html,SecretsManager - Boto3 1.44.20 documentation,n/a
+https://docs.aws.amazon.com/config/latest/developerguide/WhatIsConfig.html,5,https://docs.aws.amazon.com/config/latest/developerguide/WhatIsConfig.html,What Is AWS Config? - AWS Config,n/a
+https://docs.aws.amazon.com/eks/latest/APIReference/API_DescribeCluster.html,2,https://docs.aws.amazon.com/eks/latest/APIReference/API_DescribeCluster.html,DescribeCluster - Amazon EKS,n/a
+https://docs.aws.amazon.com/eks/latest/APIReference/API_ListClusters.html,2,https://docs.aws.amazon.com/eks/latest/APIReference/API_ListClusters.html,ListClusters - Amazon EKS,n/a
+https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html,6,https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html,IAM roles for service accounts - Amazon EKS,n/a
+https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html,16,https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html,Learn how EKS Pod Identity grants pods access to AWS services - Amazon EKS,n/a
+https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html,8,https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html,Stop conditions for AWS FIS - AWS Fault Injection Service,n/a
+https://docs.aws.amazon.com/kms/latest/APIReference/API_GenerateDataKey.html,2,https://docs.aws.amazon.com/kms/latest/APIReference/API_GenerateDataKey.html,GenerateDataKey - AWS Key Management Service,n/a
+https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html,3,https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html,AWS KMS keys - AWS Key Management Service,n/a
+https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html,2,https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html,Encryption context - AWS Key Management Service,n/a
+https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html,2,https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html,Rotate AWS KMS keys - AWS Key Management Service,n/a
+https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html,4,https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html,Welcome to the Amazon MSK Developer Guide - Amazon Managed Streaming for Apache Kafka,n/a
+https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html,19,https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html,Transactional outbox pattern - AWS Prescriptive Guidance,n/a
+https://docs.aws.amazon.com/resourcegroupstagging/latest/APIReference/API_GetResources.html,2,https://docs.aws.amazon.com/resourcegroupstagging/latest/APIReference/API_GetResources.html,GetResources - Resource Groups Tagging API,n/a
+https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_DescribeSecret.html,5,https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_DescribeSecret.html,DescribeSecret - AWS Secrets Manager,n/a
+https://docs.aws.amazon.com/secretsmanager/latest/userguide/intro.html,6,https://docs.aws.amazon.com/secretsmanager/latest/userguide/intro.html,What is AWS Secrets Manager? - AWS Secrets Manager,n/a
+https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets.html,5,https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets.html,Rotate AWS Secrets Manager secrets - AWS Secrets Manager,n/a
+https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub.html,2,https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub.html,Introduction to AWS Security Hub CSPM - AWS Security Hub,n/a
+https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html,4,https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html,"Actions, resources, and condition keys for Amazon EC2 - Service Authorization Reference",n/a
+https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_planning_for_recovery_objective_defined_recovery.html,17,https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_planning_for_recovery_objective_defined_recovery.html,REL13-BP01 Define recovery objectives for downtime and data loss - AWS Well-Architected Framework (2023-04-10),n/a
+https://docs.cloud.google.com/docs/authentication/set-up-adc-local-dev-environment,2,https://docs.cloud.google.com/docs/authentication/set-up-adc-local-dev-environment,Set up ADC for a local development environment  |  Authentication  |  Google Cloud Documentation,n/a
+https://docs.cloud.google.com/monitoring/api/metrics_gcp_c,3,https://docs.cloud.google.com/monitoring/api/metrics_gcp_c,Google Cloud metrics: API prefix is C  |  Cloud Monitoring  |  Google Cloud Documentation,n/a
+https://docs.cloud.google.com/python/docs/reference/container/latest/google.cloud.container_v1.types.ListClustersResponse,2,https://docs.cloud.google.com/python/docs/reference/container/latest/google.cloud.container_v1.types.ListClustersResponse,Class ListClustersResponse (2.67.0)  |  Python client libraries  |  Google Cloud Documentation,n/a
+https://docs.cloud.google.com/python/docs/reference/monitoring/latest/google.cloud.monitoring_v3.services.metric_service.MetricServiceClient,5,https://docs.cloud.google.com/python/docs/reference/monitoring/latest/google.cloud.monitoring_v3.services.metric_service.MetricServiceClient,Class MetricServiceClient (2.32.0)  |  Python client libraries  |  Google Cloud Documentation,n/a
+https://docs.cloud.google.com/resource-manager/docs/creating-managing-labels,3,https://docs.cloud.google.com/resource-manager/docs/creating-managing-labels,Create and update labels for projects  |  Resource Manager  |  Google Cloud Documentation,n/a
+https://docs.cloud.google.com/secret-manager/docs/access-control,5,https://docs.cloud.google.com/secret-manager/docs/access-control,Access control with IAM  |  Secret Manager  |  Google Cloud Documentation,n/a
+https://docs.confluent.io/kafka-clients/python/current/overview.html,3,https://docs.confluent.io/kafka-clients/python/current/overview.html,Python Client for Apache Kafka | Confluent Documentation,n/a
+https://docs.confluent.io/platform/current/multi-dc-deployments/cluster-linking/index.html,2,https://docs.confluent.io/platform/current/multi-dc-deployments/cluster-linking/index.html,Cluster Linking for Confluent Platform | Confluent Documentation,n/a
+https://docs.dagster.io/guides/build/assets,2,https://docs.dagster.io/guides/build/assets,Assets | Dagster Docs,n/a
+https://docs.docker.com/engine/containers/run/,6,https://docs.docker.com/engine/containers/run/,Running containers | Docker Docs,n/a
+https://docs.docker.com/engine/security/,8,https://docs.docker.com/engine/security/,Docker Engine security | Docker Docs,n/a
+https://docs.github.com/en/actions/concepts/security/artifact-attestations,2,https://docs.github.com/en/actions/concepts/security/artifact-attestations,Artifact attestations - GitHub Docs,n/a
+https://docs.github.com/en/actions/concepts/security/openid-connect,2,https://docs.github.com/en/actions/concepts/security/openid-connect,OpenID Connect - GitHub Docs,n/a
+https://docs.github.com/en/actions/reference/security/secure-use,70,https://docs.github.com/en/actions/reference/security/secure-use,Secure use reference - GitHub Docs,n/a
+https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,67,https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,Workflow syntax for GitHub Actions - GitHub Docs,n/a
+https://docs.github.com/en/actions/tutorials/build-and-test-code/python,11,https://docs.github.com/en/actions/tutorials/build-and-test-code/python,Building and testing Python - GitHub Docs,n/a
+https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts,2,https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts,Dependabot alerts - GitHub Docs,n/a
+https://docs.gitlab.com/ci/pipelines/,4,https://docs.gitlab.com/ci/pipelines/,CI/CD pipelines | GitLab Docs,n/a
+https://docs.locust.io/en/stable/writing-a-locustfile.html,2,https://docs.locust.io/en/stable/writing-a-locustfile.html,Writing a locustfile — Locust 2.49.1.dev0 documentation,n/a
+https://docs.opensearch.org/latest/api-reference/alias/aliases-api/,4,https://docs.opensearch.org/latest/api-reference/alias/aliases-api/,Manage Aliases API | OpenSearch Documentation,n/a
+https://docs.opensearch.org/latest/api-reference/cluster-api/cluster-health/,16,https://docs.opensearch.org/latest/api-reference/cluster-api/cluster-health/,Cluster Health API | OpenSearch Documentation,n/a
+https://docs.opensearch.org/latest/api-reference/document-apis/bulk/,13,https://docs.opensearch.org/latest/api-reference/document-apis/bulk/,Bulk API | OpenSearch Documentation,n/a
+https://docs.opensearch.org/latest/tuning-your-cluster/availability-and-recovery/snapshots/snapshot-restore/,6,https://docs.opensearch.org/latest/tuning-your-cluster/availability-and-recovery/snapshots/snapshot-restore/,Take and restore snapshots | OpenSearch Documentation,n/a
+https://docs.opensearch.org/latest/tuning-your-cluster/replication-plugin/index/,2,https://docs.opensearch.org/latest/tuning-your-cluster/replication-plugin/index/,Cross-cluster replication | OpenSearch Documentation,n/a
+https://docs.pydantic.dev/latest/api/config/,2,https://docs.pydantic.dev/latest/api/config/,Configuration | Pydantic Validation API Docs,n/a
+https://docs.pydantic.dev/latest/api/types/,2,https://docs.pydantic.dev/latest/api/types/,Pydantic Types | Pydantic Validation API Docs,n/a
+https://docs.pydantic.dev/latest/concepts/pydantic_settings/,7,https://docs.pydantic.dev/latest/concepts/pydantic_settings/,Settings Management | Pydantic Validation Docs,n/a
+https://docs.pydantic.dev/latest/concepts/strict_mode/,4,https://docs.pydantic.dev/latest/concepts/strict_mode/,Strict Mode | Pydantic Validation Docs,n/a
+https://docs.pydantic.dev/latest/concepts/validators/,7,https://docs.pydantic.dev/latest/concepts/validators/,Validators | Pydantic Validation Docs,n/a
+https://docs.pypi.org/attestations/,3,https://docs.pypi.org/attestations/,Introduction to Attestations - PyPI User Documentation,n/a
+https://docs.pypi.org/trusted-publishers/,3,https://docs.pypi.org/trusted-publishers/,Getting Started - PyPI User Documentation,n/a
+https://docs.pytest.org/en/stable/how-to/assert.html,7,https://docs.pytest.org/en/stable/how-to/assert.html,How to write and report assertions in tests - pytest documentation,n/a
+https://docs.pytest.org/en/stable/how-to/capture-stdout-stderr.html,1,https://docs.pytest.org/en/stable/how-to/capture-stdout-stderr.html,How to capture stdout/stderr output - pytest documentation,n/a
+https://docs.pytest.org/en/stable/how-to/failures.html,1,https://docs.pytest.org/en/stable/how-to/failures.html,How to handle test failures - pytest documentation,n/a
+https://docs.pytest.org/en/stable/how-to/fixtures.html,14,https://docs.pytest.org/en/stable/how-to/fixtures.html,How to use fixtures - pytest documentation,n/a
+https://docs.pytest.org/en/stable/how-to/logging.html,4,https://docs.pytest.org/en/stable/how-to/logging.html,How to manage logging - pytest documentation,n/a
+https://docs.pytest.org/en/stable/how-to/mark.html,1,https://docs.pytest.org/en/stable/how-to/mark.html,How to mark test functions with attributes - pytest documentation,n/a
+https://docs.pytest.org/en/stable/how-to/monkeypatch.html,6,https://docs.pytest.org/en/stable/how-to/monkeypatch.html,How to monkeypatch/mock modules and environments - pytest documentation,n/a
+https://docs.pytest.org/en/stable/how-to/parametrize.html,9,https://docs.pytest.org/en/stable/how-to/parametrize.html,How to parametrize fixtures and test functions - pytest documentation,n/a
+https://docs.pytest.org/en/stable/how-to/skipping.html,1,https://docs.pytest.org/en/stable/how-to/skipping.html,How to use skip and xfail to deal with tests that cannot succeed - pytest documentation,n/a
+https://docs.pytest.org/en/stable/how-to/tmp_path.html,6,https://docs.pytest.org/en/stable/how-to/tmp_path.html,How to use temporary directories and files in tests - pytest documentation,n/a
+https://docs.pytest.org/en/stable/how-to/unittest.html,5,https://docs.pytest.org/en/stable/how-to/unittest.html,How to use unittest-based tests with pytest - pytest documentation,n/a
+https://docs.pytest.org/en/stable/how-to/usage.html,12,https://docs.pytest.org/en/stable/how-to/usage.html,How to invoke pytest - pytest documentation,n/a
+https://docs.python.org/3.12/glossary.html,6,https://docs.python.org/3.12/glossary.html,Glossary — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/howto/descriptor.html,5,https://docs.python.org/3.12/howto/descriptor.html,Descriptor Guide — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/howto/functional.html,13,https://docs.python.org/3.12/howto/functional.html,Functional Programming HOWTO — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/howto/logging-cookbook.html,3,https://docs.python.org/3.12/howto/logging-cookbook.html,Logging Cookbook — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/howto/logging.html,2,https://docs.python.org/3.12/howto/logging.html,Logging HOWTO — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/howto/mro.html,3,https://docs.python.org/3.12/howto/mro.html,The Python 2.3 Method Resolution Order — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/howto/sorting.html,22,https://docs.python.org/3.12/howto/sorting.html,Sorting Techniques — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/howto/unicode.html,5,https://docs.python.org/3.12/howto/unicode.html,Unicode HOWTO — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/__main__.html,10,https://docs.python.org/3.12/library/__main__.html,__main__ — Top-level code environment — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/abc.html,19,https://docs.python.org/3.12/library/abc.html,abc — Abstract Base Classes — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/argparse.html,110,https://docs.python.org/3.12/library/argparse.html,"argparse — Parser for command-line options, arguments and subcommands — Python 3.12.16 documentation",n/a
+https://docs.python.org/3.12/library/ast.html,3,https://docs.python.org/3.12/library/ast.html,ast — Abstract Syntax Trees — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/asyncio-dev.html,12,https://docs.python.org/3.12/library/asyncio-dev.html,Developing with asyncio — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/asyncio-eventloop.html,7,https://docs.python.org/3.12/library/asyncio-eventloop.html,Event Loop — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/asyncio-exceptions.html,9,https://docs.python.org/3.12/library/asyncio-exceptions.html,Exceptions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/asyncio-queue.html,26,https://docs.python.org/3.12/library/asyncio-queue.html,Queues — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/asyncio-runner.html,7,https://docs.python.org/3.12/library/asyncio-runner.html,Runners — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/asyncio-sync.html,31,https://docs.python.org/3.12/library/asyncio-sync.html,Synchronization Primitives — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/asyncio-task.html,63,https://docs.python.org/3.12/library/asyncio-task.html,Coroutines and Tasks — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/bisect.html,7,https://docs.python.org/3.12/library/bisect.html,bisect — Array bisection algorithm — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/codecs.html,4,https://docs.python.org/3.12/library/codecs.html,codecs — Codec registry and base classes — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/collections.abc.html,13,https://docs.python.org/3.12/library/collections.abc.html,collections.abc — Abstract Base Classes for Containers — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/collections.html,53,https://docs.python.org/3.12/library/collections.html,collections — Container datatypes — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/compileall.html,1,https://docs.python.org/3.12/library/compileall.html,compileall — Byte-compile Python libraries — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/concurrent.futures.html,38,https://docs.python.org/3.12/library/concurrent.futures.html,concurrent.futures — Launching parallel tasks — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/contextlib.html,53,https://docs.python.org/3.12/library/contextlib.html,contextlib — Utilities for with-statement contexts — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/contextlib.html#contextlib.ExitStack,2,https://docs.python.org/3.12/library/contextlib.html,contextlib — Utilities for with-statement contexts — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/contextvars.html,6,https://docs.python.org/3.12/library/contextvars.html,contextvars — Context Variables — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/copy.html,21,https://docs.python.org/3.12/library/copy.html,copy — Shallow and deep copy operations — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/csv.html,18,https://docs.python.org/3.12/library/csv.html,csv — CSV File Reading and Writing — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/dataclasses.html,58,https://docs.python.org/3.12/library/dataclasses.html,dataclasses — Data Classes — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/datetime.html,43,https://docs.python.org/3.12/library/datetime.html,datetime — Basic date and time types — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/decimal.html,17,https://docs.python.org/3.12/library/decimal.html,decimal — Decimal fixed-point and floating-point arithmetic — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/dis.html,2,https://docs.python.org/3.12/library/dis.html,dis — Disassembler for Python bytecode — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/enum.html,8,https://docs.python.org/3.12/library/enum.html,enum — Support for enumerations — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/exceptions.html,125,https://docs.python.org/3.12/library/exceptions.html,Built-in Exceptions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/exceptions.html#TimeoutError,2,https://docs.python.org/3.12/library/exceptions.html,Built-in Exceptions — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/exceptions.html#ValueError,2,https://docs.python.org/3.12/library/exceptions.html,Built-in Exceptions — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/faulthandler.html,7,https://docs.python.org/3.12/library/faulthandler.html,faulthandler — Dump the Python traceback — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/fractions.html,5,https://docs.python.org/3.12/library/fractions.html,fractions — Rational numbers — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/functions.html,112,https://docs.python.org/3.12/library/functions.html,Built-in Functions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/functions.html#max,2,https://docs.python.org/3.12/library/functions.html,Built-in Functions — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/functions.html#super,2,https://docs.python.org/3.12/library/functions.html,Built-in Functions — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/functools.html,24,https://docs.python.org/3.12/library/functools.html,functools — Higher-order functions and operations on callable objects — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/graphlib.html,5,https://docs.python.org/3.12/library/graphlib.html,graphlib — Functionality to operate with graph-like structures — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/hashlib.html,49,https://docs.python.org/3.12/library/hashlib.html,hashlib — Secure hashes and message digests — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/heapq.html,4,https://docs.python.org/3.12/library/heapq.html,heapq — Heap queue algorithm — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/hmac.html,2,https://docs.python.org/3.12/library/hmac.html,hmac — Keyed-Hashing for Message Authentication — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/http.client.html,3,https://docs.python.org/3.12/library/http.client.html,http.client — HTTP protocol client — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/http.server.html,6,https://docs.python.org/3.12/library/http.server.html,http.server — HTTP servers — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/importlib.metadata.html,4,https://docs.python.org/3.12/library/importlib.metadata.html,importlib.metadata – Accessing package metadata — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/inspect.html,3,https://docs.python.org/3.12/library/inspect.html,inspect — Inspect live objects — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/io.html,36,https://docs.python.org/3.12/library/io.html,io — Core tools for working with streams — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/ipaddress.html,4,https://docs.python.org/3.12/library/ipaddress.html,ipaddress — IPv4/IPv6 manipulation library — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/itertools.html,14,https://docs.python.org/3.12/library/itertools.html,itertools — Functions creating iterators for efficient looping — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/json.html,155,https://docs.python.org/3.12/library/json.html,json — JSON encoder and decoder — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/logging.handlers.html,8,https://docs.python.org/3.12/library/logging.handlers.html,logging.handlers — Logging handlers — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/logging.html,49,https://docs.python.org/3.12/library/logging.html,logging — Logging facility for Python — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/logging.html#logging.Handler.handleError,4,https://docs.python.org/3.12/library/logging.html,logging — Logging facility for Python — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/math.html,23,https://docs.python.org/3.12/library/math.html,math — Mathematical functions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/multiprocessing.html,12,https://docs.python.org/3.12/library/multiprocessing.html,multiprocessing — Process-based parallelism — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/os.html,53,https://docs.python.org/3.12/library/os.html,os — Miscellaneous operating system interfaces — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/pathlib.html,62,https://docs.python.org/3.12/library/pathlib.html,pathlib — Object-oriented filesystem paths — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/pdb.html,7,https://docs.python.org/3.12/library/pdb.html,pdb — The Python Debugger — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/pickle.html,5,https://docs.python.org/3.12/library/pickle.html,pickle — Python object serialization — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/platform.html,1,https://docs.python.org/3.12/library/platform.html,platform — Access to underlying platform’s identifying data — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/profile.html,19,https://docs.python.org/3.12/library/profile.html,The Python Profilers — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/py_compile.html,48,https://docs.python.org/3.12/library/py_compile.html,py_compile — Compile Python source files — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/queue.html,12,https://docs.python.org/3.12/library/queue.html,queue — A synchronized queue class — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/random.html,2,https://docs.python.org/3.12/library/random.html,random — Generate pseudo-random numbers — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/re.html,21,https://docs.python.org/3.12/library/re.html,re — Regular expression operations — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/resource.html,2,https://docs.python.org/3.12/library/resource.html,resource — Resource usage information — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/sched.html,4,https://docs.python.org/3.12/library/sched.html,sched — Event scheduler — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/shutil.html,3,https://docs.python.org/3.12/library/shutil.html,shutil — High-level file operations — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/signal.html,2,https://docs.python.org/3.12/library/signal.html,signal — Set handlers for asynchronous events — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/site.html,2,https://docs.python.org/3.12/library/site.html,site — Site-specific configuration hook — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/socket.html,10,https://docs.python.org/3.12/library/socket.html,socket — Low-level networking interface — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/sqlite3.html,41,https://docs.python.org/3.12/library/sqlite3.html,sqlite3 — DB-API 2.0 interface for SQLite databases — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/ssl.html,16,https://docs.python.org/3.12/library/ssl.html,ssl — TLS/SSL wrapper for socket objects — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/stat.html,4,https://docs.python.org/3.12/library/stat.html,stat — Interpreting stat() results — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/statistics.html,13,https://docs.python.org/3.12/library/statistics.html,statistics — Mathematical statistics functions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/stdtypes.html,170,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/stdtypes.html#iterator-types,2,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict,15,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/stdtypes.html#set-types-set-frozenset,8,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/stdtypes.html#types-union,2,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/string.html,2,https://docs.python.org/3.12/library/string.html,string — Common string operations — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/struct.html,2,https://docs.python.org/3.12/library/struct.html,struct — Interpret bytes as packed binary data — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/subprocess.html,19,https://docs.python.org/3.12/library/subprocess.html,subprocess — Subprocess management — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/sys.html,40,https://docs.python.org/3.12/library/sys.html,sys — System-specific parameters and functions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/tarfile.html,2,https://docs.python.org/3.12/library/tarfile.html,tarfile — Read and write tar archive files — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/tempfile.html,21,https://docs.python.org/3.12/library/tempfile.html,tempfile — Generate temporary files and directories — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/threading.html,20,https://docs.python.org/3.12/library/threading.html,threading — Thread-based parallelism — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/time.html,49,https://docs.python.org/3.12/library/time.html,time — Time access and conversions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/timeit.html,12,https://docs.python.org/3.12/library/timeit.html,timeit — Measure execution time of small code snippets — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/tomllib.html,5,https://docs.python.org/3.12/library/tomllib.html,tomllib — Parse TOML files — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/traceback.html,3,https://docs.python.org/3.12/library/traceback.html,traceback — Print or retrieve a stack traceback — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/tracemalloc.html,16,https://docs.python.org/3.12/library/tracemalloc.html,tracemalloc — Trace memory allocations — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/typing.html,52,https://docs.python.org/3.12/library/typing.html,typing — Support for type hints — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/typing.html#typing.Protocol,2,https://docs.python.org/3.12/library/typing.html,typing — Support for type hints — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/unicodedata.html,2,https://docs.python.org/3.12/library/unicodedata.html,unicodedata — Unicode Database — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/unittest.html,243,https://docs.python.org/3.12/library/unittest.html,unittest — Unit testing framework — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/unittest.mock.html,36,https://docs.python.org/3.12/library/unittest.mock.html,unittest.mock — mock object library — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/urllib.error.html,4,https://docs.python.org/3.12/library/urllib.error.html,urllib.error — Exception classes raised by urllib.request — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/urllib.parse.html,9,https://docs.python.org/3.12/library/urllib.parse.html,urllib.parse — Parse URLs into components — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/urllib.request.html,9,https://docs.python.org/3.12/library/urllib.request.html,urllib.request — Extensible library for opening URLs — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/uuid.html,5,https://docs.python.org/3.12/library/uuid.html,uuid — UUID objects according to RFC 4122 — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/venv.html,85,https://docs.python.org/3.12/library/venv.html,venv — Creation of virtual environments — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/zipfile.html,2,https://docs.python.org/3.12/library/zipfile.html,zipfile — Work with ZIP archives — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/zoneinfo.html,10,https://docs.python.org/3.12/library/zoneinfo.html,zoneinfo — IANA time zone support — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/reference/compound_stmts.html,60,https://docs.python.org/3.12/reference/compound_stmts.html,8. Compound statements — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/reference/compound_stmts.html#the-with-statement,2,https://docs.python.org/3.12/reference/compound_stmts.html,8. Compound statements — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/reference/datamodel.html,39,https://docs.python.org/3.12/reference/datamodel.html,3. Data model — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/reference/executionmodel.html,22,https://docs.python.org/3.12/reference/executionmodel.html,4. Execution model — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/reference/expressions.html,73,https://docs.python.org/3.12/reference/expressions.html,6. Expressions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/reference/import.html,5,https://docs.python.org/3.12/reference/import.html,5. The import system — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/reference/lexical_analysis.html,3,https://docs.python.org/3.12/reference/lexical_analysis.html,2. Lexical analysis — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/reference/simple_stmts.html,27,https://docs.python.org/3.12/reference/simple_stmts.html,7. Simple statements — Python 3.12.16 documentation,n/a
 https://docs.python.org/3.12/tutorial/,1,https://docs.python.org/3.12/tutorial/,The Python Tutorial — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/tutorial/classes.html,1,https://docs.python.org/3.12/tutorial/classes.html,9. Classes — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/tutorial/controlflow.html,2,https://docs.python.org/3.12/tutorial/controlflow.html,4. More Control Flow Tools — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/tutorial/datastructures.html,2,https://docs.python.org/3.12/tutorial/datastructures.html,5. Data Structures — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/tutorial/floatingpoint.html,1,https://docs.python.org/3.12/tutorial/floatingpoint.html,15. Floating-Point Arithmetic: Issues and Limitations — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/tutorial/inputoutput.html,1,https://docs.python.org/3.12/tutorial/inputoutput.html,7. Input and Output — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/tutorial/interpreter.html,1,https://docs.python.org/3.12/tutorial/interpreter.html,2. Using the Python Interpreter — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/tutorial/introduction.html,1,https://docs.python.org/3.12/tutorial/introduction.html,3. An Informal Introduction to Python — Python 3.12.16 documentation,n/a
-https://docs.python.org/3.12/tutorial/modules.html,1,https://docs.python.org/3.12/tutorial/modules.html,6. Modules — Python 3.12.16 documentation,n/a
-https://docs.sqlalchemy.org/en/20/core/pooling.html,1,https://docs.sqlalchemy.org/en/20/core/pooling.html,Connection Pooling — SQLAlchemy 2.0 Documentation,n/a
-https://hypothesis.readthedocs.io/en/latest/quickstart.html,1,https://hypothesis.readthedocs.io/en/latest/quickstart.html,Quickstart - Hypothesis 6.183.1 documentation,n/a
-https://packaging.python.org/en/latest/specifications/binary-distribution-format/,1,https://packaging.python.org/en/latest/specifications/binary-distribution-format/,Wheel distribution format - Python Packaging User Guide,n/a
-https://packaging.python.org/en/latest/tutorials/packaging-projects/,1,https://packaging.python.org/en/latest/tutorials/packaging-projects/,Packaging Python Projects - Python Packaging User Guide,n/a
-https://pip.pypa.io/en/stable/cli/pip_wheel/,1,https://pip.pypa.io/en/stable/cli/pip_wheel/,pip wheel - pip documentation v26.3.1,n/a
-https://pypi.org/project/pip-audit/,1,https://pypi.org/project/pip-audit/,pip-audit · PyPI,n/a
-https://requests.readthedocs.io/en/latest/user/advanced/,1,https://requests.readthedocs.io/en/latest/user/advanced/,Advanced Usage — Requests 2.34.2 documentation,n/a
-https://www.postgresql.org/docs/current/transaction-iso.html,1,https://www.postgresql.org/docs/current/transaction-iso.html,PostgreSQL: Documentation: 19: 13.2. Transaction Isolation,n/a
-https://www.psycopg.org/psycopg3/docs/advanced/cursors.html,1,https://www.psycopg.org/psycopg3/docs/advanced/cursors.html,Cursor types - psycopg 3.4.0.dev2 documentation,n/a
-https://www.python-httpx.org/async/,1,https://www.python-httpx.org/async/,Async Support - HTTPX,n/a
-https://www.python.org/downloads/,1,https://www.python.org/downloads/,Download Python | Python.org,n/a
-https://www.rfc-editor.org/rfc/rfc6750.html,1,https://www.rfc-editor.org/rfc/rfc6750.html,RFC 6750 – Bearer Token Usage,n/a
-https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2,1,https://www.rfc-editor.org/rfc/rfc9110.html,RFC 9110: HTTP Semantics,passed
+https://docs.python.org/3.12/tutorial/classes.html,24,https://docs.python.org/3.12/tutorial/classes.html,9. Classes — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/controlflow.html,15,https://docs.python.org/3.12/tutorial/controlflow.html,4. More Control Flow Tools — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/datastructures.html,26,https://docs.python.org/3.12/tutorial/datastructures.html,5. Data Structures — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/errors.html,28,https://docs.python.org/3.12/tutorial/errors.html,8. Errors and Exceptions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/floatingpoint.html,9,https://docs.python.org/3.12/tutorial/floatingpoint.html,15. Floating-Point Arithmetic: Issues and Limitations — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/inputoutput.html,8,https://docs.python.org/3.12/tutorial/inputoutput.html,7. Input and Output — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/interpreter.html,21,https://docs.python.org/3.12/tutorial/interpreter.html,2. Using the Python Interpreter — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/introduction.html,3,https://docs.python.org/3.12/tutorial/introduction.html,3. An Informal Introduction to Python — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/modules.html,9,https://docs.python.org/3.12/tutorial/modules.html,6. Modules — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/using/cmdline.html,3,https://docs.python.org/3.12/using/cmdline.html,1. Command line and environment — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/using/mac.html,2,https://docs.python.org/3.12/using/mac.html,5. Using Python on a Mac — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/using/windows.html,5,https://docs.python.org/3.12/using/windows.html,4. Using Python on Windows — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.13/library/asyncio-queue.html,2,https://docs.python.org/3.13/library/asyncio-queue.html,Queues — Python 3.13.18 documentation,n/a
+https://docs.python.org/3.14/howto/free-threading-python.html,2,https://docs.python.org/3.14/howto/free-threading-python.html,Python support for free threading — Python 3.14.11 documentation,n/a
+https://docs.python.org/3.14/library/concurrent.futures.html,5,https://docs.python.org/3.14/library/concurrent.futures.html,concurrent.futures — Launching parallel tasks — Python 3.14.11 documentation,n/a
+https://docs.python.org/3.14/library/multiprocessing.html,4,https://docs.python.org/3.14/library/multiprocessing.html,multiprocessing — Process-based parallelism — Python 3.14.11 documentation,n/a
+https://docs.python.org/3/howto/free-threading-python.html,4,https://docs.python.org/3/howto/free-threading-python.html,Python support for free threading — Python 3.15.3 documentation,n/a
+https://docs.python.org/3/library/asyncio-sync.html,2,https://docs.python.org/3/library/asyncio-sync.html,Synchronization Primitives — Python 3.15.3 documentation,n/a
+https://docs.python.org/3/library/asyncio-task.html,4,https://docs.python.org/3/library/asyncio-task.html,Coroutines and tasks — Python 3.15.3 documentation,n/a
+https://docs.python.org/3/library/ipaddress.html,2,https://docs.python.org/3/library/ipaddress.html,ipaddress — IPv4/IPv6 manipulation library — Python 3.15.3 documentation,n/a
+https://docs.python.org/3/library/urllib.parse.html,2,https://docs.python.org/3/library/urllib.parse.html,urllib.parse — Parse URLs into components — Python 3.15.3 documentation,n/a
+https://docs.python.org/3/using/windows.html,2,https://docs.python.org/3/using/windows.html,4. Using Python on Windows — Python 3.15.3 documentation,n/a
+https://docs.sigstore.dev/cosign/verifying/verify/,5,https://docs.sigstore.dev/cosign/verifying/verify/,Verifying Signatures - Sigstore,n/a
+https://docs.snowflake.com/en/sql-reference/account-usage/query_history,14,https://docs.snowflake.com/en/sql-reference/account-usage/query_history,QUERY_HISTORY view | Snowflake Documentation,n/a
+https://docs.snowflake.com/en/sql-reference/functions/warehouse_load_history,10,https://docs.snowflake.com/en/sql-reference/functions/warehouse_load_history,WAREHOUSE_LOAD_HISTORY | Snowflake Documentation,n/a
+https://docs.snowflake.com/en/sql-reference/sql/copy-into-table,2,https://docs.snowflake.com/en/sql-reference/sql/copy-into-table,COPY INTO *<table>* | Snowflake Documentation,n/a
+https://docs.snowflake.com/en/sql-reference/sql/merge,6,https://docs.snowflake.com/en/sql-reference/sql/merge,MERGE | Snowflake Documentation,n/a
+https://docs.snowflake.com/en/user-guide/account-replication-intro,8,https://docs.snowflake.com/en/user-guide/account-replication-intro,Introduction to replication and failover across multiple accounts | Snowflake Documentation,n/a
+https://docs.snowflake.com/en/user-guide/cost-controlling-controls,2,https://docs.snowflake.com/en/user-guide/cost-controlling-controls,Cost controls for warehouses | Snowflake Documentation,n/a
+https://docs.snowflake.com/en/user-guide/cost-understanding-compute,2,https://docs.snowflake.com/en/user-guide/cost-understanding-compute,Understanding compute cost | Snowflake Documentation,n/a
+https://docs.snowflake.com/en/user-guide/cost-understanding-overall,7,https://docs.snowflake.com/en/user-guide/cost-understanding-overall,Understanding overall cost | Snowflake Documentation,n/a
+https://docs.snowflake.com/en/user-guide/python-connector-example,2,https://docs.snowflake.com/en/user-guide/python-connector-example,Using the Python Connector | Snowflake Documentation,n/a
+https://docs.snowflake.com/en/user-guide/streams-intro,4,https://docs.snowflake.com/en/user-guide/streams-intro,Introduction to streams | Snowflake Documentation,n/a
+https://docs.snowflake.com/en/user-guide/warehouses-overview,12,https://docs.snowflake.com/en/user-guide/warehouses-overview,Overview of warehouses | Snowflake Documentation,n/a
+https://docs.sqlalchemy.org/en/20/core/connections.html,7,https://docs.sqlalchemy.org/en/20/core/connections.html,Working with Engines and Connections — SQLAlchemy 2.0 Documentation,n/a
+https://docs.sqlalchemy.org/en/20/core/engines.html,3,https://docs.sqlalchemy.org/en/20/core/engines.html,Engine Configuration — SQLAlchemy 2.0 Documentation,n/a
+https://docs.sqlalchemy.org/en/20/core/exceptions.html,2,https://docs.sqlalchemy.org/en/20/core/exceptions.html,Core Exceptions — SQLAlchemy 2.0 Documentation,n/a
+https://docs.sqlalchemy.org/en/20/core/pooling.html,14,https://docs.sqlalchemy.org/en/20/core/pooling.html,Connection Pooling — SQLAlchemy 2.0 Documentation,n/a
+https://docs.sqlalchemy.org/en/20/core/sqlelement.html,1,https://docs.sqlalchemy.org/en/20/core/sqlelement.html,Column Elements and Expressions — SQLAlchemy 2.0 Documentation,n/a
+https://docs.sqlalchemy.org/en/20/dialects/sqlite.html,2,https://docs.sqlalchemy.org/en/20/dialects/sqlite.html,SQLite — SQLAlchemy 2.0 Documentation,n/a
+https://documentation.ubuntu.com/ubuntu-for-developers/howto/python-setup/,2,https://documentation.ubuntu.com/ubuntu-for-developers/howto/python-setup/,How to set up a development environment for Python on Ubuntu - Ubuntu for Developers,n/a
+https://etcd.io/docs/v3.6/faq/,6,https://etcd.io/docs/v3.6/faq/,FAQ | etcd,n/a
+https://external-secrets.io/latest/introduction/overview/,2,https://external-secrets.io/latest/introduction/overview/,Overview - External Secrets Operator,n/a
+https://fastapi.tiangolo.com/tutorial/body/,2,https://fastapi.tiangolo.com/tutorial/body/,Request Body - FastAPI,n/a
+https://fisherp.scripts.mit.edu/wordpress/wp-content/uploads/2015/11/ContentServer.pdf,2,https://fisherp.scripts.mit.edu/wordpress/wp-content/uploads/2015/11/ContentServer.pdf,John D. C. Little — A Proof for the Queuing Formula L = λW,n/a
+https://fluxcd.io/flux/components/helm/helmreleases/,4,https://fluxcd.io/flux/components/helm/helmreleases/,Helm Releases | Flux,n/a
+https://fluxcd.io/flux/components/kustomize/kustomizations/,6,https://fluxcd.io/flux/components/kustomize/kustomizations/,Kustomization | Flux,n/a
+https://git-scm.com/docs/git-add,2,https://git-scm.com/docs/git-add,Git - git-add Documentation,n/a
+https://git-scm.com/docs/git-check-ignore,1,https://git-scm.com/docs/git-check-ignore,Git - git-check-ignore Documentation,n/a
+https://git-scm.com/docs/git-init,2,https://git-scm.com/docs/git-init,Git - git-init Documentation,n/a
+https://git-scm.com/docs/git-status,1,https://git-scm.com/docs/git-status,Git - git-status Documentation,n/a
+https://git-scm.com/docs/gitignore,4,https://git-scm.com/docs/gitignore,Git - gitignore Documentation,n/a
+https://git-scm.com/docs/hash-function-transition,2,https://git-scm.com/docs/hash-function-transition,Git - hash-function-transition Documentation,n/a
+https://github.com/benfred/py-spy,2,https://github.com/benfred/py-spy,GitHub - benfred/py-spy: Sampling profiler for Python programs · GitHub,n/a
+https://github.com/gitleaks/gitleaks,8,https://github.com/gitleaks/gitleaks,GitHub - gitleaks/gitleaks: Find secrets with Gitleaks 🔑 · GitHub,n/a
+https://github.com/google/osv-scanner,2,https://github.com/google/osv-scanner,GitHub - google/osv-scanner: Vulnerability scanner written in Go which uses the data provided by https://osv.dev · GitHub,n/a
+https://github.com/kubernetes-client/python,12,https://github.com/kubernetes-client/python,GitHub - kubernetes-client/python: Official Python client library for kubernetes · GitHub,n/a
+https://github.com/microsoft/pyright/blob/main/docs/configuration.md,4,https://github.com/microsoft/pyright/blob/main/docs/configuration.md,pyright/docs/configuration.md at main · microsoft/pyright · GitHub,n/a
+https://github.com/pypa/pip-audit,5,https://github.com/pypa/pip-audit,"GitHub - pypa/pip-audit: Audits Python environments, requirements files and dependency trees for known security vulnerabilities, and can automatically fix them · GitHub",n/a
+https://github.com/python/cpython/blob/3.12/Objects/dictobject.c,9,https://github.com/python/cpython/blob/3.12/Objects/dictobject.c,CPython 3.12 · Objects/dictobject.c,n/a
+https://github.com/python/cpython/blob/3.12/Objects/listobject.c,10,https://github.com/python/cpython/blob/3.12/Objects/listobject.c,CPython 3.12 · Objects/listobject.c,n/a
+https://github.com/python/cpython/blob/3.12/Objects/listsort.txt,4,https://github.com/python/cpython/blob/3.12/Objects/listsort.txt,CPython 3.12 · Objects/listsort.txt,n/a
+https://github.com/python/cpython/blob/3.12/Objects/setobject.c,4,https://github.com/python/cpython/blob/3.12/Objects/setobject.c,CPython 3.12 · Objects/setobject.c,n/a
+https://google.aip.dev/158,2,https://google.aip.dev/158,AIP-158: Pagination,n/a
+https://grafana.com/blog/the-red-method-how-to-instrument-your-services/,2,https://grafana.com/blog/the-red-method-how-to-instrument-your-services/,The RED Method: How to Instrument Your Services | Grafana Labs,n/a
+https://grafana.com/docs/grafana/latest/dashboards/,2,https://grafana.com/docs/grafana/latest/dashboards/,Dashboards | Grafana documentation,n/a
+https://grafana.com/docs/k6/latest/using-k6/thresholds/,2,https://grafana.com/docs/k6/latest/using-k6/thresholds/,Thresholds | Grafana k6 documentation,n/a
+https://helm.sh/docs/topics/charts/,6,https://helm.sh/docs/topics/charts/,Charts | Helm,n/a
+https://hypothesis.readthedocs.io/en/latest/quickstart.html,11,https://hypothesis.readthedocs.io/en/latest/quickstart.html,Quickstart - Hypothesis 6.183.1 documentation,n/a
+https://hypothesis.readthedocs.io/en/latest/reference/api.html,6,https://hypothesis.readthedocs.io/en/latest/reference/api.html,API Reference - Hypothesis 6.183.1 documentation,n/a
+https://hypothesis.readthedocs.io/en/latest/stateful.html,5,https://hypothesis.readthedocs.io/en/latest/stateful.html,Stateful tests - Hypothesis 6.183.1 documentation,n/a
+https://jsonlines.org/,6,https://jsonlines.org/,JSON Lines,n/a
+https://kafka.apache.org/41/configuration/consumer-configs/,3,https://kafka.apache.org/41/configuration/consumer-configs/,Consumer Configs | Apache Kafka,n/a
+https://kafka.apache.org/41/configuration/producer-configs/,6,https://kafka.apache.org/41/configuration/producer-configs/,Producer Configs | Apache Kafka,n/a
+https://kafka.apache.org/41/configuration/topic-configs/,2,https://kafka.apache.org/41/configuration/topic-configs/,Topic Configs | Apache Kafka,n/a
+https://kafka.apache.org/41/design/design/,50,https://kafka.apache.org/41/design/design/,Design | Apache Kafka,n/a
+https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html,18,https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html,KafkaConsumer (clients 4.1.2 API),n/a
+https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/,8,https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/,Geo-Replication (Cross-Cluster Data Mirroring) | Apache Kafka,n/a
+https://kafka.apache.org/41/operations/monitoring/,112,https://kafka.apache.org/41/operations/monitoring/,Monitoring | Apache Kafka,n/a
+https://kafka.apache.org/41/security/security-overview/,2,https://kafka.apache.org/41/security/security-overview/,Security Overview | Apache Kafka,n/a
+https://karpenter.sh/docs/concepts/nodepools/,2,https://karpenter.sh/docs/concepts/nodepools/,NodePools | Karpenter,n/a
+https://keda.sh/docs/2.18/scalers/apache-kafka/,2,https://keda.sh/docs/2.18/scalers/apache-kafka/,Apache Kafka | KEDA,n/a
+https://kubernetes.io/docs/concepts/architecture/controller/,7,https://kubernetes.io/docs/concepts/architecture/controller/,Controllers | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/cluster-administration/logging/,4,https://kubernetes.io/docs/concepts/cluster-administration/logging/,Logging Architecture | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/cluster-administration/system-metrics/,2,https://kubernetes.io/docs/concepts/cluster-administration/system-metrics/,Metrics For Kubernetes System Components | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/configuration/configmap/,4,https://kubernetes.io/docs/concepts/configuration/configmap/,ConfigMaps | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/,10,https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/,"Liveness, Readiness, and Startup Probes | Kubernetes",n/a
+https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/,14,https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/,Resource Management for Pods and Containers | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/,5,https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/,Organizing Cluster Access Using kubeconfig Files | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/configuration/secret/,12,https://kubernetes.io/docs/concepts/configuration/secret/,Secrets | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/containers/images/,3,https://kubernetes.io/docs/concepts/containers/images/,Images | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/,3,https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/,Custom Resources | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/overview/kubernetes-api/,35,https://kubernetes.io/docs/concepts/overview/kubernetes-api/,The Kubernetes API | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/,4,https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/,Finalizers | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/overview/working-with-objects/names/,1,https://kubernetes.io/docs/concepts/overview/working-with-objects/names/,Object Names and IDs | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/,4,https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/,Namespaces | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/security/pod-security-admission/,2,https://kubernetes.io/docs/concepts/security/pod-security-admission/,Pod Security Admission | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/security/rbac-good-practices/,18,https://kubernetes.io/docs/concepts/security/rbac-good-practices/,Role Based Access Control Good Practices | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/security/secrets-good-practices/,13,https://kubernetes.io/docs/concepts/security/secrets-good-practices/,Good practices for Kubernetes Secrets | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/security/service-accounts/,8,https://kubernetes.io/docs/concepts/security/service-accounts/,Service Accounts | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/services-networking/network-policies/,3,https://kubernetes.io/docs/concepts/services-networking/network-policies/,Network Policies | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/,8,https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/,Horizontal Pod Autoscaling | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/,8,https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/,CronJob | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/workloads/controllers/deployment/,28,https://kubernetes.io/docs/concepts/workloads/controllers/deployment/,Deployments | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/workloads/pods/disruptions/,6,https://kubernetes.io/docs/concepts/workloads/pods/disruptions/,Disruptions | Kubernetes,n/a
+https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/,28,https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/,Pod Lifecycle | Kubernetes,n/a
+https://kubernetes.io/docs/reference/access-authn-authz/authentication/,2,https://kubernetes.io/docs/reference/access-authn-authz/authentication/,Authenticating | Kubernetes,n/a
+https://kubernetes.io/docs/reference/access-authn-authz/authorization/,2,https://kubernetes.io/docs/reference/access-authn-authz/authorization/,Authorization | Kubernetes,n/a
+https://kubernetes.io/docs/reference/access-authn-authz/rbac/,20,https://kubernetes.io/docs/reference/access-authn-authz/rbac/,Using RBAC Authorization | Kubernetes,n/a
+https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/,4,https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/,Validating Admission Policy | Kubernetes,n/a
+https://kubernetes.io/docs/reference/kubectl/,2,https://kubernetes.io/docs/reference/kubectl/,Command line tool (kubectl) | Kubernetes,n/a
+https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/,1,https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/,kubectl auth can-i | Kubernetes,n/a
+https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/lease-v1/,5,https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/lease-v1/,Lease | Kubernetes,n/a
+https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/,6,https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/,Deployment | Kubernetes,n/a
+https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/,2,https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/,Pod | Kubernetes,n/a
+https://kubernetes.io/docs/reference/using-api/api-concepts/,25,https://kubernetes.io/docs/reference/using-api/api-concepts/,Kubernetes API Concepts | Kubernetes,n/a
+https://kubernetes.io/docs/reference/using-api/server-side-apply/,3,https://kubernetes.io/docs/reference/using-api/server-side-apply/,Server-Side Apply | Kubernetes,n/a
+https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/,4,https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/,Encrypting Confidential Data at Rest | Kubernetes,n/a
+https://kubernetes.io/docs/tasks/administer-cluster/kms-provider/,3,https://kubernetes.io/docs/tasks/administer-cluster/kms-provider/,Using a KMS provider for data encryption | Kubernetes,n/a
+https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/,4,https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/,Auditing | Kubernetes,n/a
+https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/,2,https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/,Extend the Kubernetes API with CustomResourceDefinitions | Kubernetes,n/a
+https://learn.microsoft.com/en-gb/azure/architecture/patterns/circuit-breaker,5,https://learn.microsoft.com/en-gb/azure/architecture/patterns/circuit-breaker,Circuit Breaker Pattern - Azure Architecture Center | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/aks/core-aks-concepts,2,https://learn.microsoft.com/en-us/azure/aks/core-aks-concepts,Azure Kubernetes Service (AKS) Core Concepts - Azure Kubernetes Service | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview,18,https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview,Use a Microsoft Entra Workload ID on Azure Kubernetes Service (AKS) - Azure Kubernetes Service | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead,4,https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead,Bulkhead Pattern - Azure Architecture Center | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/azure-monitor/metrics/data-platform-metrics,3,https://learn.microsoft.com/en-us/azure/azure-monitor/metrics/data-platform-metrics,Metrics in Azure Monitor - Azure Monitor | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log,11,https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log,Activity Log in Azure Monitor - Azure Monitor | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/azure-monitor/platform/diagnostic-settings,3,https://learn.microsoft.com/en-us/azure/azure-monitor/platform/diagnostic-settings,Diagnostic Settings in Azure Monitor - Azure Monitor | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/manage-resources-rest,6,https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/manage-resources-rest,Manage resources - REST - Azure Resource Manager | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/request-limits-and-throttling,12,https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/request-limits-and-throttling,Understand how Azure Resource Manager throttles requests - Azure Resource Manager | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-name-rules,2,https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-name-rules,Naming rules and restrictions for Azure resources - Azure Resource Manager | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources,3,https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources,Use tags to organize your Azure resources and management hierarchy - Azure Resource Manager | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/quick-acm-cost-analysis,6,https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/quick-acm-cost-analysis,Quickstart - Start using Cost Analysis - Microsoft Cost Management | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/defender-for-cloud/review-security-recommendations,2,https://learn.microsoft.com/en-us/azure/defender-for-cloud/review-security-recommendations,Review Security Recommendations in Microsoft Defender for Cloud - Microsoft Defender for Cloud | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/developer/python/sdk/authentication/credential-chains,2,https://learn.microsoft.com/en-us/azure/developer/python/sdk/authentication/credential-chains,Credential chains in the Azure Identity library for Python - Python on Azure | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/governance/policy/overview,6,https://learn.microsoft.com/en-us/azure/governance/policy/overview,Overview of Azure Policy - Azure Policy | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/governance/resource-graph/overview,3,https://learn.microsoft.com/en-us/azure/governance/resource-graph/overview,Overview of Azure Resource Graph - Azure Resource Graph | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/key-vault/general/overview,6,https://learn.microsoft.com/en-us/azure/key-vault/general/overview,Azure Key Vault Overview - Azure Key Vault | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/key-vault/general/rbac-guide,4,https://learn.microsoft.com/en-us/azure/key-vault/general/rbac-guide,Grant permission to applications to access an Azure key vault using Azure RBAC | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/key-vault/general/soft-delete-overview,2,https://learn.microsoft.com/en-us/azure/key-vault/general/soft-delete-overview,Azure Key Vault soft-delete | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/key-vault/keys/how-to-configure-key-rotation,2,https://learn.microsoft.com/en-us/azure/key-vault/keys/how-to-configure-key-rotation,Configure cryptographic key auto-rotation in Azure Key Vault | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/key-vault/managed-hsm/overview,2,https://learn.microsoft.com/en-us/azure/key-vault/managed-hsm/overview,Azure Key Vault Managed HSM Overview - Azure Key Vault Managed HSM | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/key-vault/secrets/tutorial-rotation,5,https://learn.microsoft.com/en-us/azure/key-vault/secrets/tutorial-rotation,Rotation tutorial for resources with one set of authentication credentials stored in Azure Key Vault | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/postgresql/flexible-server/overview,3,https://learn.microsoft.com/en-us/azure/postgresql/flexible-server/overview,What Is Azure Database for PostgreSQL flexible server? - Azure Database for PostgreSQL | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/general,7,https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/general,Azure built-in roles for General - Azure RBAC | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/role-based-access-control/overview,4,https://learn.microsoft.com/en-us/azure/role-based-access-control/overview,What is Azure role-based access control (Azure RBAC)? | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing,3,https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing,States and billing status - Azure Virtual Machines | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview,4,https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview,Managed identities for Azure resources - Managed identities for Azure resources | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/entra/identity/monitoring-health/concept-audit-logs,2,https://learn.microsoft.com/en-us/entra/identity/monitoring-health/concept-audit-logs,Learn about the audit logs in Microsoft Entra ID - Microsoft Entra ID | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-service,3,https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-service,Get-Service (Microsoft.PowerShell.Management) - PowerShell | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/python/api/azure-identity/azure.identity.azureclicredential?view=azure-python,4,https://learn.microsoft.com/en-us/python/api/azure-identity/azure.identity.azureclicredential?view=azure-python,azure.identity.AzureCliCredential class | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/python/api/azure-identity/azure.identity.defaultazurecredential?view=azure-python,7,https://learn.microsoft.com/en-us/python/api/azure-identity/azure.identity.defaultazurecredential?view=azure-python,azure.identity.DefaultAzureCredential class | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/python/api/azure-identity/azure.identity.workloadidentitycredential?view=azure-python,2,https://learn.microsoft.com/en-us/python/api/azure-identity/azure.identity.workloadidentitycredential?view=azure-python,azure.identity.WorkloadIdentityCredential class | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/python/api/azure-keyvault-secrets/azure.keyvault.secrets.secretclient?view=azure-python,3,https://learn.microsoft.com/en-us/python/api/azure-keyvault-secrets/azure.keyvault.secrets.secretclient?view=azure-python,azure.keyvault.secrets.SecretClient class | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/python/api/azure-mgmt-compute/azure.mgmt.compute.operations.virtualmachinesoperations?view=azure-python,5,https://learn.microsoft.com/en-us/python/api/azure-mgmt-compute/azure.mgmt.compute.operations.virtualmachinesoperations?view=azure-python,azure.mgmt.compute.operations.VirtualMachinesOperations class | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/python/api/azure-mgmt-containerservice/azure.mgmt.containerservice.operations.managedclustersoperations?view=azure-python,3,https://learn.microsoft.com/en-us/python/api/azure-mgmt-containerservice/azure.mgmt.containerservice.operations.managedclustersoperations?view=azure-python,azure.mgmt.containerservice.operations.ManagedClustersOperations class | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/python/api/azure-mgmt-postgresqlflexibleservers/azure.mgmt.postgresqlflexibleservers.postgresqlmanagementclient?view=azure-python,2,https://learn.microsoft.com/en-us/python/api/azure-mgmt-postgresqlflexibleservers/azure.mgmt.postgresqlflexibleservers.postgresqlmanagementclient?view=azure-python,azure.mgmt.postgresqlflexibleservers.PostgreSQLManagementClient class | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/python/api/azure-mgmt-resource/azure.mgmt.resource.resources.operations.resourcesoperations?view=azure-python,4,https://learn.microsoft.com/en-us/python/api/azure-mgmt-resource/azure.mgmt.resource.resources.operations.resourcesoperations?view=azure-python,azure.mgmt.resource.resources.operations.ResourcesOperations class | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/python/api/azure-mgmt-resource/azure.mgmt.resource.resources.resourcemanagementclient?view=azure-python,2,https://learn.microsoft.com/en-us/python/api/azure-mgmt-resource/azure.mgmt.resource.resources.resourcemanagementclient?view=azure-python,azure.mgmt.resource.resources.ResourceManagementClient class | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/python/api/azure-monitor-querymetrics/azure.monitor.querymetrics.metricsclient?view=azure-python,4,https://learn.microsoft.com/en-us/python/api/azure-monitor-querymetrics/azure.monitor.querymetrics.metricsclient?view=azure-python,azure.monitor.querymetrics.MetricsClient class | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/python/api/overview/azure/monitor-query-readme?view=azure-python,5,https://learn.microsoft.com/en-us/python/api/overview/azure/monitor-query-readme?view=azure-python,Azure Monitor Query client library for Python | Microsoft Learn,n/a
+https://learn.microsoft.com/en-us/python/api/overview/azure/monitor-querymetrics-readme?view=azure-python,4,https://learn.microsoft.com/en-us/python/api/overview/azure/monitor-querymetrics-readme?view=azure-python,Azure Monitor Query Metrics client library for Python | Microsoft Learn,n/a
+https://man7.org/linux/man-pages/man5/crontab.5.html,3,https://man7.org/linux/man-pages/man5/crontab.5.html,crontab(5) - Linux manual page,n/a
+https://mypy.readthedocs.io/en/stable/command_line.html,8,https://mypy.readthedocs.io/en/stable/command_line.html,The mypy command line - mypy 2.5.0 documentation,n/a
+https://mypy.readthedocs.io/en/stable/config_file.html,4,https://mypy.readthedocs.io/en/stable/config_file.html,The mypy configuration file - mypy 2.5.0 documentation,n/a
+https://opengitops.dev/,7,https://opengitops.dev/,Home | OpenGitOps,n/a
+https://openid.net/specs/openid-connect-core-1_0.html,4,https://openid.net/specs/openid-connect-core-1_0.html,Final: OpenID Connect Core 1.0 incorporating errata set 2,n/a
+https://opentelemetry-python.readthedocs.io/en/latest/sdk/metrics.export.html,3,https://opentelemetry-python.readthedocs.io/en/latest/sdk/metrics.export.html,opentelemetry.sdk.metrics.export — OpenTelemetry Python documentation,n/a
+https://opentelemetry.io/docs/collector/,8,https://opentelemetry.io/docs/collector/,Collector | OpenTelemetry,n/a
+https://opentelemetry.io/docs/concepts/signals/,6,https://opentelemetry.io/docs/concepts/signals/,Signals | OpenTelemetry,n/a
+https://opentelemetry.io/docs/concepts/signals/traces/,18,https://opentelemetry.io/docs/concepts/signals/traces/,Traces | OpenTelemetry,n/a
+https://opentelemetry.io/docs/languages/python/exporters/,3,https://opentelemetry.io/docs/languages/python/exporters/,Exporters | OpenTelemetry,n/a
+https://opentelemetry.io/docs/languages/python/instrumentation/,35,https://opentelemetry.io/docs/languages/python/instrumentation/,Instrumentation | OpenTelemetry,n/a
+https://opentelemetry.io/docs/security/handling-sensitive-data/,2,https://opentelemetry.io/docs/security/handling-sensitive-data/,Handling sensitive data | OpenTelemetry,n/a
+https://opentelemetry.io/docs/specs/otel/logs/data-model/,3,https://opentelemetry.io/docs/specs/otel/logs/data-model/,Logs Data Model | OpenTelemetry,n/a
+https://opentelemetry.io/docs/specs/otel/trace/api/,13,https://opentelemetry.io/docs/specs/otel/trace/api/,Tracing API | OpenTelemetry,n/a
+https://opentelemetry.io/docs/specs/semconv/db/database-spans/,2,https://opentelemetry.io/docs/specs/semconv/db/database-spans/,Semantic conventions for database client spans | OpenTelemetry,n/a
+https://opentelemetry.io/docs/specs/semconv/resource/cloud/,9,https://opentelemetry.io/docs/specs/semconv/resource/cloud/,Cloud | OpenTelemetry,n/a
+https://opentelemetry.io/docs/specs/semconv/resource/deployment-environment/,3,https://opentelemetry.io/docs/specs/semconv/resource/deployment-environment/,Deployment | OpenTelemetry,n/a
+https://opentelemetry.io/docs/specs/semconv/resource/k8s/,3,https://opentelemetry.io/docs/specs/semconv/resource/k8s/,Kubernetes | OpenTelemetry,n/a
+https://osv.dev/docs/,2,https://osv.dev/docs/,Introduction to OSV | OSV,n/a
+https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/,3,https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/,API7:2023 Server Side Request Forgery - OWASP API Security Top 10,n/a
+https://owasp.org/www-community/attacks/CSV_Injection,5,https://owasp.org/www-community/attacks/CSV_Injection,CSV Injection | OWASP Foundation,n/a
+https://owasp.org/www-project-api-security/,3,https://owasp.org/www-project-api-security/,OWASP API Security Project | OWASP Foundation,n/a
+https://owasp.org/www-project-application-security-verification-standard/,2,https://owasp.org/www-project-application-security-verification-standard/,Overview | OWASP Application Security Verification Standard,n/a
+https://owasp.org/www-project-top-ten/,2,https://owasp.org/www-project-top-ten/,OWASP Top 10 | OWASP Foundation,n/a
+https://packaging.python.org/en/latest/discussions/distribution-package-vs-import-package/,2,https://packaging.python.org/en/latest/discussions/distribution-package-vs-import-package/,Distribution package vs. import package - Python Packaging User Guide,n/a
+https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/,4,https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/,src layout vs flat layout - Python Packaging User Guide,n/a
+https://packaging.python.org/en/latest/guides/installing-using-pip-and-virtual-environments/,9,https://packaging.python.org/en/latest/guides/installing-using-pip-and-virtual-environments/,Install packages in a virtual environment using pip and venv - Python Packaging User Guide,n/a
+https://packaging.python.org/en/latest/guides/writing-pyproject-toml/,12,https://packaging.python.org/en/latest/guides/writing-pyproject-toml/,Writing your pyproject.toml - Python Packaging User Guide,n/a
+https://packaging.python.org/en/latest/specifications/binary-distribution-format/,5,https://packaging.python.org/en/latest/specifications/binary-distribution-format/,Wheel distribution format - Python Packaging User Guide,n/a
+https://packaging.python.org/en/latest/specifications/entry-points/,5,https://packaging.python.org/en/latest/specifications/entry-points/,Entry points specification - Python Packaging User Guide,n/a
+https://packaging.python.org/en/latest/specifications/name-normalization/,4,https://packaging.python.org/en/latest/specifications/name-normalization/,Names and normalization - Python Packaging User Guide,n/a
+https://packaging.python.org/en/latest/specifications/pylock-toml/,2,https://packaging.python.org/en/latest/specifications/pylock-toml/,pylock.toml Specification - Python Packaging User Guide,n/a
+https://packaging.python.org/en/latest/specifications/source-distribution-format/,2,https://packaging.python.org/en/latest/specifications/source-distribution-format/,Source distribution format - Python Packaging User Guide,n/a
+https://packaging.python.org/en/latest/specifications/version-specifiers/,4,https://packaging.python.org/en/latest/specifications/version-specifiers/,Version specifiers - Python Packaging User Guide,n/a
+https://packaging.python.org/en/latest/tutorials/packaging-projects/,3,https://packaging.python.org/en/latest/tutorials/packaging-projects/,Packaging Python Projects - Python Packaging User Guide,n/a
+https://patroni.readthedocs.io/en/latest/replication_modes.html,2,https://patroni.readthedocs.io/en/latest/replication_modes.html,Replication modes — Patroni 5.0.0 documentation,n/a
+https://peps.python.org/pep-0008/,2,https://peps.python.org/pep-0008/,PEP 8 – Style Guide for Python Code | peps.python.org,n/a
+https://peps.python.org/pep-0249/,2,https://peps.python.org/pep-0249/,PEP 249 – Python Database API Specification v2.0 | peps.python.org,n/a
+https://peps.python.org/pep-0440/,2,https://peps.python.org/pep-0440/,PEP 440 – Version Identification and Dependency Specification | peps.python.org,n/a
+https://peps.python.org/pep-0479/,3,https://peps.python.org/pep-0479/,PEP 479 – Change StopIteration handling inside generators | peps.python.org,n/a
+https://peps.python.org/pep-0495/,5,https://peps.python.org/pep-0495/,PEP 495 – Local Time Disambiguation | peps.python.org,n/a
+https://peps.python.org/pep-0544/,2,https://peps.python.org/pep-0544/,PEP 544 – Protocols: Structural subtyping (static duck typing) | peps.python.org,n/a
+https://peps.python.org/pep-0703/,2,https://peps.python.org/pep-0703/,PEP 703 – Making the Global Interpreter Lock Optional in CPython | peps.python.org,n/a
+https://pip.pypa.io/en/stable/cli/pip_check/,6,https://pip.pypa.io/en/stable/cli/pip_check/,pip check - pip documentation v26.3.1,n/a
+https://pip.pypa.io/en/stable/cli/pip_freeze/,2,https://pip.pypa.io/en/stable/cli/pip_freeze/,pip freeze - pip documentation v26.3.1,n/a
+https://pip.pypa.io/en/stable/cli/pip_install/,28,https://pip.pypa.io/en/stable/cli/pip_install/,pip install - pip documentation v26.3.1,n/a
+https://pip.pypa.io/en/stable/cli/pip_wheel/,7,https://pip.pypa.io/en/stable/cli/pip_wheel/,pip wheel - pip documentation v26.3.1,n/a
+https://pip.pypa.io/en/stable/reference/build-system/,8,https://pip.pypa.io/en/stable/reference/build-system/,Build System Interface - pip documentation v26.3.1,n/a
+https://pip.pypa.io/en/stable/topics/repeatable-installs/,9,https://pip.pypa.io/en/stable/topics/repeatable-installs/,Repeatable Installs - pip documentation v26.3.1,n/a
+https://pip.pypa.io/en/stable/topics/secure-installs/,25,https://pip.pypa.io/en/stable/topics/secure-installs/,Secure installs - pip documentation v26.3.1,n/a
+https://pip.pypa.io/en/stable/user_guide/,3,https://pip.pypa.io/en/stable/user_guide/,User Guide - pip documentation v26.3.1,n/a
+https://pre-commit.com/,4,https://pre-commit.com/,pre-commit,n/a
+https://principlesofchaos.org/,4,https://principlesofchaos.org/,PRINCIPLES OF CHAOS ENGINEERING - Principles of chaos engineering,n/a
+https://prometheus.github.io/client_python/exporting/http/,3,https://prometheus.github.io/client_python/exporting/http/,HTTP/HTTPS | client_python,n/a
+https://prometheus.io/docs/alerting/latest/alertmanager/,13,https://prometheus.io/docs/alerting/latest/alertmanager/,Alertmanager | Prometheus,n/a
+https://prometheus.io/docs/concepts/metric_types/,13,https://prometheus.io/docs/concepts/metric_types/,Metric types | Prometheus,n/a
+https://prometheus.io/docs/practices/histograms/,12,https://prometheus.io/docs/practices/histograms/,Histograms and summaries | Prometheus,n/a
+https://prometheus.io/docs/practices/instrumentation/,13,https://prometheus.io/docs/practices/instrumentation/,Instrumentation | Prometheus,n/a
+https://prometheus.io/docs/practices/naming/,9,https://prometheus.io/docs/practices/naming/,Metric and label naming | Prometheus,n/a
+https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/,9,https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/,Alerting rules | Prometheus,n/a
+https://prometheus.io/docs/prometheus/latest/querying/functions/,8,https://prometheus.io/docs/prometheus/latest/querying/functions/,Query functions | Prometheus,n/a
+https://prometheus.io/docs/prometheus/latest/querying/operators/,4,https://prometheus.io/docs/prometheus/latest/querying/operators/,Operators | Prometheus,n/a
+https://psutil.readthedocs.io/en/latest/,15,https://psutil.readthedocs.io/en/latest/,psutil: Process and System Utilities for Python,n/a
+https://pyjwt.readthedocs.io/en/stable/api.html,2,https://pyjwt.readthedocs.io/en/stable/api.html,API Reference — PyJWT 2.15.1 documentation,n/a
+https://pyperf.readthedocs.io/en/latest/,5,https://pyperf.readthedocs.io/en/latest/,Python pyperf module — pyperf 2.11.0 documentation,n/a
+https://pypi.org/project/pip-audit/,11,https://pypi.org/project/pip-audit/,pip-audit · PyPI,n/a
+https://pypi.org/project/testcontainers/4.13.3/,2,https://pypi.org/project/testcontainers/4.13.3/,testcontainers · PyPI,n/a
+https://pytest-cov.readthedocs.io/en/latest/config.html,8,https://pytest-cov.readthedocs.io/en/latest/config.html,Configuration - pytest-cov 7.1.0 documentation,n/a
+https://pyyaml.org/wiki/PyYAMLDocumentation,3,https://pyyaml.org/wiki/PyYAMLDocumentation,pyyaml.org,n/a
+https://redis.io/docs/latest/commands/expire/,7,https://redis.io/docs/latest/commands/expire/,EXPIRE | Docs,n/a
+https://redis.io/docs/latest/commands/info/,24,https://redis.io/docs/latest/commands/info/,INFO | Docs,n/a
+https://redis.io/docs/latest/commands/scan/,3,https://redis.io/docs/latest/commands/scan/,SCAN | Docs,n/a
+https://redis.io/docs/latest/commands/set/,3,https://redis.io/docs/latest/commands/set/,SET | Docs,n/a
+https://redis.io/docs/latest/commands/ttl/,2,https://redis.io/docs/latest/commands/ttl/,TTL | Docs,n/a
+https://redis.io/docs/latest/develop/clients/redis-py/,6,https://redis.io/docs/latest/develop/clients/redis-py/,redis-py guide (Python) | Docs,n/a
+https://redis.io/docs/latest/develop/reference/eviction/,12,https://redis.io/docs/latest/develop/reference/eviction/,Key eviction | Docs,n/a
+https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/,6,https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/,Redis persistence | Docs,n/a
+https://redis.io/docs/latest/operate/oss_and_stack/management/replication/,7,https://redis.io/docs/latest/operate/oss_and_stack/management/replication/,Redis replication | Docs,n/a
+https://requests.readthedocs.io/en/latest/api/,5,https://requests.readthedocs.io/en/latest/api/,Developer Interface — Requests 2.34.2 documentation,n/a
+https://requests.readthedocs.io/en/latest/user/advanced/,8,https://requests.readthedocs.io/en/latest/user/advanced/,Advanced Usage — Requests 2.34.2 documentation,n/a
+https://requests.readthedocs.io/en/latest/user/quickstart/,3,https://requests.readthedocs.io/en/latest/user/quickstart/,Quickstart — Requests 2.34.2 documentation,n/a
+https://setuptools.pypa.io/en/latest/userguide/package_discovery.html,6,https://setuptools.pypa.io/en/latest/userguide/package_discovery.html,Package Discovery and Namespace Packages - setuptools 84.2.1 documentation,n/a
+https://slsa.dev/spec/v1.1/levels,2,https://slsa.dev/spec/v1.1/levels,SLSA • Security levels,n/a
+https://slsa.dev/spec/v1.2/provenance,5,https://slsa.dev/spec/v1.2/provenance,SLSA • Provenance,n/a
+https://spdx.github.io/spdx-spec/v2.3.1/,2,https://spdx.github.io/spdx-spec/v2.3.1/,SPDX Specification v2.3.1,n/a
+https://sre.google/sre-book/addressing-cascading-failures/,10,https://sre.google/sre-book/addressing-cascading-failures/,Google SRE - Cascading Failures: Reducing System Outage,n/a
+https://sre.google/sre-book/automation-at-google/,41,https://sre.google/sre-book/automation-at-google/,Google SRE - Google Automation For Reliability,n/a
+https://sre.google/sre-book/evolving-sre-engagement-model/,21,https://sre.google/sre-book/evolving-sre-engagement-model/,Google SRE - Production Readiness Review: Engagement Insight,n/a
+https://sre.google/sre-book/handling-overload/,27,https://sre.google/sre-book/handling-overload/,Google SRE: Load Balancing with Client Side Throttling,n/a
+https://sre.google/sre-book/managing-incidents/,97,https://sre.google/sre-book/managing-incidents/,Google SRE - Incident Management: Key to Restore Operations,n/a
+https://sre.google/sre-book/monitoring-distributed-systems/,27,https://sre.google/sre-book/monitoring-distributed-systems/,Google SRE: SRE Responsibilities and Management Frameworks,n/a
+https://sre.google/sre-book/postmortem-culture/,6,https://sre.google/sre-book/postmortem-culture/,Google SRE - Blameless Postmortem for System Resilience,n/a
+https://sre.google/sre-book/service-level-objectives/,8,https://sre.google/sre-book/service-level-objectives/,Google SRE - Defining slo: service level objective meaning,n/a
+https://sre.google/workbook/alerting-on-slos/,37,https://sre.google/workbook/alerting-on-slos/,Google SRE - Prometheus Alerting: Turn SLOs into Alerts,n/a
+https://sre.google/workbook/canarying-releases/,17,https://sre.google/workbook/canarying-releases/,Google SRE - Canary Release: Deployment Safety and Efficiency,n/a
+https://sre.google/workbook/error-budget-policy/,14,https://sre.google/workbook/error-budget-policy/,Google SRE - Error Budget Policy for Service Reliability,n/a
+https://sre.google/workbook/implementing-slos/,54,https://sre.google/workbook/implementing-slos/,Google SRE - Continuous Improvement To Get Reliability,n/a
+https://sre.google/workbook/incident-response/,34,https://sre.google/workbook/incident-response/,Google SRE - Root Cause Analysis for Probing Incident,n/a
+https://support.pagerduty.com/main/docs/incidents,2,https://support.pagerduty.com/main/docs/incidents,Incidents Overview | PagerDuty Docs,n/a
+https://testcontainers-python.readthedocs.io/en/latest/,10,https://testcontainers-python.readthedocs.io/en/latest/,testcontainers-python — testcontainers 2.0.0 documentation,n/a
+https://typing.python.org/en/latest/spec/protocol.html,13,https://typing.python.org/en/latest/spec/protocol.html,Protocols — typing documentation,n/a
+https://typing.python.org/en/latest/spec/typeddict.html,2,https://typing.python.org/en/latest/spec/typeddict.html,Typed dictionaries — typing documentation,n/a
+https://urllib3.readthedocs.io/en/stable/reference/urllib3.util.html,3,https://urllib3.readthedocs.io/en/stable/reference/urllib3.util.html,Utilities - urllib3 2.8.1 documentation,n/a
+https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2,5,https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2,System and Organization Controls: SOC Suite of Services | Resources | AICPA & CIMA,n/a
+https://www.brendangregg.com/usemethod.html,2,https://www.brendangregg.com/usemethod.html,The USE Method,n/a
+https://www.cisecurity.org/cis-benchmarks,4,https://www.cisecurity.org/cis-benchmarks,CIS Benchmarks®,n/a
+https://www.debian.org/doc/manuals/debian-faq/pkgtools.en.html,2,https://www.debian.org/doc/manuals/debian-faq/pkgtools.en.html,Chapter 8. The Debian package management tools,n/a
+https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-bulk,13,https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-bulk,Bulk index or delete documents | Elasticsearch API docs (v9),n/a
+https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats,14,https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats,Get cluster statistics | Elasticsearch API docs (v9),n/a
+https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-nodes-stats,4,https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-nodes-stats,Get node statistics | Elasticsearch API docs (v9),n/a
+https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-reindex,2,https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-reindex,Reindex documents | Elasticsearch API docs (v9),n/a
+https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-search,2,https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-search,Run a search | Elasticsearch API docs (v9),n/a
+https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring,22,https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring,Stack monitoring | Elastic Docs,n/a
+https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed,80,https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed,Tune Elasticsearch for search speed | Elastic Docs,n/a
+https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/size-shards,12,https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/size-shards,Size your Elasticsearch shards | Elastic Docs,n/a
+https://www.elastic.co/docs/deploy-manage/tools/cross-cluster-replication,2,https://www.elastic.co/docs/deploy-manage/tools/cross-cluster-replication,Cross-cluster replication | Elastic Docs,n/a
+https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore,10,https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore,Snapshot and restore in Elasticsearch | Elastic Docs,n/a
+https://www.elastic.co/docs/manage-data/data-store/aliases,6,https://www.elastic.co/docs/manage-data/data-store/aliases,Aliases | Elastic Docs,n/a
+https://www.elastic.co/docs/reference/elasticsearch/clients/python,12,https://www.elastic.co/docs/reference/elasticsearch/clients/python,Elasticsearch Python client | Python,n/a
+https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/cluster-level-shard-allocation-routing-settings,2,https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/cluster-level-shard-allocation-routing-settings,Cluster-level shard allocation and routing settings | Elasticsearch Reference,n/a
+https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings,18,https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings,Thread pool settings | Elasticsearch Reference,n/a
+https://www.elastic.co/docs/reference/elasticsearch/index-settings/slow-log,4,https://www.elastic.co/docs/reference/elasticsearch/index-settings/slow-log,Slow log settings | Elasticsearch Reference,n/a
+https://www.elastic.co/docs/reference/elasticsearch/rest-apis/paginate-search-results,2,https://www.elastic.co/docs/reference/elasticsearch/rest-apis/paginate-search-results,Paginate search results | Elasticsearch Reference,n/a
+https://www.finops.org/framework/capabilities/allocation/,4,https://www.finops.org/framework/capabilities/allocation/,Allocation FinOps Framework Capability,n/a
+https://www.finops.org/framework/capabilities/cost-allocation/,8,https://www.finops.org/framework/capabilities/cost-allocation/,Allocation FinOps Framework Capability,n/a
+https://www.first.org/cvss/specification-document,2,https://www.first.org/cvss/specification-document,CVSS v4.0 Specification Document,n/a
+https://www.freedesktop.org/software/systemd/man/latest/systemctl.html,3,https://www.freedesktop.org/software/systemd/man/latest/systemctl.html,systemctl,n/a
+https://www.mongodb.com/docs/languages/python/pymongo-driver/current/connect/connection-options/connection-pools/,16,https://www.mongodb.com/docs/languages/python/pymongo-driver/current/connect/connection-options/connection-pools/,Connection Pools - PyMongo Driver - MongoDB Docs,n/a
+https://www.mongodb.com/docs/manual/changeStreams/,9,https://www.mongodb.com/docs/manual/changeStreams/,MongoDB Change Streams - Database Manual - MongoDB Docs,n/a
+https://www.mongodb.com/docs/manual/core/backups/,8,https://www.mongodb.com/docs/manual/core/backups/,Backup Methods for a Self-Managed Deployment - Database Manual - MongoDB Docs,n/a
+https://www.mongodb.com/docs/manual/core/index-ttl/,2,https://www.mongodb.com/docs/manual/core/index-ttl/,TTL Indexes - Database Manual - MongoDB Docs,n/a
+https://www.mongodb.com/docs/manual/core/replica-set-elections/,16,https://www.mongodb.com/docs/manual/core/replica-set-elections/,Replica Set Elections - Database Manual - MongoDB Docs,n/a
+https://www.mongodb.com/docs/manual/core/write-operations-atomicity/,6,https://www.mongodb.com/docs/manual/core/write-operations-atomicity/,Atomicity and Transactions - Database Manual - MongoDB Docs,n/a
+https://www.mongodb.com/docs/manual/reference/command/replSetGetStatus/,8,https://www.mongodb.com/docs/manual/reference/command/replSetGetStatus/,replSetGetStatus (database command) - Database Manual - MongoDB Docs,n/a
+https://www.mongodb.com/docs/manual/reference/command/serverStatus/,14,https://www.mongodb.com/docs/manual/reference/command/serverStatus/,serverStatus (database command) - Database Manual - MongoDB Docs,n/a
+https://www.mongodb.com/docs/manual/reference/write-concern/,8,https://www.mongodb.com/docs/manual/reference/write-concern/,Write Concern - Database Manual - MongoDB Docs,n/a
+https://www.nist.gov/cyberframework,2,https://www.nist.gov/cyberframework,Cybersecurity Framework | NIST,n/a
+https://www.openpolicyagent.org/docs,4,https://www.openpolicyagent.org/docs,Open Policy Agent (OPA) | Open Policy Agent,n/a
+https://www.openpolicyagent.org/docs/policy-language,6,https://www.openpolicyagent.org/docs/policy-language,Policy Language | Open Policy Agent,n/a
+https://www.pgbouncer.org/features.html,4,https://www.pgbouncer.org/features.html,PgBouncer features,n/a
+https://www.postgresql.org/docs/16/catalog-pg-index.html,3,https://www.postgresql.org/docs/16/catalog-pg-index.html,PostgreSQL: Documentation: 16: 53.26. pg_index,n/a
+https://www.postgresql.org/docs/16/continuous-archiving.html,2,https://www.postgresql.org/docs/16/continuous-archiving.html,PostgreSQL: Documentation: 16: 26.3. Continuous Archiving and Point-in-Time Recovery (PITR),n/a
+https://www.postgresql.org/docs/16/datatype-character.html,1,https://www.postgresql.org/docs/16/datatype-character.html,PostgreSQL: Documentation: 16: 8.3. Character Types,n/a
+https://www.postgresql.org/docs/16/datatype-numeric.html,3,https://www.postgresql.org/docs/16/datatype-numeric.html,PostgreSQL: Documentation: 16: 8.1. Numeric Types,n/a
+https://www.postgresql.org/docs/16/ddl-constraints.html,3,https://www.postgresql.org/docs/16/ddl-constraints.html,PostgreSQL: Documentation: 16: 5.4. Constraints,n/a
+https://www.postgresql.org/docs/16/errcodes-appendix.html,9,https://www.postgresql.org/docs/16/errcodes-appendix.html,PostgreSQL: Documentation: 16: Appendix A. PostgreSQL Error Codes,n/a
+https://www.postgresql.org/docs/16/explicit-locking.html,8,https://www.postgresql.org/docs/16/explicit-locking.html,PostgreSQL: Documentation: 16: 13.3. Explicit Locking,n/a
+https://www.postgresql.org/docs/16/functions-info.html,3,https://www.postgresql.org/docs/16/functions-info.html,PostgreSQL: Documentation: 16: 9.26. System Information Functions and Operators,n/a
+https://www.postgresql.org/docs/16/indexes-index-only-scans.html,2,https://www.postgresql.org/docs/16/indexes-index-only-scans.html,PostgreSQL: Documentation: 16: 11.9. Index-Only Scans and Covering Indexes,n/a
+https://www.postgresql.org/docs/16/indexes-multicolumn.html,2,https://www.postgresql.org/docs/16/indexes-multicolumn.html,PostgreSQL: Documentation: 16: 11.3. Multicolumn Indexes,n/a
+https://www.postgresql.org/docs/16/indexes-partial.html,2,https://www.postgresql.org/docs/16/indexes-partial.html,PostgreSQL: Documentation: 16: 11.8. Partial Indexes,n/a
+https://www.postgresql.org/docs/16/indexes-types.html,2,https://www.postgresql.org/docs/16/indexes-types.html,PostgreSQL: Documentation: 16: 11.2. Index Types,n/a
+https://www.postgresql.org/docs/16/libpq-connect.html,7,https://www.postgresql.org/docs/16/libpq-connect.html,PostgreSQL: Documentation: 16: 34.1. Database Connection Control Functions,n/a
+https://www.postgresql.org/docs/16/libpq-ssl.html,6,https://www.postgresql.org/docs/16/libpq-ssl.html,PostgreSQL: Documentation: 16: 34.19. SSL Support,n/a
+https://www.postgresql.org/docs/16/monitoring-stats.html,12,https://www.postgresql.org/docs/16/monitoring-stats.html,PostgreSQL: Documentation: 16: 28.2. The Cumulative Statistics System,n/a
+https://www.postgresql.org/docs/16/mvcc-serialization-failure-handling.html,10,https://www.postgresql.org/docs/16/mvcc-serialization-failure-handling.html,PostgreSQL: Documentation: 16: 13.5. Serialization Failure Handling,n/a
+https://www.postgresql.org/docs/16/pgstatstatements.html,4,https://www.postgresql.org/docs/16/pgstatstatements.html,PostgreSQL: Documentation: 16: F.32. pg_stat_statements — track statistics of SQL planning and execution,n/a
+https://www.postgresql.org/docs/16/queries-limit.html,4,https://www.postgresql.org/docs/16/queries-limit.html,PostgreSQL: Documentation: 16: 7.6. LIMIT and OFFSET,n/a
+https://www.postgresql.org/docs/16/runtime-config-client.html,8,https://www.postgresql.org/docs/16/runtime-config-client.html,PostgreSQL: Documentation: 16: 20.11. Client Connection Defaults,n/a
+https://www.postgresql.org/docs/16/runtime-config-locks.html,2,https://www.postgresql.org/docs/16/runtime-config-locks.html,PostgreSQL: Documentation: 16: 20.12. Lock Management,n/a
+https://www.postgresql.org/docs/16/sql-altertable.html,4,https://www.postgresql.org/docs/16/sql-altertable.html,PostgreSQL: Documentation: 16: ALTER TABLE,n/a
+https://www.postgresql.org/docs/16/sql-analyze.html,2,https://www.postgresql.org/docs/16/sql-analyze.html,PostgreSQL: Documentation: 16: ANALYZE,n/a
+https://www.postgresql.org/docs/16/sql-copy.html,2,https://www.postgresql.org/docs/16/sql-copy.html,PostgreSQL: Documentation: 16: COPY,n/a
+https://www.postgresql.org/docs/16/sql-createindex.html,6,https://www.postgresql.org/docs/16/sql-createindex.html,PostgreSQL: Documentation: 16: CREATE INDEX,n/a
+https://www.postgresql.org/docs/16/sql-declare.html,2,https://www.postgresql.org/docs/16/sql-declare.html,PostgreSQL: Documentation: 16: DECLARE,n/a
+https://www.postgresql.org/docs/16/sql-dropindex.html,2,https://www.postgresql.org/docs/16/sql-dropindex.html,PostgreSQL: Documentation: 16: DROP INDEX,n/a
+https://www.postgresql.org/docs/16/sql-dropschema.html,2,https://www.postgresql.org/docs/16/sql-dropschema.html,PostgreSQL: Documentation: 16: DROP SCHEMA,n/a
+https://www.postgresql.org/docs/16/sql-explain.html,3,https://www.postgresql.org/docs/16/sql-explain.html,PostgreSQL: Documentation: 16: EXPLAIN,n/a
+https://www.postgresql.org/docs/16/sql-insert.html,8,https://www.postgresql.org/docs/16/sql-insert.html,PostgreSQL: Documentation: 16: INSERT,n/a
+https://www.postgresql.org/docs/16/sql-savepoint.html,2,https://www.postgresql.org/docs/16/sql-savepoint.html,PostgreSQL: Documentation: 16: SAVEPOINT,n/a
+https://www.postgresql.org/docs/16/sql-select.html,2,https://www.postgresql.org/docs/16/sql-select.html,PostgreSQL: Documentation: 16: SELECT,n/a
+https://www.postgresql.org/docs/16/sql-set-transaction.html,2,https://www.postgresql.org/docs/16/sql-set-transaction.html,PostgreSQL: Documentation: 16: SET TRANSACTION,n/a
+https://www.postgresql.org/docs/16/sql-truncate.html,5,https://www.postgresql.org/docs/16/sql-truncate.html,PostgreSQL: Documentation: 16: TRUNCATE,n/a
+https://www.postgresql.org/docs/16/sql-update.html,2,https://www.postgresql.org/docs/16/sql-update.html,PostgreSQL: Documentation: 16: UPDATE,n/a
+https://www.postgresql.org/docs/16/transaction-iso.html,8,https://www.postgresql.org/docs/16/transaction-iso.html,PostgreSQL: Documentation: 16: 13.2. Transaction Isolation,n/a
+https://www.postgresql.org/docs/16/tutorial-transactions.html,2,https://www.postgresql.org/docs/16/tutorial-transactions.html,PostgreSQL: Documentation: 16: 3.4. Transactions,n/a
+https://www.postgresql.org/docs/16/using-explain.html,3,https://www.postgresql.org/docs/16/using-explain.html,PostgreSQL: Documentation: 16: 14.1. Using EXPLAIN,n/a
+https://www.postgresql.org/docs/16/view-pg-locks.html,2,https://www.postgresql.org/docs/16/view-pg-locks.html,PostgreSQL: Documentation: 16: 54.12. pg_locks,n/a
+https://www.postgresql.org/docs/current/continuous-archiving.html,21,https://www.postgresql.org/docs/current/continuous-archiving.html,PostgreSQL: Documentation: 19: 25.3. Continuous Archiving and Point-in-Time Recovery (PITR),n/a
+https://www.postgresql.org/docs/current/explicit-locking.html,6,https://www.postgresql.org/docs/current/explicit-locking.html,PostgreSQL: Documentation: 19: 13.3. Explicit Locking,n/a
+https://www.postgresql.org/docs/current/logicaldecoding-explanation.html,13,https://www.postgresql.org/docs/current/logicaldecoding-explanation.html,PostgreSQL: Documentation: 19: 47.2. Logical Decoding Concepts,n/a
+https://www.postgresql.org/docs/current/monitoring-stats.html,110,https://www.postgresql.org/docs/current/monitoring-stats.html,PostgreSQL: Documentation: 19: 27.2. The Cumulative Statistics System,n/a
+https://www.postgresql.org/docs/current/pgstatstatements.html,20,https://www.postgresql.org/docs/current/pgstatstatements.html,PostgreSQL: Documentation: 19: F.34. pg_stat_statements — track statistics of SQL planning and execution,n/a
+https://www.postgresql.org/docs/current/runtime-config-connection.html,21,https://www.postgresql.org/docs/current/runtime-config-connection.html,PostgreSQL: Documentation: 19: 19.3. Connections and Authentication,n/a
+https://www.postgresql.org/docs/current/sql-insert.html,2,https://www.postgresql.org/docs/current/sql-insert.html,PostgreSQL: Documentation: 19: INSERT,n/a
+https://www.postgresql.org/docs/current/transaction-iso.html,9,https://www.postgresql.org/docs/current/transaction-iso.html,PostgreSQL: Documentation: 19: 13.2. Transaction Isolation,n/a
+https://www.postgresql.org/docs/current/warm-standby-failover.html,17,https://www.postgresql.org/docs/current/warm-standby-failover.html,PostgreSQL: Documentation: 19: 26.3. Failover,n/a
+https://www.psycopg.org/psycopg3/docs/advanced/async.html,1,https://www.psycopg.org/psycopg3/docs/advanced/async.html,Concurrent operations - psycopg 3.4.0.dev2 documentation,n/a
+https://www.psycopg.org/psycopg3/docs/advanced/cursors.html,7,https://www.psycopg.org/psycopg3/docs/advanced/cursors.html,Cursor types - psycopg 3.4.0.dev2 documentation,n/a
+https://www.psycopg.org/psycopg3/docs/advanced/pipeline.html,2,https://www.psycopg.org/psycopg3/docs/advanced/pipeline.html,Pipeline mode support - psycopg 3.4.0.dev2 documentation,n/a
+https://www.psycopg.org/psycopg3/docs/api/cursors.html,2,https://www.psycopg.org/psycopg3/docs/api/cursors.html,Cursor classes - psycopg 3.4.0.dev2 documentation,n/a
+https://www.psycopg.org/psycopg3/docs/api/sql.html,5,https://www.psycopg.org/psycopg3/docs/api/sql.html,sql – SQL string composition - psycopg 3.4.0.dev2 documentation,n/a
+https://www.psycopg.org/psycopg3/docs/basic/copy.html,3,https://www.psycopg.org/psycopg3/docs/basic/copy.html,Using COPY TO and COPY FROM - psycopg 3.4.0.dev2 documentation,n/a
+https://www.psycopg.org/psycopg3/docs/basic/params.html,8,https://www.psycopg.org/psycopg3/docs/basic/params.html,Passing parameters to SQL queries - psycopg 3.4.0.dev2 documentation,n/a
+https://www.psycopg.org/psycopg3/docs/basic/transactions.html,13,https://www.psycopg.org/psycopg3/docs/basic/transactions.html,Transactions management - psycopg 3.4.0.dev2 documentation,n/a
+https://www.python-httpx.org/advanced/resource-limits/,5,https://www.python-httpx.org/advanced/resource-limits/,Resource Limits - HTTPX,n/a
+https://www.python-httpx.org/advanced/timeouts/,5,https://www.python-httpx.org/advanced/timeouts/,Timeouts - HTTPX,n/a
+https://www.python-httpx.org/async/,9,https://www.python-httpx.org/async/,Async Support - HTTPX,n/a
+https://www.python-httpx.org/environment_variables/,2,https://www.python-httpx.org/environment_variables/,Environment Variables - HTTPX,n/a
+https://www.python-httpx.org/exceptions/,4,https://www.python-httpx.org/exceptions/,Exceptions - HTTPX,n/a
+https://www.python-httpx.org/http2/,2,https://www.python-httpx.org/http2/,HTTP/2 Support - HTTPX,n/a
+https://www.python.org/downloads/,2,https://www.python.org/downloads/,Download Python | Python.org,n/a
+https://www.rfc-editor.org/rfc/rfc1035.html,3,https://www.rfc-editor.org/rfc/rfc1035.html,RFC 1035,n/a
+https://www.rfc-editor.org/rfc/rfc3339,2,https://www.rfc-editor.org/rfc/rfc3339,RFC 3339: Date and Time on the Internet: Timestamps | RFC Editor,n/a
+https://www.rfc-editor.org/rfc/rfc3986.html,2,https://www.rfc-editor.org/rfc/rfc3986.html,RFC 3986,n/a
+https://www.rfc-editor.org/rfc/rfc5789.html,2,https://www.rfc-editor.org/rfc/rfc5789.html,RFC 5789,n/a
+https://www.rfc-editor.org/rfc/rfc6585,2,https://www.rfc-editor.org/rfc/rfc6585,RFC 6585: Additional HTTP Status Codes | RFC Editor,n/a
+https://www.rfc-editor.org/rfc/rfc6585.html,20,https://www.rfc-editor.org/rfc/rfc6585.html,RFC 6585,n/a
+https://www.rfc-editor.org/rfc/rfc6749.html,4,https://www.rfc-editor.org/rfc/rfc6749.html,RFC 6749,n/a
+https://www.rfc-editor.org/rfc/rfc6750.html,25,https://www.rfc-editor.org/rfc/rfc6750.html,RFC 6750,n/a
+https://www.rfc-editor.org/rfc/rfc6761.html,2,https://www.rfc-editor.org/rfc/rfc6761.html,RFC 6761,n/a
+https://www.rfc-editor.org/rfc/rfc7009.html,3,https://www.rfc-editor.org/rfc/rfc7009.html,RFC 7009,n/a
+https://www.rfc-editor.org/rfc/rfc7519.html,3,https://www.rfc-editor.org/rfc/rfc7519.html,RFC 7519,n/a
+https://www.rfc-editor.org/rfc/rfc7636.html,2,https://www.rfc-editor.org/rfc/rfc7636.html,RFC 7636,n/a
+https://www.rfc-editor.org/rfc/rfc7662.html,2,https://www.rfc-editor.org/rfc/rfc7662.html,RFC 7662,n/a
+https://www.rfc-editor.org/rfc/rfc768.html,4,https://www.rfc-editor.org/rfc/rfc768.html,RFC 768,n/a
+https://www.rfc-editor.org/rfc/rfc8252.html,2,https://www.rfc-editor.org/rfc/rfc8252.html,RFC 8252,n/a
+https://www.rfc-editor.org/rfc/rfc8259,5,https://www.rfc-editor.org/rfc/rfc8259,RFC 8259: The JavaScript Object Notation (JSON) Data Interchange Format | RFC Editor,n/a
+https://www.rfc-editor.org/rfc/rfc8259.html,1,https://www.rfc-editor.org/rfc/rfc8259.html,RFC 8259,n/a
+https://www.rfc-editor.org/rfc/rfc8288.html,2,https://www.rfc-editor.org/rfc/rfc8288.html,RFC 8288,n/a
+https://www.rfc-editor.org/rfc/rfc8446.html,10,https://www.rfc-editor.org/rfc/rfc8446.html,RFC 8446,n/a
+https://www.rfc-editor.org/rfc/rfc8785,4,https://www.rfc-editor.org/rfc/rfc8785,RFC 8785: JSON Canonicalization Scheme (JCS) | RFC Editor,n/a
+https://www.rfc-editor.org/rfc/rfc8785.html,2,https://www.rfc-editor.org/rfc/rfc8785.html,RFC 8785: JSON Canonicalization Scheme (JCS),n/a
+https://www.rfc-editor.org/rfc/rfc9068.html,3,https://www.rfc-editor.org/rfc/rfc9068.html,RFC 9068: JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens,n/a
+https://www.rfc-editor.org/rfc/rfc9106.html,2,https://www.rfc-editor.org/rfc/rfc9106.html,RFC 9106: Argon2 Memory-Hard Function for Password Hashing and Proof-of-Work Applications,n/a
+https://www.rfc-editor.org/rfc/rfc9110,5,https://www.rfc-editor.org/rfc/rfc9110,RFC 9110: HTTP Semantics | RFC Editor,n/a
+https://www.rfc-editor.org/rfc/rfc9110.html,30,https://www.rfc-editor.org/rfc/rfc9110.html,RFC 9110: HTTP Semantics,n/a
+https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2,2,https://www.rfc-editor.org/rfc/rfc9110.html,RFC 9110: HTTP Semantics,passed
+https://www.rfc-editor.org/rfc/rfc9111.html,4,https://www.rfc-editor.org/rfc/rfc9111.html,RFC 9111: HTTP Caching,n/a
+https://www.rfc-editor.org/rfc/rfc9112.html,2,https://www.rfc-editor.org/rfc/rfc9112.html,RFC 9112: HTTP/1.1,n/a
+https://www.rfc-editor.org/rfc/rfc9293.html,5,https://www.rfc-editor.org/rfc/rfc9293.html,RFC 9293: Transmission Control Protocol (TCP),n/a
+https://www.rfc-editor.org/rfc/rfc9325.html,2,https://www.rfc-editor.org/rfc/rfc9325.html,RFC 9325: Recommendations for Secure Use of Transport Layer Security (TLS) and Datagram Transport Layer Security (DTLS),n/a
+https://www.rfc-editor.org/rfc/rfc9525.html,8,https://www.rfc-editor.org/rfc/rfc9525.html,RFC 9525: Service Identity in TLS,n/a
+https://www.rfc-editor.org/rfc/rfc9700.html,12,https://www.rfc-editor.org/rfc/rfc9700.html,RFC 9700: Best Current Practice for OAuth 2.0 Security,n/a
+https://www.sqlite.org/backup.html,2,https://www.sqlite.org/backup.html,SQLite Backup API,n/a
+https://www.sqlite.org/foreignkeys.html,1,https://www.sqlite.org/foreignkeys.html,SQLite Foreign Key Support,n/a
+https://www.sqlite.org/inmemorydb.html,1,https://www.sqlite.org/inmemorydb.html,In-Memory Databases,n/a
+https://www.sqlite.org/lang_aggfunc.html,1,https://www.sqlite.org/lang_aggfunc.html,Built-in Aggregate Functions,n/a
+https://www.sqlite.org/lang_altertable.html,3,https://www.sqlite.org/lang_altertable.html,ALTER TABLE,n/a
+https://www.sqlite.org/lang_transaction.html,8,https://www.sqlite.org/lang_transaction.html,Transaction,n/a
+https://www.sqlite.org/lang_upsert.html,3,https://www.sqlite.org/lang_upsert.html,UPSERT,n/a
+https://www.sqlite.org/pragma.html,1,https://www.sqlite.org/pragma.html,Pragma statements supported by SQLite,n/a
+https://www.w3.org/TR/trace-context/,6,https://www.w3.org/TR/trace-context/,Trace Context,n/a

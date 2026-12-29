@@ -11,7 +11,7 @@ print(size("cat"), size([1, 2]))
 
 Expected output is `3 2`.
 
-Both objects support len. Try an integer and explain the exception.
+Both objects support len. Try an integer and explain the exception. ([1][doc-1])
 
 ## Send the same request to different objects
 
@@ -43,7 +43,7 @@ Shelf A
 Returns desk
 ```
 
-Neither class inherits from Label. They both provide the required method. Calling the method directly relies on duck typing. The protocol documents the required shape for readers and static type checkers. Python does not automatically check the annotation at the call.
+Neither class inherits from Label. They both provide the required method. Calling the method directly relies on duck typing. The protocol documents the required shape for readers and static type checkers. Python does not automatically check the annotation at the call. ([2][doc-2], [3][doc-3])
 
 Add a ReadingRoom class that returns "Quiet area". You can use it without changing display.
 
@@ -76,6 +76,8 @@ class ElasticsearchAdapter:
 
 The consumer does not need `isinstance(adapter, BaseAdapter)`. Unlike inheritance-based designs, this approach permits independent adapters to implement the same contract.
 
+Sources [4][doc-4], [5][doc-5]
+
 ## 2. Structural typing with Protocol
 
 ```python
@@ -88,7 +90,7 @@ def collect(reader: MetricReader) -> float:
     return reader.read_metric()
 ```
 
-Static type checkers can verify structural conformance without explicit subclassing. Python does **not** enforce Protocol annotations at runtime. `@runtime_checkable` supports limited presence-based `isinstance` checks but does **not** validate method signatures, return types, exception safety, read-only permissions, or semantic behavior. Explicit input validation and contract tests remain essential.
+Static type checkers can verify structural conformance without explicit subclassing. Python does **not** enforce Protocol annotations at runtime. `@runtime_checkable` supports limited presence-based `isinstance` checks but does **not** validate method signatures, return types, exception safety, read-only permissions, or semantic behavior. Explicit input validation and contract tests remain essential. ([2][doc-2], [6][doc-6], [3][doc-3])
 
 For example, a reader with `read_metric(self, path)` can pass a runtime presence check for a method named `read_metric`, yet `reader.read_metric()` raises `TypeError`. On Python 3.12 runtime protocol checks use static attribute lookup and freeze the set of required members when the protocol class is created. Use `@runtime_checkable` before trying `isinstance` with a protocol.
 
@@ -111,6 +113,8 @@ class Reporter:
 ```
 
 The production adapter could later use approved read-only APIs, while a test passes an in-memory fake. Constructor injection is simple, explicit, and avoids global state. Factories can select adapters from an **allowlist**, not arbitrary module names from untrusted input.
+
+Sources [2][doc-2], [3][doc-3]
 
 ## 4. Architecture
 
@@ -136,11 +140,15 @@ The production adapter could later use approved read-only APIs, while a test pas
 
 The reader contract returns a finite nonnegative numeric metric. A reporter applies threshold policy; adapters never perform remediation. This lab makes **no network calls**.
 
+Sources [2][doc-2]
+
 ## 5. Contracts and operational safety
 
-A protocol documents the shape of an interface, but production correctness requires semantic constraints: unit identity, timeout budget, freshness, authentication scope, retries, and failure handling. Distinguish “reader exists” from “reader is safe.” Never pass untrusted configuration directly to a dynamic import or unrestricted plugin loader.
+A protocol documents the shape of an interface, but production correctness requires semantic constraints: unit identity, timeout budget, freshness, authentication scope, retries, and failure handling. Distinguish “reader exists” from “reader is safe.” Never pass untrusted configuration directly to a dynamic import or unrestricted plugin loader. ([7][doc-7])
 
 Use strict threshold validation: `0 < warning < critical`; warning/critical comparisons are inclusive. Reject `bool`, NaN, infinity and negative values. Report a stable JSON schema with service, adapter kind, unit, value and status.
+
+Sources [2][doc-2]
 
 ## 6. Choosing an abstraction
 
@@ -152,7 +160,7 @@ Use strict threshold validation: `0 < warning < critical`; warning/critical comp
 | Composition | Swap policy, reader, logger | Requires explicit wiring |
 | Adapter factory | Approved implementation selection | Allowlist and validation required |
 
-Use a Protocol for the reader boundary, composition for the reporter, and a factory for reviewed adapter selection.
+Use a Protocol for the reader boundary, composition for the reporter, and a factory for reviewed adapter selection. ([8][doc-8], [3][doc-3])
 
 ## 7. Production SRE/DBRE applications
 
@@ -163,6 +171,8 @@ Use a Protocol for the reader boundary, composition for the reporter, and a fact
 - Snowflake: query-duration metrics adapter with minimum required role and query tagging.
 
 These are future integration patterns; the executable lab intentionally uses synthetic fixtures rather than real infrastructure.
+
+Sources [2][doc-2] · Product documentation [9][doc-9], [10][doc-10], [11][doc-11], [12][doc-12], [13][doc-13]
 
 ## 8. Troubleshooting
 
@@ -178,6 +188,8 @@ These are future integration patterns; the executable lab intentionally uses syn
 | Slow tests | External dependencies | Use deterministic in-memory fakes |
 | False green health | Stale sample | Add freshness checks to production adapters |
 
+Sources [14][doc-14], [2][doc-2]
+
 ## 9. Operational runbooks
 
 **Adapter contract failure:** halt report generation, record sanitized adapter kind and exception, compare with protocol and contract tests, revert incompatible adapter.
@@ -186,11 +198,66 @@ These are future integration patterns; the executable lab intentionally uses syn
 
 **Unexpected network activity:** stop execution, inspect dependency construction and import-time side effects, replace with offline fake for tests, require explicit authorization for live adapters.
 
-**Release:** run unit and integration tests, static type checking in CI if available, scan dependencies, pin artifacts, review least privilege and preserve rollback.
+**Release:** run unit and integration tests, static type checking in CI if available, scan dependencies, pin artifacts, review least privilege and preserve rollback. ([7][doc-7])
 
 ## 10. Lab and acceptance
 
 [Chapter 034 — Protocol-Based SRE/DBRE Adapter Lab](labs/034-protocol-based-sre-dbre-adapters-lab.md) includes full runnable source, a synthetic fixture, 32 unit tests, failure injection, runbooks and acceptance checklist.
+
+Sources [7][doc-7]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Built-in Functions][doc-1]
+2. Python 3.12 — [typing — Support for type hints][doc-2]
+3. Python typing — [Protocols][doc-3]
+4. Python 3.12 — [Classes][doc-4]
+5. Python 3.12 — [collections.abc — Abstract Base Classes for Containers][doc-5]
+6. Python PEPs — [PEP 544 – Protocols: Structural subtyping (static duck typing)][doc-6]
+7. Python 3.12 — [unittest — Unit testing framework][doc-7]
+8. Python 3.12 — [abc — Abstract Base Classes][doc-8]
+9. Elastic — [Tune Elasticsearch for search speed][doc-9]
+10. PostgreSQL current — [The Cumulative Statistics System][doc-10]
+11. Apache Kafka 4.1 — [Monitoring][doc-11]
+12. Snowflake — [QUERY\_HISTORY view][doc-12]
+13. Kubernetes — [Using RBAC Authorization][doc-13]
+14. Python 3.12 — [Built-in Exceptions][doc-14]
+
+### Additional reading for the chapter and lab
+
+15. Python 3.12 — [dataclasses — Data Classes][doc-15]
+16. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-16]
+17. Python 3.12 — [json — JSON encoder and decoder][doc-17]
+18. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-18]
+19. Python 3.12 — [io — Core tools for working with streams][doc-19]
+20. Python 3.12 — [venv — Creation of virtual environments][doc-20]
+21. Python 3.12 — [py\_compile — Compile Python source files][doc-21]
+22. Python 3.12 — [typing — Support for type hints · typing.Protocol][doc-22]
+
+[doc-1]: https://docs.python.org/3.12/library/functions.html
+[doc-2]: https://docs.python.org/3.12/library/typing.html
+[doc-3]: https://typing.python.org/en/latest/spec/protocol.html
+[doc-4]: https://docs.python.org/3.12/tutorial/classes.html
+[doc-5]: https://docs.python.org/3.12/library/collections.abc.html
+[doc-6]: https://peps.python.org/pep-0544/
+[doc-7]: https://docs.python.org/3.12/library/unittest.html
+[doc-8]: https://docs.python.org/3.12/library/abc.html
+[doc-9]: https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed
+[doc-10]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-11]: https://kafka.apache.org/41/operations/monitoring/
+[doc-12]: https://docs.snowflake.com/en/sql-reference/account-usage/query_history
+[doc-13]: https://kubernetes.io/docs/reference/access-authn-authz/rbac/
+[doc-14]: https://docs.python.org/3.12/library/exceptions.html
+[doc-15]: https://docs.python.org/3.12/library/dataclasses.html
+[doc-16]: https://docs.python.org/3.12/library/argparse.html
+[doc-17]: https://docs.python.org/3.12/library/json.html
+[doc-18]: https://docs.python.org/3.12/library/pathlib.html
+[doc-19]: https://docs.python.org/3.12/library/io.html
+[doc-20]: https://docs.python.org/3.12/library/venv.html
+[doc-21]: https://docs.python.org/3.12/library/py_compile.html
+[doc-22]: https://docs.python.org/3.12/library/typing.html#typing.Protocol
 
 ---
 

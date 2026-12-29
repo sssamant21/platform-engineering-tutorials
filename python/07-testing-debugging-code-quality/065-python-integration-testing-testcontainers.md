@@ -13,7 +13,7 @@ with closing(sqlite3.connect(":memory:")) as db:
 
 Expected output is `Atlas`.
 
-The driver and SQL engine work together. Explain which behaviors still need the target database.
+The driver and SQL engine work together. Explain which behaviors still need the target database. ([1][doc-1], [2][doc-2])
 
 ## Check what a second connection sees
 
@@ -35,7 +35,7 @@ def test_saved_title(tmp_path):
         assert reader.execute("SELECT title FROM books").fetchall() == [("Ada's Atlas",)]
 ```
 
-Expect one pass. Remove `writer.commit()` to see why reading through the original connection can hide a mistake. The placeholder handles the apostrophe. This tests SQLite on a local file. The optional lab covers PostgreSQL and Redis separately.
+Expect one pass. Remove `writer.commit()` to see why reading through the original connection can hide a mistake. The placeholder handles the apostrophe. This tests SQLite on a local file. The optional lab covers PostgreSQL and Redis separately. ([1][doc-1], [3][doc-3])
 
 [Reference for this lesson](https://docs.python.org/3.12/library/sqlite3.html) · [Reading goal project](reading-goal/README.md)
 
@@ -49,7 +49,7 @@ Expect one pass. Remove `writer.commit()` to see why reading through the origina
 Build reproducible integration tests with pytest, disposable PostgreSQL and Redis containers, readiness checks, transactional isolation, teardown, safe CI, negative-path tests and production runbooks.
 
 ## 1. Integration tests versus unit tests
-Unit tests validate pure logic and use in-memory fakes. Integration tests validate real drivers, SQL semantics, Redis TTL behavior, transaction boundaries and network connectivity. Integration tests should run against **disposable** resources only. Containerized testing does not prove compatibility with every production version, configuration or managed-service feature.
+Unit tests validate pure logic and use in-memory fakes. Integration tests validate real drivers, SQL semantics, Redis TTL behavior, transaction boundaries and network connectivity. Integration tests should run against **disposable** resources only. Containerized testing does not prove compatibility with every production version, configuration or managed-service feature. ([4][doc-4], [1][doc-1])
 
 ## 2. Architecture
 ```text
@@ -67,25 +67,37 @@ pytest session
          |-- strict synthetic input validation
 ```
 
+Sources [4][doc-4], [5][doc-5], [6][doc-6]
+
 ## 3. Testcontainers lifecycle
 Testcontainers starts real containers using Docker and typically waits for startup readiness. The lab wraps containers in context managers around `yield` to request cleanup during normal teardown. If the runner dies, check for leftover lab resources by ID. Avoid global cleanup commands. Containers require a functioning Docker daemon, available images, connectivity to the mapped ports and permissions. Image pulls may require internet access. Use approved pinned image digests and restricted registries in production CI. Do not run Docker socket mounts in untrusted pull-request jobs.
 
+Sources [4][doc-4], [7][doc-7], [8][doc-8]
+
 ## 4. PostgreSQL readiness and transaction boundaries
-The PostgreSQL fixture connects only after Testcontainers startup, creates a small table, and uses a fresh test fixture per test. The table is truncated **only inside the disposable container**. `INSERT ... ON CONFLICT DO NOTHING RETURNING` verifies idempotent persistence. `commit()` lets other transactions see the inserted rows under the usual read-committed isolation level. A later rollback cannot undo those committed rows. A real system must handle transaction failures with rollback and avoid reusing failed connections.
+The PostgreSQL fixture connects only after Testcontainers startup, creates a small table, and uses a fresh test fixture per test. The table is truncated **only inside the disposable container**. `INSERT ... ON CONFLICT DO NOTHING RETURNING` verifies idempotent persistence. `commit()` lets other transactions see the inserted rows under the usual read-committed isolation level. A later rollback cannot undo those committed rows. A real system must handle transaction failures with rollback and avoid reusing failed connections. ([9][doc-9], [5][doc-5], [10][doc-10])
 
 Run these tests serially. Each test has a fresh connection, but all tests in a session reuse one table. Setup and inserts commit separately. The persistence test reads through a second connection so an uncommitted write cannot pass. The event key represents normalized content, so two identical measurements collapse even if taken at different times. Use a separate event identifier when repeated observations matter.
 
 ## 5. Redis readiness, isolation and cleanup
-Redis `PING` verifies client connectivity. Every test uses a unique key prefix and deletes only keys it created. Never use `FLUSHDB` or `FLUSHALL` in a test harness that might accidentally connect to a shared service. The Redis cache uses TTL and is explicitly non-authoritative: cache failure does not invalidate a successful PostgreSQL write.
+Redis `PING` verifies client connectivity. Every test uses a unique key prefix and deletes only keys it created. Never use `FLUSHDB` or `FLUSHALL` in a test harness that might accidentally connect to a shared service. The Redis cache uses TTL and is explicitly non-authoritative: cache failure does not invalidate a successful PostgreSQL write. ([11][doc-11], [12][doc-12], [6][doc-6])
+
+Product documentation [13][doc-13], [14][doc-14]
 
 ## 6. Safety and security
 Require two explicit opt-in environment variables for container tests. Use synthetic data and local disposable resources. Never pass production credentials or hostnames into these fixtures. In CI, use isolated runners with limited Docker permissions, no production network route, reviewed dependencies and strict execution timeouts. Cleanup must be scoped; verify no containers or volumes remain after runs.
 
+Sources [7][doc-7], [15][doc-15]
+
 ## 7. Environment and dependencies
 Use Python 3.11+, pytest, testcontainers, psycopg and redis-py. Pin exact dependency versions and image digests in a reviewed lockfile for a real project. The lab includes example compatibility ranges rather than falsely claiming a validated lockfile.
 
+Sources [16][doc-16], [17][doc-17]
+
 ## 8. CI integration
 Recommended jobs: always-on offline unit tests, opt-in container integration tests on trusted branches, vulnerability scanning, logs/artifacts without secrets, and a manual production promotion gate. Do not run untrusted code with unrestricted Docker access.
+
+Sources [18][doc-18], [15][doc-15]
 
 ## 9. Failure modes
 | Symptom | Cause | Recovery |
@@ -100,19 +112,84 @@ Recommended jobs: always-on offline unit tests, opt-in container integration tes
 | False green test | Cache mock hides real driver failure | Maintain real Redis integration tests |
 | Production data risk | Wrong DSN or cleanup scope | Block live credentials and destructive commands |
 
+Sources [4][doc-4], [5][doc-5], [7][doc-7]
+
 ## 10. Production runbooks
 **Integration suite failure:** capture sanitized container logs, verify image/driver versions, isolate failing test and block release.
 
-**Docker runner outage:** verify daemon, registry and network, rerun only on trusted isolated infrastructure.
+**Docker runner outage:** verify daemon, registry and network, rerun only on trusted isolated infrastructure. ([7][doc-7])
 
-**PostgreSQL contamination:** stop suite, verify disposable DSN, reset only owned container and rerun.
+**PostgreSQL contamination:** stop suite, verify disposable DSN, reset only owned container and rerun. ([10][doc-10])
 
-**Redis leak:** inspect namespace and TTL, delete only owned keys, verify no shared keys were touched.
+**Redis leak:** inspect namespace and TTL, delete only owned keys, verify no shared keys were touched. ([12][doc-12])
 
 **Rollback:** restore prior adapter, fixtures and image pins; rerun unit/integration gates and document acceptance.
 
 ## 11. Lab
 [Chapter 065 — Integration Testing with Testcontainers SRE/DBRE Lab](labs/065-integration-testing-testcontainers-sre-dbre-lab.md) contains complete application code, offline unit tests, real disposable PostgreSQL and Redis tests, CI workflow, failure simulations and a 100-point assessment.
+
+Sources [4][doc-4], [8][doc-8]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [sqlite3 — DB-API 2.0 interface for SQLite databases][doc-1]
+2. Python 3.12 — [contextlib — Utilities for with-statement contexts][doc-2]
+3. pytest — [How to use temporary directories and files in tests][doc-3]
+4. Testcontainers for Python — [testcontainers-python][doc-4]
+5. PostgreSQL 16 — [PostgreSQL: Documentation: 16: INSERT][doc-5]
+6. Redis — [SET][doc-6]
+7. Docker — [Docker Engine security][doc-7]
+8. pytest — [How to use fixtures][doc-8]
+9. Psycopg — [Transactions management][doc-9]
+10. PostgreSQL 16 — [PostgreSQL: Documentation: 16: TRUNCATE][doc-10]
+11. Redis — [TTL][doc-11]
+12. Redis — [SCAN][doc-12]
+13. Redis — [redis-py guide (Python)][doc-13]
+14. Docker — [Running containers][doc-14]
+15. GitHub — [Secure use reference - GitHub Docs][doc-15]
+16. PyPI — [testcontainers · PyPI][doc-16]
+17. pip — [Secure installs - pip documentation v26.3.1][doc-17]
+18. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-18]
+
+### Additional reading for the chapter and lab
+
+19. Python 3.12 — [hashlib — Secure hashes and message digests][doc-19]
+20. Python 3.12 — [json — JSON encoder and decoder][doc-20]
+21. Python 3.12 — [unittest — Unit testing framework][doc-21]
+22. Python 3.12 — [unittest.mock — mock object library][doc-22]
+23. pytest — [How to mark test functions with attributes][doc-23]
+24. Python 3.12 — [venv — Creation of virtual environments][doc-24]
+25. pytest — [How to invoke pytest][doc-25]
+26. pytest — [How to use skip and xfail to deal with tests that cannot succeed][doc-26]
+
+[doc-1]: https://docs.python.org/3.12/library/sqlite3.html
+[doc-2]: https://docs.python.org/3.12/library/contextlib.html
+[doc-3]: https://docs.pytest.org/en/stable/how-to/tmp_path.html
+[doc-4]: https://testcontainers-python.readthedocs.io/en/latest/
+[doc-5]: https://www.postgresql.org/docs/16/sql-insert.html
+[doc-6]: https://redis.io/docs/latest/commands/set/
+[doc-7]: https://docs.docker.com/engine/security/
+[doc-8]: https://docs.pytest.org/en/stable/how-to/fixtures.html
+[doc-9]: https://www.psycopg.org/psycopg3/docs/basic/transactions.html
+[doc-10]: https://www.postgresql.org/docs/16/sql-truncate.html
+[doc-11]: https://redis.io/docs/latest/commands/ttl/
+[doc-12]: https://redis.io/docs/latest/commands/scan/
+[doc-13]: https://redis.io/docs/latest/develop/clients/redis-py/
+[doc-14]: https://docs.docker.com/engine/containers/run/
+[doc-15]: https://docs.github.com/en/actions/reference/security/secure-use
+[doc-16]: https://pypi.org/project/testcontainers/4.13.3/
+[doc-17]: https://pip.pypa.io/en/stable/topics/secure-installs/
+[doc-18]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+[doc-19]: https://docs.python.org/3.12/library/hashlib.html
+[doc-20]: https://docs.python.org/3.12/library/json.html
+[doc-21]: https://docs.python.org/3.12/library/unittest.html
+[doc-22]: https://docs.python.org/3.12/library/unittest.mock.html
+[doc-23]: https://docs.pytest.org/en/stable/how-to/mark.html
+[doc-24]: https://docs.python.org/3.12/library/venv.html
+[doc-25]: https://docs.pytest.org/en/stable/how-to/usage.html
+[doc-26]: https://docs.pytest.org/en/stable/how-to/skipping.html
 
 ---
 

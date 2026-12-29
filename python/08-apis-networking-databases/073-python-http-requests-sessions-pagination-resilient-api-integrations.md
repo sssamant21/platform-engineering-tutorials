@@ -9,7 +9,7 @@ print([item for page in pages for item in page])
 
 Expected output is `['A', 'B', 'C']`.
 
-Simulate an empty middle page. Consider how a real client signals completion.
+Simulate an empty middle page. Consider how a real client signals completion. ([1][doc-1])
 
 ## Stop a repeated page
 
@@ -40,6 +40,8 @@ Change the last pointer to 1. The error stops an endless loop. For real requests
 
 [Course directory](../README.md) · [Next example](../08-apis-networking-databases/074-python-async-http-clients-concurrent-api-operations.md)
 
+Sources [1][doc-1], [2][doc-2]
+
 ## Optional engineering extension
 
 **Part 08 — APIs, Networking and Databases | Python 3.11+ | 10–14 hours**
@@ -59,30 +61,38 @@ synthetic DBRE collector
   -> circuit breaker: CLOSED -> OPEN -> HALF_OPEN -> CLOSED
 ```
 
+Sources [3][doc-3], [4][doc-4]
+
 ## 1. requests and sessions
-`requests.get` is convenient for isolated calls. `requests.Session` reuses connection pools, cookies and default headers, reducing repeated TCP/TLS handshakes. Configure `HTTPAdapter(pool_connections=..., pool_maxsize=..., pool_block=True)` to bound connections under concurrency. Close sessions with a context manager. A `Session` is not a guarantee of thread safety; prefer one session per worker or externally synchronize shared mutable state. Keep sensitive headers scoped to trusted origins.
+`requests.get` is convenient for isolated calls. `requests.Session` reuses connection pools, cookies and default headers, reducing repeated TCP/TLS handshakes. Configure `HTTPAdapter(pool_connections=..., pool_maxsize=..., pool_block=True)` to bound connections under concurrency. Close sessions with a context manager. A `Session` is not a guarantee of thread safety; prefer one session per worker or externally synchronize shared mutable state. Keep sensitive headers scoped to trusted origins. ([3][doc-3], [5][doc-5])
 
 `pool_connections` counts cached pools. With blocking enabled, `pool_maxsize` limits checked-out connections per pool. The Requests timeout tuple does not bound waiting for a free pool slot. The lab makes sequential calls. Consume the response or close it before sleeping or requesting the next page.
 
 ## 2. Timeouts and deadlines
-`requests` accepts a timeout tuple `(connect_seconds, read_seconds)`. These are socket phase/inactivity timeouts, **not** a strict end-to-end deadline. Implement an application-level budget and consider streaming response limits for large bodies. Never omit timeouts in production. Distinguish `ConnectTimeout`, `ReadTimeout`, `ConnectionError`, `HTTPError` and invalid JSON.
+`requests` accepts a timeout tuple `(connect_seconds, read_seconds)`. These are socket phase/inactivity timeouts, **not** a strict end-to-end deadline. Implement an application-level budget and consider streaming response limits for large bodies. Never omit timeouts in production. Distinguish `ConnectTimeout`, `ReadTimeout`, `ConnectionError`, `HTTPError` and invalid JSON. ([6][doc-6], [5][doc-5])
 
 ## 3. Retries, backoff and idempotency
 Only retry safe/idempotent operations under an explicit policy. A `GET` may be retried for transient 429/502/503/504 and connection errors; a POST requires documented idempotency semantics or a server-supported idempotency key. Use exponential backoff, bounded delay, jitter and an overall attempt cap. `Retry-After` can be seconds or an HTTP date; defer the request if that wait exceeds the remaining budget. Avoid nested automatic retries in adapters and application code; choose one owner of retry policy. The lab disables adapter-level retries and implements observable application-level retries.
 
+Sources [7][doc-7], [8][doc-8], [4][doc-4]
+
 ## 4. Cursor pagination
-A cursor is opaque and must not be interpreted as an offset unless documented. Validate its type and length, detect repeated cursors, cap pages and total items, and deduplicate stable resource identifiers if required. Use a snapshot/version contract where supported to avoid missing/duplicated items during concurrent changes. Treat cursor strings as potentially sensitive and avoid logging them. Do not concatenate raw user-supplied URLs.
+A cursor is opaque and must not be interpreted as an offset unless documented. Validate its type and length, detect repeated cursors, cap pages and total items, and deduplicate stable resource identifiers if required. Use a snapshot/version contract where supported to avoid missing/duplicated items during concurrent changes. Treat cursor strings as potentially sensitive and avoid logging them. Do not concatenate raw user-supplied URLs. ([10][doc-10])
 
 The fixture accepts cursors of 1–128 letters, digits, underscores or hyphens. This is a local API contract. Adapt it to the provider. A service identifier uses a separate 64-character limit.
 
+Sources [9][doc-9], [2][doc-2]
+
 ## 5. Circuit breakers
-A circuit breaker protects an unhealthy upstream: CLOSED permits calls, OPEN rejects quickly, HALF_OPEN allows a limited probe after cooldown. Count defined transient failures, not every 4xx. Successful probes reset failure counts; failed probes reopen. A breaker is not a substitute for timeouts, rate limiting or retry budgets. Use a monotonic clock; in distributed systems, local breakers may not coordinate globally.
+A circuit breaker protects an unhealthy upstream: CLOSED permits calls, OPEN rejects quickly, HALF_OPEN allows a limited probe after cooldown. Count defined transient failures, not every 4xx. Successful probes reset failure counts; failed probes reopen. A breaker is not a substitute for timeouts, rate limiting or retry budgets. Use a monotonic clock; in distributed systems, local breakers may not coordinate globally. ([11][doc-11], [3][doc-3])
 
 ## 6. Rate limiting
-A `429` response signals the caller should slow down. Parse `Retry-After` conservatively, cap wait, use jitter, limit concurrent requests and respect provider quotas. Track `429` frequency and retry amplification. Use a token bucket or shared distributed limiter if many workers target one quota.
+A `429` response signals the caller should slow down. Parse `Retry-After` conservatively, cap wait, use jitter, limit concurrent requests and respect provider quotas. Track `429` frequency and retry amplification. Use a token bucket or shared distributed limiter if many workers target one quota. ([8][doc-8], [7][doc-7])
 
 ## 7. Security and observability
 Always use HTTPS and verify certificates for remote services. Allowlist scheme, host and path; disable redirects unless targets are reviewed; avoid SSRF and credentials in query strings. Redact authorization headers, cookies, cursors and raw response bodies. Emit only safe route templates, status classes, attempt counts and elapsed time. The lab allows HTTP **only on 127.0.0.1** for its disposable server.
+
+Sources [3][doc-3], [12][doc-12]
 
 ## 8. Production SRE/DBRE scenarios
 1. PostgreSQL replication telemetry API returns `503` twice, then recovers.
@@ -100,6 +110,8 @@ Always use HTTPS and verify certificates for remote services. Allowlist scheme, 
 13. Retry-After is huge or invalid; cap or reject conservatively.
 14. Gateway redirects to another host; prevent token leakage.
 
+Sources [5][doc-5], [8][doc-8] · Product documentation [13][doc-13], [14][doc-14], [15][doc-15]
+
 ## 9. Troubleshooting
 | Symptom | Likely cause | Safe action |
 |---|---|---|
@@ -113,6 +125,8 @@ Always use HTTPS and verify certificates for remote services. Allowlist scheme, 
 | Read timeout | Slow upstream or payload | Measure latency and cap response |
 | SSL error | CA/hostname/cert issue | Repair trust chain, never bypass |
 
+Sources [6][doc-6], [5][doc-5]
+
 ## 10. Production runbooks
 **Retry storm:** reduce client concurrency, disable duplicate retry layers, set budgets and monitor 429/5xx and upstream saturation.
 
@@ -124,10 +138,65 @@ Always use HTTPS and verify certificates for remote services. Allowlist scheme, 
 
 **Credential/TLS incident:** revoke or rotate compromised credentials, restore trust and verify approved host policies.
 
-**Rollback:** restore approved client/retry policy, rerun loopback tests and production canaries, verify SLO and record change approval.
+**Rollback:** restore approved client/retry policy, rerun loopback tests and production canaries, verify SLO and record change approval. ([3][doc-3])
+
+Sources [8][doc-8]
 
 ## 11. Lab
 [Chapter 073 — Resilient HTTP Sessions and Pagination SRE/DBRE Lab](labs/073-resilient-http-sessions-pagination-sre-dbre-lab.md) includes complete client/server Python code, automated tests, deterministic fault injection, incident drills, a CI template and a 100-point acceptance rubric.
+
+Sources [3][doc-3], [16][doc-16]
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Data Structures][doc-1]
+2. Python 3.12 — [Built-in Types][doc-2]
+3. Requests — [Advanced Usage][doc-3]
+4. urllib3 — [Utilities][doc-4]
+5. Requests — [Developer Interface][doc-5]
+6. Requests — [Quickstart][doc-6]
+7. RFC Editor — [RFC 9110: HTTP Semantics][doc-7]
+8. RFC Editor — [RFC 6585 · Additional HTTP status codes][doc-8]
+9. RFC Editor — [RFC 8288 · Web linking][doc-9]
+10. Python 3.12 — [urllib.parse — Parse URLs into components][doc-10]
+11. Python 3.12 — [time — Time access and conversions][doc-11]
+12. RFC Editor — [RFC 6750 · Bearer token usage][doc-12]
+13. Elastic — [Get cluster statistics][doc-13]
+14. PostgreSQL current — [The Cumulative Statistics System][doc-14]
+15. Apache Kafka 4.1 — [Monitoring][doc-15]
+16. Python 3.12 — [unittest — Unit testing framework][doc-16]
+
+### Additional reading for the chapter and lab
+
+17. Python 3.12 — [json — JSON encoder and decoder][doc-17]
+18. Python 3.12 — [http.server — HTTP servers][doc-18]
+19. Python 3.12 — [venv — Creation of virtual environments][doc-19]
+20. GitHub — [Workflow syntax for GitHub Actions - GitHub Docs][doc-20]
+21. GitHub — [Secure use reference - GitHub Docs][doc-21]
+
+[doc-1]: https://docs.python.org/3.12/tutorial/datastructures.html
+[doc-2]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-3]: https://requests.readthedocs.io/en/latest/user/advanced/
+[doc-4]: https://urllib3.readthedocs.io/en/stable/reference/urllib3.util.html
+[doc-5]: https://requests.readthedocs.io/en/latest/api/
+[doc-6]: https://requests.readthedocs.io/en/latest/user/quickstart/
+[doc-7]: https://www.rfc-editor.org/rfc/rfc9110.html
+[doc-8]: https://www.rfc-editor.org/rfc/rfc6585.html
+[doc-9]: https://www.rfc-editor.org/rfc/rfc8288.html
+[doc-10]: https://docs.python.org/3.12/library/urllib.parse.html
+[doc-11]: https://docs.python.org/3.12/library/time.html
+[doc-12]: https://www.rfc-editor.org/rfc/rfc6750.html
+[doc-13]: https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats
+[doc-14]: https://www.postgresql.org/docs/current/monitoring-stats.html
+[doc-15]: https://kafka.apache.org/41/operations/monitoring/
+[doc-16]: https://docs.python.org/3.12/library/unittest.html
+[doc-17]: https://docs.python.org/3.12/library/json.html
+[doc-18]: https://docs.python.org/3.12/library/http.server.html
+[doc-19]: https://docs.python.org/3.12/library/venv.html
+[doc-20]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+[doc-21]: https://docs.github.com/en/actions/reference/security/secure-use
 
 ---
 

@@ -8,7 +8,7 @@ print(sorted(["pear", "fig", "plum"], key=len))
 
 Expected output is `['fig', 'pear', 'plum']`.
 
-Equal lengths retain their original order. Swap pear and plum.
+Equal lengths retain their original order. Swap pear and plum. ([1][doc-1])
 
 ## Find the first qualifying book
 
@@ -45,6 +45,8 @@ These bounds assume constant-time comparisons and list indexing. Counting from t
 
 [Python reference](https://docs.python.org/3.12/library/bisect.html) · [Course directory](../README.md) · [Next example](../02-data-types-algorithms/016-recursion-iteration-recursive-data-structures.md)
 
+Sources [2][doc-2]
+
 ## Optional engineering extension
 
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes**
@@ -64,12 +66,14 @@ Big O describes asymptotic upper bounds, not exact elapsed time. Common growth c
 | Python `sorted` | O(n log n) worst-case | O(n) worst-case |
 | Nested all-pairs comparison | O(n²) | O(1) if streamed |
 
+Sources [3][doc-3], [4][doc-4], [5][doc-5]
+
 ## 2. Linear search
 ```python
 events = [{"id": "a", "ms": 40}, {"id": "b", "ms": 180}]
 match = next((row for row in events if row["id"] == "b"), None)
 ```
-Linear search works without sorting and is often simplest for small datasets. If `None` could be a legitimate value, use a unique sentinel instead.
+Linear search works without sorting and is often simplest for small datasets. If `None` could be a legitimate value, use a unique sentinel instead. ([6][doc-6])
 
 ## 3. Stable sorting
 ```python
@@ -80,7 +84,7 @@ events = [
 ]
 ranked = sorted(events, key=lambda row: (-row["latency_ms"], row["service"]))
 ```
-`sorted()` returns a new list; `list.sort()` mutates and returns `None`. Python sorting is stable: equal keys retain their original relative order. A secondary key makes the result independent of input order when it resolves every remaining tie.
+`sorted()` returns a new list; `list.sort()` mutates and returns `None`. Python sorting is stable: equal keys retain their original relative order. A secondary key makes the result independent of input order when it resolves every remaining tie. ([1][doc-1])
 
 ## 4. Binary search with bisect
 ```python
@@ -89,7 +93,7 @@ latencies = [12, 30, 30, 80, 200]
 assert bisect_left(latencies, 30) == 1
 assert bisect_right(latencies, 30) == 3
 ```
-The input **must already be sorted** according to the same ordering. `bisect_left` returns an insertion point; check bounds and equality before treating it as an exact match.
+The input **must already be sorted** according to the same ordering. `bisect_left` returns an insertion point; check bounds and equality before treating it as an exact match. ([2][doc-2])
 
 ## 5. Range counts with bisect
 ```python
@@ -98,10 +102,10 @@ values = sorted([90, 10, 200, 50])
 count_at_or_above_90 = len(values) - bisect_left(values, 90)
 assert count_at_or_above_90 == 2
 ```
-Sorting takes O(n log n) time in the worst case. Each later binary-search query on a list takes O(log n) time. With `bisect_left(records, target, key=...)`, the key is applied to records only. Supply a target already expressed in key units. For a single threshold scan, O(n) may be cheaper than sorting.
+Sorting takes O(n log n) time in the worst case. Each later binary-search query on a list takes O(log n) time. With `bisect_left(records, target, key=...)`, the key is applied to records only. Supply a target already expressed in key units. For a single threshold scan, O(n) may be cheaper than sorting. ([2][doc-2])
 
 ## 6. Percentiles and interpretation
-Nearest-rank percentile for n > 0 uses index `ceil(p*n)-1` for p in (0,1]. This is one valid quantile convention; other systems interpolate and can produce different answers. State the method in every report. A point-in-time p95 does not by itself establish an SLO violation.
+Nearest-rank percentile for n > 0 uses index `ceil(p*n)-1` for p in (0,1]. This is one valid quantile convention; other systems interpolate and can produce different answers. State the method in every report. A point-in-time p95 does not by itself establish an SLO violation. ([7][doc-7], [8][doc-8])
 
 For the five sorted values `[10, 20, 30, 40, 50]`, nearest-rank p50 selects the third item and p95 selects the fifth. The lab accepts whole percentages P and uses `(P * n - 1) // 100` to compute the same zero-based index without float rounding. Python’s `statistics.quantiles` uses interpolation. Choose the convention before comparing reports.
 
@@ -112,10 +116,10 @@ data = list(range(10000))
 timings = repeat("9999 in data", globals={"data": data}, number=100, repeat=5)
 print(min(timings))
 ```
-The printed minimum is seconds for 100 membership checks in the fastest of five batches. Divide by 100 for the average per check in that batch. Warm up, repeat, vary input sizes and compare equivalent operations. Avoid treating microbenchmarks as production throughput predictions. Never benchmark against production databases or APIs without approval.
+The printed minimum is seconds for 100 membership checks in the fastest of five batches. Divide by 100 for the average per check in that batch. Warm up, repeat, vary input sizes and compare equivalent operations. Avoid treating microbenchmarks as production throughput predictions. Never benchmark against production databases or APIs without approval. ([9][doc-9])
 
 ## 8. Choosing a data structure
-For frequent exact lookup, build a dict keyed by validated unique ID. For membership checks, use a set. For ordered threshold queries, sort once and use bisect. For continuous streaming or memory-constrained processing, consider bounded aggregation rather than materializing all samples.
+For frequent exact lookup, build a dict keyed by validated unique ID. For membership checks, use a set. For ordered threshold queries, sort once and use bisect. For continuous streaming or memory-constrained processing, consider bounded aggregation rather than materializing all samples. ([10][doc-10], [2][doc-2])
 
 ## 9. Failure modes
 - Binary search on unsorted data returns misleading results.
@@ -126,8 +130,12 @@ For frequent exact lookup, build a dict keyed by validated unique ID. For member
 - Ties require documented secondary ordering.
 - Do not equate a latency spike with an incident without sustained windows and context.
 
+Sources [11][doc-11], [8][doc-8]
+
 ## 10. Hands-on lab
 [Chapter 015 — SRE Latency Sorting and Search Lab](labs/015-latency-sorting-search-lab.md) builds a local read-only JSON CLI that validates latency samples, ranks slow requests, computes nearest-rank p50/p95/p99, counts requests at or above a threshold using binary search and verifies results with automated tests.
+
+Sources [12][doc-12]
 
 ## 11. Troubleshooting
 | Symptom | Cause | Fix |
@@ -139,12 +147,57 @@ For frequent exact lookup, build a dict keyed by validated unique ID. For member
 | Wrong percentile | Different quantile definition | Document nearest-rank |
 | Slow repeated lookups | Repeated O(n) scan | Build index where justified |
 
+Sources [2][doc-2], [13][doc-13]
+
 ## Exercises
 1. Compare a one-off linear scan to sort-plus-bisect.
 2. Implement exact-match binary search with a bounds check.
 3. Explain the impact of repeated sorting on runtime.
 4. Compare nearest-rank p95 with interpolated p95.
 5. Design a bounded-memory strategy for a million samples.
+
+## Official references and further reading
+
+Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.
+
+1. Python 3.12 — [Sorting Techniques][doc-1]
+2. Python 3.12 — [bisect — Array bisection algorithm][doc-2]
+3. python/cpython — [3.12 · Objects/listobject.c][doc-3]
+4. python/cpython — [3.12 · Objects/listsort.txt][doc-4]
+5. python/cpython — [3.12 · Objects/dictobject.c][doc-5]
+6. Python 3.12 — [Built-in Functions][doc-6]
+7. Python 3.12 — [statistics — Mathematical statistics functions][doc-7]
+8. Python 3.12 — [math — Mathematical functions][doc-8]
+9. Python 3.12 — [timeit — Measure execution time of small code snippets][doc-9]
+10. Python 3.12 — [Built-in Types][doc-10]
+11. Python 3.12 — [Floating-Point Arithmetic: Issues and Limitations][doc-11]
+12. Python 3.12 — [unittest — Unit testing framework][doc-12]
+13. Python 3.12 — [Built-in Exceptions][doc-13]
+
+### Additional reading for the chapter and lab
+
+14. Python 3.12 — [json — JSON encoder and decoder][doc-14]
+15. Python 3.12 — [argparse — Parser for command-line options, arguments and subcommands][doc-15]
+16. Python 3.12 — [py\_compile — Compile Python source files][doc-16]
+17. Python 3.12 — [pathlib — Object-oriented filesystem paths][doc-17]
+
+[doc-1]: https://docs.python.org/3.12/howto/sorting.html
+[doc-2]: https://docs.python.org/3.12/library/bisect.html
+[doc-3]: https://github.com/python/cpython/blob/3.12/Objects/listobject.c
+[doc-4]: https://github.com/python/cpython/blob/3.12/Objects/listsort.txt
+[doc-5]: https://github.com/python/cpython/blob/3.12/Objects/dictobject.c
+[doc-6]: https://docs.python.org/3.12/library/functions.html
+[doc-7]: https://docs.python.org/3.12/library/statistics.html
+[doc-8]: https://docs.python.org/3.12/library/math.html
+[doc-9]: https://docs.python.org/3.12/library/timeit.html
+[doc-10]: https://docs.python.org/3.12/library/stdtypes.html
+[doc-11]: https://docs.python.org/3.12/tutorial/floatingpoint.html
+[doc-12]: https://docs.python.org/3.12/library/unittest.html
+[doc-13]: https://docs.python.org/3.12/library/exceptions.html
+[doc-14]: https://docs.python.org/3.12/library/json.html
+[doc-15]: https://docs.python.org/3.12/library/argparse.html
+[doc-16]: https://docs.python.org/3.12/library/py_compile.html
+[doc-17]: https://docs.python.org/3.12/library/pathlib.html
 
 ---
 
