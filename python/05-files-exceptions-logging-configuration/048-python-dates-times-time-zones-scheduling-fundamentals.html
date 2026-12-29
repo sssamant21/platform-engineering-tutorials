@@ -7,9 +7,9 @@
 print(date(2024, 2, 28) + timedelta(days=2))
 </code></pre>
 <p>Expected output is <code>2024-03-01</code>.</p>
-<p>Date arithmetic accounts for leap years. Compare 2025.</p>
+<p>Date arithmetic accounts for leap years. Compare 2025. (<a href="https://docs.python.org/3.12/library/datetime.html">1</a>)</p>
 <h2 id="pick-the-right-calendar-day">Pick the right calendar day</h2>
-<p>A library closes its borrowing day at local midnight. Convert the instant to the library’s time zone before taking its date.</p>
+<p>A library closes its borrowing day at local midnight. Convert the instant to the library’s time zone before taking its date. (<a href="https://docs.python.org/3.12/library/datetime.html">1</a>, <a href="https://docs.python.org/3.12/library/zoneinfo.html">2</a>)</p>
 <pre tabindex="0"><code class="language-python">from datetime import date, datetime, timedelta, timezone
 
 instant = datetime(2024, 3, 1, 1, tzinfo=timezone.utc)
@@ -44,19 +44,22 @@ instant = datetime(2026, 11, 1, 5, 30, tzinfo=timezone.utc)
 local = instant.astimezone(ZoneInfo("America/New_York"))
 assert local.fold == 0
 </code></pre>
+<p>Sources <a href="https://docs.python.org/3.12/library/datetime.html">1</a>, <a href="https://docs.python.org/3.12/library/time.html">3</a></p>
 <h2 id="2-aware-versus-naive-datetimes">2. Aware versus naive datetimes</h2>
-<p>A naive datetime does not uniquely identify an instant. Never silently interpret naive timestamps as local server time. Require RFC 3339-like ISO strings with <code>Z</code> or a numeric offset. Normalize to UTC before comparing or persisting.</p>
+<p>A naive datetime does not uniquely identify an instant. Never silently interpret naive timestamps as local server time. Require RFC 3339-like ISO strings with <code>Z</code> or a numeric offset. Normalize to UTC before comparing or persisting. (<a href="https://docs.python.org/3.12/library/datetime.html">1</a>, <a href="https://www.rfc-editor.org/rfc/rfc3339">4</a>)</p>
 <p>The exercise accepts whole seconds with uppercase <code>T</code> and either <code>Z</code> or a signed <code>HH:MM</code> offset. This is a subset of RFC 3339. Fractional seconds and leap seconds are outside the lab format. An offset identifies the difference from UTC at one instant. It cannot supply the future transition rules of a named zone.</p>
 <h2 id="3-zoneinfo-and-deployment-dependencies">3. ZoneInfo and deployment dependencies</h2>
-<p><code>zoneinfo.ZoneInfo</code> uses system IANA timezone data or the optional <code>tzdata</code> package. Windows and minimal containers may need <code>tzdata</code> installed. Keep timezone databases current, pin test fixtures and record the time zone explicitly.</p>
+<p><code>zoneinfo.ZoneInfo</code> uses system IANA timezone data or the optional <code>tzdata</code> package. Windows and minimal containers may need <code>tzdata</code> installed. Keep timezone databases current, pin test fixtures and record the time zone explicitly. (<a href="https://docs.python.org/3.12/library/zoneinfo.html">2</a>)</p>
 <h2 id="4-daylight-saving-time">4. Daylight saving time</h2>
-<p><strong>Fall-back fold:</strong> 2026-11-01 01:30 occurs twice in <code>America/New_York</code>, once at UTC−04:00 (<code>fold=0</code>) and once at UTC−05:00 (<code>fold=1</code>). Local timestamps alone cannot distinguish them.</p>
+<p><strong>Fall-back fold:</strong> 2026-11-01 01:30 occurs twice in <code>America/New_York</code>, once at UTC−04:00 (<code>fold=0</code>) and once at UTC−05:00 (<code>fold=1</code>). Local timestamps alone cannot distinguish them. (<a href="https://docs.python.org/3.12/library/zoneinfo.html">2</a>, <a href="https://peps.python.org/pep-0495/">5</a>)</p>
 <p><strong>Spring-forward gap:</strong> 2026-03-08 02:30 does not exist in <code>America/New_York</code>. Merely attaching <code>tzinfo=ZoneInfo(...)</code> does <strong>not</strong> reject this nonexistent local time. The lab validates by round-tripping both folds through UTC and back. For ambiguous times it requires an explicit <code>fold</code> choice.</p>
 <h2 id="5-operational-time-windows">5. Operational time windows</h2>
 <p>Represent windows as <code>[start_utc, end_utc)</code> to avoid double-counting adjacent boundaries. Reject zero/negative durations and impose a maximum duration for the lab. Store the original IANA zone for operator display.</p>
 <p>Both endpoints in this lab use the same local date. A window crossing midnight needs a separate end date in an extended model. On November 1, 2026 in New York, 01:30 at fold 0 and 01:30 at fold 1 are one elapsed hour apart. Convert both to UTC before subtracting. With the same <code>tzinfo</code> object, direct subtraction ignores the fold distinction.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/datetime.html">1</a>, <a href="https://peps.python.org/pep-0495/">5</a></p>
 <h2 id="6-schedule-calculations">6. Schedule calculations</h2>
 <p>The lab computes the next <strong>daily local wall-clock</strong> occurrence after a supplied UTC instant. On a DST spring gap, it rejects that local time rather than silently shifting it. On a fall fold, operators choose the first or second occurrence explicitly. This example is an educational daily schedule calculator, not a durable scheduler or cron replacement. It does not persist jobs, retry missed runs, enforce leader election or guarantee exactly-once execution.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/datetime.html">1</a>, <a href="https://docs.python.org/3.12/library/zoneinfo.html">2</a>, <a href="https://peps.python.org/pep-0495/">5</a></p>
 <h2 id="7-architecture">7. Architecture</h2>
 <pre tabindex="0"><code class="language-text">JSON synthetic maintenance request
   -&gt; strict schema and size checks
@@ -65,6 +68,7 @@ assert local.fold == 0
   -&gt; UTC half-open window or next occurrence
   -&gt; deterministic JSON report (no infrastructure mutations)
 </code></pre>
+<p>Sources <a href="https://docs.python.org/3.12/library/datetime.html">1</a>, <a href="https://docs.python.org/3.12/library/json.html">6</a></p>
 <h2 id="8-sre-dbre-use-cases">8. SRE/DBRE use cases</h2>
 <ul>
 <li>PostgreSQL: choose a backup/restore validation window without DST ambiguity.</li>
@@ -73,6 +77,7 @@ assert local.fold == 0
 <li>Kubernetes: communicate a UTC maintenance window to globally distributed responders.</li>
 <li>Incident analysis: calculate elapsed time from UTC instants rather than local wall-clock subtraction.</li>
 </ul>
+<p>Sources <a href="https://docs.python.org/3.12/library/datetime.html">1</a>, <a href="https://docs.python.org/3.12/library/zoneinfo.html">2</a> · Product documentation <a href="https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats">7</a>, <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">8</a>, <a href="https://kafka.apache.org/41/design/design/">9</a>, <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">10</a></p>
 <h2 id="9-troubleshooting-matrix">9. Troubleshooting matrix</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -125,15 +130,39 @@ assert local.fold == 0
 </tr>
 </tbody>
 </table>
-</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
-<p><strong>DST-related maintenance failure:</strong> stop further execution, verify original IANA zone, UTC instants, fold policy and audit timestamps. Reschedule through change control.</p>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/zoneinfo.html">2</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">11</a></p>
+<h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>DST-related maintenance failure:</strong> stop further execution, verify original IANA zone, UTC instants, fold policy and audit timestamps. Reschedule through change control. (<a href="https://docs.python.org/3.12/library/zoneinfo.html">2</a>)</p>
 <p><strong>Clock skew:</strong> compare host/NTP status and monotonic elapsed measurements; do not rewrite incident timestamps without preserving evidence.</p>
 <p><strong>Timezone-data drift:</strong> identify runtime and tzdata versions, test upcoming transitions in staging, roll out updated data consistently.</p>
-<p><strong>Scheduling rollback:</strong> cancel pending production jobs using the actual scheduler, restore prior schedule definition and verify next run in UTC and local time.</p>
+<p><strong>Scheduling rollback:</strong> cancel pending production jobs using the actual scheduler, restore prior schedule definition and verify next run in UTC and local time. (<a href="https://peps.python.org/pep-0495/">5</a>)</p>
 <p><strong>Incident timeline reconstruction:</strong> collect offset-aware timestamps, normalize to UTC, annotate clock-skew uncertainty and correlate traces/logs.</p>
 <h2 id="11-hands-on-lab">11. Hands-on lab</h2>
 <p><a href="labs/048-dst-safe-maintenance-windows-scheduling-sre-dbre-lab.html">Chapter 048 — DST-Safe Maintenance Windows and Scheduling SRE/DBRE Lab</a> provides complete standard-library Python source, CLI, synthetic fixtures, automated tests, failure injection, runbooks and a 100-point acceptance rubric.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">12</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/datetime.html">datetime — Basic date and time types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/zoneinfo.html">zoneinfo — IANA time zone support</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc3339">RFC 3339: Date and Time on the Internet: Timestamps</a></li>
+<li>Python PEPs — <a href="https://peps.python.org/pep-0495/">PEP 495 – Local Time Disambiguation</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-cluster-stats">Get cluster statistics</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">Continuous Archiving and Point-in-Time Recovery (PITR)</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">The Kubernetes API</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="13">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+</ol>
 <hr>
 <p><a href="047-python-regular-expressions-operational-text-parsing.html">Previous · 047</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="049-python-serialization-data-validation-configuration-integration.html">Next · 049</a></p>
-</article></main><aside aria-label="Page navigation"><a href="048-python-dates-times-time-zones-scheduling-fundamentals.html">Chapter overview</a><a href="labs/048-dst-safe-maintenance-windows-scheduling-sre-dbre-lab.html">Open the lab</a><a href="047-python-regular-expressions-operational-text-parsing.html">← Chapter 047</a><a href="049-python-serialization-data-validation-configuration-integration.html">Chapter 049 →</a><details open><summary>On this page</summary><a href="#calculate-a-return-date">Calculate a return date</a><a href="#pick-the-right-calendar-day">Pick the right calendar day</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-time-models-for-sre-dbre">1. Time models for SRE/DBRE</a><a href="#2-aware-versus-naive-datetimes">2. Aware versus naive datetimes</a><a href="#3-zoneinfo-and-deployment-dependencies">3. ZoneInfo and deployment dependencies</a><a href="#4-daylight-saving-time">4. Daylight saving time</a><a href="#5-operational-time-windows">5. Operational time windows</a><a href="#6-schedule-calculations">6. Schedule calculations</a><a href="#7-architecture">7. Architecture</a><a href="#8-sre-dbre-use-cases">8. SRE/DBRE use cases</a><a href="#9-troubleshooting-matrix">9. Troubleshooting matrix</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/048-python-dates-times-time-zones-scheduling-fundamentals.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="048-python-dates-times-time-zones-scheduling-fundamentals.html">Chapter overview</a><a href="labs/048-dst-safe-maintenance-windows-scheduling-sre-dbre-lab.html">Open the lab</a><a href="047-python-regular-expressions-operational-text-parsing.html">← Chapter 047</a><a href="049-python-serialization-data-validation-configuration-integration.html">Chapter 049 →</a><details open><summary>On this page</summary><a href="#calculate-a-return-date">Calculate a return date</a><a href="#pick-the-right-calendar-day">Pick the right calendar day</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-time-models-for-sre-dbre">1. Time models for SRE/DBRE</a><a href="#2-aware-versus-naive-datetimes">2. Aware versus naive datetimes</a><a href="#3-zoneinfo-and-deployment-dependencies">3. ZoneInfo and deployment dependencies</a><a href="#4-daylight-saving-time">4. Daylight saving time</a><a href="#5-operational-time-windows">5. Operational time windows</a><a href="#6-schedule-calculations">6. Schedule calculations</a><a href="#7-architecture">7. Architecture</a><a href="#8-sre-dbre-use-cases">8. SRE/DBRE use cases</a><a href="#9-troubleshooting-matrix">9. Troubleshooting matrix</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/05-files-exceptions-logging-configuration/048-python-dates-times-time-zones-scheduling-fundamentals.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

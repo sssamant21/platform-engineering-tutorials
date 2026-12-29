@@ -14,7 +14,7 @@
 print(Ticket.parse("07").seat)
 </code></pre>
 <p>Expected output is <code>7</code>.</p>
-<p>The class method calls the receiving class. Try an invalid seat.</p>
+<p>The class method calls the receiving class. Try an invalid seat. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>)</p>
 <h2 id="choose-the-right-kind-of-method">Choose the right kind of method</h2>
 <p>A new library card needs a name. Sometimes you receive the name directly and sometimes it arrives as a line of text. Keep the rule for valid names in one place.</p>
 <pre tabindex="0"><code class="language-python">class Card:
@@ -69,6 +69,7 @@ Welcome, Ana
 </table>
 </div><p>Try Card.from_line(" "). Validation still runs because cls(line) calls the constructor. When a class owns an open file, use an explicit lifetime as shown in Chapter 039.</p>
 <p><a href="https://docs.python.org/3.12/library/functions.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="033-inheritance-method-overriding-super.html">Next example</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/library/functions.html">1</a>, <a href="https://docs.python.org/3.12/howto/descriptor.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours</strong></p>
 <h2 id="objectives">Objectives</h2>
@@ -119,7 +120,7 @@ Welcome, Ana
     def is_valid_name(name):  # utility
         return isinstance(name, str) and bool(name.strip())
 </code></pre>
-<p>A function stored on the class acts as a descriptor. Reading <code>obj.describe</code> produces a bound method that supplies <code>obj</code> as <code>self</code>. A class method receives the class used for lookup. An inherited factory that calls <code>cls(...)</code> constructs the subclass if its constructor accepts those arguments. Hard-coding <code>Probe(...)</code> would always construct a Probe. A static method receives no automatic first argument and can still have side effects.</p>
+<p>A function stored on the class acts as a descriptor. Reading <code>obj.describe</code> produces a bound method that supplies <code>obj</code> as <code>self</code>. A class method receives the class used for lookup. An inherited factory that calls <code>cls(...)</code> constructs the subclass if its constructor accepts those arguments. Hard-coding <code>Probe(...)</code> would always construct a Probe. A static method receives no automatic first argument and can still have side effects. (<a href="https://docs.python.org/3.12/howto/descriptor.html">2</a>, <a href="https://docs.python.org/3.12/library/functions.html">1</a>)</p>
 <h2 id="2-factory-methods-and-validation">2. Factory methods and validation</h2>
 <p>Factories provide named construction paths such as <code>from_mapping</code>, <code>from_json</code>, and <code>for_staging</code>. Validate inputs before opening a resource; fail with safe error messages that never echo credentials. A class method calling <code>cls(...)</code> respects subclasses better than hard-coding the base class.</p>
 <pre tabindex="0"><code class="language-python">class ProbeConfig:
@@ -134,13 +135,14 @@ Welcome, Ana
 assert ProbeConfig.for_staging("api").environment == "staging"
 </code></pre>
 <p>Factories are not dependency injection by themselves: pass a transport, clock, or data source explicitly when external interactions are introduced.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/functions.html">1</a>, <a href="https://docs.python.org/3.12/library/dataclasses.html">3</a></p>
 <h2 id="3-object-lifecycle">3. Object lifecycle</h2>
 <pre tabindex="0"><code class="language-text">__new__ allocates object → __init__ validates and initializes
   → object used through methods
   → close() releases owned resources
   → references may be collected later
 </code></pre>
-<p>Do <strong>not</strong> depend on <code>__del__</code> for timely cleanup. Reference cycles, interpreter shutdown, and implementation-specific garbage collection make finalizers unreliable. For files, connections, sessions and locks, use explicit <code>close()</code> plus <code>with</code> (context manager) or <code>contextlib.closing</code>. An object may be reused only if its lifecycle contract permits it.</p>
+<p>Do <strong>not</strong> depend on <code>__del__</code> for timely cleanup. Reference cycles, interpreter shutdown, and implementation-specific garbage collection make finalizers unreliable. For files, connections, sessions and locks, use explicit <code>close()</code> plus <code>with</code> (context manager) or <code>contextlib.closing</code>. An object may be reused only if its lifecycle contract permits it. (<a href="https://docs.python.org/3.12/reference/datamodel.html">4</a>)</p>
 <h2 id="4-context-managers">4. Context managers</h2>
 <pre tabindex="0"><code class="language-python">from io import StringIO
 
@@ -150,7 +152,7 @@ with resource as handle:
 assert resource.closed
 # __exit__ runs even if body raises
 </code></pre>
-<p><code>__enter__</code> supplies the value bound by <code>as</code>, which can differ from the manager itself. After a successful entry, <code>__exit__</code> performs cleanup. Returning <code>False</code> (or <code>None</code>) does not suppress exceptions. Cleanup should be idempotent, including repeated <code>close()</code>. If resource acquisition fails before entering the context, the factory/acquisition method must clean up partial state.</p>
+<p><code>__enter__</code> supplies the value bound by <code>as</code>, which can differ from the manager itself. After a successful entry, <code>__exit__</code> performs cleanup. Returning <code>False</code> (or <code>None</code>) does not suppress exceptions. Cleanup should be idempotent, including repeated <code>close()</code>. If resource acquisition fails before entering the context, the factory/acquisition method must clean up partial state. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">5</a>, <a href="https://docs.python.org/3.12/library/contextlib.html">6</a>)</p>
 <h2 id="5-sre-dbre-architecture">5. SRE/DBRE architecture</h2>
 <pre tabindex="0"><code class="language-text">reviewed synthetic fixture
       |
@@ -168,6 +170,7 @@ ProbeSession(config, source) [instance state]
 sanitized JSON summary
 </code></pre>
 <p>The lab's source is an in-memory sequence; it never contacts PostgreSQL, Elasticsearch, Kafka, Kubernetes, or cloud APIs. Production adapters should be separately authorized, read-only, bounded by timeouts, and observable.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/contextlib.html">6</a></p>
 <h2 id="6-production-reliability-patterns">6. Production reliability patterns</h2>
 <ul>
 <li><strong>Ownership:</strong> the creator of a connection should have an explicit contract for who closes it.</li>
@@ -179,6 +182,7 @@ sanitized JSON summary
 <li><strong>Error taxonomy:</strong> distinguish bad configuration, closed-session use, and source failures.</li>
 <li><strong>Observability:</strong> emit sanitized lifecycle state and durations without raw payloads.</li>
 </ul>
+<p>Sources <a href="https://docs.python.org/3.12/library/contextlib.html">6</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">7</a></p>
 <h2 id="7-common-mistakes">7. Common mistakes</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -236,14 +240,39 @@ sanitized JSON summary
 </tr>
 </tbody>
 </table>
-</div><h2 id="8-incident-and-change-runbooks">8. Incident and change runbooks</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/reference/datamodel.html">4</a>, <a href="https://docs.python.org/3.12/library/functions.html">1</a></p>
+<h2 id="8-incident-and-change-runbooks">8. Incident and change runbooks</h2>
 <p><strong>Resource leak:</strong> inspect active session count, compare opens/closes, reproduce exception path, and add a regression test before release.</p>
 <p><strong>Unexpected closed-session error:</strong> verify the session's ownership boundary and whether it escaped a <code>with</code> block; create a new session rather than bypassing the state check.</p>
 <p><strong>Factory mismatch:</strong> inspect input schema and version; reject unknown fields, correct the reviewed configuration and retest.</p>
-<p><strong>Production rollout:</strong> validate in staging, use read-only identity, monitor errors and resource counts, pin the package version, and keep a rollback artifact.</p>
+<p><strong>Production rollout:</strong> validate in staging, use read-only identity, monitor errors and resource counts, pin the package version, and keep a rollback artifact. (<a href="https://docs.python.org/3.12/tutorial/errors.html">8</a>)</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/contextlib.html">6</a></p>
 <h2 id="9-hands-on-lab">9. Hands-on lab</h2>
 <p><a href="labs/032-sre-dbre-probe-factories-lifecycle-lab.html">Chapter 032 — SRE/DBRE Probe Factories and Lifecycle Lab</a> includes offline Python scripts, sample data, 32 automated unit tests, exception-injection exercises, troubleshooting and acceptance.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">9</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/howto/descriptor.html">Descriptor Guide</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/datamodel.html">Data model</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/contextlib.html">contextlib — Utilities for with-statement contexts</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/errors.html">Errors and Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="10">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/io.html">io — Core tools for working with streams</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+</ol>
 <hr>
 <p><a href="031-python-classes-objects-encapsulation.html">Previous · 031</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="033-inheritance-method-overriding-super.html">Next · 033</a></p>
-</article></main><aside aria-label="Page navigation"><a href="032-instance-class-static-methods-object-lifecycle.html">Chapter overview</a><a href="labs/032-sre-dbre-probe-factories-lifecycle-lab.html">Open the lab</a><a href="031-python-classes-objects-encapsulation.html">← Chapter 031</a><a href="033-inheritance-method-overriding-super.html">Chapter 033 →</a><details open><summary>On this page</summary><a href="#construct-from-text">Construct from text</a><a href="#choose-the-right-kind-of-method">Choose the right kind of method</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-the-three-method-types">1. The three method types</a><a href="#2-factory-methods-and-validation">2. Factory methods and validation</a><a href="#3-object-lifecycle">3. Object lifecycle</a><a href="#4-context-managers">4. Context managers</a><a href="#5-sre-dbre-architecture">5. SRE/DBRE architecture</a><a href="#6-production-reliability-patterns">6. Production reliability patterns</a><a href="#7-common-mistakes">7. Common mistakes</a><a href="#8-incident-and-change-runbooks">8. Incident and change runbooks</a><a href="#9-hands-on-lab">9. Hands-on lab</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/032-instance-class-static-methods-object-lifecycle.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="032-instance-class-static-methods-object-lifecycle.html">Chapter overview</a><a href="labs/032-sre-dbre-probe-factories-lifecycle-lab.html">Open the lab</a><a href="031-python-classes-objects-encapsulation.html">← Chapter 031</a><a href="033-inheritance-method-overriding-super.html">Chapter 033 →</a><details open><summary>On this page</summary><a href="#construct-from-text">Construct from text</a><a href="#choose-the-right-kind-of-method">Choose the right kind of method</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-the-three-method-types">1. The three method types</a><a href="#2-factory-methods-and-validation">2. Factory methods and validation</a><a href="#3-object-lifecycle">3. Object lifecycle</a><a href="#4-context-managers">4. Context managers</a><a href="#5-sre-dbre-architecture">5. SRE/DBRE architecture</a><a href="#6-production-reliability-patterns">6. Production reliability patterns</a><a href="#7-common-mistakes">7. Common mistakes</a><a href="#8-incident-and-change-runbooks">8. Incident and change runbooks</a><a href="#9-hands-on-lab">9. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/04-object-oriented-programming/032-instance-class-static-methods-object-lifecycle.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

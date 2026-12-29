@@ -7,7 +7,7 @@
 print(re.findall(r"\bBK-[0-9]{3}\b", "BK-012 BK-45 BK-1234"))
 </code></pre>
 <p>Expected output is <code>['BK-012']</code>.</p>
-<p>The boundary prevents a partial match on four digits. Try a trailing letter.</p>
+<p>The boundary prevents a partial match on four digits. Try a trailing letter. (<a href="https://docs.python.org/3.12/library/re.html">1</a>)</p>
 <h2 id="check-the-whole-book-id">Check the whole book ID</h2>
 <p>Finding an ID inside a sentence and validating a single field are different jobs. A field must match from beginning to end.</p>
 <pre tabindex="0"><code class="language-python">import re
@@ -24,12 +24,14 @@ BK-１２３ False
 <p>The last ID uses full-width digits. Replace <code>[0-9]</code> with <code>\d</code> and run again. Python accepts Unicode decimal digits with that shorthand on strings by default.</p>
 <p><a href="https://docs.python.org/3.12/library/re.html">Python reference · re</a> · <a href="loan-report/index.html">Loan report project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="048-python-dates-times-time-zones-scheduling-fundamentals.html">Next example</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/library/re.html">1</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours</strong></p>
 <h2 id="objectives">Objectives</h2>
 <p>Write reliable Python <code>re</code> patterns, distinguish <code>match</code>/<code>search</code>/<code>fullmatch</code>, use compiled named groups, safely extract operational metrics from bounded log lines, reject malformed records, protect against catastrophic backtracking, produce structured incident summaries and test edge cases.</p>
 <h2 id="1-why-operational-text-parsing-matters">1. Why operational text parsing matters</h2>
-<p>SRE/DBRE engineers often receive PostgreSQL slow-query logs, Elasticsearch search warnings, Kafka lag diagnostics, Redis latency messages and Kubernetes events. Text parsing is a bridge to structured telemetry—not a substitute for structured source logging. Always prefer JSON or other structured formats when available.</p>
+<p>SRE/DBRE engineers often receive PostgreSQL slow-query logs, Elasticsearch search warnings, Kafka lag diagnostics, Redis latency messages and Kubernetes events. Text parsing is a bridge to structured telemetry—not a substitute for structured source logging. Always prefer JSON or other structured formats when available. ()</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/re.html">1</a> · Product documentation <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">2</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">3</a>, <a href="https://redis.io/docs/latest/commands/info/">4</a>, <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">5</a></p>
 <h2 id="2-regex-fundamentals">2. Regex fundamentals</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -82,15 +84,16 @@ BK-１２３ False
 </tr>
 </tbody>
 </table>
-</div><p>Use raw string literals <code>r"\d+"</code> so Python string escaping does not interfere with regex syntax. <code>re.MULTILINE</code> changes anchor behavior; avoid enabling flags without a reason.</p>
+</div><p>Use raw string literals <code>r"\d+"</code> so Python string escaping does not interfere with regex syntax. <code>re.MULTILINE</code> changes anchor behavior; avoid enabling flags without a reason. (<a href="https://docs.python.org/3.12/library/re.html">1</a>)</p>
 <p>In Python 3.12, <code>$</code> also matches just before a final newline. With <code>re.MULTILINE</code>, <code>^</code> and <code>$</code> can match internal line boundaries. For one field, use <code>fullmatch</code> after handling the intended line ending. The lab first checks the file size in bytes and then limits each decoded line to 512 characters excluding the line break. It keeps parsed records in memory for sorting.</p>
 <h2 id="3-contract-first-parsing">3. Contract-first parsing</h2>
 <p>The lab accepts <strong>synthetic</strong> records with exactly this format:</p>
 <pre tabindex="0"><code class="language-text">2026-10-17T12:00:00Z service=pg-replica engine=postgresql metric=replication_lag value=45 unit=seconds status=warning
 </code></pre>
 <p>The parser enforces timestamp syntax, an allowlisted service name, engine/metric/unit consistency, finite nonnegative numeric values, and severity consistency. A strict format prevents partial matches and silent field loss. The lab uses UTC timestamp parsing, including calendar validation.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/re.html">1</a>, <a href="https://docs.python.org/3.12/library/datetime.html">6</a></p>
 <h2 id="4-pattern-design-and-safety">4. Pattern design and safety</h2>
-<p>Avoid nested ambiguous quantifiers such as <code>(a+)+$</code> on untrusted input: catastrophic backtracking can consume excessive CPU. Limit line length before regex evaluation; use anchored patterns, bounded field widths and explicit character classes. Python's standard <code>re</code> has no built-in per-match timeout. For hostile, unbounded inputs consider a regex engine with a timeout, a simple deterministic parser, or isolation in a separate process.</p>
+<p>Avoid nested ambiguous quantifiers such as <code>(a+)+$</code> on untrusted input: catastrophic backtracking can consume excessive CPU. Limit line length before regex evaluation; use anchored patterns, bounded field widths and explicit character classes. Python's standard <code>re</code> has no built-in per-match timeout. For hostile, unbounded inputs consider a regex engine with a timeout, a simple deterministic parser, or isolation in a separate process. (<a href="https://docs.python.org/3.12/library/re.html">1</a>)</p>
 <h2 id="5-parsing-pipeline">5. Parsing pipeline</h2>
 <pre tabindex="0"><code class="language-text">synthetic log file
   -&gt; byte and line limits
@@ -102,6 +105,7 @@ BK-１２３ False
   -&gt; deterministic JSON report
 </code></pre>
 <p>Keep bad input from becoming a successful report. Do not log entire rejected lines; they may contain sensitive data.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/re.html">1</a>, <a href="https://docs.python.org/3.12/library/io.html">7</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">8</a></p>
 <h2 id="6-severity-thresholds-illustrative-only">6. Severity thresholds (illustrative only)</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -145,6 +149,7 @@ BK-１２３ False
 </tbody>
 </table>
 </div><p>These are lab thresholds, not production SLOs.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/re.html">1</a>, <a href="https://docs.python.org/3.12/library/math.html">9</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">10</a></p>
 <h2 id="7-operational-pitfalls">7. Operational pitfalls</h2>
 <ul>
 <li><code>re.match</code> matches a prefix, not necessarily the full record.</li>
@@ -155,6 +160,7 @@ BK-１２３ False
 <li>Redaction with regex is not a complete data-loss-prevention strategy.</li>
 <li>Even bounded regex can be expensive if repeated across large volumes; benchmark with representative fixtures.</li>
 </ul>
+<p>Sources <a href="https://docs.python.org/3.12/library/re.html">1</a>, <a href="https://docs.python.org/3.12/library/datetime.html">6</a></p>
 <h2 id="8-troubleshooting">8. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -207,15 +213,40 @@ BK-１２３ False
 </tr>
 </tbody>
 </table>
-</div><h2 id="9-production-runbooks">9. Production runbooks</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/re.html">1</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">11</a></p>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
 <p><strong>Log format drift:</strong> halt automated ingestion, identify source version, update parser contract and test sanitized old/new fixtures before replay.</p>
 <p><strong>Parser CPU saturation:</strong> disable expensive pattern, cap input, inspect regex complexity, move to structured logging when possible.</p>
 <p><strong>Incorrect alert severity:</strong> validate metric units, sample freshness and thresholds against approved SLOs; do not auto-remediate.</p>
 <p><strong>Data-quality incident:</strong> preserve sanitized line numbers, count rejected records, correct upstream export and replay through change control.</p>
 <p><strong>Rollback:</strong> pin known-good parser and schema, compare deterministic output and monitor ingestion error rates.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/re.html">1</a>, <a href="https://docs.python.org/3.12/library/io.html">7</a></p>
 <h2 id="10-hands-on-lab">10. Hands-on lab</h2>
 <p><a href="labs/047-regex-operational-log-parser-sre-dbre-lab.html">Chapter 047 — Regex-Based Operational Log Parser and SRE/DBRE Lab</a> includes complete source code, synthetic fixtures, automated tests, CLI, failure injection, troubleshooting and runbooks.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">12</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/re.html">re — Regular expression operations</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>Redis — <a href="https://redis.io/docs/latest/commands/info/">INFO</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod Lifecycle</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/datetime.html">datetime — Basic date and time types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/io.html">io — Core tools for working with streams</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/math.html">math — Mathematical functions</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="13">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+</ol>
 <hr>
 <p><a href="046-python-command-line-arguments-argparse-operations.html">Previous · 046</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="048-python-dates-times-time-zones-scheduling-fundamentals.html">Next · 048</a></p>
-</article></main><aside aria-label="Page navigation"><a href="047-python-regular-expressions-operational-text-parsing.html">Chapter overview</a><a href="labs/047-regex-operational-log-parser-sre-dbre-lab.html">Open the lab</a><a href="046-python-command-line-arguments-argparse-operations.html">← Chapter 046</a><a href="048-python-dates-times-time-zones-scheduling-fundamentals.html">Chapter 048 →</a><details open><summary>On this page</summary><a href="#extract-references">Extract references</a><a href="#check-the-whole-book-id">Check the whole book ID</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-why-operational-text-parsing-matters">1. Why operational text parsing matters</a><a href="#2-regex-fundamentals">2. Regex fundamentals</a><a href="#3-contract-first-parsing">3. Contract-first parsing</a><a href="#4-pattern-design-and-safety">4. Pattern design and safety</a><a href="#5-parsing-pipeline">5. Parsing pipeline</a><a href="#6-severity-thresholds-illustrative-only">6. Severity thresholds (illustrative only)</a><a href="#7-operational-pitfalls">7. Operational pitfalls</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-hands-on-lab">10. Hands-on lab</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/047-python-regular-expressions-operational-text-parsing.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="047-python-regular-expressions-operational-text-parsing.html">Chapter overview</a><a href="labs/047-regex-operational-log-parser-sre-dbre-lab.html">Open the lab</a><a href="046-python-command-line-arguments-argparse-operations.html">← Chapter 046</a><a href="048-python-dates-times-time-zones-scheduling-fundamentals.html">Chapter 048 →</a><details open><summary>On this page</summary><a href="#extract-references">Extract references</a><a href="#check-the-whole-book-id">Check the whole book ID</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-why-operational-text-parsing-matters">1. Why operational text parsing matters</a><a href="#2-regex-fundamentals">2. Regex fundamentals</a><a href="#3-contract-first-parsing">3. Contract-first parsing</a><a href="#4-pattern-design-and-safety">4. Pattern design and safety</a><a href="#5-parsing-pipeline">5. Parsing pipeline</a><a href="#6-severity-thresholds-illustrative-only">6. Severity thresholds (illustrative only)</a><a href="#7-operational-pitfalls">7. Operational pitfalls</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-hands-on-lab">10. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/05-files-exceptions-logging-configuration/047-python-regular-expressions-operational-text-parsing.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

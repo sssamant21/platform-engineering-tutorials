@@ -70,6 +70,16 @@ lessons = sorted(root.glob("??-*/*.md"))
 labs = sorted(root.glob("??-*/labs/*.md"))
 require(len(lessons) == len(labs) == 120, "Expected 120 lessons and 120 labs")
 for i, (lesson, lab) in enumerate(zip(lessons, labs), 1):
+    body, heading, reading = lesson.read_text(encoding="utf-8").partition(
+        "\n## Official references and further reading\n")
+    citations = re.findall(r"\[(\d+)\]\[doc-(\d+)\]", body)
+    entries = re.findall(r"^(\d+)\. .+? — \[.+?\]\[doc-(\d+)\]$", reading, re.M)
+    definitions = re.findall(r"^\[doc-(\d+)\]: (https://\S+)$", reading, re.M)
+    numbers = [str(j + 1) for j in range(len(definitions))]
+    require(heading and re.search(r"\(\[\d+\]\[doc-\d+\]", body), lesson)
+    require(entries == list(zip(numbers, numbers)) and set(citations) <= set(entries), lesson)
+    require([n for n, url in definitions] == numbers, lesson)
+    require(len({url for n, url in definitions}) == len(numbers), lesson)
     for page in (lesson, lab):
         require(page.name.startswith(f"{i:03}-") and page in links[index], page)
     require(lab in links[lesson] and lesson in links[lab] and index in links[lesson], lesson)

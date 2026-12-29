@@ -11,7 +11,7 @@ with closing(sqlite3.connect(":memory:")) as db:
     print(db.execute("SELECT title FROM books").fetchone()[0])
 </code></pre>
 <p>Expected output is <code>Atlas</code>.</p>
-<p>The driver and SQL engine work together. Explain which behaviors still need the target database.</p>
+<p>The driver and SQL engine work together. Explain which behaviors still need the target database. (<a href="https://docs.python.org/3.12/library/sqlite3.html">1</a>, <a href="https://docs.python.org/3.12/library/contextlib.html">2</a>)</p>
 <h2 id="check-what-a-second-connection-sees">Check what a second connection sees</h2>
 <p>An in-memory query can read its own uncommitted changes. To check persistence, write to a temporary database file, close it and open it again.</p>
 <p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>.</p>
@@ -27,7 +27,7 @@ def test_saved_title(tmp_path):
     with closing(sqlite3.connect(path)) as reader:
         assert reader.execute("SELECT title FROM books").fetchall() == [("Ada's Atlas",)]
 </code></pre>
-<p>Expect one pass. Remove <code>writer.commit()</code> to see why reading through the original connection can hide a mistake. The placeholder handles the apostrophe. This tests SQLite on a local file. The optional lab covers PostgreSQL and Redis separately.</p>
+<p>Expect one pass. Remove <code>writer.commit()</code> to see why reading through the original connection can hide a mistake. The placeholder handles the apostrophe. This tests SQLite on a local file. The optional lab covers PostgreSQL and Redis separately. (<a href="https://docs.python.org/3.12/library/sqlite3.html">1</a>, <a href="https://docs.pytest.org/en/stable/how-to/tmp_path.html">3</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/sqlite3.html">Reference for this lesson</a> · <a href="reading-goal/index.html">Reading goal project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="066-python-debugging-profiling-diagnostics.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -35,7 +35,7 @@ def test_saved_title(tmp_path):
 <h2 id="objectives">Objectives</h2>
 <p>Build reproducible integration tests with pytest, disposable PostgreSQL and Redis containers, readiness checks, transactional isolation, teardown, safe CI, negative-path tests and production runbooks.</p>
 <h2 id="1-integration-tests-versus-unit-tests">1. Integration tests versus unit tests</h2>
-<p>Unit tests validate pure logic and use in-memory fakes. Integration tests validate real drivers, SQL semantics, Redis TTL behavior, transaction boundaries and network connectivity. Integration tests should run against <strong>disposable</strong> resources only. Containerized testing does not prove compatibility with every production version, configuration or managed-service feature.</p>
+<p>Unit tests validate pure logic and use in-memory fakes. Integration tests validate real drivers, SQL semantics, Redis TTL behavior, transaction boundaries and network connectivity. Integration tests should run against <strong>disposable</strong> resources only. Containerized testing does not prove compatibility with every production version, configuration or managed-service feature. (<a href="https://testcontainers-python.readthedocs.io/en/latest/">4</a>, <a href="https://docs.python.org/3.12/library/sqlite3.html">1</a>)</p>
 <h2 id="2-architecture">2. Architecture</h2>
 <pre tabindex="0"><code class="language-text">pytest session
   |-- explicit CH065_RUN_CONTAINERS + CH065_ALLOW_DOCKER opt-in
@@ -50,19 +50,25 @@ def test_saved_title(tmp_path):
          |-- Redis best-effort derived cache
          |-- strict synthetic input validation
 </code></pre>
+<p>Sources <a href="https://testcontainers-python.readthedocs.io/en/latest/">4</a>, <a href="https://www.postgresql.org/docs/16/sql-insert.html">5</a>, <a href="https://redis.io/docs/latest/commands/set/">6</a></p>
 <h2 id="3-testcontainers-lifecycle">3. Testcontainers lifecycle</h2>
 <p>Testcontainers starts real containers using Docker and typically waits for startup readiness. The lab wraps containers in context managers around <code>yield</code> to request cleanup during normal teardown. If the runner dies, check for leftover lab resources by ID. Avoid global cleanup commands. Containers require a functioning Docker daemon, available images, connectivity to the mapped ports and permissions. Image pulls may require internet access. Use approved pinned image digests and restricted registries in production CI. Do not run Docker socket mounts in untrusted pull-request jobs.</p>
+<p>Sources <a href="https://testcontainers-python.readthedocs.io/en/latest/">4</a>, <a href="https://docs.docker.com/engine/security/">7</a>, <a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">8</a></p>
 <h2 id="4-postgresql-readiness-and-transaction-boundaries">4. PostgreSQL readiness and transaction boundaries</h2>
-<p>The PostgreSQL fixture connects only after Testcontainers startup, creates a small table, and uses a fresh test fixture per test. The table is truncated <strong>only inside the disposable container</strong>. <code>INSERT ... ON CONFLICT DO NOTHING RETURNING</code> verifies idempotent persistence. <code>commit()</code> lets other transactions see the inserted rows under the usual read-committed isolation level. A later rollback cannot undo those committed rows. A real system must handle transaction failures with rollback and avoid reusing failed connections.</p>
+<p>The PostgreSQL fixture connects only after Testcontainers startup, creates a small table, and uses a fresh test fixture per test. The table is truncated <strong>only inside the disposable container</strong>. <code>INSERT ... ON CONFLICT DO NOTHING RETURNING</code> verifies idempotent persistence. <code>commit()</code> lets other transactions see the inserted rows under the usual read-committed isolation level. A later rollback cannot undo those committed rows. A real system must handle transaction failures with rollback and avoid reusing failed connections. (<a href="https://www.psycopg.org/psycopg3/docs/basic/transactions.html">9</a>, <a href="https://www.postgresql.org/docs/16/sql-insert.html">5</a>, <a href="https://www.postgresql.org/docs/16/sql-truncate.html">10</a>)</p>
 <p>Run these tests serially. Each test has a fresh connection, but all tests in a session reuse one table. Setup and inserts commit separately. The persistence test reads through a second connection so an uncommitted write cannot pass. The event key represents normalized content, so two identical measurements collapse even if taken at different times. Use a separate event identifier when repeated observations matter.</p>
 <h2 id="5-redis-readiness-isolation-and-cleanup">5. Redis readiness, isolation and cleanup</h2>
-<p>Redis <code>PING</code> verifies client connectivity. Every test uses a unique key prefix and deletes only keys it created. Never use <code>FLUSHDB</code> or <code>FLUSHALL</code> in a test harness that might accidentally connect to a shared service. The Redis cache uses TTL and is explicitly non-authoritative: cache failure does not invalidate a successful PostgreSQL write.</p>
+<p>Redis <code>PING</code> verifies client connectivity. Every test uses a unique key prefix and deletes only keys it created. Never use <code>FLUSHDB</code> or <code>FLUSHALL</code> in a test harness that might accidentally connect to a shared service. The Redis cache uses TTL and is explicitly non-authoritative: cache failure does not invalidate a successful PostgreSQL write. (<a href="https://redis.io/docs/latest/commands/ttl/">11</a>, <a href="https://redis.io/docs/latest/commands/scan/">12</a>, <a href="https://redis.io/docs/latest/commands/set/">6</a>)</p>
+<p>Product documentation <a href="https://redis.io/docs/latest/develop/clients/redis-py/">13</a>, <a href="https://docs.docker.com/engine/containers/run/">14</a></p>
 <h2 id="6-safety-and-security">6. Safety and security</h2>
 <p>Require two explicit opt-in environment variables for container tests. Use synthetic data and local disposable resources. Never pass production credentials or hostnames into these fixtures. In CI, use isolated runners with limited Docker permissions, no production network route, reviewed dependencies and strict execution timeouts. Cleanup must be scoped; verify no containers or volumes remain after runs.</p>
+<p>Sources <a href="https://docs.docker.com/engine/security/">7</a>, <a href="https://docs.github.com/en/actions/reference/security/secure-use">15</a></p>
 <h2 id="7-environment-and-dependencies">7. Environment and dependencies</h2>
 <p>Use Python 3.11+, pytest, testcontainers, psycopg and redis-py. Pin exact dependency versions and image digests in a reviewed lockfile for a real project. The lab includes example compatibility ranges rather than falsely claiming a validated lockfile.</p>
+<p>Sources <a href="https://pypi.org/project/testcontainers/4.13.3/">16</a>, <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">17</a></p>
 <h2 id="8-ci-integration">8. CI integration</h2>
 <p>Recommended jobs: always-on offline unit tests, opt-in container integration tests on trusted branches, vulnerability scanning, logs/artifacts without secrets, and a manual production promotion gate. Do not run untrusted code with unrestricted Docker access.</p>
+<p>Sources <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">18</a>, <a href="https://docs.github.com/en/actions/reference/security/secure-use">15</a></p>
 <h2 id="9-failure-modes">9. Failure modes</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -120,15 +126,50 @@ def test_saved_title(tmp_path):
 </tr>
 </tbody>
 </table>
-</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+</div><p>Sources <a href="https://testcontainers-python.readthedocs.io/en/latest/">4</a>, <a href="https://www.postgresql.org/docs/16/sql-insert.html">5</a>, <a href="https://docs.docker.com/engine/security/">7</a></p>
+<h2 id="10-production-runbooks">10. Production runbooks</h2>
 <p><strong>Integration suite failure:</strong> capture sanitized container logs, verify image/driver versions, isolate failing test and block release.</p>
-<p><strong>Docker runner outage:</strong> verify daemon, registry and network, rerun only on trusted isolated infrastructure.</p>
-<p><strong>PostgreSQL contamination:</strong> stop suite, verify disposable DSN, reset only owned container and rerun.</p>
-<p><strong>Redis leak:</strong> inspect namespace and TTL, delete only owned keys, verify no shared keys were touched.</p>
+<p><strong>Docker runner outage:</strong> verify daemon, registry and network, rerun only on trusted isolated infrastructure. (<a href="https://docs.docker.com/engine/security/">7</a>)</p>
+<p><strong>PostgreSQL contamination:</strong> stop suite, verify disposable DSN, reset only owned container and rerun. (<a href="https://www.postgresql.org/docs/16/sql-truncate.html">10</a>)</p>
+<p><strong>Redis leak:</strong> inspect namespace and TTL, delete only owned keys, verify no shared keys were touched. (<a href="https://redis.io/docs/latest/commands/scan/">12</a>)</p>
 <p><strong>Rollback:</strong> restore prior adapter, fixtures and image pins; rerun unit/integration gates and document acceptance.</p>
 <h2 id="11-lab">11. Lab</h2>
 <p><a href="labs/065-integration-testing-testcontainers-sre-dbre-lab.html">Chapter 065 — Integration Testing with Testcontainers SRE/DBRE Lab</a> contains complete application code, offline unit tests, real disposable PostgreSQL and Redis tests, CI workflow, failure simulations and a 100-point assessment.</p>
+<p>Sources <a href="https://testcontainers-python.readthedocs.io/en/latest/">4</a>, <a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">8</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sqlite3.html">sqlite3 — DB-API 2.0 interface for SQLite databases</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/contextlib.html">contextlib — Utilities for with-statement contexts</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/tmp_path.html">How to use temporary directories and files in tests</a></li>
+<li>Testcontainers for Python — <a href="https://testcontainers-python.readthedocs.io/en/latest/">testcontainers-python</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-insert.html">PostgreSQL: Documentation: 16: INSERT</a></li>
+<li>Redis — <a href="https://redis.io/docs/latest/commands/set/">SET</a></li>
+<li>Docker — <a href="https://docs.docker.com/engine/security/">Docker Engine security</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">How to use fixtures</a></li>
+<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/basic/transactions.html">Transactions management</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-truncate.html">PostgreSQL: Documentation: 16: TRUNCATE</a></li>
+<li>Redis — <a href="https://redis.io/docs/latest/commands/ttl/">TTL</a></li>
+<li>Redis — <a href="https://redis.io/docs/latest/commands/scan/">SCAN</a></li>
+<li>Redis — <a href="https://redis.io/docs/latest/develop/clients/redis-py/">redis-py guide (Python)</a></li>
+<li>Docker — <a href="https://docs.docker.com/engine/containers/run/">Running containers</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
+<li>PyPI — <a href="https://pypi.org/project/testcontainers/4.13.3/">testcontainers · PyPI</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">Secure installs - pip documentation v26.3.1</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="19">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.mock.html">unittest.mock — mock object library</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/mark.html">How to mark test functions with attributes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/usage.html">How to invoke pytest</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/skipping.html">How to use skip and xfail to deal with tests that cannot succeed</a></li>
+</ol>
 <hr>
 <p><a href="064-python-property-based-testing-hypothesis.html">Previous · 064</a> · <a href="../index.html#part-7">Part 7 directory</a> · <a href="066-python-debugging-profiling-diagnostics.html">Next · 066</a></p>
-</article></main><aside aria-label="Page navigation"><a href="065-python-integration-testing-testcontainers.html">Chapter overview</a><a href="labs/065-integration-testing-testcontainers-sre-dbre-lab.html">Open the lab</a><a href="064-python-property-based-testing-hypothesis.html">← Chapter 064</a><a href="066-python-debugging-profiling-diagnostics.html">Chapter 066 →</a><details open><summary>On this page</summary><a href="#test-a-database-round-trip">Test a database round trip</a><a href="#check-what-a-second-connection-sees">Check what a second connection sees</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-integration-tests-versus-unit-tests">1. Integration tests versus unit tests</a><a href="#2-architecture">2. Architecture</a><a href="#3-testcontainers-lifecycle">3. Testcontainers lifecycle</a><a href="#4-postgresql-readiness-and-transaction-boundaries">4. PostgreSQL readiness and transaction boundaries</a><a href="#5-redis-readiness-isolation-and-cleanup">5. Redis readiness, isolation and cleanup</a><a href="#6-safety-and-security">6. Safety and security</a><a href="#7-environment-and-dependencies">7. Environment and dependencies</a><a href="#8-ci-integration">8. CI integration</a><a href="#9-failure-modes">9. Failure modes</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-lab">11. Lab</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/065-python-integration-testing-testcontainers.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="065-python-integration-testing-testcontainers.html">Chapter overview</a><a href="labs/065-integration-testing-testcontainers-sre-dbre-lab.html">Open the lab</a><a href="064-python-property-based-testing-hypothesis.html">← Chapter 064</a><a href="066-python-debugging-profiling-diagnostics.html">Chapter 066 →</a><details open><summary>On this page</summary><a href="#test-a-database-round-trip">Test a database round trip</a><a href="#check-what-a-second-connection-sees">Check what a second connection sees</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-integration-tests-versus-unit-tests">1. Integration tests versus unit tests</a><a href="#2-architecture">2. Architecture</a><a href="#3-testcontainers-lifecycle">3. Testcontainers lifecycle</a><a href="#4-postgresql-readiness-and-transaction-boundaries">4. PostgreSQL readiness and transaction boundaries</a><a href="#5-redis-readiness-isolation-and-cleanup">5. Redis readiness, isolation and cleanup</a><a href="#6-safety-and-security">6. Safety and security</a><a href="#7-environment-and-dependencies">7. Environment and dependencies</a><a href="#8-ci-integration">8. CI integration</a><a href="#9-failure-modes">9. Failure modes</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-lab">11. Lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/07-testing-debugging-code-quality/065-python-integration-testing-testcontainers.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -13,7 +13,7 @@
 print(len(Playlist(["A", "B"])))
 </code></pre>
 <p>Expected output is <code>2</code>.</p>
-<p>Python calls <code>__len__</code> for len. Try an empty playlist.</p>
+<p>Python calls <code>__len__</code> for len. Try an empty playlist. (<a href="https://docs.python.org/3.12/library/functions.html">1</a>, <a href="https://docs.python.org/3.12/reference/datamodel.html">2</a>)</p>
 <h2 id="make-a-shelf-work-with-python-built-ins">Make a shelf work with Python built-ins</h2>
 <p>Names surrounded by double underscores are special methods. Python calls them for familiar operations such as len, indexing and iteration.</p>
 <pre tabindex="0"><code class="language-python">class Shelf:
@@ -45,6 +45,7 @@ print(list(both), len(left))
 </code></pre>
 <p>The plus sign combines shelves in order and leaves the original shelves unchanged. Returning NotImplemented lets Python try the other operand's reflected method. If neither side supports the operation, Python raises TypeError. Try left + 3. Do not raise NotImplemented, which is a value, not an exception.</p>
 <p><a href="https://docs.python.org/3.12/reference/datamodel.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="038-iterators-generators-lazy-object-oriented-pipelines.html">Next example</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/datamodel.html">2</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">3</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours</strong></p>
 <h2 id="objectives">Objectives</h2>
@@ -62,6 +63,7 @@ print(list(both), len(left))
         return iter(self._values)
 </code></pre>
 <p>Avoid implementing a special method simply because it is possible; an operational abstraction must remain understandable during an incident.</p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/datamodel.html">2</a></p>
 <h2 id="2-safe-representations">2. Safe representations</h2>
 <p><code>__repr__</code> targets debugging, <code>__str__</code> targets human-readable display. Neither should reveal credentials, connection strings, query text, patient information or raw telemetry payloads. Do not assume <code>repr</code> is safe to log automatically.</p>
 <pre tabindex="0"><code class="language-python">class Series:
@@ -74,6 +76,7 @@ print(list(both), len(left))
 assert repr(Series([5, 8])) == "Series(count=2)"
 </code></pre>
 <p>Explicitly allowlist safe fields. Prefer structured, sanitized JSON for machine consumers.</p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/datamodel.html">2</a></p>
 <h2 id="3-equality-ordering-and-hashing">3. Equality, ordering and hashing</h2>
 <p><code>__eq__</code> should compare meaningful values and return <code>NotImplemented</code> for unrelated types. Ordering must be clearly defined; for operational metrics, comparison is only meaningful if units and metric kinds match. An immutable value object may implement <code>__hash__</code> consistently with equality. Never hash mutable objects by fields that can change.</p>
 <pre tabindex="0"><code class="language-python">from dataclasses import dataclass
@@ -98,9 +101,10 @@ assert a == b and hash(a) == hash(b)
 </code></pre>
 <p>Do not compare milliseconds with seconds without an explicit conversion policy. Equality compares all three fields. The lab rejects ordering across different kinds or units.</p>
 <p>Equal hashable objects must have equal hashes. Unequal objects may share a hash. A class that defines <code>__eq__</code> without defining <code>__hash__</code> normally becomes unhashable. When both equality methods return <code>NotImplemented</code>, <code>==</code> falls back to identity. Unsupported ordering such as <code>&lt;</code> raises <code>TypeError</code> if both sides decline.</p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/datamodel.html">2</a>, <a href="https://docs.python.org/3.12/library/functions.html">1</a></p>
 <h2 id="4-operator-overloading">4. Operator overloading</h2>
 <p>For this and the session example, save the lab’s <code>protocols.py</code> next to your script.</p>
-<p>Use <code>__add__</code> only when addition is domain-meaningful. Combining two series with tuple-backed storage with identical service, kind and unit is reasonable; adding unrelated database metrics is not. For unsupported types, return <code>NotImplemented</code> so Python can try reflected operations or raise a clear <code>TypeError</code>.</p>
+<p>Use <code>__add__</code> only when addition is domain-meaningful. Combining two series with tuple-backed storage with identical service, kind and unit is reasonable; adding unrelated database metrics is not. For unsupported types, return <code>NotImplemented</code> so Python can try reflected operations or raise a clear <code>TypeError</code>. (<a href="https://docs.python.org/3.12/reference/datamodel.html">2</a>)</p>
 <pre tabindex="0"><code class="language-python">from protocols import MetricSeries
 
 first = MetricSeries("api", "elasticsearch_latency", [100])
@@ -110,6 +114,7 @@ assert [item.value for item in series] == [100, 200]
 </code></pre>
 <h2 id="5-collection-protocols">5. Collection protocols</h2>
 <p><code>__len__</code> returns a nonnegative integer, <code>__iter__</code> returns an iterator, and <code>__getitem__</code> receives the index or a <code>slice</code> object. The lab delegates to a tuple, which handles negative indices and slicing. A custom method must implement the operations it promises. A tuple prevents replacement of its entries. A list stored inside a tuple can still change. Store immutable values or make appropriate copies when you need a stable snapshot. Implement <code>__bool__</code> only when domain-specific truthiness is unambiguous; otherwise rely on <code>__len__</code>.</p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/datamodel.html">2</a>, <a href="https://docs.python.org/3.12/library/collections.abc.html">4</a></p>
 <h2 id="6-context-manager-lifecycle">6. Context manager lifecycle</h2>
 <pre tabindex="0"><code class="language-python">from protocols import MetricSeries, SyntheticSession
 
@@ -118,7 +123,7 @@ with SyntheticSession(series) as session:
     print([metric.value for metric in session])
 assert session.state == "closed"
 </code></pre>
-<p><code>__enter__</code> acquires or validates a resource; <code>__exit__</code> releases it even on ordinary exceptions. Return <code>False</code> to propagate exceptions. Do not depend on <code>__del__</code> for cleanup, and do not silently suppress incident errors. Explicit close should be idempotent.</p>
+<p><code>__enter__</code> acquires or validates a resource; <code>__exit__</code> releases it even on ordinary exceptions. Return <code>False</code> to propagate exceptions. Do not depend on <code>__del__</code> for cleanup, and do not silently suppress incident errors. Explicit close should be idempotent. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">5</a>)</p>
 <h2 id="7-architecture">7. Architecture</h2>
 <pre tabindex="0"><code class="language-text">reviewed synthetic JSON
           |
@@ -133,6 +138,7 @@ assert session.state == "closed"
     deterministic sanitized JSON report
 </code></pre>
 <p>The lab models PostgreSQL replication lag, Elasticsearch query latency and Kafka consumer lag without live service access.</p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/datamodel.html">2</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">6</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">7</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">8</a></p>
 <h2 id="8-sre-dbre-operational-concerns">8. SRE/DBRE operational concerns</h2>
 <ul>
 <li><strong>Correctness:</strong> unit-aware comparison and addition prevent silent metric corruption.</li>
@@ -142,6 +148,7 @@ assert session.state == "closed"
 <li><strong>Observability:</strong> expose service, metric kind, unit, count and status—not raw credentials.</li>
 <li><strong>Concurrency:</strong> immutable values simplify sharing; session lifecycle remains single-owner unless explicitly synchronized.</li>
 </ul>
+<p>Sources <a href="https://docs.python.org/3.12/reference/datamodel.html">2</a>, <a href="https://docs.python.org/3.12/library/logging.html">9</a></p>
 <h2 id="9-troubleshooting">9. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -199,14 +206,43 @@ assert session.state == "closed"
 </tr>
 </tbody>
 </table>
-</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">10</a>, <a href="https://docs.python.org/3.12/reference/datamodel.html">2</a></p>
+<h2 id="10-production-runbooks">10. Production runbooks</h2>
 <p><strong>Unit mismatch:</strong> halt aggregation, inspect metric identity and units, convert only through an approved explicit transform, add boundary regression tests.</p>
 <p><strong>Lifecycle leak:</strong> inspect opens/closes and exception paths; ensure <code>with</code> ownership and idempotent <code>close()</code>.</p>
 <p><strong>Serialization incident:</strong> preserve sanitized fixture, compare stable schema, remove sensitive fields, redeploy pinned artifact.</p>
 <p><strong>Release:</strong> run automated tests, validate Python version, review operator semantics and audit all I/O boundaries before enabling real adapters.</p>
+<p>Sources <a href="https://docs.python.org/3.12/tutorial/errors.html">11</a></p>
 <h2 id="11-hands-on-lab">11. Hands-on lab</h2>
 <p><a href="labs/037-python-object-protocols-sre-dbre-metrics-lab.html">Chapter 037 — Python Object Protocols for SRE/DBRE Metrics Lab</a> provides complete executable source, fixture, <strong>32 unit tests</strong>, failure injection and acceptance criteria.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">12</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/datamodel.html">Data model</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/collections.abc.html">collections.abc — Abstract Base Classes for Containers</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/errors.html">Errors and Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="13">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functools.html">functools — Higher-order functions and operations on callable objects</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/io.html">io — Core tools for working with streams</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+</ol>
 <hr>
 <p><a href="036-dataclasses-properties-python-object-models.html">Previous · 036</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="038-iterators-generators-lazy-object-oriented-pipelines.html">Next · 038</a></p>
-</article></main><aside aria-label="Page navigation"><a href="037-magic-methods-dunder-protocols-operator-overloading.html">Chapter overview</a><a href="labs/037-python-object-protocols-sre-dbre-metrics-lab.html">Open the lab</a><a href="036-dataclasses-properties-python-object-models.html">← Chapter 036</a><a href="038-iterators-generators-lazy-object-oriented-pipelines.html">Chapter 038 →</a><details open><summary>On this page</summary><a href="#support-len">Support len</a><a href="#make-a-shelf-work-with-python-built-ins">Make a shelf work with Python built-ins</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-python-s-object-protocols">1. Python&#x27;s object protocols</a><a href="#2-safe-representations">2. Safe representations</a><a href="#3-equality-ordering-and-hashing">3. Equality, ordering and hashing</a><a href="#4-operator-overloading">4. Operator overloading</a><a href="#5-collection-protocols">5. Collection protocols</a><a href="#6-context-manager-lifecycle">6. Context manager lifecycle</a><a href="#7-architecture">7. Architecture</a><a href="#8-sre-dbre-operational-concerns">8. SRE/DBRE operational concerns</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/037-magic-methods-dunder-protocols-operator-overloading.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="037-magic-methods-dunder-protocols-operator-overloading.html">Chapter overview</a><a href="labs/037-python-object-protocols-sre-dbre-metrics-lab.html">Open the lab</a><a href="036-dataclasses-properties-python-object-models.html">← Chapter 036</a><a href="038-iterators-generators-lazy-object-oriented-pipelines.html">Chapter 038 →</a><details open><summary>On this page</summary><a href="#support-len">Support len</a><a href="#make-a-shelf-work-with-python-built-ins">Make a shelf work with Python built-ins</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-python-s-object-protocols">1. Python&#x27;s object protocols</a><a href="#2-safe-representations">2. Safe representations</a><a href="#3-equality-ordering-and-hashing">3. Equality, ordering and hashing</a><a href="#4-operator-overloading">4. Operator overloading</a><a href="#5-collection-protocols">5. Collection protocols</a><a href="#6-context-manager-lifecycle">6. Context manager lifecycle</a><a href="#7-architecture">7. Architecture</a><a href="#8-sre-dbre-operational-concerns">8. SRE/DBRE operational concerns</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/04-object-oriented-programming/037-magic-methods-dunder-protocols-operator-overloading.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

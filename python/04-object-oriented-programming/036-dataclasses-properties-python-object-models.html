@@ -16,7 +16,7 @@ class Square:
 print(Square(5).area)
 </code></pre>
 <p>Expected output is <code>25</code>.</p>
-<p>The property derives area on access. Change side after construction.</p>
+<p>The property derives area on access. Change side after construction. (<a href="https://docs.python.org/3.12/library/dataclasses.html">1</a>, <a href="https://docs.python.org/3.12/library/functions.html">2</a>)</p>
 <h2 id="store-facts-and-calculate-a-property">Store facts and calculate a property</h2>
 <p>A dataclass generates routine methods such as an initializer. Keep pages and pages_read as stored facts. Calculate the remainder when someone asks for it.</p>
 <pre tabindex="0"><code class="language-python">from dataclasses import dataclass, replace
@@ -45,12 +45,13 @@ print(before.remaining, after.remaining)
 <p>Read remaining like an attribute, without parentheses. replace constructs another instance and runs initialization checks again. Try pages_read=81 and explain why the original is unchanged.</p>
 <p>Freezing prevents ordinary attribute assignment. A list stored inside a frozen object could still change. These fields contain integers, so that issue does not arise here.</p>
 <p><a href="https://docs.python.org/3.12/library/dataclasses.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="037-magic-methods-dunder-protocols-operator-overloading.html">Next example</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">1</a>, <a href="https://docs.python.org/3.12/library/functions.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours</strong></p>
 <h2 id="learning-outcomes">Learning outcomes</h2>
 <p>Use <code>@dataclass</code>, <code>field()</code>, <code>__post_init__</code>, <code>frozen=True</code>, <code>slots=True</code> (Python 3.10+), <code>default_factory</code>, computed properties, explicit serialization, equality, representation and defensive validation. Distinguish shallow immutability from deep immutability and model reliable SRE/DBRE telemetry and configuration.</p>
 <h2 id="1-why-object-models-matter">1. Why object models matter</h2>
-<p>Production diagnostics pass structured data across ingestion, policy, reporting and alerting boundaries. Mutable dictionaries make it easy to change units, thresholds or labels inadvertently. Dataclasses provide concise constructors, readable representations, value equality and optional immutability while keeping validation explicit.</p>
+<p>Production diagnostics pass structured data across ingestion, policy, reporting and alerting boundaries. Mutable dictionaries make it easy to change units, thresholds or labels inadvertently. Dataclasses provide concise constructors, readable representations, value equality and optional immutability while keeping validation explicit. (<a href="https://docs.python.org/3.12/library/dataclasses.html">1</a>)</p>
 <pre tabindex="0"><code class="language-python">from dataclasses import dataclass
 
 @dataclass(frozen=True)
@@ -70,6 +71,7 @@ class ProbeState:
     observations: list[float] = field(default_factory=list)
 </code></pre>
 <p>Avoid <code>observations=[]</code> or other shared mutable defaults. <code>default_factory</code> creates a new list for each instance.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">1</a></p>
 <h2 id="3-post-init-and-frozen-validation">3. <code>__post_init__</code> and frozen validation</h2>
 <pre tabindex="0"><code class="language-python">from dataclasses import dataclass
 
@@ -85,7 +87,7 @@ class Thresholds:
         if not 0 &lt; self.warning &lt; self.critical:
             raise ValueError("thresholds must be ordered")
 </code></pre>
-<p>With frozen dataclasses, use <code>object.__setattr__</code> only when essential for normalized derived fields during <code>__post_init__</code>; do not use it to bypass invariants later.</p>
+<p>With frozen dataclasses, use <code>object.__setattr__</code> only when essential for normalized derived fields during <code>__post_init__</code>; do not use it to bypass invariants later. (<a href="https://docs.python.org/3.12/library/dataclasses.html">1</a>)</p>
 <p>The generated initializer calls <code>__post_init__</code>. If you write your own initializer, call the validation yourself. <code>dataclasses.replace(before, pages_read=20)</code> constructs a new instance through its initializer, so the example checks the range again. Try <code>pages_read=81</code> for an 80-page book and expect <code>ValueError</code>. A <code>default_factory=list</code> gives each instance a fresh list.</p>
 <h2 id="4-shallow-versus-deep-immutability">4. Shallow versus deep immutability</h2>
 <p>A frozen dataclass prevents ordinary attribute reassignment, but does not recursively freeze nested lists and dictionaries.</p>
@@ -96,6 +98,7 @@ class UnsafeSnapshot:
     labels: dict[str, str]  # mutable even though outer instance is frozen
 </code></pre>
 <p>Use tuples of immutable pairs or defensive copies. Avoid claiming that <code>frozen=True</code> protects secrets, thread safety or authorization.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">1</a>, <a href="https://docs.python.org/3.12/library/copy.html">3</a></p>
 <h2 id="5-properties-and-derived-data">5. Properties and derived data</h2>
 <p><code>@property</code> exposes computed information through an attribute-like interface. Prefer computed properties when derivation is cheap and deterministic.</p>
 <pre tabindex="0"><code class="language-python">from dataclasses import dataclass
@@ -115,7 +118,8 @@ class ErrorStats:
     def error_rate(self):
         return self.errors / self.requests
 </code></pre>
-<p>Validate <code>requests &gt; 0</code> and <code>0 &lt;= errors &lt;= requests</code> before constructing a production-quality model. Properties with setters can enforce controlled mutation on non-frozen classes; choose immutability when a telemetry snapshot should never change.</p>
+<p>Validate <code>requests &gt; 0</code> and <code>0 &lt;= errors &lt;= requests</code> before constructing a production-quality model. Properties with setters can enforce controlled mutation on non-frozen classes; choose immutability when a telemetry snapshot should never change. (<a href="https://docs.python.org/3.12/library/dataclasses.html">1</a>)</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/functions.html">2</a></p>
 <h2 id="6-architecture">6. Architecture</h2>
 <pre tabindex="0"><code class="language-text">synthetic JSON fixture
        |
@@ -135,8 +139,10 @@ explicit allowlisted serializer
 deterministic JSON report
 </code></pre>
 <p>The lab uses immutable value objects for configuration and measurements and a mutable, bounded <code>SnapshotBuffer</code> with defensive tuple exposure. No live service connections are made.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">1</a>, <a href="https://docs.python.org/3.12/library/collections.html">4</a></p>
 <h2 id="7-object-representation-equality-and-serialization">7. Object representation, equality and serialization</h2>
-<p><code>repr</code> is useful for debugging but must be sanitized. <code>dataclasses.asdict</code> recursively copies dataclass fields, which can unintentionally include credentials or large payloads. Prefer an explicit <code>to_public_dict()</code> method with an allowlist and a schema version. Generated equality compares the fields marked <code>compare=True</code> in declaration order and requires identical concrete types. Two different instances can compare equal. Use <code>is</code> to check identity.</p>
+<p><code>repr</code> is useful for debugging but must be sanitized. <code>dataclasses.asdict</code> recursively copies dataclass fields, which can unintentionally include credentials or large payloads. Prefer an explicit <code>to_public_dict()</code> method with an allowlist and a schema version. Generated equality compares the fields marked <code>compare=True</code> in declaration order and requires identical concrete types. Two different instances can compare equal. Use <code>is</code> to check identity. (<a href="https://docs.python.org/3.12/library/dataclasses.html">1</a>)</p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/datamodel.html">5</a>, <a href="https://docs.python.org/3.12/library/copy.html">3</a></p>
 <h2 id="8-sre-dbre-use-cases">8. SRE/DBRE use cases</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -175,6 +181,7 @@ deterministic JSON report
 </tbody>
 </table>
 </div><p>Units, timestamps, freshness, ownership and environment must be explicit in real production telemetry.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">1</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">6</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">7</a>, <a href="https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html">8</a>, <a href="https://redis.io/docs/latest/commands/info/">9</a>, <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">10</a></p>
 <h2 id="9-troubleshooting">9. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -227,14 +234,43 @@ deterministic JSON report
 </tr>
 </tbody>
 </table>
-</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">1</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">11</a></p>
+<h2 id="10-production-runbooks">10. Production runbooks</h2>
 <p><strong>Schema drift:</strong> stop report publication, compare fixture to documented schema, preserve sanitized failing example, add regression test, then deploy compatible parser.</p>
 <p><strong>Unexpected mutation:</strong> identify mutable nested references, switch to immutable normalized data and verify copy boundaries.</p>
 <p><strong>Incorrect health status:</strong> check units, threshold policy, denominator validation and inclusive boundary conditions before escalating.</p>
 <p><strong>Release and rollback:</strong> run unit tests, pin Python/runtime dependencies, stage on synthetic fixtures, validate JSON consumers and preserve previous artifact.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">1</a>, <a href="https://docs.python.org/3.12/library/logging.html">12</a></p>
 <h2 id="11-hands-on-and-acceptance">11. Hands-on and acceptance</h2>
 <p><a href="labs/036-immutable-sre-dbre-telemetry-object-models-lab.html">Chapter 036 — Immutable SRE/DBRE Telemetry Object Models Lab</a> contains full source code, CLI, synthetic fixture, <strong>32 automated tests</strong>, failure injection and operational runbooks.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">13</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/copy.html">copy — Shallow and deep copy operations</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/collections.html">collections — Container datatypes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/datamodel.html">Data model</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html">KafkaConsumer (clients 4.1.2 API)</a></li>
+<li>Redis — <a href="https://redis.io/docs/latest/commands/info/">INFO</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">The Kubernetes API</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="14">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/io.html">io — Core tools for working with streams</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+</ol>
 <hr>
 <p><a href="035-abstract-base-classes-interfaces-composition-patterns.html">Previous · 035</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="037-magic-methods-dunder-protocols-operator-overloading.html">Next · 037</a></p>
-</article></main><aside aria-label="Page navigation"><a href="036-dataclasses-properties-python-object-models.html">Chapter overview</a><a href="labs/036-immutable-sre-dbre-telemetry-object-models-lab.html">Open the lab</a><a href="035-abstract-base-classes-interfaces-composition-patterns.html">← Chapter 035</a><a href="037-magic-methods-dunder-protocols-operator-overloading.html">Chapter 037 →</a><details open><summary>On this page</summary><a href="#compute-a-property">Compute a property</a><a href="#store-facts-and-calculate-a-property">Store facts and calculate a property</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-why-object-models-matter">1. Why object models matter</a><a href="#2-generated-methods-and-field-design">2. Generated methods and field design</a><a href="#3-post-init-and-frozen-validation">3. __post_init__ and frozen validation</a><a href="#4-shallow-versus-deep-immutability">4. Shallow versus deep immutability</a><a href="#5-properties-and-derived-data">5. Properties and derived data</a><a href="#6-architecture">6. Architecture</a><a href="#7-object-representation-equality-and-serialization">7. Object representation, equality and serialization</a><a href="#8-sre-dbre-use-cases">8. SRE/DBRE use cases</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-and-acceptance">11. Hands-on and acceptance</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/036-dataclasses-properties-python-object-models.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="036-dataclasses-properties-python-object-models.html">Chapter overview</a><a href="labs/036-immutable-sre-dbre-telemetry-object-models-lab.html">Open the lab</a><a href="035-abstract-base-classes-interfaces-composition-patterns.html">← Chapter 035</a><a href="037-magic-methods-dunder-protocols-operator-overloading.html">Chapter 037 →</a><details open><summary>On this page</summary><a href="#compute-a-property">Compute a property</a><a href="#store-facts-and-calculate-a-property">Store facts and calculate a property</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-why-object-models-matter">1. Why object models matter</a><a href="#2-generated-methods-and-field-design">2. Generated methods and field design</a><a href="#3-post-init-and-frozen-validation">3. __post_init__ and frozen validation</a><a href="#4-shallow-versus-deep-immutability">4. Shallow versus deep immutability</a><a href="#5-properties-and-derived-data">5. Properties and derived data</a><a href="#6-architecture">6. Architecture</a><a href="#7-object-representation-equality-and-serialization">7. Object representation, equality and serialization</a><a href="#8-sre-dbre-use-cases">8. SRE/DBRE use cases</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-and-acceptance">11. Hands-on and acceptance</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/04-object-oriented-programming/036-dataclasses-properties-python-object-models.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

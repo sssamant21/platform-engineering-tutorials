@@ -12,10 +12,10 @@ for raw, expected in [(" a  b ", "a b"), ("", "")]:
 print("passed")
 </code></pre>
 <p>Expected output is <code>passed</code>.</p>
-<p>Add a failing test for a new requirement, implement the change and rerun both original cases.</p>
+<p>Add a failing test for a new requirement, implement the change and rerun both original cases. (<a href="https://docs.python.org/3.12/reference/simple_stmts.html">1</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
 <h2 id="turn-a-bug-report-into-a-permanent-test">Turn a bug report into a permanent test</h2>
 <p>A reader sees a celebration after entering one title and a blank line. Reduce the problem to the smallest input that demonstrates it.</p>
-<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>.</p>
+<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>. (<a href="https://docs.pytest.org/en/stable/how-to/assert.html">3</a>, <a href="https://docs.pytest.org/en/stable/how-to/usage.html">4</a>)</p>
 <pre tabindex="0"><code class="language-python">def count_titles(lines):
     return sum(1 for line in lines if line.strip())
 
@@ -32,6 +32,7 @@ def test_two_real_titles():
 <p><strong>Part 07 — Testing, Debugging and Code Quality | Final capstone | Python 3.11+ | 12–16 hours</strong></p>
 <h2 id="mission">Mission</h2>
 <p>Deliver an auditable, failure-resistant SRE/DBRE telemetry validator and its production quality gates. The system processes <strong>synthetic</strong> PostgreSQL replication lag, Elasticsearch search latency and Kafka consumer lag. It must reject malformed inputs, classify thresholds, reject duplicate engine and service pairs, emit sanitized structured logs, provide bounded metrics, support profiling, and pass layered testing and security gates. No real database, cluster, credentials or destructive operation is used.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">5</a>, <a href="https://hypothesis.readthedocs.io/en/latest/quickstart.html">6</a>, <a href="https://docs.python.org/3.12/library/logging.html">7</a></p>
 <h2 id="learning-outcomes">Learning outcomes</h2>
 <ul>
 <li>Build a deterministic Python service with typed immutable models and strict validation.</li>
@@ -68,6 +69,7 @@ Ruff + mypy + Bandit + pip-audit + secret scan
      v
 trusted CI gate -&gt; release review -&gt; rollback plan
 </code></pre>
+<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">7</a>, <a href="https://docs.python.org/3.12/library/time.html">8</a>, <a href="https://docs.python.org/3.12/library/typing.html">9</a></p>
 <h2 id="acceptance-requirements">Acceptance requirements</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -130,19 +132,25 @@ trusted CI gate -&gt; release review -&gt; rollback plan
 </tr>
 </tbody>
 </table>
-</div><h2 id="1-test-strategy">1. Test strategy</h2>
-<p>Unit tests run without third-party services. Pytest tests add fixtures, parametrization and mock injection. Hypothesis checks generated PostgreSQL batches for count conservation and agreement after reversal. A separate property checks that increasing the value by one cannot reduce severity. Fixed cases exercise invalid values and all three engines. Shrinking tries to simplify a failing input. Keep examples reproducible by preserving failing seeds and settings in incident evidence.</p>
+</div><p>Sources <a href="https://coverage.readthedocs.io/en/latest/branch.html">10</a>, <a href="https://bandit.readthedocs.io/en/latest/man/bandit.html">11</a>, <a href="https://pypi.org/project/pip-audit/">12</a>, <a href="https://docs.github.com/en/actions/reference/security/secure-use">13</a></p>
+<h2 id="1-test-strategy">1. Test strategy</h2>
+<p>Unit tests run without third-party services. Pytest tests add fixtures, parametrization and mock injection. Hypothesis checks generated PostgreSQL batches for count conservation and agreement after reversal. A separate property checks that increasing the value by one cannot reduce severity. Fixed cases exercise invalid values and all three engines. Shrinking tries to simplify a failing input. Keep examples reproducible by preserving failing seeds and settings in incident evidence. (<a href="https://docs.python.org/3.12/library/unittest.html">5</a>)</p>
+<p>Sources <a href="https://hypothesis.readthedocs.io/en/latest/quickstart.html">6</a>, <a href="https://hypothesis.readthedocs.io/en/latest/reference/api.html">14</a> · Product documentation <a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">15</a></p>
 <h2 id="2-integration-testing">2. Integration testing</h2>
 <p>The capstone's integration boundary is a real in-process <code>logging.StreamHandler</code> and a JSON-lines sink with real serialization. External PostgreSQL/Redis container integration is intentionally <strong>optional</strong>, because this capstone validates a synthetic service rather than connecting to production systems. For real driver integration, execute Chapter 065's explicitly opt-in disposable Testcontainers lab on a trusted Docker runner. Do not misrepresent mocked integrations as real PostgreSQL or Redis tests.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">7</a>, <a href="https://docs.python.org/3.12/library/json.html">16</a>, <a href="https://testcontainers-python.readthedocs.io/en/latest/">17</a> · Product documentation <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">18</a>, <a href="https://redis.io/docs/latest/develop/clients/redis-py/">19</a>, <a href="https://docs.docker.com/engine/containers/run/">20</a></p>
 <h2 id="3-mocking-and-dependency-injection">3. Mocking and dependency injection</h2>
-<p>Inject a metric sink, logger and monotonic clock. Mock failures in the logger/sink and assert the defined policy: processing returns the computed summary, and the code attempts to log a warning if instrumentation raises. Some records may already have been emitted. If the warning fails too, there is no guaranteed diagnostic. A standard stream handler can handle a write error internally without raising to the caller. Production implementations must surface instrumentation-drop counters or a protected fallback logger.</p>
+<p>Inject a metric sink, logger and monotonic clock. Mock failures in the logger/sink and assert the defined policy: processing returns the computed summary, and the code attempts to log a warning if instrumentation raises. Some records may already have been emitted. If the warning fails too, there is no guaranteed diagnostic. A standard stream handler can handle a write error internally without raising to the caller. Production implementations must surface instrumentation-drop counters or a protected fallback logger. (<a href="https://docs.python.org/3.12/library/unittest.mock.html">21</a>, <a href="https://docs.python.org/3.12/library/logging.html#logging.Handler.handleError">22</a>)</p>
 <h2 id="4-debugging-and-profiling">4. Debugging and profiling</h2>
-<p>Use <code>python -m pdb</code> and temporary <code>breakpoint()</code> only on a disposable local process. <code>traceback</code> and <code>faulthandler</code> can expose paths and sensitive data; store dumps securely. Use <code>cProfile</code> and <code>pstats</code> for call counts and elapsed time; use <code>tracemalloc</code> for Python allocation tracking, not total RSS. Compare against OS/cgroup memory and workload baselines.</p>
+<p>Use <code>python -m pdb</code> and temporary <code>breakpoint()</code> only on a disposable local process. <code>traceback</code> and <code>faulthandler</code> can expose paths and sensitive data; store dumps securely. Use <code>cProfile</code> and <code>pstats</code> for call counts and elapsed time; use <code>tracemalloc</code> for Python allocation tracking, not total RSS. Compare against OS/cgroup memory and workload baselines. (<a href="https://docs.python.org/3.12/library/pdb.html">23</a>, <a href="https://docs.python.org/3.12/library/tracemalloc.html">25</a>, <a href="https://docs.python.org/3.12/library/faulthandler.html">26</a>)</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/profile.html">24</a></p>
 <h2 id="5-structured-observability">5. Structured observability</h2>
 <p>Use event codes rather than untrusted messages, UTC timestamps, validated correlation IDs, fixed metric label dimensions (engine and severity) and monotonic durations. Avoid request IDs as metric labels. The lab uses an in-memory counter sink, not a production Prometheus/OpenTelemetry exporter.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">7</a>, <a href="https://docs.python.org/3.12/library/time.html">8</a> · Product documentation <a href="https://prometheus.io/docs/concepts/metric_types/">27</a>, <a href="https://opentelemetry.io/docs/languages/python/instrumentation/">28</a></p>
 <h2 id="6-quality-and-security-gates">6. Quality and security gates</h2>
-<p>Ruff lint and format checks enforce code hygiene; mypy checks typed contracts; Bandit checks common security anti-patterns; pip-audit checks declared dependencies against advisories; a dedicated secrets scanner checks Git content. None alone proves security. Pin dependencies and GitHub Actions to reviewed immutable revisions for production, restrict workflow permissions, and never expose secrets to untrusted pull requests.</p>
+<p>Ruff lint and format checks enforce code hygiene; mypy checks typed contracts; Bandit checks common security anti-patterns; pip-audit checks declared dependencies against advisories; a dedicated secrets scanner checks Git content. None alone proves security. Pin dependencies and GitHub Actions to reviewed immutable revisions for production, restrict workflow permissions, and never expose secrets to untrusted pull requests. (<a href="https://docs.astral.sh/ruff/formatter/">29</a>, <a href="https://docs.astral.sh/ruff/linter/">30</a>, <a href="https://mypy.readthedocs.io/en/stable/command_line.html">31</a>)</p>
 <p>The lab repeats the batch duration for each reading. Summing those samples overcounts elapsed time. Its lists grow across calls. The CI template omits a secrets scanner and branch protection. Treat C09 and C10 as review requirements until those controls have independent evidence.</p>
+<p>Sources <a href="https://bandit.readthedocs.io/en/latest/man/bandit.html">11</a>, <a href="https://pypi.org/project/pip-audit/">12</a>, <a href="https://github.com/gitleaks/gitleaks">32</a> · Product documentation <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">33</a></p>
 <h2 id="7-failure-injection-matrix">7. Failure injection matrix</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -210,7 +218,8 @@ trusted CI gate -&gt; release review -&gt; rollback plan
 </tr>
 </tbody>
 </table>
-</div><h2 id="8-production-runbooks">8. Production runbooks</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/unittest.mock.html">21</a>, <a href="https://docs.python.org/3.12/library/math.html">34</a>, <a href="https://docs.github.com/en/actions/reference/security/secure-use">13</a></p>
+<h2 id="8-production-runbooks">8. Production runbooks</h2>
 <p><strong>Alert misclassification:</strong> stop release, reproduce boundary fixture, fix policy and rerun property/regression tests; restore prior policy if needed.</p>
 <p><strong>Missing observability:</strong> verify handler configuration, metric cardinality and exporter health, inspect fallback/drop counters and restore known-good instrumentation.</p>
 <p><strong>CPU/memory regression:</strong> collect short sanitized profiles, compare baselines, cap workload and roll back offending change.</p>
@@ -218,9 +227,60 @@ trusted CI gate -&gt; release review -&gt; rollback plan
 <p><strong>Secret exposure:</strong> revoke/rotate, restrict affected logs/artifacts, investigate Git history and document impact.</p>
 <p><strong>CI gate bypass:</strong> restore branch protection, invalidate unreviewed artifacts, rerun trusted gates and require approvals.</p>
 <p><strong>Rollback:</strong> restore known-good commit and approved lockfile, rerun all gates, verify service health and record change approval.</p>
+<p>Sources <a href="https://docs.github.com/en/actions/reference/security/secure-use">13</a>, <a href="https://github.com/gitleaks/gitleaks">32</a></p>
 <h2 id="9-lab-and-grading">9. Lab and grading</h2>
 <p><a href="labs/070-testing-debugging-code-quality-capstone-sre-dbre-lab.html">Chapter 070 — Testing and Code Quality Enterprise Capstone Lab</a> contains complete application code, unittest/pytest/Hypothesis tests, configuration, a fail-closed CI template, profiling instructions, 15 incident drills, runbooks and a 100-point acceptance assessment.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">5</a>, <a href="https://hypothesis.readthedocs.io/en/latest/quickstart.html">6</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/simple_stmts.html">Simple statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/assert.html">How to write and report assertions in tests</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/usage.html">How to invoke pytest</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Hypothesis — <a href="https://hypothesis.readthedocs.io/en/latest/quickstart.html">Quickstart</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/typing.html">typing — Support for type hints</a></li>
+<li>Coverage.py — <a href="https://coverage.readthedocs.io/en/latest/branch.html">Branch coverage measurement</a></li>
+<li>Bandit — <a href="https://bandit.readthedocs.io/en/latest/man/bandit.html">bandit</a></li>
+<li>PyPI — <a href="https://pypi.org/project/pip-audit/">pip-audit · PyPI</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
+<li>Hypothesis — <a href="https://hypothesis.readthedocs.io/en/latest/reference/api.html">API Reference</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">How to use fixtures</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Testcontainers for Python — <a href="https://testcontainers-python.readthedocs.io/en/latest/">testcontainers-python</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Redis — <a href="https://redis.io/docs/latest/develop/clients/redis-py/">redis-py guide (Python)</a></li>
+<li>Docker — <a href="https://docs.docker.com/engine/containers/run/">Running containers</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.mock.html">unittest.mock — mock object library</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html#logging.Handler.handleError">logging — Logging facility for Python · logging.Handler.handleError</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pdb.html">pdb — The Python Debugger</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/profile.html">The Python Profilers</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/tracemalloc.html">tracemalloc — Trace memory allocations</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/faulthandler.html">faulthandler — Dump the Python traceback</a></li>
+<li>Prometheus — <a href="https://prometheus.io/docs/concepts/metric_types/">Metric types</a></li>
+<li>OpenTelemetry — <a href="https://opentelemetry.io/docs/languages/python/instrumentation/">Instrumentation</a></li>
+<li>Astral — <a href="https://docs.astral.sh/ruff/formatter/">The Ruff Formatter</a></li>
+<li>Astral — <a href="https://docs.astral.sh/ruff/linter/">The Ruff Linter</a></li>
+<li>mypy — <a href="https://mypy.readthedocs.io/en/stable/command_line.html">The mypy command line</a></li>
+<li>gitleaks/gitleaks — <a href="https://github.com/gitleaks/gitleaks">Project documentation</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/math.html">math — Mathematical functions</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="35">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/enum.html">enum — Support for enumerations</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/parametrize.html">How to parametrize fixtures and test functions</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">Secure installs - pip documentation v26.3.1</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/failures.html">How to handle test failures</a></li>
+<li>pytest-cov — <a href="https://pytest-cov.readthedocs.io/en/latest/config.html">Configuration - pytest-cov 7.1.0 documentation</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/logging.html">How to manage logging</a></li>
+</ol>
 <hr>
 <p><a href="069-python-security-testing-dependency-auditing.html">Previous · 069</a> · <a href="../index.html#part-7">Part 7 directory</a> · <a href="../08-apis-networking-databases/071-python-http-fundamentals-rest-apis-reliable-api-clients.html">Next · 071</a></p>
-</article></main><aside aria-label="Page navigation"><a href="070-testing-debugging-code-quality-capstone.html">Chapter overview</a><a href="labs/070-testing-debugging-code-quality-capstone-sre-dbre-lab.html">Open the lab</a><a href="069-python-security-testing-dependency-auditing.html">← Chapter 069</a><a href="../08-apis-networking-databases/071-python-http-fundamentals-rest-apis-reliable-api-clients.html">Chapter 071 →</a><details open><summary>On this page</summary><a href="#build-a-regression-suite">Build a regression suite</a><a href="#turn-a-bug-report-into-a-permanent-test">Turn a bug report into a permanent test</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#mission">Mission</a><a href="#learning-outcomes">Learning outcomes</a><a href="#system-design">System design</a><a href="#acceptance-requirements">Acceptance requirements</a><a href="#1-test-strategy">1. Test strategy</a><a href="#2-integration-testing">2. Integration testing</a><a href="#3-mocking-and-dependency-injection">3. Mocking and dependency injection</a><a href="#4-debugging-and-profiling">4. Debugging and profiling</a><a href="#5-structured-observability">5. Structured observability</a><a href="#6-quality-and-security-gates">6. Quality and security gates</a><a href="#7-failure-injection-matrix">7. Failure injection matrix</a><a href="#8-production-runbooks">8. Production runbooks</a><a href="#9-lab-and-grading">9. Lab and grading</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/070-testing-debugging-code-quality-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="070-testing-debugging-code-quality-capstone.html">Chapter overview</a><a href="labs/070-testing-debugging-code-quality-capstone-sre-dbre-lab.html">Open the lab</a><a href="069-python-security-testing-dependency-auditing.html">← Chapter 069</a><a href="../08-apis-networking-databases/071-python-http-fundamentals-rest-apis-reliable-api-clients.html">Chapter 071 →</a><details open><summary>On this page</summary><a href="#build-a-regression-suite">Build a regression suite</a><a href="#turn-a-bug-report-into-a-permanent-test">Turn a bug report into a permanent test</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#mission">Mission</a><a href="#learning-outcomes">Learning outcomes</a><a href="#system-design">System design</a><a href="#acceptance-requirements">Acceptance requirements</a><a href="#1-test-strategy">1. Test strategy</a><a href="#2-integration-testing">2. Integration testing</a><a href="#3-mocking-and-dependency-injection">3. Mocking and dependency injection</a><a href="#4-debugging-and-profiling">4. Debugging and profiling</a><a href="#5-structured-observability">5. Structured observability</a><a href="#6-quality-and-security-gates">6. Quality and security gates</a><a href="#7-failure-injection-matrix">7. Failure injection matrix</a><a href="#8-production-runbooks">8. Production runbooks</a><a href="#9-lab-and-grading">9. Lab and grading</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/07-testing-debugging-code-quality/070-testing-debugging-code-quality-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

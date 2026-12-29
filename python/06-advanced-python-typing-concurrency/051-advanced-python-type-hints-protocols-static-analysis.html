@@ -9,9 +9,9 @@
 print(initials(["Ada", "", "Bo"]))
 </code></pre>
 <p>Expected output is <code>['A', 'B']</code>.</p>
-<p>Annotations help tools check calls. Try passing a nonempty integer list and observe when it fails.</p>
+<p>Annotations help tools check calls. Try passing a nonempty integer list and observe when it fails. (<a href="https://docs.python.org/3.12/library/typing.html">1</a>)</p>
 <h2 id="describe-a-reader-by-what-it-can-do">Describe a reader by what it can do</h2>
-<p>A reading club receives titles from different places. A protocol tells a type checker which method every source must provide.</p>
+<p>A reading club receives titles from different places. A protocol tells a type checker which method every source must provide. (<a href="https://docs.python.org/3.12/library/typing.html">1</a>, <a href="https://typing.python.org/en/latest/spec/protocol.html">2</a>)</p>
 <pre tabindex="0"><code class="language-python">from typing import Protocol
 
 class Source(Protocol):
@@ -43,7 +43,7 @@ print(count(Shelf()))
 
 lag_seconds("replica", "not a number")  # Python permits this at runtime!
 </code></pre>
-<p>Python annotations are normally not enforced by the interpreter. Static analyzers such as mypy and pyright can flag invalid calls, but untrusted JSON, environment variables and network responses <strong>still require runtime validation</strong>.</p>
+<p>Python annotations are normally not enforced by the interpreter. Static analyzers such as mypy and pyright can flag invalid calls, but untrusted JSON, environment variables and network responses <strong>still require runtime validation</strong>. (<a href="https://docs.python.org/3.12/library/typing.html">1</a>)</p>
 <h2 id="2-fundamental-annotation-vocabulary">2. Fundamental annotation vocabulary</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -98,6 +98,7 @@ lag_seconds("replica", "not a number")  # Python permits this at runtime!
 </table>
 </div><p>Avoid <code>Any</code> when the value's shape can be represented accurately. Prefer <code>object</code> for unknown inputs and validate before narrowing. Use <code>Mapping</code> for read-only inputs and <code>Iterable</code> when iteration is sufficient.</p>
 <p>Allowing <code>None</code> does not make an argument optional at the call site. With <code>def find(name: str | None): ...</code> the caller must still pass a value. Use <code>name: str | None = None</code> to allow omission. The union syntax used here requires Python 3.10 or later in ordinary evaluated annotations.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/typing.html">1</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">3</a></p>
 <h2 id="3-typeddict-for-external-payloads">3. TypedDict for external payloads</h2>
 <pre tabindex="0"><code class="language-python">from typing import Literal, TypedDict
 Engine = Literal["postgresql", "elasticsearch", "kafka"]
@@ -106,7 +107,7 @@ class RawEvent(TypedDict):
     engine: Engine
     value: float
 </code></pre>
-<p>A <code>TypedDict</code> provides static shape information; it does <strong>not</strong> validate a JSON object at runtime. Use explicit key checks, numeric validation and allowlisted engine names at the I/O boundary.</p>
+<p>A <code>TypedDict</code> provides static shape information; it does <strong>not</strong> validate a JSON object at runtime. Use explicit key checks, numeric validation and allowlisted engine names at the I/O boundary. (<a href="https://typing.python.org/en/latest/spec/typeddict.html">4</a>, <a href="https://docs.python.org/3.12/library/json.html">5</a>)</p>
 <h2 id="4-protocols-and-dependency-inversion">4. Protocols and dependency inversion</h2>
 <pre tabindex="0"><code class="language-python">from typing import Iterable, Protocol
 from typed_ops import Event  # Save the lab module beside this script.
@@ -115,6 +116,7 @@ class EventSource(Protocol):
 </code></pre>
 <p>A concrete object with a compatible <code>read_events</code> method satisfies the interface without inheritance. This is useful for replacing a production telemetry adapter with an offline fixture. <code>@runtime_checkable</code> can check that a method exists but does not deeply verify its annotations or semantics.</p>
 <p>In the lab, <code>cast(Engine, engine)</code> tells a checker what the preceding membership test has established. It returns the original object without converting or validating it. Similarly, <code>@runtime_checkable</code> checks for protocol members without verifying their signatures. Keep the runtime checks for data supplied by a caller.</p>
+<p>Sources <a href="https://typing.python.org/en/latest/spec/protocol.html">2</a>, <a href="https://docs.python.org/3.12/library/typing.html">1</a></p>
 <h2 id="5-generics-and-immutable-operational-data">5. Generics and immutable operational data</h2>
 <pre tabindex="0"><code class="language-python">from dataclasses import dataclass
 from typing import Generic, TypeVar
@@ -125,15 +127,16 @@ class Batch(Generic[T]):
     def count(self) -&gt; int:
         return len(self.items)
 </code></pre>
-<p><code>Batch[Event]</code> preserves item-type information for static analysis. The frozen dataclass prevents attribute reassignment, but it does not recursively freeze arbitrary nested mutable objects.</p>
+<p><code>Batch[Event]</code> preserves item-type information for static analysis. The frozen dataclass prevents attribute reassignment, but it does not recursively freeze arbitrary nested mutable objects. (<a href="https://docs.python.org/3.12/library/typing.html">1</a>)</p>
 <p>A function that accepts <code>list[object]</code> could append an integer, so a checker cannot safely accept a <code>list[str]</code> there. A reader that needs only indexing and length can accept <code>Sequence[object]</code>. Chapters 058 and 060 use this read-only interface for their input batches.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">6</a></p>
 <h2 id="6-static-analysis-workflows">6. Static analysis workflows</h2>
 <p>Run these commands from the lab directory with a virtual environment activated. The lab also shows equivalent commands using the environment’s full interpreter path.</p>
 <pre tabindex="0"><code class="language-bash">python -m pip install mypy pyright
 python -m mypy --strict typed_ops.py
 python -m pyright typed_ops.py
 </code></pre>
-<p>Use a pinned virtual environment and CI dependency lockfile for repeatable production builds. An example <code>mypy.ini</code>:</p>
+<p>Use a pinned virtual environment and CI dependency lockfile for repeatable production builds. An example <code>mypy.ini</code>: (<a href="https://mypy.readthedocs.io/en/stable/config_file.html">7</a>, <a href="https://docs.python.org/3.12/library/venv.html">9</a>)</p>
 <pre tabindex="0"><code class="language-ini">[mypy]
 python_version = 3.10
 strict = True
@@ -143,6 +146,7 @@ warn_unused_ignores = True
 <pre tabindex="0"><code class="language-json">{"pythonVersion":"3.10","typeCheckingMode":"strict","include":["typed_ops.py"]}
 </code></pre>
 <p>These tools have different inference rules and may require different refinements. <strong>Do not treat a green unit test run as proof that both static analyzers pass.</strong> Avoid suppressing type errors with <code># type: ignore</code> without documented justification.</p>
+<p>Sources <a href="https://github.com/microsoft/pyright/blob/main/docs/configuration.md">8</a> · Product documentation <a href="https://pip.pypa.io/en/stable/cli/pip_install/">10</a></p>
 <h2 id="7-architecture-for-sre-dbre">7. Architecture for SRE/DBRE</h2>
 <pre tabindex="0"><code class="language-text">untrusted JSON
    -&gt; size / syntax / schema validation
@@ -184,6 +188,7 @@ warn_unused_ignores = True
 </tbody>
 </table>
 </div><p>These thresholds are illustrative only.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/typing.html">1</a>, <a href="https://docs.python.org/3.12/library/json.html">5</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">11</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">12</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">13</a></p>
 <h2 id="8-common-mistakes-and-troubleshooting">8. Common mistakes and troubleshooting</h2>
 <ul>
 <li><strong>Runtime TypeError despite annotations:</strong> add runtime validation at ingress.</li>
@@ -195,14 +200,39 @@ warn_unused_ignores = True
 <li><strong>mypy/pyright disagree:</strong> inspect configuration and inferred types; test both in CI.</li>
 <li><strong>Suppression masks a regression:</strong> remove unnecessary <code>type: ignore</code> and document unavoidable exceptions.</li>
 </ul>
+<p>Sources <a href="https://docs.python.org/3.12/library/typing.html">1</a>, <a href="https://typing.python.org/en/latest/spec/protocol.html">2</a></p>
 <h2 id="9-production-runbooks">9. Production runbooks</h2>
 <p><strong>Type regression during deployment:</strong> stop rollout, identify changed public API, run strict analysis and contract tests, roll back incompatible adapter.</p>
 <p><strong>Malformed telemetry payload:</strong> quarantine input, log only sanitized error categories, correct producer schema and replay safe fixtures.</p>
 <p><strong>Static analyzer upgrade:</strong> pin tool version, inspect new diagnostics, stage remediation and compare CI results before rollout.</p>
 <p><strong>Protocol adapter outage:</strong> switch to a tested read-only adapter, verify equivalent output, restore the production adapter after remediation.</p>
+<p>Sources <a href="https://mypy.readthedocs.io/en/stable/config_file.html">7</a>, <a href="https://github.com/microsoft/pyright/blob/main/docs/configuration.md">8</a></p>
 <h2 id="10-hands-on-lab-and-acceptance">10. Hands-on lab and acceptance</h2>
 <p><a href="labs/051-typed-sre-dbre-telemetry-analyzer-lab.html">Chapter 051 — Typed SRE/DBRE Telemetry Analyzer Lab</a> contains a complete offline project, 40 unit tests, negative cases, static-analysis configuration, incident simulations, troubleshooting and a 100-point rubric.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">14</a>, <a href="https://mypy.readthedocs.io/en/stable/config_file.html">7</a>, <a href="https://github.com/microsoft/pyright/blob/main/docs/configuration.md">8</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/typing.html">typing — Support for type hints</a></li>
+<li>Python typing — <a href="https://typing.python.org/en/latest/spec/protocol.html">Protocols</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>Python typing — <a href="https://typing.python.org/en/latest/spec/typeddict.html">Typed dictionaries</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
+<li>mypy — <a href="https://mypy.readthedocs.io/en/stable/config_file.html">The mypy configuration file</a></li>
+<li>microsoft/pyright — <a href="https://github.com/microsoft/pyright/blob/main/docs/configuration.md">Configuration options</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/cli/pip_install/">pip install - pip documentation v26.3.1</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="15">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+</ol>
 <hr>
 <p><a href="../05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.html">Previous · 050</a> · <a href="../index.html#part-6">Part 6 directory</a> · <a href="052-python-iterators-generators-streaming-data-pipelines.html">Next · 052</a></p>
-</article></main><aside aria-label="Page navigation"><a href="051-advanced-python-type-hints-protocols-static-analysis.html">Chapter overview</a><a href="labs/051-typed-sre-dbre-telemetry-analyzer-lab.html">Open the lab</a><a href="../05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.html">← Chapter 050</a><a href="052-python-iterators-generators-streaming-data-pipelines.html">Chapter 052 →</a><details open><summary>On this page</summary><a href="#annotate-a-function">Annotate a function</a><a href="#describe-a-reader-by-what-it-can-do">Describe a reader by what it can do</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-static-types-are-contracts-not-runtime-enforcement">1. Static types are contracts, not runtime enforcement</a><a href="#2-fundamental-annotation-vocabulary">2. Fundamental annotation vocabulary</a><a href="#3-typeddict-for-external-payloads">3. TypedDict for external payloads</a><a href="#4-protocols-and-dependency-inversion">4. Protocols and dependency inversion</a><a href="#5-generics-and-immutable-operational-data">5. Generics and immutable operational data</a><a href="#6-static-analysis-workflows">6. Static analysis workflows</a><a href="#7-architecture-for-sre-dbre">7. Architecture for SRE/DBRE</a><a href="#8-common-mistakes-and-troubleshooting">8. Common mistakes and troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-hands-on-lab-and-acceptance">10. Hands-on lab and acceptance</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="051-advanced-python-type-hints-protocols-static-analysis.html">Chapter overview</a><a href="labs/051-typed-sre-dbre-telemetry-analyzer-lab.html">Open the lab</a><a href="../05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.html">← Chapter 050</a><a href="052-python-iterators-generators-streaming-data-pipelines.html">Chapter 052 →</a><details open><summary>On this page</summary><a href="#annotate-a-function">Annotate a function</a><a href="#describe-a-reader-by-what-it-can-do">Describe a reader by what it can do</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-static-types-are-contracts-not-runtime-enforcement">1. Static types are contracts, not runtime enforcement</a><a href="#2-fundamental-annotation-vocabulary">2. Fundamental annotation vocabulary</a><a href="#3-typeddict-for-external-payloads">3. TypedDict for external payloads</a><a href="#4-protocols-and-dependency-inversion">4. Protocols and dependency inversion</a><a href="#5-generics-and-immutable-operational-data">5. Generics and immutable operational data</a><a href="#6-static-analysis-workflows">6. Static analysis workflows</a><a href="#7-architecture-for-sre-dbre">7. Architecture for SRE/DBRE</a><a href="#8-common-mistakes-and-troubleshooting">8. Common mistakes and troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-hands-on-lab-and-acceptance">10. Hands-on lab and acceptance</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

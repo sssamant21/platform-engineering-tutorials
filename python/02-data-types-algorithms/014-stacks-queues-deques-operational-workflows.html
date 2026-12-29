@@ -8,7 +8,7 @@ queue = deque(["Ana", "Bo"])
 print(queue.popleft())
 </code></pre>
 <p>Expected output is <code>Ana</code>.</p>
-<p>Compare pop() on a fresh queue to see last-in, first-out behavior.</p>
+<p>Compare pop() on a fresh queue to see last-in, first-out behavior. (<a href="https://docs.python.org/3.12/library/collections.html">1</a>)</p>
 <h2 id="serve-requests-and-undo-a-change">Serve requests and undo a change</h2>
 <p>A queue serves the earliest request first. A stack removes the latest entry first. The left end of this queue is the front of the line.</p>
 <pre tabindex="0"><code class="language-python"># Reading club
@@ -27,6 +27,7 @@ print(served, list(waiting))
 </code></pre>
 <p>Undo returns Bo to the front because Bo was served last. Removing from an empty deque or list raises IndexError. Add a check before undoing again. Explain why removing the first item of a long list repeatedly causes more work than using popleft on a deque.</p>
 <p><a href="https://docs.python.org/3.12/library/collections.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="015-sorting-searching-algorithmic-complexity.html">Next example</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/library/collections.html">1</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 02 — Data Types and Algorithms | Python 3.10+ | 90 minutes</strong></p>
 <h2 id="objectives">Objectives</h2>
@@ -39,6 +40,7 @@ last = stack.pop()
 assert last == "step-3"
 </code></pre>
 <p>List <code>append()</code> and <code>pop()</code> at the end are amortized O(1). Popping from an empty list raises <code>IndexError</code>.</p>
+<p>Sources <a href="https://docs.python.org/3.12/tutorial/datastructures.html">2</a>, <a href="https://github.com/python/cpython/blob/3.12/Objects/listobject.c">3</a></p>
 <h2 id="2-queues-first-in-first-out-fifo">2. Queues: first in, first out (FIFO)</h2>
 <p>FIFO queues preserve arrival order and can help prevent starvation when all work has equal priority.</p>
 <pre tabindex="0"><code class="language-python">from collections import deque
@@ -48,6 +50,7 @@ first = pending.popleft()
 assert first == "incident-a"
 </code></pre>
 <p><code>deque.append()</code> and <code>deque.popleft()</code> are O(1) at their respective ends. Avoid repeated <code>list.pop(0)</code>, which shifts remaining elements and costs O(n).</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/collections.html">1</a>, <a href="https://github.com/python/cpython/blob/3.12/Objects/listobject.c">3</a></p>
 <h2 id="3-double-ended-queues">3. Double-ended queues</h2>
 <pre tabindex="0"><code class="language-python">from collections import deque
 recent = deque(maxlen=3)
@@ -56,6 +59,7 @@ for event in ("a", "b", "c", "d"):
 assert list(recent) == ["b", "c", "d"]
 </code></pre>
 <p>When a bounded deque is full, appending to one end discards from the opposite end. In the example, adding d removes a. An insert that would exceed maxlen raises IndexError. That behavior is useful for rolling histories but <strong>unsafe for lossless work queues</strong> unless eviction is explicitly intended.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/collections.html">1</a></p>
 <h2 id="4-thread-safe-queues">4. Thread-safe queues</h2>
 <pre tabindex="0"><code class="language-python">from queue import Queue, Empty, Full
 q = Queue(maxsize=2)
@@ -69,7 +73,7 @@ else:
     q.task_done()
 q.join()
 </code></pre>
-<p><code>queue.Queue</code> coordinates threads and supports blocking operations, <code>maxsize</code>, <code>task_done()</code> and <code>join()</code>. A plain <code>deque</code> does not replace a full producer/consumer coordination protocol. <code>queue.Queue</code> is not a distributed durable broker.</p>
+<p><code>queue.Queue</code> coordinates threads and supports blocking operations, <code>maxsize</code>, <code>task_done()</code> and <code>join()</code>. A plain <code>deque</code> does not replace a full producer/consumer coordination protocol. <code>queue.Queue</code> is not a distributed durable broker. (<a href="https://docs.python.org/3.12/library/queue.html">4</a>)</p>
 <h2 id="5-lifo-and-priority-queues">5. LIFO and priority queues</h2>
 <pre tabindex="0"><code class="language-python">from queue import LifoQueue, PriorityQueue
 recovery = LifoQueue()
@@ -89,9 +93,9 @@ assert second[1] == "informational"
 alerts.task_done()
 alerts.join()
 </code></pre>
-<p>Lower numeric priority comes out first. Use a sequence number as a tie breaker for stable ordering; otherwise equal-priority payloads may be compared or processed in an unintended order. Prioritization may starve low-priority work.</p>
+<p>Lower numeric priority comes out first. Use a sequence number as a tie breaker for stable ordering; otherwise equal-priority payloads may be compared or processed in an unintended order. Prioritization may starve low-priority work. (<a href="https://docs.python.org/3.12/library/queue.html">4</a>, <a href="https://docs.python.org/3.12/library/heapq.html">5</a>)</p>
 <h2 id="6-queueing-and-capacity">6. Queueing and capacity</h2>
-<p>Bounded queues provide a backpressure point. Decide what happens when capacity is reached: reject with a visible error, block with a timeout, or persist to a durable store. Do <strong>not</strong> silently discard incidents. Track queue depth, oldest age, enqueue rate, processing rate, rejects and dead-letter counts.</p>
+<p>Bounded queues provide a backpressure point. Decide what happens when capacity is reached: reject with a visible error, block with a timeout, or persist to a durable store. Do <strong>not</strong> silently discard incidents. Track queue depth, oldest age, enqueue rate, processing rate, rejects and dead-letter counts. (<a href="https://docs.python.org/3.12/library/queue.html">4</a>)</p>
 <p>A queue slot becomes free at <code>get()</code>. The unfinished-task counter decreases at <code>task_done()</code>. Match one completion to each successful retrieval. A failed worker needs a defined retry or failure policy before acknowledging the item. A full bounded deque can discard an item from the opposite end when appending, whereas <code>Queue.put_nowait</code> raises <code>Full</code>.</p>
 <h2 id="7-complexity">7. Complexity</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -130,10 +134,10 @@ alerts.join()
 </tr>
 </tbody>
 </table>
-</div><p>For a small ordered set of incidents, a list may suffice. For FIFO dispatch, prefer a deque or thread-safe Queue depending on concurrency.</p>
+</div><p>For a small ordered set of incidents, a list may suffice. For FIFO dispatch, prefer a deque or thread-safe Queue depending on concurrency. (<a href="https://docs.python.org/3.12/library/collections.html">1</a>, <a href="https://docs.python.org/3.12/library/heapq.html">5</a>)</p>
 <p>The lab drains n FIFO items in O(n) time. Its priority mode builds a heap in O(n) time, then removes n entries in O(n log n) worst-case time. Both reports store O(n) items. The sequence number preserves arrival order for equal priorities.</p>
 <h2 id="8-sre-incident-workflow">8. SRE incident workflow</h2>
-<p>A safe incident dispatcher validates records, enforces unique IDs, accepts only known severities, queues in arrival order, and emits a deterministic report. The accompanying lab supports FIFO and severity-priority modes. Priority mode is intentionally a <strong>batch simulation</strong>, not a claim of fair or durable real-time dispatch.</p>
+<p>A safe incident dispatcher validates records, enforces unique IDs, accepts only known severities, queues in arrival order, and emits a deterministic report. The accompanying lab supports FIFO and severity-priority modes. Priority mode is intentionally a <strong>batch simulation</strong>, not a claim of fair or durable real-time dispatch. (<a href="https://docs.python.org/3.12/library/queue.html">4</a>, <a href="https://docs.python.org/3.12/library/heapq.html">5</a>)</p>
 <h2 id="9-safety-and-failure-modes">9. Safety and failure modes</h2>
 <ul>
 <li>Never use a volatile in-memory queue as the only record of critical incidents.</li>
@@ -144,6 +148,7 @@ alerts.join()
 <li>Redact secrets and personal data from incident summaries.</li>
 <li>Make shutdown and cancellation behavior explicit.</li>
 </ul>
+<p>Sources <a href="https://docs.python.org/3.12/library/queue.html">4</a></p>
 <h2 id="10-troubleshooting">10. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -191,8 +196,10 @@ alerts.join()
 </tr>
 </tbody>
 </table>
-</div><h2 id="11-hands-on-lab">11. Hands-on lab</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/queue.html">4</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">6</a></p>
+<h2 id="11-hands-on-lab">11. Hands-on lab</h2>
 <p>Complete <a href="labs/014-incident-queue-priority-dispatcher-lab.html">Chapter 014 — Incident Queue and Priority Dispatcher Lab</a>. It uses a synthetic local JSON fixture, FIFO and severity-priority dispatch, capacity validation, deterministic reports and unit tests.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">7</a></p>
 <h2 id="exercises">Exercises</h2>
 <ol>
 <li>Explain why <code>deque(maxlen=N)</code> is dangerous for lossless incident queues.</li>
@@ -201,7 +208,25 @@ alerts.join()
 <li>Add a fourth severity with a documented priority.</li>
 <li>Discuss backpressure under sustained producer overload.</li>
 </ol>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/collections.html">collections — Container datatypes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/datastructures.html">Data Structures</a></li>
+<li>python/cpython — <a href="https://github.com/python/cpython/blob/3.12/Objects/listobject.c">3.12 · Objects/listobject.c</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/queue.html">queue — A synchronized queue class</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/heapq.html">heapq — Heap queue algorithm</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="8">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
+</ol>
 <hr>
 <p><a href="013-tuples-namedtuples-dataclasses-structured-records.html">Previous · 013</a> · <a href="../index.html#part-2">Part 2 directory</a> · <a href="015-sorting-searching-algorithmic-complexity.html">Next · 015</a></p>
-</article></main><aside aria-label="Page navigation"><a href="014-stacks-queues-deques-operational-workflows.html">Chapter overview</a><a href="labs/014-incident-queue-priority-dispatcher-lab.html">Open the lab</a><a href="013-tuples-namedtuples-dataclasses-structured-records.html">← Chapter 013</a><a href="015-sorting-searching-algorithmic-complexity.html">Chapter 015 →</a><details open><summary>On this page</summary><a href="#serve-a-waiting-list">Serve a waiting list</a><a href="#serve-requests-and-undo-a-change">Serve requests and undo a change</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-stacks-last-in-first-out-lifo">1. Stacks: last in, first out (LIFO)</a><a href="#2-queues-first-in-first-out-fifo">2. Queues: first in, first out (FIFO)</a><a href="#3-double-ended-queues">3. Double-ended queues</a><a href="#4-thread-safe-queues">4. Thread-safe queues</a><a href="#5-lifo-and-priority-queues">5. LIFO and priority queues</a><a href="#6-queueing-and-capacity">6. Queueing and capacity</a><a href="#7-complexity">7. Complexity</a><a href="#8-sre-incident-workflow">8. SRE incident workflow</a><a href="#9-safety-and-failure-modes">9. Safety and failure modes</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#exercises">Exercises</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/014-stacks-queues-deques-operational-workflows.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="014-stacks-queues-deques-operational-workflows.html">Chapter overview</a><a href="labs/014-incident-queue-priority-dispatcher-lab.html">Open the lab</a><a href="013-tuples-namedtuples-dataclasses-structured-records.html">← Chapter 013</a><a href="015-sorting-searching-algorithmic-complexity.html">Chapter 015 →</a><details open><summary>On this page</summary><a href="#serve-a-waiting-list">Serve a waiting list</a><a href="#serve-requests-and-undo-a-change">Serve requests and undo a change</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-stacks-last-in-first-out-lifo">1. Stacks: last in, first out (LIFO)</a><a href="#2-queues-first-in-first-out-fifo">2. Queues: first in, first out (FIFO)</a><a href="#3-double-ended-queues">3. Double-ended queues</a><a href="#4-thread-safe-queues">4. Thread-safe queues</a><a href="#5-lifo-and-priority-queues">5. LIFO and priority queues</a><a href="#6-queueing-and-capacity">6. Queueing and capacity</a><a href="#7-complexity">7. Complexity</a><a href="#8-sre-incident-workflow">8. SRE incident workflow</a><a href="#9-safety-and-failure-modes">9. Safety and failure modes</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#exercises">Exercises</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/02-data-types-algorithms/014-stacks-queues-deques-operational-workflows.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

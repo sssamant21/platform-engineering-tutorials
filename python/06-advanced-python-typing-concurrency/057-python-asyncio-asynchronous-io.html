@@ -12,9 +12,9 @@ async def main():
 asyncio.run(main())
 </code></pre>
 <p>Expected output is <code>['A', 'B']</code>.</p>
-<p>gather returns results in argument order. Reverse the arguments.</p>
+<p>gather returns results in argument order. Reverse the arguments. (<a href="https://docs.python.org/3.12/library/asyncio-task.html">1</a>, <a href="https://docs.python.org/3.12/library/asyncio-runner.html">2</a>)</p>
 <h2 id="wait-for-two-lists-together">Wait for two lists together</h2>
-<p>Run the following async examples as scripts with Python 3.11 or later. Each task can let another task run while it waits.</p>
+<p>Run the following async examples as scripts with Python 3.11 or later. Each task can let another task run while it waits. (<a href="https://docs.python.org/3.12/library/asyncio-task.html">1</a>)</p>
 <pre tabindex="0"><code class="language-python">import asyncio
 
 async def count(books):
@@ -40,7 +40,7 @@ asyncio.run(main())
 <h2 id="objectives">Objectives</h2>
 <p>Explain the event loop, coroutines, <code>async</code>/<code>await</code>, task scheduling, <code>asyncio.gather</code>, structured concurrency with <code>TaskGroup</code>, deadlines, cancellation, <code>asyncio.Semaphore</code>, asynchronous context managers and safe operational resource cleanup. Implement an executable offline SRE/DBRE telemetry collector.</p>
 <h2 id="1-the-event-loop-and-cooperative-scheduling">1. The event loop and cooperative scheduling</h2>
-<p><code>asyncio</code> runs many waiting operations in a single event-loop thread by allowing coroutines to suspend at <code>await</code> points. Unlike threads, coroutine switches are normally cooperative. This is useful for high-concurrency I/O-bound tasks, but a blocking <code>time.sleep()</code>, synchronous database query or CPU-heavy loop inside a coroutine stalls the event loop.</p>
+<p><code>asyncio</code> runs many waiting operations in a single event-loop thread by allowing coroutines to suspend at <code>await</code> points. Unlike threads, coroutine switches are normally cooperative. This is useful for high-concurrency I/O-bound tasks, but a blocking <code>time.sleep()</code>, synchronous database query or CPU-heavy loop inside a coroutine stalls the event loop. (<a href="https://docs.python.org/3.12/library/asyncio-dev.html">3</a>, <a href="https://docs.python.org/3.12/library/asyncio-task.html">1</a>)</p>
 <pre tabindex="0"><code class="language-python">import asyncio
 
 async def check_status() -&gt; str:
@@ -52,9 +52,9 @@ if __name__ == "__main__":
 </code></pre>
 <p><code>asyncio.run</code> creates and closes the event loop. Do not call it inside an already running loop; in notebooks, <code>await</code> the coroutine instead.</p>
 <h2 id="2-coroutines-tasks-and-gather">2. Coroutines, tasks and gather</h2>
-<p>Calling an <code>async def</code> function without <code>yield</code> produces a coroutine object. Its body runs when the coroutine is awaited or scheduled. An <code>async def</code> function containing <code>yield</code> produces an asynchronous generator instead. Iterate over that object with <code>async for</code>. <code>asyncio.create_task</code> schedules a coroutine. <code>asyncio.gather</code> waits for multiple awaitables and returns results in input order, even if completion order differs. With the default settings, <code>gather</code> propagates the first ordinary exception to its caller. The remaining awaitables continue running unless something else cancels them. Cancelling a still-pending <code>gather</code> cancels unfinished children. If <code>asyncio.run</code> ends immediately after the error, its shutdown can also cancel them. This makes explicit lifecycle management important.</p>
+<p>Calling an <code>async def</code> function without <code>yield</code> produces a coroutine object. Its body runs when the coroutine is awaited or scheduled. An <code>async def</code> function containing <code>yield</code> produces an asynchronous generator instead. Iterate over that object with <code>async for</code>. <code>asyncio.create_task</code> schedules a coroutine. <code>asyncio.gather</code> waits for multiple awaitables and returns results in input order, even if completion order differs. With the default settings, <code>gather</code> propagates the first ordinary exception to its caller. The remaining awaitables continue running unless something else cancels them. Cancelling a still-pending <code>gather</code> cancels unfinished children. If <code>asyncio.run</code> ends immediately after the error, its shutdown can also cancel them. This makes explicit lifecycle management important. (<a href="https://docs.python.org/3.12/library/asyncio-task.html">1</a>, <a href="https://docs.python.org/3.12/reference/expressions.html">4</a>)</p>
 <h2 id="3-taskgroup-and-structured-concurrency">3. TaskGroup and structured concurrency</h2>
-<p>Python 3.11 introduced <code>asyncio.TaskGroup</code>. It scopes child tasks so the parent does not exit the group until they finish or are cancelled and cleaned up. If a child raises an exception other than <code>CancelledError</code>, the group requests cancellation of the remaining children and waits for cleanup. Ordinary failures are collected in an <code>ExceptionGroup</code>. A <code>BaseExceptionGroup</code> can contain other base exceptions. The group re-raises <code>KeyboardInterrupt</code> or <code>SystemExit</code> directly after cleanup.</p>
+<p>Python 3.11 introduced <code>asyncio.TaskGroup</code>. It scopes child tasks so the parent does not exit the group until they finish or are cancelled and cleaned up. If a child raises an exception other than <code>CancelledError</code>, the group requests cancellation of the remaining children and waits for cleanup. Ordinary failures are collected in an <code>ExceptionGroup</code>. A <code>BaseExceptionGroup</code> can contain other base exceptions. The group re-raises <code>KeyboardInterrupt</code> or <code>SystemExit</code> directly after cleanup. (<a href="https://docs.python.org/3.12/library/asyncio-task.html">1</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">5</a>)</p>
 <pre tabindex="0"><code class="language-python">import asyncio
 
 async def main():
@@ -71,12 +71,13 @@ asyncio.run(main())
 </code></pre>
 <p>Do not swallow <code>asyncio.CancelledError</code> without correctly restoring cancellation semantics; cleanup should generally run in <code>finally</code> or <code>__aexit__</code>.</p>
 <h2 id="4-timeouts-and-cancellation">4. Timeouts and cancellation</h2>
-<p><code>asyncio.timeout(seconds)</code> defines a scope-level deadline. When reached, it cancels the current task and raises <code>TimeoutError</code> outside the timeout context. This is cooperative cancellation: a coroutine that blocks the event loop or suppresses cancellation can defeat expected deadlines. Use driver-level connect/read timeouts in addition to an overall operation deadline.</p>
+<p><code>asyncio.timeout(seconds)</code> defines a scope-level deadline. When reached, it cancels the current task and raises <code>TimeoutError</code> outside the timeout context. This is cooperative cancellation: a coroutine that blocks the event loop or suppresses cancellation can defeat expected deadlines. Use driver-level connect/read timeouts in addition to an overall operation deadline. (<a href="https://docs.python.org/3.12/library/asyncio-task.html">1</a>, <a href="https://docs.python.org/3.12/library/asyncio-exceptions.html">6</a>)</p>
 <p>Catch <code>TimeoutError</code> outside <code>async with asyncio.timeout(...)</code>. The timeout manager converts the cancellation that it initiated when it exits. An unrelated cancellation should normally propagate as <code>CancelledError</code>. In the lab, a cancelled read still leaves the resource context and releases its semaphore permit.</p>
 <h2 id="5-semaphore-based-concurrency-limits">5. Semaphore-based concurrency limits</h2>
 <p><code>asyncio.Semaphore(N)</code> bounds the number of tasks simultaneously inside a critical I/O section. It does <strong>not</strong> bound the number of task objects created. The lab also caps submitted targets at 100. For unbounded streams, use a bounded queue and a fixed worker pool rather than creating one task per item.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/asyncio-sync.html">7</a></p>
 <h2 id="6-async-resource-lifecycle">6. Async resource lifecycle</h2>
-<p><code>async with</code> invokes <code>__aenter__</code> and <code>__aexit__</code>. Async context managers can release connections, semaphores and sessions even when a task is cancelled. Cleanup that itself awaits can be cancelled again; production designs should establish explicit shutdown deadlines and test cleanup under cancellation.</p>
+<p><code>async with</code> invokes <code>__aenter__</code> and <code>__aexit__</code>. Async context managers can release connections, semaphores and sessions even when a task is cancelled. Cleanup that itself awaits can be cancelled again; production designs should establish explicit shutdown deadlines and test cleanup under cancellation. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">8</a>, <a href="https://docs.python.org/3.12/library/asyncio-task.html">1</a>)</p>
 <pre tabindex="0"><code class="language-python">class Session:
     async def close(self):
         self.closed = True
@@ -89,7 +90,7 @@ asyncio.run(main())
         return False
 </code></pre>
 <h2 id="7-async-generators-and-streaming">7. Async generators and streaming</h2>
-<p><code>async for</code> consumes an asynchronous iterator, and <code>async def</code> with <code>yield</code> defines an async generator. Use <code>contextlib.aclosing</code> to ensure cleanup when breaking early from a generator. For pipelines, bounded queues provide backpressure between producers and consumers.</p>
+<p><code>async for</code> consumes an asynchronous iterator, and <code>async def</code> with <code>yield</code> defines an async generator. Use <code>contextlib.aclosing</code> to ensure cleanup when breaking early from a generator. For pipelines, bounded queues provide backpressure between producers and consumers. (<a href="https://docs.python.org/3.12/library/contextlib.html">9</a>, <a href="https://docs.python.org/3.12/reference/expressions.html">4</a>)</p>
 <h2 id="8-sre-dbre-architecture">8. SRE/DBRE architecture</h2>
 <pre tabindex="0"><code class="language-text">synthetic PostgreSQL / Elasticsearch / Kafka targets
   -&gt; strict input validation and task cap
@@ -131,6 +132,7 @@ asyncio.run(main())
 </tbody>
 </table>
 </div><p>All fixtures and thresholds are synthetic; the lab performs no external network or database operations.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/asyncio-task.html">1</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">10</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">11</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">12</a></p>
 <h2 id="9-troubleshooting">9. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -183,15 +185,40 @@ asyncio.run(main())
 </tr>
 </tbody>
 </table>
-</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/asyncio-dev.html">3</a>, <a href="https://docs.python.org/3.12/library/asyncio-exceptions.html">6</a></p>
+<h2 id="10-production-runbooks">10. Production runbooks</h2>
 <p><strong>Event-loop stall:</strong> inspect task stacks, blocking calls and event-loop lag; move synchronous I/O to dedicated threads or use async drivers.</p>
-<p><strong>Task storm:</strong> pause ingestion, reduce concurrency, enforce bounded queue and task budgets, monitor active tasks and memory.</p>
+<p><strong>Task storm:</strong> pause ingestion, reduce concurrency, enforce bounded queue and task budgets, monitor active tasks and memory. (<a href="https://docs.python.org/3.12/library/asyncio-task.html">1</a>)</p>
 <p><strong>Timeout incident:</strong> distinguish connection/read timeout from operation deadline, ensure cancellation propagates and validate resource cleanup.</p>
 <p><strong>Partial failure:</strong> fail closed on TaskGroup errors, quarantine invalid telemetry, avoid publishing partial healthy reports.</p>
 <p><strong>Rollback:</strong> restore last known-good concurrency limits and async adapter, run cancellation tests and replay synthetic fixtures.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/asyncio-dev.html">3</a></p>
 <h2 id="11-hands-on-lab">11. Hands-on lab</h2>
 <p><a href="labs/057-asyncio-asynchronous-io-sre-dbre-lab.html">Chapter 057 — AsyncIO SRE/DBRE Lab</a> includes executable code, automated tests, cancellation/timeout simulations, production runbooks and a 100-point assessment.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">13</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-task.html">Coroutines and Tasks</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-runner.html">Runners</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-dev.html">Developing with asyncio</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-exceptions.html">Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/asyncio-sync.html">Synchronization Primitives</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/contextlib.html">contextlib — Utilities for with-statement contexts</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="14">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+</ol>
 <hr>
 <p><a href="056-python-multiprocessing-process-pools.html">Previous · 056</a> · <a href="../index.html#part-6">Part 6 directory</a> · <a href="058-python-asyncio-queues-backpressure-streaming-pipelines.html">Next · 058</a></p>
-</article></main><aside aria-label="Page navigation"><a href="057-python-asyncio-asynchronous-io.html">Chapter overview</a><a href="labs/057-asyncio-asynchronous-io-sre-dbre-lab.html">Open the lab</a><a href="056-python-multiprocessing-process-pools.html">← Chapter 056</a><a href="058-python-asyncio-queues-backpressure-streaming-pipelines.html">Chapter 058 →</a><details open><summary>On this page</summary><a href="#await-two-results">Await two results</a><a href="#wait-for-two-lists-together">Wait for two lists together</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-the-event-loop-and-cooperative-scheduling">1. The event loop and cooperative scheduling</a><a href="#2-coroutines-tasks-and-gather">2. Coroutines, tasks and gather</a><a href="#3-taskgroup-and-structured-concurrency">3. TaskGroup and structured concurrency</a><a href="#4-timeouts-and-cancellation">4. Timeouts and cancellation</a><a href="#5-semaphore-based-concurrency-limits">5. Semaphore-based concurrency limits</a><a href="#6-async-resource-lifecycle">6. Async resource lifecycle</a><a href="#7-async-generators-and-streaming">7. Async generators and streaming</a><a href="#8-sre-dbre-architecture">8. SRE/DBRE architecture</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/06-advanced-python-typing-concurrency/057-python-asyncio-asynchronous-io.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="057-python-asyncio-asynchronous-io.html">Chapter overview</a><a href="labs/057-asyncio-asynchronous-io-sre-dbre-lab.html">Open the lab</a><a href="056-python-multiprocessing-process-pools.html">← Chapter 056</a><a href="058-python-asyncio-queues-backpressure-streaming-pipelines.html">Chapter 058 →</a><details open><summary>On this page</summary><a href="#await-two-results">Await two results</a><a href="#wait-for-two-lists-together">Wait for two lists together</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-the-event-loop-and-cooperative-scheduling">1. The event loop and cooperative scheduling</a><a href="#2-coroutines-tasks-and-gather">2. Coroutines, tasks and gather</a><a href="#3-taskgroup-and-structured-concurrency">3. TaskGroup and structured concurrency</a><a href="#4-timeouts-and-cancellation">4. Timeouts and cancellation</a><a href="#5-semaphore-based-concurrency-limits">5. Semaphore-based concurrency limits</a><a href="#6-async-resource-lifecycle">6. Async resource lifecycle</a><a href="#7-async-generators-and-streaming">7. Async generators and streaming</a><a href="#8-sre-dbre-architecture">8. SRE/DBRE architecture</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/06-advanced-python-typing-concurrency/057-python-asyncio-asynchronous-io.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

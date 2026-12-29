@@ -8,7 +8,7 @@ from itertools import pairwise
 print(max((a + b for a, b in pairwise(counts)), default=None))
 </code></pre>
 <p>Expected output is <code>13</code>.</p>
-<p>Pairs overlap. With fewer than two days, there is no complete pair and the result is None. pairwise avoids allocating a copy of the input slice.</p>
+<p>Pairs overlap. With fewer than two days, there is no complete pair and the result is None. pairwise avoids allocating a copy of the input slice. (<a href="https://docs.python.org/3.12/library/itertools.html">1</a>, <a href="https://docs.python.org/3.12/library/functions.html">2</a>)</p>
 <h2 id="track-the-busiest-reading-period">Track the busiest reading period</h2>
 <p>Keep a running total for each pair of consecutive days. The oldest value leaves when a new one arrives. A deque lets us remove that value from the left efficiently.</p>
 <pre tabindex="0"><code class="language-python"># Reading club
@@ -31,12 +31,13 @@ for pages in [2, 8, 5, 1]:
 <p>When 5 arrives, add 5 to 10 and subtract 2. The new total is 13. Each value enters once and leaves at most once. For width k, maintaining totals costs O(n) time and O(k) storage. Printing a copy of each full window adds O(k) work per output. Replace both 2s in the length checks with 3. Expect totals of 15 and 14.</p>
 <p>Each entry must represent one day for a two-entry window to mean two days. Include zero for a known day without reading. Decide how to handle a missing day before computing a time-based report.</p>
 <p><a href="https://docs.python.org/3.12/library/itertools.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="020-sre-telemetry-analyzer-capstone.html">Next example</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/library/collections.html">3</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 02 — Data Types and Algorithms | Python 3.10+ | 100–140 minutes</strong></p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <p>Apply two-pointer scanning, fixed and variable sliding windows, and frequency maps; reason about complexity and sorted-input assumptions; build deterministic SRE error-rate analysis; validate event ordering, timestamps and schemas; and test edge cases and production failure modes.</p>
 <h2 id="1-why-patterns-matter">1. Why patterns matter</h2>
-<p>Repeated scans of telemetry can turn an O(n) analysis into O(n²). Algorithmic patterns reuse state to reduce repeated work. Choose the pattern based on the actual input contract, not just a familiar code shape.</p>
+<p>Repeated scans of telemetry can turn an O(n) analysis into O(n²). Algorithmic patterns reuse state to reduce repeated work. Choose the pattern based on the actual input contract, not just a familiar code shape. (<a href="https://docs.python.org/3.12/library/collections.html">3</a>, <a href="https://github.com/python/cpython/blob/3.12/Objects/dictobject.c">4</a>)</p>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr>
@@ -90,7 +91,7 @@ for pages in [2, 8, 5, 1]:
 
 assert intersect_sorted([1, 3, 5], [2, 3, 5]) == [3, 5]
 </code></pre>
-<p>This implementation preserves duplicate matches up to the minimum multiplicity of each value. <strong>Both inputs must be sorted.</strong> For unsorted data, sort both lists first if duplicate counts matter. A set intersection would reduce two matches for the same value to one. For example, <code>[1, 1, 2]</code> and <code>[1, 1, 1]</code> produce <code>[1, 1]</code> here.</p>
+<p>This implementation preserves duplicate matches up to the minimum multiplicity of each value. <strong>Both inputs must be sorted.</strong> For unsorted data, sort both lists first if duplicate counts matter. A set intersection would reduce two matches for the same value to one. For example, <code>[1, 1, 2]</code> and <code>[1, 1, 1]</code> produce <code>[1, 1]</code> here. (<a href="https://docs.python.org/3.12/library/stdtypes.html">5</a>, <a href="https://docs.python.org/3.12/library/collections.html">3</a>)</p>
 <h2 id="3-fixed-size-sliding-window">3. Fixed-size sliding window</h2>
 <pre tabindex="0"><code class="language-python">from collections import deque
 
@@ -109,7 +110,7 @@ def rolling_sums(values, k):
 
 assert list(rolling_sums([2, 4, 6, 8], 2)) == [6, 10, 14]
 </code></pre>
-<p>A generator avoids materializing all output windows. The deque retains O(k) values. A window of k samples is <strong>not</strong> the same as a window of k seconds when event arrival is irregular.</p>
+<p>A generator avoids materializing all output windows. The deque retains O(k) values. A window of k samples is <strong>not</strong> the same as a window of k seconds when event arrival is irregular. (<a href="https://docs.python.org/3.12/library/collections.html">3</a>, <a href="https://docs.python.org/3.12/reference/expressions.html">6</a>)</p>
 <h2 id="4-time-based-sliding-window">4. Time-based sliding window</h2>
 <p>For timestamp-sorted events, keep a deque of records in the trailing interval and evict old records from the left. This lab uses the explicit inclusive interval <strong>[t − window_seconds, t]</strong>. A record at exactly the left boundary is included; evict only when its timestamp is strictly less than the boundary.</p>
 <pre tabindex="0"><code class="language-python">from collections import deque
@@ -131,21 +132,23 @@ def rolling_error_counts(events, window_seconds):
         yield now, errors, len(pending)
 </code></pre>
 <p>This demonstration assumes already validated, nondecreasing timestamps and positive window size. Production code must also handle out-of-order delivery, duplicate events, lateness, and time-zone conventions.</p>
-<p>Use the decimal spelling of each parsed number to decide window membership. With times 0.1 and 0.4 and a duration of 0.3, both events belong in the final window. Binary floating-point subtraction alone can move the cutoff just above 0.1. <code>Fraction(str(value))</code> computes the boundary exactly for the displayed values. It cannot recover digits already lost during JSON or command-line conversion. For a high-volume feed, prefer integer timestamps and durations in the same documented unit.</p>
+<p>Use the decimal spelling of each parsed number to decide window membership. With times 0.1 and 0.4 and a duration of 0.3, both events belong in the final window. Binary floating-point subtraction alone can move the cutoff just above 0.1. <code>Fraction(str(value))</code> computes the boundary exactly for the displayed values. It cannot recover digits already lost during JSON or command-line conversion. For a high-volume feed, prefer integer timestamps and durations in the same documented unit. (<a href="https://docs.python.org/3.12/tutorial/floatingpoint.html">7</a>)</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/collections.html">3</a>, <a href="https://docs.python.org/3.12/library/fractions.html">8</a></p>
 <h2 id="5-frequency-maps">5. Frequency maps</h2>
 <pre tabindex="0"><code class="language-python">from collections import Counter
 codes = ["timeout", "timeout", "rate-limit", "timeout"]
 counts = Counter(codes)
 assert counts["timeout"] == 3
 </code></pre>
-<p>Use <code>Counter</code> for category counts and dictionaries for richer aggregates. Guard against unbounded label cardinality: unique request IDs should not become metric labels.</p>
+<p>Use <code>Counter</code> for category counts and dictionaries for richer aggregates. Guard against unbounded label cardinality: unique request IDs should not become metric labels. (<a href="https://docs.python.org/3.12/library/collections.html">3</a>)</p>
 <h2 id="6-error-rate-and-slo-interpretation">6. Error-rate and SLO interpretation</h2>
 <p>A rolling error rate is <code>errors / total_events</code> within a defined window. It is an event-weighted rate, not necessarily a request-weighted SLO unless every event corresponds to exactly one eligible request. This lab's alert threshold is an educational signal, not a production paging policy. Real burn-rate alerts need traffic floors, multiwindow checks, error-budget context and reliable telemetry.</p>
+<p>Sources <a href="https://sre.google/sre-book/service-level-objectives/">9</a></p>
 <h2 id="7-complexity-analysis">7. Complexity analysis</h2>
 <p>These complexity bounds assume bounded key and numeric sizes. Exact rational arithmetic on increasingly large values is not constant-cost. The lab keeps the last window for each service. With k services and W retained events across their separate windows, memory is O(k + W). Sorting the final service names adds O(k log k).</p>
-<p>A naive time-window implementation may rescan all prior events for each event: O(n²). With sorted timestamps, every event is inserted once and evicted at most once: O(n) total time. Memory is O(w), where w is the maximum number of events simultaneously in the window; a time limit alone does not cap memory during a high-volume burst.</p>
+<p>A naive time-window implementation may rescan all prior events for each event: O(n²). With sorted timestamps, every event is inserted once and evicted at most once: O(n) total time. Memory is O(w), where w is the maximum number of events simultaneously in the window; a time limit alone does not cap memory during a high-volume burst. (<a href="https://docs.python.org/3.12/library/collections.html">3</a>, <a href="https://docs.python.org/3.12/howto/sorting.html">10</a>)</p>
 <h2 id="8-validation-and-ordering">8. Validation and ordering</h2>
-<p>Require strict record schemas, nonnegative finite timestamps, boolean <code>is_error</code>, nonempty service names, and nondecreasing timestamps. Reject unsorted input rather than silently sorting: sorting changes streaming semantics and consumes O(n) memory. For distributed systems, event time versus processing time must be defined separately.</p>
+<p>Require strict record schemas, nonnegative finite timestamps, boolean <code>is_error</code>, nonempty service names, and nondecreasing timestamps. Reject unsorted input rather than silently sorting: sorting changes streaming semantics and consumes O(n) memory. For distributed systems, event time versus processing time must be defined separately. (<a href="https://docs.python.org/3.12/library/json.html">11</a>, <a href="https://docs.python.org/3.12/tutorial/floatingpoint.html">7</a>)</p>
 <h2 id="9-production-sre-use-cases">9. Production SRE use cases</h2>
 <ul>
 <li>API gateway rolling error rate and service-level incident triage.</li>
@@ -154,6 +157,7 @@ assert counts["timeout"] == 3
 <li>Database connection-failure trends.</li>
 <li>Elasticsearch timeout bursts and slow-query counts.</li>
 </ul>
+<p>Sources <a href="https://sre.google/sre-book/service-level-objectives/">9</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">12</a>, <a href="https://kafka.apache.org/41/design/design/">13</a>, <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">14</a></p>
 <h2 id="10-failure-modes-and-troubleshooting">10. Failure modes and troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -206,8 +210,9 @@ assert counts["timeout"] == 3
 </tr>
 </tbody>
 </table>
-</div><h2 id="11-hands-on-lab">11. Hands-on lab</h2>
-<p>Complete <a href="labs/019-rolling-sre-error-rate-lab.html">Chapter 019 — Rolling SRE Error Rate Lab</a>. Build a local read-only JSONL CLI using per-service deques, frequency maps, deterministic reporting, strict validation and automated tests.</p>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/collections.html">3</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">15</a></p>
+<h2 id="11-hands-on-lab">11. Hands-on lab</h2>
+<p>Complete <a href="labs/019-rolling-sre-error-rate-lab.html">Chapter 019 — Rolling SRE Error Rate Lab</a>. Build a local read-only JSONL CLI using per-service deques, frequency maps, deterministic reporting, strict validation and automated tests. (<a href="https://docs.python.org/3.12/library/unittest.html">16</a>)</p>
 <h2 id="12-exercises">12. Exercises</h2>
 <ol>
 <li>Implement a fixed-count moving average with a deque.</li>
@@ -216,7 +221,34 @@ assert counts["timeout"] == 3
 <li>Compare two-pointer intersection with set intersection.</li>
 <li>Design a production policy for late-arriving telemetry.</li>
 </ol>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/itertools.html">itertools — Functions creating iterators for efficient looping</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/collections.html">collections — Container datatypes</a></li>
+<li>python/cpython — <a href="https://github.com/python/cpython/blob/3.12/Objects/dictobject.c">3.12 · Objects/dictobject.c</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/floatingpoint.html">Floating-Point Arithmetic: Issues and Limitations</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/fractions.html">fractions — Rational numbers</a></li>
+<li>Google SRE — <a href="https://sre.google/sre-book/service-level-objectives/">Google SRE - Defining slo: service level objective meaning</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/howto/sorting.html">Sorting Techniques</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod Lifecycle</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="17">
+<li>JSON Lines — <a href="https://jsonlines.org/">JSON Lines</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
+</ol>
 <hr>
 <p><a href="018-iterators-generators-lazy-data-processing.html">Previous · 018</a> · <a href="../index.html#part-2">Part 2 directory</a> · <a href="020-sre-telemetry-analyzer-capstone.html">Next · 020</a></p>
-</article></main><aside aria-label="Page navigation"><a href="019-two-pointers-sliding-windows-frequency-maps.html">Chapter overview</a><a href="labs/019-rolling-sre-error-rate-lab.html">Open the lab</a><a href="018-iterators-generators-lazy-data-processing.html">← Chapter 018</a><a href="020-sre-telemetry-analyzer-capstone.html">Chapter 020 →</a><details open><summary>On this page</summary><a href="#find-the-busiest-two-days">Find the busiest two days</a><a href="#track-the-busiest-reading-period">Track the busiest reading period</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-patterns-matter">1. Why patterns matter</a><a href="#2-two-pointers-on-sorted-arrays">2. Two pointers on sorted arrays</a><a href="#3-fixed-size-sliding-window">3. Fixed-size sliding window</a><a href="#4-time-based-sliding-window">4. Time-based sliding window</a><a href="#5-frequency-maps">5. Frequency maps</a><a href="#6-error-rate-and-slo-interpretation">6. Error-rate and SLO interpretation</a><a href="#7-complexity-analysis">7. Complexity analysis</a><a href="#8-validation-and-ordering">8. Validation and ordering</a><a href="#9-production-sre-use-cases">9. Production SRE use cases</a><a href="#10-failure-modes-and-troubleshooting">10. Failure modes and troubleshooting</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#12-exercises">12. Exercises</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/019-two-pointers-sliding-windows-frequency-maps.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="019-two-pointers-sliding-windows-frequency-maps.html">Chapter overview</a><a href="labs/019-rolling-sre-error-rate-lab.html">Open the lab</a><a href="018-iterators-generators-lazy-data-processing.html">← Chapter 018</a><a href="020-sre-telemetry-analyzer-capstone.html">Chapter 020 →</a><details open><summary>On this page</summary><a href="#find-the-busiest-two-days">Find the busiest two days</a><a href="#track-the-busiest-reading-period">Track the busiest reading period</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-patterns-matter">1. Why patterns matter</a><a href="#2-two-pointers-on-sorted-arrays">2. Two pointers on sorted arrays</a><a href="#3-fixed-size-sliding-window">3. Fixed-size sliding window</a><a href="#4-time-based-sliding-window">4. Time-based sliding window</a><a href="#5-frequency-maps">5. Frequency maps</a><a href="#6-error-rate-and-slo-interpretation">6. Error-rate and SLO interpretation</a><a href="#7-complexity-analysis">7. Complexity analysis</a><a href="#8-validation-and-ordering">8. Validation and ordering</a><a href="#9-production-sre-use-cases">9. Production SRE use cases</a><a href="#10-failure-modes-and-troubleshooting">10. Failure modes and troubleshooting</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#12-exercises">12. Exercises</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/02-data-types-algorithms/019-two-pointers-sliding-windows-frequency-maps.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

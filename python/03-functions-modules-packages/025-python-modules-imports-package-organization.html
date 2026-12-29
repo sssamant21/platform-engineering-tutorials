@@ -7,7 +7,7 @@
 print(statistics.median([2, 8, 4]))
 </code></pre>
 <p>Expected output is <code>4</code>.</p>
-<p>The module supplies a namespace. Compare importing median directly.</p>
+<p>The module supplies a namespace. Compare importing median directly. (<a href="https://docs.python.org/3.12/library/statistics.html">1</a>)</p>
 <h2 id="create-a-small-package">Create a small package</h2>
 <p>Create a new folder named reading-project. Inside it create a folder named readclub with an empty <code>__init__.py</code>. Run commands from reading-project. Keep this project through Chapter 030. The <a href="reading-project/index.html">completed planner</a> shows the final file layout. Use the Python interpreter you set up in Chapter 002.</p>
 <p>Save as <code>readclub/goals.py</code>.</p>
@@ -25,14 +25,15 @@ if __name__ == "__main__":
     print(daily_goal(31, days=5))
 </code></pre>
 <p>Run <code>python -m readclub</code>. Expect 7. The dot in .goals means “look inside this package.” The -m option gives Python that package context. Running the file directly by its path can break relative imports.</p>
-<p>Try <code>python -c "import readclub.goals"</code>. A clean import prints nothing. Then run <code>python -c "from readclub.goals import daily_goal; print(daily_goal(31))"</code> and expect 5. This separates reusable code from program startup.</p>
+<p>Try <code>python -c "import readclub.goals"</code>. A clean import prints nothing. Then run <code>python -c "from readclub.goals import daily_goal; print(daily_goal(31))"</code> and expect 5. This separates reusable code from program startup. (<a href="https://docs.python.org/3.12/library/__main__.html">3</a>)</p>
 <p><a href="https://docs.python.org/3.12/tutorial/modules.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="026-virtual-environments-dependency-management-reproducible-builds.html">Next example</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/tutorial/modules.html">2</a>, <a href="https://docs.python.org/3.12/using/cmdline.html">4</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours</strong></p>
 <h2 id="outcomes">Outcomes</h2>
 <p>Understand modules versus packages, absolute and relative imports, <code>sys.path</code>, <code>__name__</code>, <code>__init__.py</code>, <code>__main__.py</code>, package boundaries, CLI entry points, editable installs, <code>pyproject.toml</code>, import side effects, namespace collisions, test discovery and packaging a reusable read-only SRE tool.</p>
 <h2 id="1-why-packaging-matters-for-sre-dbre">1. Why packaging matters for SRE/DBRE</h2>
-<p>A single-file script is convenient for experiments, but copied scripts diverge across teams and environments. A package gives versionable interfaces, repeatable installation, isolated tests, explicit dependency boundaries and a consistent CLI. Treat package distribution as software supply chain: pin trusted sources, review artifacts and do not install unreviewed dependencies on production hosts.</p>
+<p>A single-file script is convenient for experiments, but copied scripts diverge across teams and environments. A package gives versionable interfaces, repeatable installation, isolated tests, explicit dependency boundaries and a consistent CLI. Treat package distribution as software supply chain: pin trusted sources, review artifacts and do not install unreviewed dependencies on production hosts. (<a href="https://docs.python.org/3.12/tutorial/modules.html">2</a>)</p>
 <h2 id="2-module-package-and-distribution">2. Module, package and distribution</h2>
 <ul>
 <li><strong>Module:</strong> a unit of code with its own namespace, often a file such as <code>policy.py</code>. Built-in and extension modules also exist.</li>
@@ -54,22 +55,24 @@ if __name__ == "__main__":
     test_policy.py
     test_cli.py
 </code></pre>
-<p>The <strong>src layout</strong> reduces accidental imports from the repository root and helps tests exercise the installed package.</p>
+<p>The <strong>src layout</strong> reduces accidental imports from the repository root and helps tests exercise the installed package. (<a href="https://packaging.python.org/en/latest/discussions/distribution-package-vs-import-package/">6</a>)</p>
 <p>The planner is a regular package. Its empty <code>__init__.py</code> runs when the package first loads. Python also supports namespace packages whose portions can span directories without that file. To run the planner from source, start in the directory containing <code>readclub</code> and use <code>python -m readclub</code>. Running <code>readclub/__main__.py</code> by file path loses the package context needed by its relative imports.</p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/import.html">5</a></p>
 <h2 id="3-import-mechanics-and-sys-path">3. Import mechanics and sys.path</h2>
 <p>Install the optional lab package first. The next two blocks use that installed package.</p>
 <pre tabindex="0"><code class="language-python">import sre_probe_kit.policy
 from sre_probe_kit.policy import classify
 </code></pre>
-<p>Python resolves modules using import finders and search paths including <code>sys.path</code>. The current working directory or script directory may be present, so files named <code>json.py</code>, <code>typing.py</code>, <code>logging.py</code> or <code>requests.py</code> can shadow standard or third-party modules. Inspect <code>module.__file__</code> when debugging. Avoid changing <code>sys.path</code> inside production application code to make imports work.</p>
+<p>Python resolves modules using import finders and search paths including <code>sys.path</code>. The current working directory or script directory may be present, so files named <code>json.py</code>, <code>typing.py</code>, <code>logging.py</code> or <code>requests.py</code> can shadow standard or third-party modules. Inspect <code>module.__file__</code> when debugging. Avoid changing <code>sys.path</code> inside production application code to make imports work. (<a href="https://docs.python.org/3.12/reference/import.html">5</a>, <a href="https://docs.python.org/3.12/library/sys.html">7</a>)</p>
 <p>Imports cache module objects in <code>sys.modules</code> within a process. Repeated imports do not rerun normal top-level code; however, import-time side effects can still create hidden coupling, and explicit reload has additional caveats.</p>
 <h2 id="4-absolute-and-relative-imports">4. Absolute and relative imports</h2>
 <p>Inside the lab package, save this example as <code>src/sre_probe_kit/check_imports.py</code> in the editable installation and run <code>python -m sre_probe_kit.check_imports</code>. No output indicates both imports succeeded.</p>
 <pre tabindex="0"><code class="language-python">from .policy import classify
 from .reporting import build_report
 </code></pre>
-<p>These are explicit relative imports. For application code, absolute imports are often easier to navigate; relative imports are useful within a cohesive package. Avoid <code>from module import *</code>, which hides names and makes review harder.</p>
+<p>These are explicit relative imports. For application code, absolute imports are often easier to navigate; relative imports are useful within a cohesive package. Avoid <code>from module import *</code>, which hides names and makes review harder. (<a href="https://docs.python.org/3.12/reference/import.html">5</a>)</p>
 <p>Running <code>python src/sre_probe_kit/cli.py</code> may break relative imports because that file is treated as a script without package context. Use <code>python -m sre_probe_kit</code> after installing the package, or the declared console entry point.</p>
+<p>Sources <a href="https://docs.python.org/3.12/tutorial/modules.html">2</a></p>
 <h2 id="5-init-main-and-entry-points">5. <strong>init</strong>, <strong>main</strong> and entry points</h2>
 <ul>
 <li><code>__init__.py</code> initializes a regular package and can expose a small public API.</li>
@@ -77,7 +80,7 @@ from .reporting import build_report
 <li>A <code>[project.scripts]</code> entry in <code>pyproject.toml</code> creates an installed CLI command.</li>
 <li><code>if __name__ == "__main__":</code> prevents CLI execution during normal imports.</li>
 </ul>
-<p>Avoid file I/O, cloud SDK clients, credential discovery or network calls during import. Keep startup logic in <code>main()</code>.</p>
+<p>Avoid file I/O, cloud SDK clients, credential discovery or network calls during import. Keep startup logic in <code>main()</code>. (<a href="https://docs.python.org/3.12/library/__main__.html">3</a>, <a href="https://packaging.python.org/en/latest/specifications/entry-points/">8</a>)</p>
 <h2 id="6-public-apis-and-dependency-direction">6. Public APIs and dependency direction</h2>
 <pre tabindex="0"><code class="language-text">CLI adapter (argparse, files)
        |
@@ -87,10 +90,11 @@ reporting (aggregation)
        v
 policy + models (pure validation)
 </code></pre>
-<p>Low-level policy modules should not import CLI code. Circular imports often indicate poor boundaries; move shared types and contracts into a small foundational module.</p>
+<p>Low-level policy modules should not import CLI code. Circular imports often indicate poor boundaries; move shared types and contracts into a small foundational module. (<a href="https://docs.python.org/3.12/tutorial/modules.html">2</a>)</p>
 <p><code>__all__</code> documents intended wildcard-export names but is not a security boundary. Python module internals are not private access controls.</p>
 <h2 id="7-packaging-with-pyproject-toml">7. Packaging with pyproject.toml</h2>
 <p>Use a modern PEP 517 build backend and declare supported Python versions. The lab uses setuptools with an explicit <code>src</code> package directory. Install in a virtual environment using <code>python -m pip install -e .</code> for development; a regular wheel install is more representative of deployment. Editable installs are for development, not immutable production releases.</p>
+<p>Sources <a href="https://packaging.python.org/en/latest/guides/writing-pyproject-toml/">9</a>, <a href="https://setuptools.pypa.io/en/latest/userguide/package_discovery.html">10</a></p>
 <h2 id="8-reproducibility-and-security">8. Reproducibility and security</h2>
 <ul>
 <li>Use an isolated virtual environment.</li>
@@ -101,8 +105,9 @@ policy + models (pure validation)
 <li>Use <code>python -m pip</code> to target the intended interpreter.</li>
 <li>Do not rely on <code>PYTHONPATH</code> hacks or copying source folders into production images.</li>
 </ul>
+<p>Sources <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">11</a>, <a href="https://pip.pypa.io/en/stable/topics/repeatable-installs/">12</a></p>
 <h2 id="9-testing-imports-and-execution-paths">9. Testing imports and execution paths</h2>
-<p>Test from outside the package's source directory after installation. Exercise <code>python -m sre_probe_kit</code> and the console script. Unit tests should import public interfaces and assert import itself performs no external I/O. Use <code>python -m unittest discover -s tests -v</code>.</p>
+<p>Test from outside the package's source directory after installation. Exercise <code>python -m sre_probe_kit</code> and the console script. Unit tests should import public interfaces and assert import itself performs no external I/O. Use <code>python -m unittest discover -s tests -v</code>. (<a href="https://docs.python.org/3.12/library/unittest.html">13</a>, <a href="https://docs.python.org/3.12/using/cmdline.html">4</a>)</p>
 <h2 id="10-operational-use-cases">10. Operational use cases</h2>
 <ul>
 <li>Reusable PostgreSQL replication-lag classifier consumed by a CLI and scheduled report.</li>
@@ -111,6 +116,7 @@ policy + models (pure validation)
 <li>Kafka consumer-lag diagnostics with a pure policy core.</li>
 <li>Snowflake metadata audit reporting with independent configuration and I/O layers.</li>
 </ul>
+<p>Sources <a href="https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/">14</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">15</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">16</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">17</a>, <a href="https://docs.snowflake.com/en/user-guide/warehouses-overview">18</a>, <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">19</a></p>
 <h2 id="11-troubleshooting-and-runbooks">11. Troubleshooting and runbooks</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -163,11 +169,44 @@ policy + models (pure validation)
 </tr>
 </tbody>
 </table>
-</div><h2 id="12-hands-on-lab">12. Hands-on lab</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/reference/import.html">5</a>, <a href="https://docs.python.org/3.12/library/sys.html">7</a></p>
+<h2 id="12-hands-on-lab">12. Hands-on lab</h2>
 <p><a href="labs/025-packaged-sre-health-classifier-lab.html">Chapter 025 — Packaged SRE Health Classifier Lab</a> provides a complete installable package, JSON CLI, deterministic reporting, unit tests, negative-path validation, and local cleanup.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">13</a>, <a href="https://pip.pypa.io/en/stable/cli/pip_install/">20</a></p>
 <h2 id="13-review-and-acceptance">13. Review and acceptance</h2>
-<p>Explain the difference between module, package and distribution; why src layout matters; when to use <code>-m</code>; how to avoid circular imports; and how to build an artifact that does not execute cloud calls on import.</p>
+<p>Explain the difference between module, package and distribution; why src layout matters; when to use <code>-m</code>; how to avoid circular imports; and how to build an artifact that does not execute cloud calls on import. (<a href="https://docs.python.org/3.12/tutorial/modules.html">2</a>)</p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/statistics.html">statistics — Mathematical statistics functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/modules.html">Modules</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/__main__.html">__main__ — Top-level code environment</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/using/cmdline.html">Command line and environment</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/import.html">The import system</a></li>
+<li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/discussions/distribution-package-vs-import-package/">Distribution package vs. import package - Python Packaging User Guide</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sys.html">sys — System-specific parameters and functions</a></li>
+<li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/specifications/entry-points/">Entry points specification - Python Packaging User Guide</a></li>
+<li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/guides/writing-pyproject-toml/">Writing your pyproject.toml - Python Packaging User Guide</a></li>
+<li>Setuptools — <a href="https://setuptools.pypa.io/en/latest/userguide/package_discovery.html">Package Discovery and Namespace Packages</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">Secure installs - pip documentation v26.3.1</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/topics/repeatable-installs/">Repeatable Installs - pip documentation v26.3.1</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/">src layout vs flat layout - Python Packaging User Guide</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>Snowflake — <a href="https://docs.snowflake.com/en/user-guide/warehouses-overview">Overview of warehouses</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">The Kubernetes API</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/cli/pip_install/">pip install - pip documentation v26.3.1</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="21">
+<li>pip — <a href="https://pip.pypa.io/en/stable/reference/build-system/">Build System Interface - pip documentation v26.3.1</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+</ol>
 <hr>
 <p><a href="024-decorators-functools-reusable-operational-instrumentation.html">Previous · 024</a> · <a href="../index.html#part-3">Part 3 directory</a> · <a href="026-virtual-environments-dependency-management-reproducible-builds.html">Next · 026</a></p>
-</article></main><aside aria-label="Page navigation"><a href="025-python-modules-imports-package-organization.html">Chapter overview</a><a href="labs/025-packaged-sre-health-classifier-lab.html">Open the lab</a><a href="024-decorators-functools-reusable-operational-instrumentation.html">← Chapter 024</a><a href="026-virtual-environments-dependency-management-reproducible-builds.html">Chapter 026 →</a><details open><summary>On this page</summary><a href="#use-a-module">Use a module</a><a href="#create-a-small-package">Create a small package</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#1-why-packaging-matters-for-sre-dbre">1. Why packaging matters for SRE/DBRE</a><a href="#2-module-package-and-distribution">2. Module, package and distribution</a><a href="#3-import-mechanics-and-sys-path">3. Import mechanics and sys.path</a><a href="#4-absolute-and-relative-imports">4. Absolute and relative imports</a><a href="#5-init-main-and-entry-points">5. init, main and entry points</a><a href="#6-public-apis-and-dependency-direction">6. Public APIs and dependency direction</a><a href="#7-packaging-with-pyproject-toml">7. Packaging with pyproject.toml</a><a href="#8-reproducibility-and-security">8. Reproducibility and security</a><a href="#9-testing-imports-and-execution-paths">9. Testing imports and execution paths</a><a href="#10-operational-use-cases">10. Operational use cases</a><a href="#11-troubleshooting-and-runbooks">11. Troubleshooting and runbooks</a><a href="#12-hands-on-lab">12. Hands-on lab</a><a href="#13-review-and-acceptance">13. Review and acceptance</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/025-python-modules-imports-package-organization.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="025-python-modules-imports-package-organization.html">Chapter overview</a><a href="labs/025-packaged-sre-health-classifier-lab.html">Open the lab</a><a href="024-decorators-functools-reusable-operational-instrumentation.html">← Chapter 024</a><a href="026-virtual-environments-dependency-management-reproducible-builds.html">Chapter 026 →</a><details open><summary>On this page</summary><a href="#use-a-module">Use a module</a><a href="#create-a-small-package">Create a small package</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#1-why-packaging-matters-for-sre-dbre">1. Why packaging matters for SRE/DBRE</a><a href="#2-module-package-and-distribution">2. Module, package and distribution</a><a href="#3-import-mechanics-and-sys-path">3. Import mechanics and sys.path</a><a href="#4-absolute-and-relative-imports">4. Absolute and relative imports</a><a href="#5-init-main-and-entry-points">5. init, main and entry points</a><a href="#6-public-apis-and-dependency-direction">6. Public APIs and dependency direction</a><a href="#7-packaging-with-pyproject-toml">7. Packaging with pyproject.toml</a><a href="#8-reproducibility-and-security">8. Reproducibility and security</a><a href="#9-testing-imports-and-execution-paths">9. Testing imports and execution paths</a><a href="#10-operational-use-cases">10. Operational use cases</a><a href="#11-troubleshooting-and-runbooks">11. Troubleshooting and runbooks</a><a href="#12-hands-on-lab">12. Hands-on lab</a><a href="#13-review-and-acceptance">13. Review and acceptance</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/03-functions-modules-packages/025-python-modules-imports-package-organization.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

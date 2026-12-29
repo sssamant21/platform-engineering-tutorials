@@ -7,10 +7,10 @@
 print(bool(version("pip")))
 </code></pre>
 <p>Expected output is <code>True</code>.</p>
-<p>Run in a fresh virtual environment with pip installed. Compare this metadata with python -m pip --version.</p>
+<p>Run in a fresh virtual environment with pip installed. Compare this metadata with python -m pip --version. (<a href="https://docs.python.org/3.12/library/importlib.metadata.html">1</a>)</p>
 <h2 id="turn-the-package-into-a-wheel">Turn the package into a wheel</h2>
 <p>The import name is readclub. The distribution name used by pip will be reading-club-demo. A wheel is an installable archive. This exercise stays local and does not upload anything.</p>
-<p>Save as <code>pyproject.toml</code> beside the readclub folder. Use the package files from Chapter 025.</p>
+<p>Save as <code>pyproject.toml</code> beside the readclub folder. Use the package files from Chapter 025. (<a href="https://packaging.python.org/en/latest/guides/writing-pyproject-toml/">2</a>, <a href="https://docs.python.org/3.12/library/importlib.metadata.html">1</a>)</p>
 <pre tabindex="0"><code class="language-toml">[build-system]
 requires = ["setuptools&gt;=68"]
 build-backend = "setuptools.build_meta"
@@ -38,14 +38,16 @@ print(daily_goal(31))
 <pre tabindex="0"><code class="language-text">0.1.0
 5
 </code></pre>
-<p>This check catches a missing module that a run from the source folder might hide. A regular wheel installation is a snapshot. After editing source files, rebuild and reinstall to update that copy.</p>
+<p>This check catches a missing module that a run from the source folder might hide. A regular wheel installation is a snapshot. After editing source files, rebuild and reinstall to update that copy. (<a href="https://pip.pypa.io/en/stable/cli/pip_wheel/">3</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/importlib.metadata.html">Python reference</a> · <a href="https://packaging.python.org/en/latest/tutorials/packaging-projects/">Packaging guide</a> · <a href="https://packaging.python.org/en/latest/specifications/binary-distribution-format/">Wheel format</a> · <a href="../index.html">Course directory</a> · <a href="028-python-project-configuration-environment-variables-secrets-hygiene.html">Next example</a></p>
+<p>Sources <a href="https://pip.pypa.io/en/stable/cli/pip_install/">4</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours</strong></p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <p>Distinguish wheels and source distributions; implement PEP 517/518/621 packaging metadata; choose versions; build and inspect artifacts; verify hashes, contents and metadata; produce a local provenance manifest; stage a secure release; understand trusted publishing, indexes, SBOMs, vulnerability scans, rollback and artifact immutability.</p>
 <h2 id="1-why-sres-need-packaging-discipline">1. Why SREs need packaging discipline</h2>
-<p>Operational utilities may inspect PostgreSQL, Elasticsearch, Kubernetes, Kafka and cloud environments. Installing an unreviewed artifact on a privileged SRE workstation can be as dangerous as deploying an unreviewed container. Treat Python distributions as deployable software with approvals, provenance, tests and rollback.</p>
+<p>Operational utilities may inspect PostgreSQL, Elasticsearch, Kubernetes, Kafka and cloud environments. Installing an unreviewed artifact on a privileged SRE workstation can be as dangerous as deploying an unreviewed container. Treat Python distributions as deployable software with approvals, provenance, tests and rollback. ()</p>
+<p>Sources <a href="https://packaging.python.org/en/latest/tutorials/packaging-projects/">5</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">6</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">7</a>, <a href="https://kafka.apache.org/41/design/design/">8</a>, <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">9</a></p>
 <h2 id="2-source-tree-wheel-and-sdist">2. Source tree, wheel and sdist</h2>
 <pre tabindex="0"><code class="language-text">reviewed source + pyproject.toml
               |
@@ -57,9 +59,9 @@ print(daily_goal(31))
     installed     source build
     artifact      archive
 </code></pre>
-<p>A <strong>wheel</strong> is a built distribution with <code>*.dist-info/METADATA</code>, <code>WHEEL</code> and <code>RECORD</code>. A <strong>source distribution</strong> (sdist) packages source plus metadata for rebuilding. A wheel avoids running a local build step during install, but installation and imports must still be treated as potentially unsafe for untrusted code. Sdist builds execute a build backend and may run arbitrary build-time code.</p>
+<p>A <strong>wheel</strong> is a built distribution with <code>*.dist-info/METADATA</code>, <code>WHEEL</code> and <code>RECORD</code>. A <strong>source distribution</strong> (sdist) packages source plus metadata for rebuilding. A wheel avoids running a local build step during install, but installation and imports must still be treated as potentially unsafe for untrusted code. Sdist builds execute a build backend and may run arbitrary build-time code. (<a href="https://packaging.python.org/en/latest/specifications/binary-distribution-format/">10</a>, <a href="https://packaging.python.org/en/latest/specifications/source-distribution-format/">11</a>)</p>
 <h2 id="3-versioning-and-immutable-releases">3. Versioning and immutable releases</h2>
-<p>Use PEP 440 versions such as <code>0.1.0</code>, <code>0.2.0rc1</code>, and <code>1.0.0</code>. Avoid overwriting published release artifacts; publish a new version instead. Define a change log, compatibility policy, release tag, and rollback plan. Version strings alone do not guarantee compatibility or reproducibility.</p>
+<p>Use PEP 440 versions such as <code>0.1.0</code>, <code>0.2.0rc1</code>, and <code>1.0.0</code>. Avoid overwriting published release artifacts; publish a new version instead. Define a change log, compatibility policy, release tag, and rollback plan. Version strings alone do not guarantee compatibility or reproducibility. (<a href="https://packaging.python.org/en/latest/specifications/version-specifiers/">12</a>, <a href="https://peps.python.org/pep-0440/">13</a>)</p>
 <h2 id="4-pyproject-toml">4. pyproject.toml</h2>
 <pre tabindex="0"><code class="language-toml">[build-system]
 requires = ["setuptools&gt;=68"]
@@ -77,6 +79,7 @@ where = ["src"]
 </code></pre>
 <p>Build requirements are examples. In production pin vetted build tooling, use a controlled index, and record interpreter/backend versions. A <code>src/</code> layout reduces accidental imports from the checkout.</p>
 <p>When repeating a local exercise with the same version, pip may skip an already installed wheel. Use a fresh smoke-test environment or add <code>--force-reinstall</code> to the local wheel install. Check the installed version and import path from outside the source directory. For a release, give changed artifacts a new version.</p>
+<p>Sources <a href="https://packaging.python.org/en/latest/guides/writing-pyproject-toml/">2</a>, <a href="https://setuptools.pypa.io/en/latest/userguide/package_discovery.html">14</a></p>
 <h2 id="5-artifact-verification">5. Artifact verification</h2>
 <p>Review:</p>
 <ol>
@@ -88,10 +91,12 @@ where = ["src"]
 <li>Reinstallation and smoke tests from a fresh environment.</li>
 </ol>
 <p>A SHA-256 digest proves equality to an expected artifact, not publisher identity or safety. The expected digest must come from an independently trusted release channel. Wheel <code>RECORD</code> is useful for consistency but is not a signature.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/zipfile.html">15</a>, <a href="https://docs.python.org/3.12/library/hashlib.html">16</a>, <a href="https://docs.python.org/3.12/library/tarfile.html">17</a>, <a href="https://pip.pypa.io/en/stable/cli/pip_install/">4</a></p>
 <h2 id="6-provenance-attestations-and-sbom">6. Provenance, attestations and SBOM</h2>
 <p>A release manifest can record artifact SHA-256, build time, source commit, Python version, builder, CI job and policy results. This lab generates a local manifest without asserting cryptographic provenance. Strong provenance requires authenticated builders, signed attestations, verifiable identities and a trusted source-to-artifact relationship. An SBOM inventories components; it does not prove that components are vulnerability-free.</p>
+<p>Sources <a href="https://docs.pypi.org/attestations/">18</a></p>
 <h2 id="7-package-registries-and-trusted-publishing">7. Package registries and trusted publishing</h2>
-<p>A registry can be public PyPI, a staging registry such as TestPyPI, or an approved private index. Production publication should use organization-approved identity-based trusted publishing (OIDC) where supported, scoped environments, immutable release controls and least privilege. Never hardcode upload tokens in CI YAML or Markdown. Verify repository ownership, registry namespace and index configuration to mitigate dependency confusion.</p>
+<p>A registry can be public PyPI, a staging registry such as TestPyPI, or an approved private index. Production publication should use organization-approved identity-based trusted publishing (OIDC) where supported, scoped environments, immutable release controls and least privilege. Never hardcode upload tokens in CI YAML or Markdown. Verify repository ownership, registry namespace and index configuration to mitigate dependency confusion. (<a href="https://docs.pypi.org/trusted-publishers/">19</a>, <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">20</a>)</p>
 <p><strong>This lab deliberately does not upload any package.</strong> It prepares and validates artifacts locally. Publishing requires an explicit, separately approved release workflow.</p>
 <h2 id="8-threat-model">8. Threat model</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -140,13 +145,15 @@ where = ["src"]
 </tr>
 </tbody>
 </table>
-</div><h2 id="9-ci-cd-reference-workflow">9. CI/CD reference workflow</h2>
+</div><p>Sources <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">20</a>, <a href="https://docs.github.com/en/actions/reference/security/secure-use">21</a></p>
+<h2 id="9-ci-cd-reference-workflow">9. CI/CD reference workflow</h2>
 <pre tabindex="0"><code class="language-text">PR review → lint/tests → dependency scan → build wheel + sdist
  → inspect archive contents + metadata → artifact digest manifest
  → fresh install + smoke tests → provenance/SBOM validation
  → approval → registry upload → post-publish verification
 </code></pre>
 <p>Do not rebuild between staging and production; promote the exact validated bytes where the registry supports it.</p>
+<p>Sources <a href="https://build.pypa.io/en/stable/">22</a>, <a href="https://docs.pypi.org/trusted-publishers/">19</a>, <a href="https://docs.github.com/en/actions/reference/security/secure-use">21</a></p>
 <h2 id="10-rollback-and-incident-runbook">10. Rollback and incident runbook</h2>
 <ol>
 <li>Identify the affected package version and exact artifact hash.</li>
@@ -157,6 +164,7 @@ where = ["src"]
 <li>Rebuild in a trusted environment and revalidate.</li>
 <li>Document root cause, impact, corrective actions and release controls.</li>
 </ol>
+<p>Sources <a href="https://pip.pypa.io/en/stable/topics/repeatable-installs/">23</a>, <a href="https://docs.pypi.org/attestations/">18</a></p>
 <h2 id="11-troubleshooting">11. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -204,9 +212,47 @@ where = ["src"]
 </tr>
 </tbody>
 </table>
-</div><h2 id="12-hands-on">12. Hands-on</h2>
+</div><p>Sources <a href="https://pip.pypa.io/en/stable/cli/pip_check/">24</a>, <a href="https://pip.pypa.io/en/stable/reference/build-system/">25</a></p>
+<h2 id="12-hands-on">12. Hands-on</h2>
 <p><a href="labs/027-sre-artifact-provenance-packaging-lab.html">Chapter 027 — SRE Artifact Provenance and Packaging Lab</a> includes a complete package, wheel/sdist build instructions, an archive inspection and SHA-256 manifest tool, 25 unit tests, failure injection and a release checklist.</p>
+<p>Sources <a href="https://build.pypa.io/en/stable/">22</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/importlib.metadata.html">importlib.metadata – Accessing package metadata</a></li>
+<li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/guides/writing-pyproject-toml/">Writing your pyproject.toml - Python Packaging User Guide</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/cli/pip_wheel/">pip wheel - pip documentation v26.3.1</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/cli/pip_install/">pip install - pip documentation v26.3.1</a></li>
+<li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/tutorials/packaging-projects/">Packaging Python Projects - Python Packaging User Guide</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">Stack monitoring</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">The Kubernetes API</a></li>
+<li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/specifications/binary-distribution-format/">Wheel distribution format - Python Packaging User Guide</a></li>
+<li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/specifications/source-distribution-format/">Source distribution format - Python Packaging User Guide</a></li>
+<li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/specifications/version-specifiers/">Version specifiers - Python Packaging User Guide</a></li>
+<li>Python PEPs — <a href="https://peps.python.org/pep-0440/">PEP 440 – Version Identification and Dependency Specification</a></li>
+<li>Setuptools — <a href="https://setuptools.pypa.io/en/latest/userguide/package_discovery.html">Package Discovery and Namespace Packages</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/zipfile.html">zipfile — Work with ZIP archives</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/tarfile.html">tarfile — Read and write tar archive files</a></li>
+<li>PyPI — <a href="https://docs.pypi.org/attestations/">Introduction to Attestations - PyPI User Documentation</a></li>
+<li>PyPI — <a href="https://docs.pypi.org/trusted-publishers/">Getting Started - PyPI User Documentation</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">Secure installs - pip documentation v26.3.1</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
+<li>PyPA build — <a href="https://build.pypa.io/en/stable/">build - 1.6.1</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/topics/repeatable-installs/">Repeatable Installs - pip documentation v26.3.1</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/cli/pip_check/">pip check - pip documentation v26.3.1</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/reference/build-system/">Build System Interface - pip documentation v26.3.1</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="26">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+</ol>
 <hr>
 <p><a href="026-virtual-environments-dependency-management-reproducible-builds.html">Previous · 026</a> · <a href="../index.html#part-3">Part 3 directory</a> · <a href="028-python-project-configuration-environment-variables-secrets-hygiene.html">Next · 028</a></p>
-</article></main><aside aria-label="Page navigation"><a href="027-python-packaging-publishing-artifact-supply-chain-security.html">Chapter overview</a><a href="labs/027-sre-artifact-provenance-packaging-lab.html">Open the lab</a><a href="026-virtual-environments-dependency-management-reproducible-builds.html">← Chapter 026</a><a href="028-python-project-configuration-environment-variables-secrets-hygiene.html">Chapter 028 →</a><details open><summary>On this page</summary><a href="#inspect-a-distribution">Inspect a distribution</a><a href="#turn-the-package-into-a-wheel">Turn the package into a wheel</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-sres-need-packaging-discipline">1. Why SREs need packaging discipline</a><a href="#2-source-tree-wheel-and-sdist">2. Source tree, wheel and sdist</a><a href="#3-versioning-and-immutable-releases">3. Versioning and immutable releases</a><a href="#4-pyproject-toml">4. pyproject.toml</a><a href="#5-artifact-verification">5. Artifact verification</a><a href="#6-provenance-attestations-and-sbom">6. Provenance, attestations and SBOM</a><a href="#7-package-registries-and-trusted-publishing">7. Package registries and trusted publishing</a><a href="#8-threat-model">8. Threat model</a><a href="#9-ci-cd-reference-workflow">9. CI/CD reference workflow</a><a href="#10-rollback-and-incident-runbook">10. Rollback and incident runbook</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#12-hands-on">12. Hands-on</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/027-python-packaging-publishing-artifact-supply-chain-security.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="027-python-packaging-publishing-artifact-supply-chain-security.html">Chapter overview</a><a href="labs/027-sre-artifact-provenance-packaging-lab.html">Open the lab</a><a href="026-virtual-environments-dependency-management-reproducible-builds.html">← Chapter 026</a><a href="028-python-project-configuration-environment-variables-secrets-hygiene.html">Chapter 028 →</a><details open><summary>On this page</summary><a href="#inspect-a-distribution">Inspect a distribution</a><a href="#turn-the-package-into-a-wheel">Turn the package into a wheel</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-sres-need-packaging-discipline">1. Why SREs need packaging discipline</a><a href="#2-source-tree-wheel-and-sdist">2. Source tree, wheel and sdist</a><a href="#3-versioning-and-immutable-releases">3. Versioning and immutable releases</a><a href="#4-pyproject-toml">4. pyproject.toml</a><a href="#5-artifact-verification">5. Artifact verification</a><a href="#6-provenance-attestations-and-sbom">6. Provenance, attestations and SBOM</a><a href="#7-package-registries-and-trusted-publishing">7. Package registries and trusted publishing</a><a href="#8-threat-model">8. Threat model</a><a href="#9-ci-cd-reference-workflow">9. CI/CD reference workflow</a><a href="#10-rollback-and-incident-runbook">10. Rollback and incident runbook</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#12-hands-on">12. Hands-on</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/03-functions-modules-packages/027-python-packaging-publishing-artifact-supply-chain-security.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

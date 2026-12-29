@@ -12,7 +12,7 @@ a.points += 1
 print(a.points, b.points)
 </code></pre>
 <p>Expected output is <code>1 0</code>.</p>
-<p>Each instance owns its score. Add a method that awards points.</p>
+<p>Each instance owns its score. Add a method that awards points. (<a href="https://docs.python.org/3.12/tutorial/classes.html">1</a>)</p>
 <h2 id="give-each-book-its-own-state">Give each book its own state</h2>
 <p>A class describes a kind of object. Each call to Book creates an instance. Python calls <code>__init__</code> to give it a starting state. The name self refers to the particular book receiving the method call.</p>
 <pre tabindex="0"><code class="language-python">class Book:
@@ -40,12 +40,13 @@ print(atlas.available, poems.available)
 <p>Draw two books on paper. Both atlas and alias point to the same book. The other book has its own state. The property lets a caller ask about availability without assigning it directly. The underscore marks an internal detail by convention. The borrow method enforces the rule against a second loan. This is encapsulation.</p>
 <p>Try calling atlas.borrow() again. Why does that fail even though you borrowed through alias?</p>
 <p><a href="https://docs.python.org/3.12/tutorial/classes.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="032-instance-class-static-methods-object-lifecycle.html">Next example</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/tutorial/classes.html">1</a>, <a href="https://docs.python.org/3.12/library/functions.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours</strong></p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <p>Explain classes, instances, attributes, methods, constructors, identity and encapsulation; distinguish class attributes from instance state; enforce invariants with properties and validated methods; design immutable snapshots and mutable aggregates; apply composition and dependency injection; test a read-only SRE/DBRE domain model; diagnose operational failures.</p>
 <h2 id="1-why-object-oriented-design-matters-to-sre-dbre">1. Why object-oriented design matters to SRE/DBRE</h2>
-<p>A health probe combines a target, thresholds, measurements and a reporting policy. Plain functions are excellent for stateless transformations, but classes can keep related state and invariants together. Poorly designed classes introduce shared mutable state, hidden network calls and surprising behavior during incidents.</p>
+<p>A health probe combines a target, thresholds, measurements and a reporting policy. Plain functions are excellent for stateless transformations, but classes can keep related state and invariants together. Poorly designed classes introduce shared mutable state, hidden network calls and surprising behavior during incidents. (<a href="https://docs.python.org/3.12/tutorial/classes.html">1</a>)</p>
 <p>An object is an instance of a class. Its <strong>identity</strong> distinguishes it from other instances, <strong>state</strong> represents its data, and <strong>behavior</strong> is exposed through methods. Python uses reference semantics: assigning an object to another variable does not copy it.</p>
 <pre tabindex="0"><code class="language-python">class Target:
     def __init__(self, name: str):
@@ -55,6 +56,7 @@ first = Target("postgres")
 alias = first
 assert alias is first
 </code></pre>
+<p>Product documentation <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">3</a></p>
 <h2 id="2-constructor-and-instance-attributes">2. Constructor and instance attributes</h2>
 <p><code>__init__</code> initializes an already-created instance; it does not allocate it. Use it to validate required invariants and establish a complete usable object. Avoid I/O, credentials retrieval, or production connections in constructors.</p>
 <pre tabindex="0"><code class="language-python">class Endpoint:
@@ -76,7 +78,8 @@ class Monitor:
     def __init__(self):
         self.observations = []
 </code></pre>
-<p>In the earlier book example, <code>Book("Atlas")</code> creates another book even if its title matches. For the ordinary classes here, <code>__new__</code> creates the instance and <code>__init__</code> must return <code>None</code>. Put a fresh list in <code>__init__</code> when each instance needs its own history.</p>
+<p>In the earlier book example, <code>Book("Atlas")</code> creates another book even if its title matches. For the ordinary classes here, <code>__new__</code> creates the instance and <code>__init__</code> must return <code>None</code>. Put a fresh list in <code>__init__</code> when each instance needs its own history. (<a href="https://docs.python.org/3.12/tutorial/classes.html">1</a>)</p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/datamodel.html">4</a></p>
 <h2 id="3-encapsulation-and-properties">3. Encapsulation and properties</h2>
 <p>Python convention uses <code>_attribute</code> for nonpublic implementation details. Double-underscore name mangling reduces accidental subclass collisions; it is <strong>not</strong> a security boundary. Expose safe behavior through methods and read-only <code>@property</code> values.</p>
 <pre tabindex="0"><code class="language-python">class Threshold:
@@ -93,6 +96,7 @@ class Monitor:
         return self._warning
 </code></pre>
 <p>A property with no setter blocks ordinary assignment but does not make an object fully immutable. <code>dataclass(frozen=True)</code> helps model immutable snapshots, yet nested mutable members still require care.</p>
+<p>Sources <a href="https://docs.python.org/3.12/tutorial/classes.html">1</a>, <a href="https://docs.python.org/3.12/library/functions.html">2</a>, <a href="https://docs.python.org/3.12/howto/descriptor.html">5</a></p>
 <h2 id="4-architecture-for-operational-monitoring">4. Architecture for operational monitoring</h2>
 <pre tabindex="0"><code class="language-text">Synthetic JSON input
        |
@@ -112,10 +116,11 @@ MonitoringFleet (composition and unique service IDs)
 Deterministic JSON report (no credentials)
 </code></pre>
 <p><strong>Separation of concerns:</strong> snapshots validate data, policy decides severity, monitor owns per-service history, fleet coordinates monitors, CLI performs input/output. The lab does not create any cloud client.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">6</a>, <a href="https://docs.python.org/3.12/library/collections.html">7</a></p>
 <h2 id="5-composition-vs-inheritance">5. Composition vs inheritance</h2>
-<p>Prefer composition when a fleet <strong>has</strong> monitors, or a monitor <strong>has</strong> a policy. Use inheritance when a true substitutable “is-a” relationship exists and the abstraction is stable. Avoid giant base classes that mix transport, retry, configuration, metrics and business logic. Later chapters will cover inheritance, protocols and polymorphism.</p>
+<p>Prefer composition when a fleet <strong>has</strong> monitors, or a monitor <strong>has</strong> a policy. Use inheritance when a true substitutable “is-a” relationship exists and the abstraction is stable. Avoid giant base classes that mix transport, retry, configuration, metrics and business logic. Later chapters will cover inheritance, protocols and polymorphism. (<a href="https://docs.python.org/3.12/tutorial/classes.html">1</a>)</p>
 <h2 id="6-state-lifecycle-and-invariants">6. State lifecycle and invariants</h2>
-<p>A monitor must reject nonfinite latency, negative counts, duplicate/invalid services, and invalid thresholds. Its history is bounded to prevent unbounded memory growth. Return tuples or copies of internal collections rather than exposing mutable lists. Never store live secrets in report objects or <code>repr</code> output.</p>
+<p>A monitor must reject nonfinite latency, negative counts, duplicate/invalid services, and invalid thresholds. Its history is bounded to prevent unbounded memory growth. Return tuples or copies of internal collections rather than exposing mutable lists. Never store live secrets in report objects or <code>repr</code> output. (<a href="https://docs.python.org/3.12/library/stdtypes.html">8</a>, <a href="https://docs.python.org/3.12/library/copy.html">9</a>)</p>
 <h2 id="7-production-considerations">7. Production considerations</h2>
 <ul>
 <li><strong>Concurrency:</strong> a private list is not automatically safe for cross-thread concurrent updates; use synchronization or immutable event streams.</li>
@@ -125,6 +130,7 @@ Deterministic JSON report (no credentials)
 <li><strong>Testing:</strong> use synthetic data and deterministic policies; isolate I/O at boundaries.</li>
 <li><strong>Security:</strong> encapsulation is API discipline, not authentication or authorization.</li>
 </ul>
+<p>Sources <a href="https://docs.python.org/3.12/library/logging.html">10</a>, <a href="https://docs.python.org/3.12/reference/datamodel.html">4</a></p>
 <h2 id="8-sre-dbre-applications">8. SRE/DBRE applications</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -162,7 +168,8 @@ Deterministic JSON report (no credentials)
 </tr>
 </tbody>
 </table>
-</div><h2 id="9-troubleshooting">9. Troubleshooting</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">6</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">11</a>, <a href="https://kafka.apache.org/41/design/design/">12</a>, <a href="https://docs.snowflake.com/en/sql-reference/account-usage/query_history">13</a>, <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">14</a></p>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr>
@@ -224,16 +231,49 @@ Deterministic JSON report (no credentials)
 </tr>
 </tbody>
 </table>
-</div><h2 id="10-runbooks">10. Runbooks</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">15</a>, <a href="https://docs.python.org/3.12/tutorial/classes.html">1</a></p>
+<h2 id="10-runbooks">10. Runbooks</h2>
 <p><strong>Preflight:</strong> verify Python version, input schema, policy thresholds, retention limit, read-only mode and expected service names.</p>
 <p><strong>Validation failure:</strong> stop ingestion, preserve sanitized failing fixture and error class, correct source data; do not bypass invariants.</p>
 <p><strong>Unexpected classification:</strong> compare latest immutable snapshot with policy boundaries and expected severity; reproduce in unit tests.</p>
 <p><strong>Memory growth:</strong> inspect history length and object count, verify retention bounds, restart only after collecting evidence.</p>
 <p><strong>Change control:</strong> require review for threshold changes, test boundary cases, document rollback to previous policy.</p>
+<p>Sources <a href="https://docs.python.org/3.12/tutorial/errors.html">16</a></p>
 <h2 id="11-hands-on-and-assessment">11. Hands-on and assessment</h2>
 <p><a href="labs/031-object-oriented-sre-dbre-monitoring-lab.html">Chapter 031 — Object-Oriented SRE/DBRE Monitoring Lab</a> provides complete code, a synthetic fixture, 30 automated tests, failure injection and an operational checklist.</p>
 <p><strong>Acceptance:</strong> all tests run locally, independent monitor state, immutable snapshots, bounded history, validated thresholds, deterministic output, and no network or destructive actions. Repeat the tests in your environment.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">17</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/classes.html">Classes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/datamodel.html">Data model</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/howto/descriptor.html">Descriptor Guide</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/collections.html">collections — Container datatypes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/copy.html">copy — Shallow and deep copy operations</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
+<li>Snowflake — <a href="https://docs.snowflake.com/en/sql-reference/account-usage/query_history">QUERY_HISTORY view</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">The Kubernetes API</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/errors.html">Errors and Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="18">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/io.html">io — Core tools for working with streams</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+</ol>
 <hr>
 <p><a href="../03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.html">Previous · 030</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="032-instance-class-static-methods-object-lifecycle.html">Next · 032</a></p>
-</article></main><aside aria-label="Page navigation"><a href="031-python-classes-objects-encapsulation.html">Chapter overview</a><a href="labs/031-object-oriented-sre-dbre-monitoring-lab.html">Open the lab</a><a href="../03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.html">← Chapter 030</a><a href="032-instance-class-static-methods-object-lifecycle.html">Chapter 032 →</a><details open><summary>On this page</summary><a href="#track-a-score">Track a score</a><a href="#give-each-book-its-own-state">Give each book its own state</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-object-oriented-design-matters-to-sre-dbre">1. Why object-oriented design matters to SRE/DBRE</a><a href="#2-constructor-and-instance-attributes">2. Constructor and instance attributes</a><a href="#3-encapsulation-and-properties">3. Encapsulation and properties</a><a href="#4-architecture-for-operational-monitoring">4. Architecture for operational monitoring</a><a href="#5-composition-vs-inheritance">5. Composition vs inheritance</a><a href="#6-state-lifecycle-and-invariants">6. State lifecycle and invariants</a><a href="#7-production-considerations">7. Production considerations</a><a href="#8-sre-dbre-applications">8. SRE/DBRE applications</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-runbooks">10. Runbooks</a><a href="#11-hands-on-and-assessment">11. Hands-on and assessment</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/031-python-classes-objects-encapsulation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="031-python-classes-objects-encapsulation.html">Chapter overview</a><a href="labs/031-object-oriented-sre-dbre-monitoring-lab.html">Open the lab</a><a href="../03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.html">← Chapter 030</a><a href="032-instance-class-static-methods-object-lifecycle.html">Chapter 032 →</a><details open><summary>On this page</summary><a href="#track-a-score">Track a score</a><a href="#give-each-book-its-own-state">Give each book its own state</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-object-oriented-design-matters-to-sre-dbre">1. Why object-oriented design matters to SRE/DBRE</a><a href="#2-constructor-and-instance-attributes">2. Constructor and instance attributes</a><a href="#3-encapsulation-and-properties">3. Encapsulation and properties</a><a href="#4-architecture-for-operational-monitoring">4. Architecture for operational monitoring</a><a href="#5-composition-vs-inheritance">5. Composition vs inheritance</a><a href="#6-state-lifecycle-and-invariants">6. State lifecycle and invariants</a><a href="#7-production-considerations">7. Production considerations</a><a href="#8-sre-dbre-applications">8. SRE/DBRE applications</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-runbooks">10. Runbooks</a><a href="#11-hands-on-and-assessment">11. Hands-on and assessment</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/04-object-oriented-programming/031-python-classes-objects-encapsulation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

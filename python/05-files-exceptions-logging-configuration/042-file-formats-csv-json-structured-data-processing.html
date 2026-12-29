@@ -8,7 +8,7 @@ row = next(csv.reader(['"Lee, Ana",4']))
 print(row[0], int(row[1]) + 1)
 </code></pre>
 <p>Expected output is <code>Lee, Ana 5</code>.</p>
-<p>The comma inside quotes belongs to the name. Compare split(",").</p>
+<p>The comma inside quotes belongs to the name. Compare split(","). (<a href="https://docs.python.org/3.12/library/csv.html">1</a>)</p>
 <h2 id="read-a-loan-by-column-name">Read a loan by column name</h2>
 <p>The first line names the columns. A dictionary lets you ask for the title even if its position changes.</p>
 <pre tabindex="0"><code class="language-python">import csv
@@ -21,17 +21,19 @@ print(json.dumps(loan))
 <p>Expected output</p>
 <pre tabindex="0"><code class="language-text">{"id": "BK-012", "title": "Birds, Volume 1", "due": "2024-02-28"}
 </code></pre>
-<p>The date is still text. Replace the last line with <code>print(loan["title"])</code>. Check that the comma survives. For files, open with <code>newline=""</code> so the CSV reader handles line endings.</p>
+<p>The date is still text. Replace the last line with <code>print(loan["title"])</code>. Check that the comma survives. For files, open with <code>newline=""</code> so the CSV reader handles line endings. (<a href="https://docs.python.org/3.12/library/csv.html">1</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/csv.html">Python reference · csv</a> · <a href="loan-report/index.html">Loan report project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="043-python-exceptions-custom-errors-resilient-failure-handling.html">Next example</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/library/json.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+</strong></p>
 <h2 id="outcomes">Outcomes</h2>
 <p>Parse and validate CSV, JSON, and JSON Lines operational exports; enforce explicit schemas and metric units; normalize heterogeneous telemetry; produce deterministic, privacy-conscious reports; implement streaming input and atomic output; test data-quality failure modes.</p>
 <h2 id="1-why-formats-matter-in-sre-dbre">1. Why formats matter in SRE/DBRE</h2>
-<p>PostgreSQL query/replication exports, Elasticsearch slow-log extracts, Kafka consumer-lag snapshots, Kubernetes events and cloud cost reports frequently arrive as CSV or JSON. Correct parsing is an operational safety control: a malformed value, unknown unit, or silently dropped row can turn an incident report into misinformation.</p>
+<p>PostgreSQL query/replication exports, Elasticsearch slow-log extracts, Kafka consumer-lag snapshots, Kubernetes events and cloud cost reports frequently arrive as CSV or JSON. Correct parsing is an operational safety control: a malformed value, unknown unit, or silently dropped row can turn an incident report into misinformation. (<a href="https://docs.python.org/3.12/library/csv.html">1</a>, <a href="https://docs.python.org/3.12/library/json.html">2</a>)</p>
+<p>Product documentation <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">3</a></p>
 <h2 id="2-csv-semantics">2. CSV semantics</h2>
-<p>Use <code>csv.DictReader</code> with <code>newline=""</code> and <code>encoding="utf-8-sig"</code> when accepting optional UTF-8 BOM. CSV has no intrinsic types: values arrive as strings and require explicit conversion. Check required headers, duplicates, extra columns, missing values and line counts. Never assume <code>split(",")</code> handles quoted commas.</p>
+<p>Use <code>csv.DictReader</code> with <code>newline=""</code> and <code>encoding="utf-8-sig"</code> when accepting optional UTF-8 BOM. CSV has no intrinsic types: values arrive as strings and require explicit conversion. Check required headers, duplicates, extra columns, missing values and line counts. Never assume <code>split(",")</code> handles quoted commas. (<a href="https://docs.python.org/3.12/library/csv.html">1</a>, <a href="https://owasp.org/www-community/attacks/CSV_Injection">5</a>)</p>
 <pre tabindex="0"><code class="language-python">import csv
 with open("telemetry.csv", newline="", encoding="utf-8-sig") as source:
     reader = csv.DictReader(source)
@@ -39,8 +41,9 @@ with open("telemetry.csv", newline="", encoding="utf-8-sig") as source:
         print(row["service"], row["value"])
 </code></pre>
 <p>A spreadsheet may interpret untrusted CSV cells as formulas. CSV quoting alone does not prevent this. For spreadsheet use, import untrusted columns explicitly as text and test the target application. This lab emits JSON.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/codecs.html">4</a></p>
 <h2 id="3-json-and-jsonl">3. JSON and JSONL</h2>
-<p><code>json.load</code> materializes an entire document. JSON Lines supports incremental processing of one object per line. Reject NaN/Infinity via <code>parse_constant</code>; Python's default decoder accepts them despite strict JSON forbidding them. Limit line sizes and file sizes, reject duplicate JSON keys when data integrity matters, and validate schema after parsing.</p>
+<p><code>json.load</code> materializes an entire document. JSON Lines supports incremental processing of one object per line. Reject NaN/Infinity via <code>parse_constant</code>; Python's default decoder accepts them despite strict JSON forbidding them. Limit line sizes and file sizes, reject duplicate JSON keys when data integrity matters, and validate schema after parsing. (<a href="https://docs.python.org/3.12/library/json.html">2</a>, <a href="https://www.rfc-editor.org/rfc/rfc8259">6</a>)</p>
 <pre tabindex="0"><code class="language-python">def unique_pairs(pairs):
     result = {}
     for key, value in pairs:
@@ -50,11 +53,13 @@ with open("telemetry.csv", newline="", encoding="utf-8-sig") as source:
     return result
 </code></pre>
 <p>The telemetry format requires one object per nonblank line. Its reader requests at most 4,097 characters to detect a line longer than 4,096, including its line ending. CSV can contain newlines inside quoted fields. A CSV record number can therefore differ from the physical line number. The CSV example assumes a small, trusted file and imposes no overall file limit.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/io.html">7</a></p>
 <h2 id="4-schema-contracts">4. Schema contracts</h2>
 <p>The lab normalizes each record to:</p>
 <pre tabindex="0"><code class="language-json">{"service":"pg-replica","kind":"postgresql_lag","unit":"seconds","value":45}
 </code></pre>
 <p>Required keys must match exactly. Numeric values must be finite, nonnegative and not booleans. Valid kinds/units are PostgreSQL lag in seconds, Elasticsearch latency in milliseconds and Kafka lag in messages. Synthetic warning/critical thresholds are not universal SLO recommendations.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/json.html">2</a>, <a href="https://docs.python.org/3.12/library/math.html">8</a></p>
 <h2 id="5-data-quality-gates">5. Data quality gates</h2>
 <ul>
 <li><strong>Completeness:</strong> reject missing columns, fields and empty required values.</li>
@@ -64,6 +69,7 @@ with open("telemetry.csv", newline="", encoding="utf-8-sig") as source:
 <li><strong>Freshness:</strong> real systems must verify observation timestamps and sampling gaps; the lab uses untimestamped synthetic records.</li>
 <li><strong>Volume:</strong> cap record sizes and output preview; do not load an entire export unnecessarily.</li>
 </ul>
+<p>Sources <a href="https://docs.python.org/3.12/library/csv.html">1</a>, <a href="https://docs.python.org/3.12/library/json.html">2</a></p>
 <h2 id="6-architecture">6. Architecture</h2>
 <pre tabindex="0"><code class="language-text">CSV / JSONL / bounded JSON
         |
@@ -77,7 +83,7 @@ with open("telemetry.csv", newline="", encoding="utf-8-sig") as source:
         |
  deterministic JSON report
 </code></pre>
-<p>A format adapter yields observations. A common classifier and report builder make behavior independent of input encoding.</p>
+<p>A format adapter yields observations. A common classifier and report builder make behavior independent of input encoding. (<a href="https://docs.python.org/3.12/library/csv.html">1</a>, <a href="https://docs.python.org/3.12/library/io.html">7</a>)</p>
 <h2 id="7-operational-scenarios">7. Operational scenarios</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -115,7 +121,8 @@ with open("telemetry.csv", newline="", encoding="utf-8-sig") as source:
 </tr>
 </tbody>
 </table>
-</div><h2 id="8-troubleshooting">8. Troubleshooting</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/csv.html">1</a>, <a href="https://docs.python.org/3.12/library/json.html">2</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">9</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">10</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">11</a></p>
+<h2 id="8-troubleshooting">8. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr>
@@ -167,15 +174,42 @@ with open("telemetry.csv", newline="", encoding="utf-8-sig") as source:
 </tr>
 </tbody>
 </table>
-</div><h2 id="9-production-runbooks">9. Production runbooks</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">12</a>, <a href="https://docs.python.org/3.12/library/csv.html">1</a></p>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
 <p><strong>Schema drift:</strong> halt report publication, identify safe row/line number, compare producer contract, fix parser or upstream data, replay sanitized fixture.</p>
 <p><strong>Data quality incident:</strong> preserve counts and rejected reasons without sensitive payloads; determine whether a bad sample is isolated or systematic; do not silently skip bad records.</p>
-<p><strong>Memory pressure:</strong> inspect eager parsing and retained rows; use JSONL/CSV streaming, line-size limits, capped preview and bounded counters.</p>
+<p><strong>Memory pressure:</strong> inspect eager parsing and retained rows; use JSONL/CSV streaming, line-size limits, capped preview and bounded counters. (<a href="https://docs.python.org/3.12/library/csv.html">1</a>)</p>
 <p><strong>CSV formula risk:</strong> ensure any future CSV export applies a reviewed spreadsheet-cell escaping policy, and test with leading <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code> values.</p>
 <p><strong>Release:</strong> run tests, review schema version, sample representative sanitized exports, pin dependency versions, and verify rollback.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/json.html">2</a></p>
 <h2 id="10-hands-on-lab">10. Hands-on lab</h2>
 <p><a href="labs/042-structured-sre-dbre-telemetry-ingestion-lab.html">Chapter 042 — Structured SRE/DBRE Telemetry Ingestion Lab</a> provides executable Python, CSV/JSON/JSONL fixtures, automated tests, failure injection, CLI and production runbooks.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">13</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/csv.html">csv — CSV File Reading and Writing</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod Lifecycle</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/codecs.html">codecs — Codec registry and base classes</a></li>
+<li>OWASP — <a href="https://owasp.org/www-community/attacks/CSV_Injection">CSV Injection</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc8259">RFC 8259: The JavaScript Object Notation (JSON) Data Interchange Format</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/io.html">io — Core tools for working with streams</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/math.html">math — Mathematical functions</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="14">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sys.html">sys — System-specific parameters and functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+</ol>
 <hr>
 <p><a href="041-files-paths-filesystem-operations.html">Previous · 041</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="043-python-exceptions-custom-errors-resilient-failure-handling.html">Next · 043</a></p>
-</article></main><aside aria-label="Page navigation"><a href="042-file-formats-csv-json-structured-data-processing.html">Chapter overview</a><a href="labs/042-structured-sre-dbre-telemetry-ingestion-lab.html">Open the lab</a><a href="041-files-paths-filesystem-operations.html">← Chapter 041</a><a href="043-python-exceptions-custom-errors-resilient-failure-handling.html">Chapter 043 →</a><details open><summary>On this page</summary><a href="#read-quoted-fields">Read quoted fields</a><a href="#read-a-loan-by-column-name">Read a loan by column name</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#1-why-formats-matter-in-sre-dbre">1. Why formats matter in SRE/DBRE</a><a href="#2-csv-semantics">2. CSV semantics</a><a href="#3-json-and-jsonl">3. JSON and JSONL</a><a href="#4-schema-contracts">4. Schema contracts</a><a href="#5-data-quality-gates">5. Data quality gates</a><a href="#6-architecture">6. Architecture</a><a href="#7-operational-scenarios">7. Operational scenarios</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-hands-on-lab">10. Hands-on lab</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/042-file-formats-csv-json-structured-data-processing.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="042-file-formats-csv-json-structured-data-processing.html">Chapter overview</a><a href="labs/042-structured-sre-dbre-telemetry-ingestion-lab.html">Open the lab</a><a href="041-files-paths-filesystem-operations.html">← Chapter 041</a><a href="043-python-exceptions-custom-errors-resilient-failure-handling.html">Chapter 043 →</a><details open><summary>On this page</summary><a href="#read-quoted-fields">Read quoted fields</a><a href="#read-a-loan-by-column-name">Read a loan by column name</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#1-why-formats-matter-in-sre-dbre">1. Why formats matter in SRE/DBRE</a><a href="#2-csv-semantics">2. CSV semantics</a><a href="#3-json-and-jsonl">3. JSON and JSONL</a><a href="#4-schema-contracts">4. Schema contracts</a><a href="#5-data-quality-gates">5. Data quality gates</a><a href="#6-architecture">6. Architecture</a><a href="#7-operational-scenarios">7. Operational scenarios</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-hands-on-lab">10. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/05-files-exceptions-logging-configuration/042-file-formats-csv-json-structured-data-processing.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

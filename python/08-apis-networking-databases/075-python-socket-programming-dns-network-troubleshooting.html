@@ -7,7 +7,7 @@
 print(ip_address("127.0.0.1").is_loopback)
 </code></pre>
 <p>Expected output is <code>True</code>.</p>
-<p>Compare ::1. An address classification cannot tell you whether a service is listening.</p>
+<p>Compare ::1. An address classification cannot tell you whether a service is listening. (<a href="https://docs.python.org/3.12/library/ipaddress.html">1</a>)</p>
 <h2 id="read-a-message-in-pieces">Read a message in pieces</h2>
 <p>A stream can return fewer bytes than you requested. This pair of connected sockets stays on your computer.</p>
 <pre tabindex="0"><code class="language-python">from socket import socketpair
@@ -27,6 +27,7 @@ with sender, receiver:
 <p>Try a receive size of one. The empty read signals the end of the stream. A connection that stays open needs a different rule for finding message boundaries, such as a length prefix.</p>
 <p><a href="https://docs.python.org/3.12/library/socket.html">Reference for this lesson</a> · <a href="catalog/index.html">Catalog project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="076-python-database-connectivity-connection-pooling-fundamentals.html">Next example</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/library/socket.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 08 — APIs, Networking and Databases | Python 3.11+ | 10–14 hours</strong></p>
 <h2 id="objectives">Objectives</h2>
@@ -37,19 +38,23 @@ with sender, receiver:
  -&gt; PostgreSQL 5432 / Elasticsearch 9200 / Kafka 9092 / HTTPS 443
 </code></pre>
 <p>Application timeouts can arise from DNS, routing, SYN retransmissions, TLS trust, upstream accept queues, socket reads or application overload. Do not infer a single root cause from a timeout alone.</p>
+<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc9293.html">3</a>, <a href="https://www.rfc-editor.org/rfc/rfc768.html">4</a>, <a href="https://www.rfc-editor.org/rfc/rfc1035.html">5</a>, <a href="https://www.rfc-editor.org/rfc/rfc8446.html">6</a></p>
 <h2 id="2-tcp-sockets">2. TCP sockets</h2>
-<p>TCP is a reliable, ordered byte stream. A client creates <code>socket.socket(AF_INET, SOCK_STREAM)</code>, sets a finite timeout and calls <code>connect</code>. A server calls <code>bind</code>, <code>listen</code> and <code>accept</code>. TCP does not preserve message boundaries: use an explicit length prefix, delimiter or protocol framing. <code>sendall</code> sends all bytes or raises; <code>recv</code> may return fewer bytes than requested. A zero-length <code>recv</code> indicates peer shutdown of its sending side. Close sockets using context managers. Distinguish connection refused, timed out, reset, and remote close.</p>
+<p>TCP is a reliable, ordered byte stream. A client creates <code>socket.socket(AF_INET, SOCK_STREAM)</code>, sets a finite timeout and calls <code>connect</code>. A server calls <code>bind</code>, <code>listen</code> and <code>accept</code>. TCP does not preserve message boundaries: use an explicit length prefix, delimiter or protocol framing. <code>sendall</code> sends all bytes or raises; <code>recv</code> may return fewer bytes than requested. A zero-length <code>recv</code> indicates peer shutdown of its sending side. Close sockets using context managers. Distinguish connection refused, timed out, reset, and remote close. (<a href="https://docs.python.org/3.12/library/socket.html">2</a>, <a href="https://www.rfc-editor.org/rfc/rfc9293.html">3</a>)</p>
 <h2 id="3-udp-sockets">3. UDP sockets</h2>
 <p>UDP sends datagrams without delivery, ordering or duplicate guarantees. Use <code>sendto</code> and <code>recvfrom</code>. Datagram boundaries are preserved, but large datagrams may fragment and be dropped; use conservative payload sizes. UDP health checks need an application-level acknowledgement and must tolerate packet loss. The lab uses a local echo service and never broadcasts or scans networks.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/socket.html">2</a>, <a href="https://www.rfc-editor.org/rfc/rfc768.html">4</a></p>
 <h2 id="4-dns">4. DNS</h2>
 <p><code>socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)</code> resolves candidate IPv4/IPv6 addresses and protocols. A successful lookup does not prove TCP connectivity. Resolver caches, split-horizon DNS, search domains, TTLs, stale records and IPv6/IPv4 preference can affect incidents. Avoid logging sensitive hostnames or querying untrusted hosts in the lab. <code>getaddrinfo</code> may block; its duration is not necessarily governed by the subsequent socket timeout. In production, measure DNS separately and consider dual-stack connection policies.</p>
 <p>A system resolver can consult local files or other configured sources. The lab checks the returned addresses and makes no connection to them. The TLS test checks context settings only. It cannot establish that a remote certificate is trusted or matches the requested name.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/socket.html">2</a>, <a href="https://www.rfc-editor.org/rfc/rfc1035.html">5</a>, <a href="https://www.rfc-editor.org/rfc/rfc6761.html">7</a></p>
 <h2 id="5-tls">5. TLS</h2>
 <p>TLS authenticates the server when the client validates its certificate chain and hostname using an approved trust store. <code>ssl.create_default_context()</code> enables verification. Wrap a connected TCP socket with <code>SSLContext.wrap_socket(..., server_hostname=hostname)</code>. Never set <code>CERT_NONE</code> or disable hostname checks as an outage workaround. mTLS additionally authenticates clients with certificates. The executable lab checks the TLS policy configuration offline; a full certificate-backed handshake is an optional extension, not an executed test.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/ssl.html">8</a>, <a href="https://www.rfc-editor.org/rfc/rfc8446.html">6</a>, <a href="https://www.rfc-editor.org/rfc/rfc9525.html">9</a></p>
 <h2 id="6-timeout-and-retry-budgets">6. Timeout and retry budgets</h2>
-<p>A socket timeout is not a guaranteed end-to-end deadline across DNS, TCP, TLS and all reads. Set explicit connect/read budgets, cap response bytes and retry only operations with safe semantics. TCP reconnecting can duplicate a request whose response was lost; idempotency matters. Track retry amplification and avoid reconnect storms during outages.</p>
+<p>A socket timeout is not a guaranteed end-to-end deadline across DNS, TCP, TLS and all reads. Set explicit connect/read budgets, cap response bytes and retry only operations with safe semantics. TCP reconnecting can duplicate a request whose response was lost; idempotency matters. Track retry amplification and avoid reconnect storms during outages. (<a href="https://docs.python.org/3.12/library/socket.html">2</a>, <a href="https://docs.python.org/3.12/library/time.html">10</a>)</p>
 <h2 id="7-packet-level-diagnostics">7. Packet-level diagnostics</h2>
-<p>Understand the TCP three-way handshake (SYN, SYN-ACK, ACK), FIN versus RST, retransmissions, window/zero-window, MTU and packet loss. Interpret a missing SYN-ACK as a possible firewall, routing, server or network problem, not proof of any one cause. TLS handshake failures occur after TCP establishment. Use <code>ss -tnp</code>, <code>netstat</code>, <code>dig</code>/<code>nslookup</code>, <code>openssl s_client</code>, <code>tcpdump</code> or Wireshark only with authorized access and appropriate redaction. Packet captures can contain sensitive data; limit scope, duration and retention.</p>
+<p>Understand the TCP three-way handshake (SYN, SYN-ACK, ACK), FIN versus RST, retransmissions, window/zero-window, MTU and packet loss. Interpret a missing SYN-ACK as a possible firewall, routing, server or network problem, not proof of any one cause. TLS handshake failures occur after TCP establishment. Use <code>ss -tnp</code>, <code>netstat</code>, <code>dig</code>/<code>nslookup</code>, <code>openssl s_client</code>, <code>tcpdump</code> or Wireshark only with authorized access and appropriate redaction. Packet captures can contain sensitive data; limit scope, duration and retention. (<a href="https://www.rfc-editor.org/rfc/rfc9293.html">3</a>, <a href="https://www.rfc-editor.org/rfc/rfc768.html">4</a>)</p>
 <h2 id="8-sre-dbre-incident-scenarios">8. SRE/DBRE incident scenarios</h2>
 <ol>
 <li>PostgreSQL connection refused: inspect listener, Service endpoint, security groups and network policy.</li>
@@ -69,6 +74,7 @@ with sender, receiver:
 <li>DNS cache contains stale IP: verify TTL and service discovery propagation.</li>
 <li>Load balancer idle timeout closes connections: configure keepalive and retry safely.</li>
 </ol>
+<p>Sources <a href="https://docs.python.org/3.12/library/socket.html">2</a>, <a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">11</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">12</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">13</a>, <a href="https://kafka.apache.org/41/design/design/">14</a></p>
 <h2 id="9-troubleshooting-matrix">9. Troubleshooting matrix</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -121,15 +127,46 @@ with sender, receiver:
 </tr>
 </tbody>
 </table>
-</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/socket.html">2</a>, <a href="https://docs.python.org/3.12/library/ssl.html">8</a></p>
+<h2 id="10-production-runbooks">10. Production runbooks</h2>
 <p><strong>DNS outage:</strong> capture sanitized resolver and <code>getaddrinfo</code> errors, compare affected pods/nodes, validate records and DNS service health, restore resolver configuration through approved change.</p>
-<p><strong>TCP connect failures:</strong> validate endpoint and listener, trace allowed network path, check Kubernetes NetworkPolicy/cloud firewall/security groups, correlate node/service load and roll back erroneous policy.</p>
-<p><strong>TLS outage:</strong> inspect chain, SAN, SNI, trust store and certificate rotation. Restore approved certificates; never disable verification.</p>
+<p><strong>TCP connect failures:</strong> validate endpoint and listener, trace allowed network path, check Kubernetes NetworkPolicy/cloud firewall/security groups, correlate node/service load and roll back erroneous policy. (<a href="https://www.rfc-editor.org/rfc/rfc9293.html">3</a>, <a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">11</a>)</p>
+<p><strong>TLS outage:</strong> inspect chain, SAN, SNI, trust store and certificate rotation. Restore approved certificates; never disable verification. (<a href="https://docs.python.org/3.12/library/ssl.html">8</a>)</p>
 <p><strong>Packet loss/latency:</strong> collect authorized bounded captures and interface counters, compare retransmissions and queue pressure, escalate to networking with timestamps and affected flows.</p>
 <p><strong>Rollback:</strong> revert approved network/client configuration, rerun synthetic probes and production canaries, confirm SLO recovery and record evidence.</p>
+<p>Product documentation <a href="https://kubernetes.io/docs/concepts/cluster-administration/system-metrics/">15</a></p>
 <h2 id="11-hands-on-lab">11. Hands-on lab</h2>
 <p><a href="labs/075-tcp-udp-dns-tls-network-troubleshooting-sre-dbre-lab.html">Chapter 075 — TCP, UDP, DNS and TLS Diagnostics SRE/DBRE Lab</a> includes a complete Python probe library, local TCP and UDP servers, automated integration tests, fault injection, runbooks, CI template and a 100-point assessment.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/socket.html">2</a>, <a href="https://docs.python.org/3.12/library/struct.html">16</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/ipaddress.html">ipaddress — IPv4/IPv6 manipulation library</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/socket.html">socket — Low-level networking interface</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9293.html">RFC 9293: Transmission Control Protocol (TCP)</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc768.html">RFC 768 · User Datagram Protocol</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc1035.html">RFC 1035 · Domain names</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc8446.html">RFC 8446 · TLS 1.3</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc6761.html">RFC 6761 · Special-use domain names</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/ssl.html">ssl — TLS/SSL wrapper for socket objects</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9525.html">RFC 9525: Service Identity in TLS</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Network Policies</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">Stack monitoring</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/cluster-administration/system-metrics/">Metrics For Kubernetes System Components</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/struct.html">struct — Interpret bytes as packed binary data</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="17">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/threading.html">threading — Thread-based parallelism</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
+</ol>
 <hr>
 <p><a href="074-python-async-http-clients-concurrent-api-operations.html">Previous · 074</a> · <a href="../index.html#part-8">Part 8 directory</a> · <a href="076-python-database-connectivity-connection-pooling-fundamentals.html">Next · 076</a></p>
-</article></main><aside aria-label="Page navigation"><a href="075-python-socket-programming-dns-network-troubleshooting.html">Chapter overview</a><a href="labs/075-tcp-udp-dns-tls-network-troubleshooting-sre-dbre-lab.html">Open the lab</a><a href="074-python-async-http-clients-concurrent-api-operations.html">← Chapter 074</a><a href="076-python-database-connectivity-connection-pooling-fundamentals.html">Chapter 076 →</a><details open><summary>On this page</summary><a href="#interpret-an-address">Interpret an address</a><a href="#read-a-message-in-pieces">Read a message in pieces</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-network-layers-and-operational-context">1. Network layers and operational context</a><a href="#2-tcp-sockets">2. TCP sockets</a><a href="#3-udp-sockets">3. UDP sockets</a><a href="#4-dns">4. DNS</a><a href="#5-tls">5. TLS</a><a href="#6-timeout-and-retry-budgets">6. Timeout and retry budgets</a><a href="#7-packet-level-diagnostics">7. Packet-level diagnostics</a><a href="#8-sre-dbre-incident-scenarios">8. SRE/DBRE incident scenarios</a><a href="#9-troubleshooting-matrix">9. Troubleshooting matrix</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/075-python-socket-programming-dns-network-troubleshooting.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="075-python-socket-programming-dns-network-troubleshooting.html">Chapter overview</a><a href="labs/075-tcp-udp-dns-tls-network-troubleshooting-sre-dbre-lab.html">Open the lab</a><a href="074-python-async-http-clients-concurrent-api-operations.html">← Chapter 074</a><a href="076-python-database-connectivity-connection-pooling-fundamentals.html">Chapter 076 →</a><details open><summary>On this page</summary><a href="#interpret-an-address">Interpret an address</a><a href="#read-a-message-in-pieces">Read a message in pieces</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-network-layers-and-operational-context">1. Network layers and operational context</a><a href="#2-tcp-sockets">2. TCP sockets</a><a href="#3-udp-sockets">3. UDP sockets</a><a href="#4-dns">4. DNS</a><a href="#5-tls">5. TLS</a><a href="#6-timeout-and-retry-budgets">6. Timeout and retry budgets</a><a href="#7-packet-level-diagnostics">7. Packet-level diagnostics</a><a href="#8-sre-dbre-incident-scenarios">8. SRE/DBRE incident scenarios</a><a href="#9-troubleshooting-matrix">9. Troubleshooting matrix</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/08-apis-networking-databases/075-python-socket-programming-dns-network-troubleshooting.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

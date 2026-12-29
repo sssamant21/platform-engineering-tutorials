@@ -7,10 +7,10 @@
 print("html" in allowed)
 </code></pre>
 <p>Expected output is <code>False</code>.</p>
-<p>Turn this check into a test that rejects empty input and unsupported formats.</p>
+<p>Turn this check into a test that rejects empty input and unsupported formats. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>)</p>
 <h2 id="reject-unsupported-export-choices">Reject unsupported export choices</h2>
 <p>Give the function a clear contract. Only lowercase CSV and JSON format names are valid. Raise an exception even when Python runs with assertions disabled.</p>
-<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>.</p>
+<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>. (<a href="https://docs.pytest.org/en/stable/how-to/assert.html">2</a>, <a href="https://docs.pytest.org/en/stable/how-to/parametrize.html">3</a>)</p>
 <pre tabindex="0"><code class="language-python">import pytest
 
 def export_format(name):
@@ -26,7 +26,7 @@ def test_rejected(name):
 def test_allowed():
     assert export_format("csv") == "csv"
 </code></pre>
-<p>Expect five passes. Checking the type first keeps an unhashable list out of the set lookup. Dependency auditing answers a separate question. From the project directory install <code>pip-audit</code> and run <code>python -m pip_audit -r requirements.txt</code>. This queries known advisories for the resolved packages. An unavailable advisory service leaves the check incomplete.</p>
+<p>Expect five passes. Checking the type first keeps an unhashable list out of the set lookup. Dependency auditing answers a separate question. From the project directory install <code>pip-audit</code> and run <code>python -m pip_audit -r requirements.txt</code>. This queries known advisories for the resolved packages. An unavailable advisory service leaves the check incomplete. (<a href="https://pypi.org/project/pip-audit/">4</a>)</p>
 <p><a href="https://pypi.org/project/pip-audit/">Reference for this lesson</a> · <a href="reading-goal/index.html">Reading goal project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="070-testing-debugging-code-quality-capstone.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -42,22 +42,25 @@ def test_allowed():
   -&gt; trusted CI + review + signed/pinned dependency provenance
   -&gt; controlled release (no live cluster access in this lab)
 </code></pre>
+<p>Sources <a href="https://docs.python.org/3.12/library/subprocess.html">5</a>, <a href="https://pypi.org/project/pip-audit/">4</a> · Product documentation <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">6</a></p>
 <h2 id="1-threat-model-and-trust-boundaries">1. Threat model and trust boundaries</h2>
-<p>A maintenance automation tool may consume tickets, configuration files, environment variables, command output and network responses. Treat all of these as untrusted. Protect credentials, database data, operational privileges and CI tokens. Key risks: shell injection, path traversal, secret disclosure, dependency compromise, malicious packages, unsafe deserialization, privilege escalation, SSRF and accidental destructive execution.</p>
+<p>A maintenance automation tool may consume tickets, configuration files, environment variables, command output and network responses. Treat all of these as untrusted. Protect credentials, database data, operational privileges and CI tokens. Key risks: shell injection, path traversal, secret disclosure, dependency compromise, malicious packages, unsafe deserialization, privilege escalation, SSRF and accidental destructive execution. (<a href="https://docs.python.org/3.12/library/subprocess.html">5</a>, <a href="https://docs.github.com/en/actions/reference/security/secure-use">7</a>)</p>
 <h2 id="2-bandit-security-linting">2. Bandit security linting</h2>
-<p>Bandit statically inspects Python source for common security anti-patterns. Run <code>bandit -r . -x .venv -ll</code> for medium/high findings and <code>bandit -r . -x .venv</code> for full review. Rules such as subprocess-shell usage, hardcoded credentials, insecure temporary files and unsafe pickle deserve triage. A clean Bandit report <strong>does not prove</strong> absence of vulnerabilities. Treat suppression comments as reviewable exceptions with owner, justification and expiry.</p>
+<p>Bandit statically inspects Python source for common security anti-patterns. Run <code>bandit -r . -x .venv -ll</code> for medium/high findings and <code>bandit -r . -x .venv</code> for full review. Rules such as subprocess-shell usage, hardcoded credentials, insecure temporary files and unsafe pickle deserve triage. A clean Bandit report <strong>does not prove</strong> absence of vulnerabilities. Treat suppression comments as reviewable exceptions with owner, justification and expiry. (<a href="https://bandit.readthedocs.io/en/latest/man/bandit.html">8</a>)</p>
 <h2 id="3-pip-audit-dependency-auditing">3. pip-audit dependency auditing</h2>
-<p><code>pip-audit -r requirements.txt</code> checks declared packages against vulnerability advisories; <code>python -m pip_audit</code> can audit the current environment. Network access and advisory availability may affect results. Avoid <code>--ignore-vuln</code> unless documented and time-limited. Audit direct and transitive dependencies, include lockfiles and SBOMs, and maintain a response plan for critical CVEs. Advisory findings are not automatically exploitable in your usage, but require triage.</p>
+<p><code>pip-audit -r requirements.txt</code> checks declared packages against vulnerability advisories; <code>python -m pip_audit</code> can audit the current environment. Network access and advisory availability may affect results. Avoid <code>--ignore-vuln</code> unless documented and time-limited. Audit direct and transitive dependencies, include lockfiles and SBOMs, and maintain a response plan for critical CVEs. Advisory findings are not automatically exploitable in your usage, but require triage. (<a href="https://pypi.org/project/pip-audit/">4</a>)</p>
 <p>Only audit trusted requirements. Resolving dependencies may execute build code and contact external services. Review skipped packages and errors separately from findings. A successful audit covers known advisories for the versions resolved at that time. It cannot certify that packages are benign.</p>
 <h2 id="4-secrets-detection">4. Secrets detection</h2>
-<p>Secrets may appear in source, configuration, test fixtures, commit history and CI logs. Use a dedicated scanner such as Gitleaks or detect-secrets with reviewed baselines and canary tests. Keep real credentials out of lab data. Redact both field names and values where practical, but prefer an allowlist of safe fields over attempting to scrub arbitrary free text. If exposure occurs, rotate credentials; deleting a Git line does not erase leaked Git history.</p>
+<p>Secrets may appear in source, configuration, test fixtures, commit history and CI logs. Use a dedicated scanner such as Gitleaks or detect-secrets with reviewed baselines and canary tests. Keep real credentials out of lab data. Redact both field names and values where practical, but prefer an allowlist of safe fields over attempting to scrub arbitrary free text. If exposure occurs, rotate credentials; deleting a Git line does not erase leaked Git history. (<a href="https://github.com/gitleaks/gitleaks">9</a>)</p>
 <h2 id="5-safe-subprocess-execution">5. Safe subprocess execution</h2>
-<p>Avoid <code>shell=True</code>, string-built shell commands and <code>os.system</code>. Construct a fixed executable and argv list from allowlisted options. Use <code>subprocess.run(..., shell=False, check=True, timeout=..., capture_output=True, text=True)</code>; set a trusted executable path and constrained environment for production. Do not rely on quoting to secure untrusted shell fragments. Apply least privilege and resource/time limits; handle <code>TimeoutExpired</code>, <code>CalledProcessError</code> and <code>OSError</code> without leaking command output or credentials.</p>
+<p>Avoid <code>shell=True</code>, string-built shell commands and <code>os.system</code>. Construct a fixed executable and argv list from allowlisted options. Use <code>subprocess.run(..., shell=False, check=True, timeout=..., capture_output=True, text=True)</code>; set a trusted executable path and constrained environment for production. Do not rely on quoting to secure untrusted shell fragments. Apply least privilege and resource/time limits; handle <code>TimeoutExpired</code>, <code>CalledProcessError</code> and <code>OSError</code> without leaking command output or credentials. (<a href="https://docs.python.org/3.12/library/subprocess.html">5</a>)</p>
 <p><code>capture_output=True</code> buffers both streams. A length check after completion limits what you return, not peak memory. Use the example only with the fixed, small-output commands. Process creation can also delay timeout reporting.</p>
 <h2 id="6-runtime-input-validation">6. Runtime input validation</h2>
-<p>Type hints are not runtime validation. Reject unknown keys, invalid identifiers, booleans masquerading as numbers, NaN/Infinity, negative values, oversized batches and unrecognized metric units. Use explicit policy tables and bound maximum input size. Do not log raw payloads or return sensitive errors.</p>
+<p>Type hints are not runtime validation. Reject unknown keys, invalid identifiers, booleans masquerading as numbers, NaN/Infinity, negative values, oversized batches and unrecognized metric units. Use explicit policy tables and bound maximum input size. Do not log raw payloads or return sensitive errors. (<a href="https://docs.python.org/3.12/library/typing.html">12</a>)</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/math.html">10</a>, <a href="https://docs.python.org/3.12/library/re.html">11</a></p>
 <h2 id="7-supply-chain-security">7. Supply-chain security</h2>
 <p>Pin dependencies and hashes in approved lockfiles, verify package provenance, review maintainers and licenses, minimize dependencies, produce an SBOM and retain build attestations. Pin GitHub Actions to reviewed commit SHAs, restrict workflow permissions and never expose production secrets to untrusted PRs. Run SAST, SCA and secret scans in CI before artifact promotion. Keep the lab offline and synthetic; any installation/audit step may require package-index or advisory network access.</p>
+<p>Sources <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">13</a>, <a href="https://docs.github.com/en/actions/reference/security/secure-use">7</a>, <a href="https://github.com/gitleaks/gitleaks">9</a> · Product documentation <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">14</a></p>
 <h2 id="8-production-incident-scenarios">8. Production incident scenarios</h2>
 <ol>
 <li>PostgreSQL cleanup ticket contains a malicious index identifier: validate against a strict allowlist and require human approval.</li>
@@ -71,6 +74,7 @@ def test_allowed():
 <li>Malicious dependency tries to run during install: use approved mirrors and isolated builders.</li>
 <li>Security scan is bypassed locally: required CI status checks remain authoritative.</li>
 </ol>
+<p>Sources <a href="https://docs.python.org/3.12/library/subprocess.html">5</a>, <a href="https://pypi.org/project/pip-audit/">4</a>, <a href="https://github.com/gitleaks/gitleaks">9</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">15</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">16</a></p>
 <h2 id="9-troubleshooting">9. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -128,15 +132,43 @@ def test_allowed():
 </tr>
 </tbody>
 </table>
-</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+</div><p>Sources <a href="https://bandit.readthedocs.io/en/latest/man/bandit.html">8</a>, <a href="https://pypi.org/project/pip-audit/">4</a></p>
+<h2 id="10-production-runbooks">10. Production runbooks</h2>
 <p><strong>Security gate failure:</strong> stop promotion, preserve sanitized evidence, assign severity/owner, remediate and rerun tests and scans.</p>
 <p><strong>Critical dependency advisory:</strong> identify affected versions and usage, assess exposure, upgrade or apply a time-bound exception with compensating controls, rebuild and verify.</p>
 <p><strong>Secret exposure:</strong> revoke/rotate immediately, restrict logs and artifacts, review access and Git history, notify security and document impact.</p>
 <p><strong>Suspected command injection:</strong> disable affected automation, remove shell interpolation, constrain executable/arguments, rerun adversarial tests and restore only after approval.</p>
 <p><strong>Rollback:</strong> revert to approved source and dependency lock, rerun quality/security gates, verify service health and record change authorization.</p>
+<p>Sources <a href="https://docs.github.com/en/actions/reference/security/secure-use">7</a>, <a href="https://github.com/gitleaks/gitleaks">9</a></p>
 <h2 id="11-hands-on-lab">11. Hands-on lab</h2>
 <p><a href="labs/069-security-testing-dependency-auditing-sre-dbre-lab.html">Chapter 069 — Security Testing and Dependency Auditing SRE/DBRE Lab</a> includes complete executable code, unit tests, scanner commands, CI template, 12 failure exercises, runbooks and a 100-point assessment.</p>
+<p>Sources <a href="https://bandit.readthedocs.io/en/latest/man/bandit.html">8</a>, <a href="https://pypi.org/project/pip-audit/">4</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/assert.html">How to write and report assertions in tests</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/parametrize.html">How to parametrize fixtures and test functions</a></li>
+<li>PyPI — <a href="https://pypi.org/project/pip-audit/">pip-audit · PyPI</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/subprocess.html">subprocess — Subprocess management</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
+<li>Bandit — <a href="https://bandit.readthedocs.io/en/latest/man/bandit.html">bandit</a></li>
+<li>gitleaks/gitleaks — <a href="https://github.com/gitleaks/gitleaks">Project documentation</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/math.html">math — Mathematical functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/re.html">re — Regular expression operations</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/typing.html">typing — Support for type hints</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">Secure installs - pip documentation v26.3.1</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="17">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.mock.html">unittest.mock — mock object library</a></li>
+</ol>
 <hr>
 <p><a href="068-python-static-analysis-linting-code-quality-automation.html">Previous · 068</a> · <a href="../index.html#part-7">Part 7 directory</a> · <a href="070-testing-debugging-code-quality-capstone.html">Next · 070</a></p>
-</article></main><aside aria-label="Page navigation"><a href="069-python-security-testing-dependency-auditing.html">Chapter overview</a><a href="labs/069-security-testing-dependency-auditing-sre-dbre-lab.html">Open the lab</a><a href="068-python-static-analysis-linting-code-quality-automation.html">← Chapter 068</a><a href="070-testing-debugging-code-quality-capstone.html">Chapter 070 →</a><details open><summary>On this page</summary><a href="#reject-an-unexpected-value">Reject an unexpected value</a><a href="#reject-unsupported-export-choices">Reject unsupported export choices</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-threat-model-and-trust-boundaries">1. Threat model and trust boundaries</a><a href="#2-bandit-security-linting">2. Bandit security linting</a><a href="#3-pip-audit-dependency-auditing">3. pip-audit dependency auditing</a><a href="#4-secrets-detection">4. Secrets detection</a><a href="#5-safe-subprocess-execution">5. Safe subprocess execution</a><a href="#6-runtime-input-validation">6. Runtime input validation</a><a href="#7-supply-chain-security">7. Supply-chain security</a><a href="#8-production-incident-scenarios">8. Production incident scenarios</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/069-python-security-testing-dependency-auditing.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="069-python-security-testing-dependency-auditing.html">Chapter overview</a><a href="labs/069-security-testing-dependency-auditing-sre-dbre-lab.html">Open the lab</a><a href="068-python-static-analysis-linting-code-quality-automation.html">← Chapter 068</a><a href="070-testing-debugging-code-quality-capstone.html">Chapter 070 →</a><details open><summary>On this page</summary><a href="#reject-an-unexpected-value">Reject an unexpected value</a><a href="#reject-unsupported-export-choices">Reject unsupported export choices</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-threat-model-and-trust-boundaries">1. Threat model and trust boundaries</a><a href="#2-bandit-security-linting">2. Bandit security linting</a><a href="#3-pip-audit-dependency-auditing">3. pip-audit dependency auditing</a><a href="#4-secrets-detection">4. Secrets detection</a><a href="#5-safe-subprocess-execution">5. Safe subprocess execution</a><a href="#6-runtime-input-validation">6. Runtime input validation</a><a href="#7-supply-chain-security">7. Supply-chain security</a><a href="#8-production-incident-scenarios">8. Production incident scenarios</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/07-testing-debugging-code-quality/069-python-security-testing-dependency-auditing.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

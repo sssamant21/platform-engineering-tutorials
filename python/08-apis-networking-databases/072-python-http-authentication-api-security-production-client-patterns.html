@@ -8,9 +8,9 @@ request = Request("https://example.org/books", headers={"Authorization": "Bearer
 print(request.has_header("Authorization"))
 </code></pre>
 <p>Expected output is <code>True</code>.</p>
-<p>This constructs a request locally. Header presence alone cannot establish identity. Remove the header and retest.</p>
+<p>This constructs a request locally. Header presence alone cannot establish identity. Remove the header and retest. (<a href="https://docs.python.org/3.12/library/urllib.request.html">1</a>)</p>
 <h2 id="keep-a-token-out-of-the-url">Keep a token out of the URL</h2>
-<p>Build a request without sending it. Only use the invented token below. A bearer token lets its holder act with its permissions.</p>
+<p>Build a request without sending it. Only use the invented token below. A bearer token lets its holder act with its permissions. (<a href="https://docs.python.org/3.12/library/urllib.request.html">1</a>)</p>
 <pre tabindex="0"><code class="language-python">from urllib.request import Request
 
 request = Request("https://example.invalid/books",
@@ -25,6 +25,7 @@ https://example.invalid/books
 <p>Remove the header and predict the first line. Constructing a request cannot tell you whether a server will accept it. Use HTTPS, keep credentials out of logs and review where redirects lead.</p>
 <p><a href="https://www.rfc-editor.org/rfc/rfc6750.html">RFC 6750 · Bearer token usage</a> · <a href="catalog/index.html">Catalog project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="073-python-http-requests-sessions-pagination-resilient-api-integrations.html">Next example</a></p>
+<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc6750.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 08 — APIs, Networking and Databases | Python 3.11+ | 10–14 hours</strong></p>
 <h2 id="goals">Goals</h2>
@@ -40,23 +41,29 @@ Python client -&gt; URL allowlist -&gt; TLS/hostname validation -&gt; Authorizat
       |
       +-- sanitized structured diagnostics (never tokens)
 </code></pre>
+<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc6750.html">2</a>, <a href="https://www.rfc-editor.org/rfc/rfc8446.html">3</a>, <a href="https://www.rfc-editor.org/rfc/rfc9525.html">4</a></p>
 <h2 id="1-api-keys">1. API keys</h2>
-<p>An API key identifies a caller or project; its security properties depend on the provider. Send keys in an approved header such as <code>X-API-Key</code> rather than URLs. Restrict scopes, rotate keys, maintain separate credentials per environment and store in an approved secret manager. Do not embed keys in source, shell history, metrics labels or logs. API keys do not automatically provide user-level authorization.</p>
+<p>An API key identifies a caller or project; its security properties depend on the provider. Send keys in an approved header such as <code>X-API-Key</code> rather than URLs. Restrict scopes, rotate keys, maintain separate credentials per environment and store in an approved secret manager. Do not embed keys in source, shell history, metrics labels or logs. API keys do not automatically provide user-level authorization. (<a href="https://www.rfc-editor.org/rfc/rfc9110.html">5</a>, <a href="https://www.rfc-editor.org/rfc/rfc9700.html">6</a>)</p>
 <h2 id="2-bearer-tokens-and-oauth-2-0">2. Bearer tokens and OAuth 2.0</h2>
-<p>A bearer token grants access to whoever possesses it. The <code>Authorization: Bearer &lt;token&gt;</code> header is appropriate only over verified HTTPS in production. OAuth 2.0 is an authorization framework, not an authentication protocol; OpenID Connect adds an identity layer. The client credentials grant is for confidential clients acting on their own behalf or under a prior arrangement. The authorization server normally omits a refresh token. An OAuth client authenticates to a token endpoint, receives an access token, caches it until near expiration and refreshes/reacquires according to provider policy. Do not assume refresh tokens are issued with client credentials. Scope tokens narrowly; verify issuer/audience/expiry at the <strong>resource server</strong> according to token format and trust policy. Do not confuse decoding a JWT with validating its signature.</p>
+<p>A bearer token grants access to whoever possesses it. The <code>Authorization: Bearer &lt;token&gt;</code> header is appropriate only over verified HTTPS in production. OAuth 2.0 is an authorization framework, not an authentication protocol; OpenID Connect adds an identity layer. The client credentials grant is for confidential clients acting on their own behalf or under a prior arrangement. The authorization server normally omits a refresh token. An OAuth client authenticates to a token endpoint, receives an access token, caches it until near expiration and refreshes/reacquires according to provider policy. Do not assume refresh tokens are issued with client credentials. Scope tokens narrowly; verify issuer/audience/expiry at the <strong>resource server</strong> according to token format and trust policy. Do not confuse decoding a JWT with validating its signature. (<a href="https://www.rfc-editor.org/rfc/rfc9700.html">6</a>, <a href="https://openid.net/specs/openid-connect-core-1_0.html">8</a>, <a href="https://datatracker.ietf.org/doc/html/rfc8725">9</a>)</p>
+<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc6750.html">2</a>, <a href="https://www.rfc-editor.org/rfc/rfc6749.html">7</a></p>
 <h2 id="3-tls-mtls-and-certificate-trust">3. TLS, mTLS and certificate trust</h2>
 <p>HTTPS protects tokens in transit only when certificate chain, hostname and protocol validation remain enabled. Use default <code>ssl.create_default_context()</code> or provider-approved trust bundles. Never use <code>verify=False</code> or unverified contexts. mTLS adds client certificate authentication; protect private keys and rotate certificates. A loopback-only HTTP fixture is acceptable for a synthetic lab; it must not be used as a production security pattern.</p>
+<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc8446.html">3</a>, <a href="https://www.rfc-editor.org/rfc/rfc9525.html">4</a>, <a href="https://docs.python.org/3.12/library/ssl.html">10</a></p>
 <h2 id="4-headers-and-redirects">4. Headers and redirects</h2>
 <p>Avoid tokens in query strings. Send <code>Accept</code> to express a preference and check the response <code>Content-Type</code> before parsing; set <code>Cache-Control: no-store</code> for sensitive responses. Limit allowed hosts and reject redirects unless their destinations are independently verified; cross-origin redirects can leak credentials. Avoid following redirect chains with authorization headers by default. Correlation IDs should be validated and should never contain credentials.</p>
+<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc9110.html">5</a>, <a href="https://www.rfc-editor.org/rfc/rfc9111.html">11</a>, <a href="https://www.rfc-editor.org/rfc/rfc6750.html">2</a></p>
 <h2 id="5-authentication-failure-semantics">5. Authentication failure semantics</h2>
 <p><code>401 Unauthorized</code> means authentication is absent or invalid and <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2">requires a WWW-Authenticate challenge</a>; <code>403 Forbidden</code> means the request is understood but access is denied. Do not repeatedly retry either status with the same credential. Refresh or rotate credentials through an approved workflow with a strict retry budget and never leak token values to diagnostics. <code>429</code> indicates rate limiting; <code>503</code> indicates temporary service unavailability. Retry only safe/idempotent requests.</p>
+<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc9110.html">5</a>, <a href="https://www.rfc-editor.org/rfc/rfc6585.html">12</a>, <a href="https://www.rfc-editor.org/rfc/rfc6750.html">2</a></p>
 <h2 id="6-retry-backoff-and-rate-limits">6. Retry, backoff and rate limits</h2>
-<p>Use a bounded attempt count, exponential delay and jitter. Interpret <code>Retry-After</code> as seconds or HTTP-date when supported, defer retries that would exceed the overall request budget. Never retry POST automatically without a provider-supported idempotency key and documented semantics. Control concurrency, prevent retry storms and use circuit breakers where needed.</p>
+<p>Use a bounded attempt count, exponential delay and jitter. Interpret <code>Retry-After</code> as seconds or HTTP-date when supported, defer retries that would exceed the overall request budget. Never retry POST automatically without a provider-supported idempotency key and documented semantics. Control concurrency, prevent retry storms and use circuit breakers where needed. (<a href="https://www.rfc-editor.org/rfc/rfc9110.html">5</a>, <a href="https://www.rfc-editor.org/rfc/rfc6585.html">12</a>)</p>
 <h2 id="7-input-validation-and-ssrf">7. Input validation and SSRF</h2>
-<p>Never fetch arbitrary user-provided URLs. Allowlist scheme, host, port and path; reject embedded credentials, fragments, redirects, IP literal surprises and DNS rebinding risks. Limit response body size and parse only expected JSON fields. Treat external status messages and error bodies as untrusted, especially in logs.</p>
+<p>Never fetch arbitrary user-provided URLs. Allowlist scheme, host, port and path; reject embedded credentials, fragments, redirects, IP literal surprises and DNS rebinding risks. Limit response body size and parse only expected JSON fields. Treat external status messages and error bodies as untrusted, especially in logs. (<a href="https://docs.python.org/3.12/library/urllib.parse.html">14</a>, <a href="https://docs.python.org/3.12/library/urllib.request.html">1</a>)</p>
 <p>The loopback client disables environment proxies and redirects, and uses fake credentials only. A redacted <code>repr</code> protects that representation alone. The header, instance attributes and a dataclass converted to a dictionary can still expose the value.</p>
+<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc3986.html">13</a>, <a href="https://docs.python.org/3.12/library/dataclasses.html">15</a></p>
 <h2 id="8-operational-observability">8. Operational observability</h2>
-<p>Track status class, latency, attempts, rate limiting and sanitized error categories. Never record raw Authorization, API keys, client secrets, cookies, full URLs with sensitive query strings or complete response bodies. Maintain metrics cardinality using stable route templates. Use alerting on sustained SLO degradation, not individual expected 401 tests.</p>
+<p>Track status class, latency, attempts, rate limiting and sanitized error categories. Never record raw Authorization, API keys, client secrets, cookies, full URLs with sensitive query strings or complete response bodies. Maintain metrics cardinality using stable route templates. Use alerting on sustained SLO degradation, not individual expected 401 tests. (<a href="https://www.rfc-editor.org/rfc/rfc6750.html">2</a>, <a href="https://www.rfc-editor.org/rfc/rfc9700.html">6</a>)</p>
 <h2 id="9-sre-dbre-incident-simulations">9. SRE/DBRE incident simulations</h2>
 <ol>
 <li>PostgreSQL monitoring API key is invalid: 401, no retry, escalate credential rotation.</li>
@@ -72,6 +79,7 @@ Python client -&gt; URL allowlist -&gt; TLS/hostname validation -&gt; Authorizat
 <li>Retry budget exhaustion: emit sanitized failure and preserve service stability.</li>
 <li>Credential reused across staging and production: separate identities and scopes.</li>
 </ol>
+<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc6750.html">2</a>, <a href="https://www.rfc-editor.org/rfc/rfc9700.html">6</a>, <a href="https://www.rfc-editor.org/rfc/rfc9525.html">4</a> · Product documentation <a href="https://www.elastic.co/docs/reference/elasticsearch/clients/python">16</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">17</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">18</a></p>
 <h2 id="10-troubleshooting">10. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -124,16 +132,56 @@ Python client -&gt; URL allowlist -&gt; TLS/hostname validation -&gt; Authorizat
 </tr>
 </tbody>
 </table>
-</div><h2 id="11-runbooks">11. Runbooks</h2>
+</div><p>Sources <a href="https://www.rfc-editor.org/rfc/rfc9110.html">5</a>, <a href="https://www.rfc-editor.org/rfc/rfc6750.html">2</a>, <a href="https://docs.python.org/3.12/library/ssl.html">10</a></p>
+<h2 id="11-runbooks">11. Runbooks</h2>
 <p><strong>Credential compromise:</strong> revoke immediately, rotate in secret manager, review access logs, invalidate caches and document incident.</p>
-<p><strong>OAuth token failure:</strong> verify issuer/audience/scope and clock skew; refresh/reacquire only via trusted provider, cap retries and never log tokens.</p>
+<p><strong>OAuth token failure:</strong> verify issuer/audience/scope and clock skew; refresh/reacquire only via trusted provider, cap retries and never log tokens. (<a href="https://www.rfc-editor.org/rfc/rfc9700.html">6</a>)</p>
 <p><strong>TLS outage:</strong> inspect certificate chain/hostname/CA trust, coordinate rotation, verify mTLS identity and refuse insecure bypass.</p>
 <p><strong>429 storm:</strong> reduce poll frequency/concurrency, apply bounded jittered backoff and coordinate quota changes.</p>
 <p><strong>403 authorization drift:</strong> compare approved role/scope policy with deployment identity, restore least privilege and audit changes.</p>
 <p><strong>Rollback:</strong> restore last approved client and credential configuration, run synthetic integration tests, validate error rates and record approval.</p>
+<p>Sources <a href="https://www.rfc-editor.org/rfc/rfc6750.html">2</a></p>
 <h2 id="12-lab-and-assessment">12. Lab and assessment</h2>
 <p><a href="labs/072-secure-http-authentication-api-client-sre-dbre-lab.html">Chapter 072 — Secure HTTP Authentication and API Client SRE/DBRE Lab</a> contains complete Python source, a loopback HTTP server, automated tests, fault injection, CI example, security runbooks and a 100-point acceptance rubric. The fixture demonstrates header authentication, <strong>not</strong> a full OAuth provider, JWT validator or TLS endpoint; those require separate provider-specific integration tests.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/urllib.request.html">1</a>, <a href="https://www.rfc-editor.org/rfc/rfc6750.html">2</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/urllib.request.html">urllib.request — Extensible library for opening URLs</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc6750.html">RFC 6750 · Bearer token usage</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc8446.html">RFC 8446 · TLS 1.3</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9525.html">RFC 9525: Service Identity in TLS</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9110.html">RFC 9110: HTTP Semantics</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9700.html">RFC 9700: Best Current Practice for OAuth 2.0 Security</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc6749.html">RFC 6749 · OAuth 2.0 authorization framework</a></li>
+<li>OpenID Foundation — <a href="https://openid.net/specs/openid-connect-core-1_0.html">Final: OpenID Connect Core 1.0 incorporating errata set 2</a></li>
+<li>IETF — <a href="https://datatracker.ietf.org/doc/html/rfc8725">RFC 8725 · JSON Web Token Best Current Practices</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/ssl.html">ssl — TLS/SSL wrapper for socket objects</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9111.html">RFC 9111: HTTP Caching</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc6585.html">RFC 6585 · Additional HTTP status codes</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc3986.html">RFC 3986 · URI generic syntax</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/urllib.parse.html">urllib.parse — Parse URLs into components</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/reference/elasticsearch/clients/python">Elasticsearch Python client</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="19">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/urllib.error.html">urllib.error — Exception classes raised by urllib.request</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/http.server.html">http.server — HTTP servers</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>Astral — <a href="https://docs.astral.sh/ruff/formatter/">The Ruff Formatter</a></li>
+<li>Astral — <a href="https://docs.astral.sh/ruff/linter/">The Ruff Linter</a></li>
+<li>Bandit — <a href="https://bandit.readthedocs.io/en/latest/man/bandit.html">bandit</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/unittest.html">How to use unittest-based tests with pytest</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
+<li>RFC Editor — <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2">RFC 9110: HTTP Semantics · section-15.5.2</a></li>
+</ol>
 <hr>
 <p><a href="071-python-http-fundamentals-rest-apis-reliable-api-clients.html">Previous · 071</a> · <a href="../index.html#part-8">Part 8 directory</a> · <a href="073-python-http-requests-sessions-pagination-resilient-api-integrations.html">Next · 073</a></p>
-</article></main><aside aria-label="Page navigation"><a href="072-python-http-authentication-api-security-production-client-patterns.html">Chapter overview</a><a href="labs/072-secure-http-authentication-api-client-sre-dbre-lab.html">Open the lab</a><a href="071-python-http-fundamentals-rest-apis-reliable-api-clients.html">← Chapter 071</a><a href="073-python-http-requests-sessions-pagination-resilient-api-integrations.html">Chapter 073 →</a><details open><summary>On this page</summary><a href="#inspect-request-metadata">Inspect request metadata</a><a href="#keep-a-token-out-of-the-url">Keep a token out of the URL</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#goals">Goals</a><a href="#architecture">Architecture</a><a href="#1-api-keys">1. API keys</a><a href="#2-bearer-tokens-and-oauth-2-0">2. Bearer tokens and OAuth 2.0</a><a href="#3-tls-mtls-and-certificate-trust">3. TLS, mTLS and certificate trust</a><a href="#4-headers-and-redirects">4. Headers and redirects</a><a href="#5-authentication-failure-semantics">5. Authentication failure semantics</a><a href="#6-retry-backoff-and-rate-limits">6. Retry, backoff and rate limits</a><a href="#7-input-validation-and-ssrf">7. Input validation and SSRF</a><a href="#8-operational-observability">8. Operational observability</a><a href="#9-sre-dbre-incident-simulations">9. SRE/DBRE incident simulations</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-runbooks">11. Runbooks</a><a href="#12-lab-and-assessment">12. Lab and assessment</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/072-python-http-authentication-api-security-production-client-patterns.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="072-python-http-authentication-api-security-production-client-patterns.html">Chapter overview</a><a href="labs/072-secure-http-authentication-api-client-sre-dbre-lab.html">Open the lab</a><a href="071-python-http-fundamentals-rest-apis-reliable-api-clients.html">← Chapter 071</a><a href="073-python-http-requests-sessions-pagination-resilient-api-integrations.html">Chapter 073 →</a><details open><summary>On this page</summary><a href="#inspect-request-metadata">Inspect request metadata</a><a href="#keep-a-token-out-of-the-url">Keep a token out of the URL</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#goals">Goals</a><a href="#architecture">Architecture</a><a href="#1-api-keys">1. API keys</a><a href="#2-bearer-tokens-and-oauth-2-0">2. Bearer tokens and OAuth 2.0</a><a href="#3-tls-mtls-and-certificate-trust">3. TLS, mTLS and certificate trust</a><a href="#4-headers-and-redirects">4. Headers and redirects</a><a href="#5-authentication-failure-semantics">5. Authentication failure semantics</a><a href="#6-retry-backoff-and-rate-limits">6. Retry, backoff and rate limits</a><a href="#7-input-validation-and-ssrf">7. Input validation and SSRF</a><a href="#8-operational-observability">8. Operational observability</a><a href="#9-sre-dbre-incident-simulations">9. SRE/DBRE incident simulations</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-runbooks">11. Runbooks</a><a href="#12-lab-and-assessment">12. Lab and assessment</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/08-apis-networking-databases/072-python-http-authentication-api-security-production-client-patterns.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

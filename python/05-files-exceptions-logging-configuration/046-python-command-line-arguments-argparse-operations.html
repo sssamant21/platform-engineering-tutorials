@@ -9,7 +9,7 @@ p.add_argument("--reverse", action="store_true")
 print(sorted([2, 1, 3], reverse=p.parse_args(["--reverse"]).reverse))
 </code></pre>
 <p>Expected output is <code>[3, 2, 1]</code>.</p>
-<p>Pass an empty list to see the default ordering.</p>
+<p>Pass an empty list to see the default ordering. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>, <a href="https://docs.python.org/3.12/library/functions.html">2</a>)</p>
 <h2 id="accept-a-filename-and-a-date">Accept a filename and a date</h2>
 <p>A positional argument identifies the file. A named option makes the meaning of the date visible.</p>
 <pre tabindex="0"><code class="language-python">import argparse
@@ -23,7 +23,7 @@ print(args.file, args.as_of)
 <p>Expected output</p>
 <pre tabindex="0"><code class="language-text">loans.csv 2024-03-01
 </code></pre>
-<p>The hyphen becomes an underscore in <code>args.as_of</code>. Remove the date option and its value to see the usage error. In a script, <code>parse_args()</code> reads the actual command line.</p>
+<p>The hyphen becomes an underscore in <code>args.as_of</code>. Remove the date option and its value to see the usage error. In a script, <code>parse_args()</code> reads the actual command line. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/argparse.html">Python reference · argparse</a> · <a href="loan-report/index.html">Loan report project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="047-python-regular-expressions-operational-text-parsing.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -36,8 +36,9 @@ print(args.file, args.as_of)
  -&gt; JSON or CSV stdout + deterministic exit status
 </code></pre>
 <p>The chapter uses synthetic PostgreSQL replication lag, Elasticsearch query latency and Kafka consumer lag. No credentials, cloud calls or infrastructure changes.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">1</a>, <a href="https://docs.python.org/3.12/library/json.html">3</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">4</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">5</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">6</a></p>
 <h2 id="1-cli-contracts">1. CLI contracts</h2>
-<p>A CLI is an API for humans and automation. Treat option names, help, subcommand semantics, stdout/stderr, exit status and output schema as versioned contracts. Use <code>ArgumentParser</code> and <code>add_subparsers(required=True)</code>. Global flags appear before subcommands; command-specific flags appear afterward.</p>
+<p>A CLI is an API for humans and automation. Treat option names, help, subcommand semantics, stdout/stderr, exit status and output schema as versioned contracts. Use <code>ArgumentParser</code> and <code>add_subparsers(required=True)</code>. Global flags appear before subcommands; command-specific flags appear afterward. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
 <pre tabindex="0"><code class="language-python">import argparse
 parser=argparse.ArgumentParser(prog="sre-cli")
 parser.add_argument("--inventory", required=True)
@@ -54,6 +55,7 @@ sub.add_parser("plan")
 </ul>
 <h2 id="2-input-validation">2. Input validation</h2>
 <p>JSON parsing should reject duplicate keys and nonfinite numbers. Validate expected fields, value types, service names, record counts and size limits. Avoid treating boolean as a number: <code>isinstance(True,int)</code> is true in Python. Limit input to 1 MiB and 1,000 records. Reject symlinks and malformed UTF-8. This lab assumes a trusted local directory, not a hostile multiuser filesystem.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/json.html">3</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">7</a></p>
 <h2 id="3-synthetic-thresholds">3. Synthetic thresholds</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -85,7 +87,7 @@ sub.add_parser("plan")
 </tr>
 </tbody>
 </table>
-</div><p>These are <strong>teaching thresholds</strong>, not production alerting recommendations.</p>
+</div><p>These are <strong>teaching thresholds</strong>, not production alerting recommendations. (<a href="https://docs.python.org/3.12/library/json.html">3</a>)</p>
 <h2 id="4-exit-codes">4. Exit codes</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -114,10 +116,12 @@ sub.add_parser("plan")
 </tbody>
 </table>
 </div><p><strong>Design caveat:</strong> standard <code>argparse</code> also exits with 2 for command-line usage errors, so code 2 is ambiguous. This lab exposes that limitation intentionally. In production, reserve distinct codes (for example 64 for usage errors using a custom parser) or place health status in a structured result and reserve exit codes for execution success/failure. CI consumers must inspect stderr and the output schema rather than assuming code 2 always means critical health.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">1</a>, <a href="https://docs.python.org/3.12/library/sys.html">8</a></p>
 <h2 id="5-output-contracts">5. Output contracts</h2>
 <p><code>validate</code> returns JSON with <code>valid</code> and <code>records</code>. The JSON for <code>check</code> and <code>plan</code> contains <code>total</code>, severity <code>counts</code> and sorted <code>results</code>. The plan adds <code>advisory</code>. All three JSON outputs include <code>schema_version</code> and <code>dry_run</code>. Only <code>check</code> supports <code>--format csv</code>. The other commands reject that option with a usage error to avoid dropping information. Spell out option names in the lab. Write intended output to stdout and errors to stderr. Restrict service names to alphanumeric/dash/underscore to reduce spreadsheet formula injection; broader CSV exporters need explicit cell escaping.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/csv.html">9</a>, <a href="https://docs.python.org/3.12/library/json.html">3</a>, <a href="https://owasp.org/www-community/attacks/CSV_Injection">10</a></p>
 <h2 id="6-safety-and-idempotency">6. Safety and idempotency</h2>
-<p>All three commands are read-only. A <code>plan</code> operation produces advice only. Do not introduce an <code>--execute</code> switch that silently turns inspection into deletion, failover or restarts. Future mutation tools require separate approval, RBAC, target confirmation, idempotency, auditing and rollback.</p>
+<p>All three commands are read-only. A <code>plan</code> operation produces advice only. Do not introduce an <code>--execute</code> switch that silently turns inspection into deletion, failover or restarts. Future mutation tools require separate approval, RBAC, target confirmation, idempotency, auditing and rollback. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
 <h2 id="7-troubleshooting">7. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -170,14 +174,37 @@ sub.add_parser("plan")
 </tr>
 </tbody>
 </table>
-</div><h2 id="8-production-runbooks">8. Production runbooks</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">1</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">11</a></p>
+<h2 id="8-production-runbooks">8. Production runbooks</h2>
 <p><strong>Invalid inventory:</strong> halt automation, preserve sanitized metadata, correct export schema and replay known-good fixtures.</p>
 <p><strong>Critical classification:</strong> corroborate with authoritative telemetry, check freshness and user impact, escalate per SLO policy; do not auto-remediate.</p>
 <p><strong>CLI compatibility incident:</strong> pin previous CLI version, compare JSON schema and exit codes, run contract tests before resuming CI jobs.</p>
-<p><strong>Security review:</strong> prohibit secret-bearing command-line flags, validate filesystem access and audit imports/dependencies.</p>
+<p><strong>Security review:</strong> prohibit secret-bearing command-line flags, validate filesystem access and audit imports/dependencies. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
 <h2 id="9-lab-and-assessment">9. Lab and assessment</h2>
 <p><a href="labs/046-production-style-sre-dbre-argparse-cli-lab.html">Chapter 046 — Production-Style SRE/DBRE argparse CLI Lab</a> contains executable source, a synthetic fixture, unit tests, failure injection, runbooks and a 100-point assessment. An authoring implementation passed 50 unit tests in Linux; learners must run the published lab independently.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">12</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sys.html">sys — System-specific parameters and functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/csv.html">csv — CSV File Reading and Writing</a></li>
+<li>OWASP — <a href="https://owasp.org/www-community/attacks/CSV_Injection">CSV Injection</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="13">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+</ol>
 <hr>
 <p><a href="045-python-configuration-management-environment-variables.html">Previous · 045</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="047-python-regular-expressions-operational-text-parsing.html">Next · 047</a></p>
-</article></main><aside aria-label="Page navigation"><a href="046-python-command-line-arguments-argparse-operations.html">Chapter overview</a><a href="labs/046-production-style-sre-dbre-argparse-cli-lab.html">Open the lab</a><a href="045-python-configuration-management-environment-variables.html">← Chapter 045</a><a href="047-python-regular-expressions-operational-text-parsing.html">Chapter 047 →</a><details open><summary>On this page</summary><a href="#offer-a-switch">Offer a switch</a><a href="#accept-a-filename-and-a-date">Accept a filename and a date</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#architecture">Architecture</a><a href="#1-cli-contracts">1. CLI contracts</a><a href="#2-input-validation">2. Input validation</a><a href="#3-synthetic-thresholds">3. Synthetic thresholds</a><a href="#4-exit-codes">4. Exit codes</a><a href="#5-output-contracts">5. Output contracts</a><a href="#6-safety-and-idempotency">6. Safety and idempotency</a><a href="#7-troubleshooting">7. Troubleshooting</a><a href="#8-production-runbooks">8. Production runbooks</a><a href="#9-lab-and-assessment">9. Lab and assessment</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/046-python-command-line-arguments-argparse-operations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="046-python-command-line-arguments-argparse-operations.html">Chapter overview</a><a href="labs/046-production-style-sre-dbre-argparse-cli-lab.html">Open the lab</a><a href="045-python-configuration-management-environment-variables.html">← Chapter 045</a><a href="047-python-regular-expressions-operational-text-parsing.html">Chapter 047 →</a><details open><summary>On this page</summary><a href="#offer-a-switch">Offer a switch</a><a href="#accept-a-filename-and-a-date">Accept a filename and a date</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#architecture">Architecture</a><a href="#1-cli-contracts">1. CLI contracts</a><a href="#2-input-validation">2. Input validation</a><a href="#3-synthetic-thresholds">3. Synthetic thresholds</a><a href="#4-exit-codes">4. Exit codes</a><a href="#5-output-contracts">5. Output contracts</a><a href="#6-safety-and-idempotency">6. Safety and idempotency</a><a href="#7-troubleshooting">7. Troubleshooting</a><a href="#8-production-runbooks">8. Production runbooks</a><a href="#9-lab-and-assessment">9. Lab and assessment</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/05-files-exceptions-logging-configuration/046-python-command-line-arguments-argparse-operations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

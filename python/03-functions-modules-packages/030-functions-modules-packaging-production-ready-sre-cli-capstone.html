@@ -13,9 +13,9 @@ parser.add_argument("text")
 print(count(parser.parse_args(["a short story"]).text))
 </code></pre>
 <p>Expected output is <code>3</code>.</p>
-<p>Move count to a module, add a test for blank text and use parse_args() for real input.</p>
+<p>Move count to a module, add a test for blank text and use parse_args() for real input. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>)</p>
 <h2 id="project-run-your-daily-reading-planner">Project — Run your daily reading planner</h2>
-<p>Use the reading-project folder from Chapters 025–029 or <a href="reading-project/index.html">open the completed project</a> to run the final version immediately. Check that readclub contains <code>__init__.py</code>, <code>goals.py</code>, <code>settings.py</code> and <code>arguments.py</code>. Replace <code>readclub/__main__.py</code> with the following code.</p>
+<p>Use the reading-project folder from Chapters 025–029 or <a href="reading-project/index.html">open the completed project</a> to run the final version immediately. Check that readclub contains <code>__init__.py</code>, <code>goals.py</code>, <code>settings.py</code> and <code>arguments.py</code>. Replace <code>readclub/__main__.py</code> with the following code. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>, <a href="https://docs.python.org/3.12/library/__main__.html">5</a>)</p>
 <pre tabindex="0"><code class="language-python">import os
 from .arguments import make_parser
 from .goals import daily_goal
@@ -78,7 +78,7 @@ if __name__ == "__main__":
 </tr>
 </tbody>
 </table>
-</div><p>Save <code>test_readclub.py</code> in the project root. Run <code>python -m unittest -v test_readclub</code>.</p>
+</div><p>Save <code>test_readclub.py</code> in the project root. Run <code>python -m unittest -v test_readclub</code>. (<a href="https://docs.python.org/3.12/library/unittest.html">4</a>)</p>
 <pre tabindex="0"><code class="language-python">from contextlib import redirect_stdout
 from io import StringIO
 import unittest
@@ -102,6 +102,7 @@ class ReadingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             daily_goal(31, days=0)
 </code></pre>
+<p>Sources <a href="https://docs.python.org/3.12/library/os.html">3</a></p>
 <h3>Install the finished command</h3>
 <p>In the Chapter 027 pyproject.toml, change the version to 0.2.0. Append these lines at the end.</p>
 <pre tabindex="0"><code class="language-toml">[project.scripts]
@@ -110,17 +111,19 @@ readclub = "readclub.__main__:main"
 <pre tabindex="0"><code class="language-bash">python -m pip wheel --no-deps --wheel-dir dist .
 python -m pip install --no-index --no-deps dist/reading_club_demo-0.2.0-py3-none-any.whl
 </code></pre>
-<p>Move outside the project and run <code>readclub 31 --days 5</code> in the activated environment. Without activation, use the full path to <code>.venv/bin/readclub</code> or <code>.venv\Scripts\readclub.exe</code>. Compare its output with <code>python -m readclub 31 --days 5</code>. Both should print the same goal. If you still see just 7, check the installed version and interpreter.</p>
+<p>Move outside the project and run <code>readclub 31 --days 5</code> in the activated environment. Without activation, use the full path to <code>.venv/bin/readclub</code> or <code>.venv\Scripts\readclub.exe</code>. Compare its output with <code>python -m readclub 31 --days 5</code>. Both should print the same goal. If you still see just 7, check the installed version and interpreter. (<a href="https://docs.python.org/3.12/library/__main__.html">5</a>)</p>
 <p>The module guard calls <code>main()</code> when Python executes the package with <code>-m</code>. The installed console script imports <code>main</code> and uses its return value as the exit status. Test both routes with <code>31 --days 0</code> as well. Each should write a usage error to standard error, print no goal to standard output and exit with status 2. The optional lab below defines additional status codes for its own commands.</p>
-<p>The general project is complete when the tests pass, invalid requests produce no goal, and both installed entry points work outside the checkout.</p>
+<p>The general project is complete when the tests pass, invalid requests produce no goal, and both installed entry points work outside the checkout. (<a href="https://packaging.python.org/en/latest/specifications/entry-points/">6</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/__main__.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="../04-object-oriented-programming/031-python-classes-objects-encapsulation.html">Next example</a></p>
+<p>Sources <a href="https://pip.pypa.io/en/stable/cli/pip_wheel/">7</a>, <a href="https://pip.pypa.io/en/stable/cli/pip_install/">8</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 03 — Functions, Modules and Packages (final capstone) | Python 3.10+ | 4–6 hours</strong></p>
 <h2 id="objectives-and-acceptance-contract">Objectives and acceptance contract</h2>
-<p>The following optional project is separate from readclub. Its check and batch commands classify local examples only. The plan command always previews, even when a nonproduction configuration permits dry_run=false.</p>
+<p>The following optional project is separate from readclub. Its check and batch commands classify local examples only. The plan command always previews, even when a nonproduction configuration permits dry_run=false. (<a href="https://docs.python.org/3.12/library/argparse.html">1</a>)</p>
 <p>Integrate the skills from Chapters 021–029: functions and contracts, closures and callbacks, functional composition, decorators and timing, modules/imports, isolated environments, wheel packaging, layered configuration, safe secret references, and operational CLI design.</p>
 <p><strong>Deliverable:</strong> a fully local, read-only <code>srekit</code> command that classifies synthetic latency/error-rate records, prints deterministic JSON, validates configuration, supports an explicit maintenance <strong>plan</strong> without an executor, provides operational exit codes, and can be installed from a wheel into a fresh virtual environment.</p>
 <p>This is a <strong>production-oriented reference architecture</strong>, not a production-connected administration client. No network calls, live credentials, production changes or registry uploads occur.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/json.html">9</a></p>
 <h2 id="architecture">Architecture</h2>
 <pre tabindex="0"><code class="language-text">operator / GitLab CI / scheduled job
                |
@@ -141,7 +144,8 @@ python -m pip install --no-index --no-deps dist/reading_club_demo-0.2.0-py3-none
 
 instrument.py: optional monotonic measurement decorator
 </code></pre>
-<p>Dependency direction is inward: CLI and file adapters depend on pure domain logic, not vice versa. Importing the modules does not read configuration or start the CLI. Use dependency injection for file paths, environment mappings, and clock functions in future integrations.</p>
+<p>Dependency direction is inward: CLI and file adapters depend on pure domain logic, not vice versa. Importing the modules does not read configuration or start the CLI. Use dependency injection for file paths, environment mappings, and clock functions in future integrations. (<a href="https://docs.python.org/3.12/tutorial/modules.html">10</a>)</p>
+<p>Sources <a href="https://packaging.python.org/en/latest/specifications/entry-points/">6</a> · Product documentation <a href="https://docs.gitlab.com/ci/pipelines/">11</a></p>
 <h2 id="1-package-structure">1. Package structure</h2>
 <pre tabindex="0"><code class="language-text">srekit-capstone/
 ├── pyproject.toml
@@ -160,7 +164,7 @@ instrument.py: optional monotonic measurement decorator
     ├── test_core.py
     └── test_cli.py
 </code></pre>
-<p>The <code>src/</code> layout reduces the chance of accidentally importing the source tree instead of the installed package.</p>
+<p>The <code>src/</code> layout reduces the chance of accidentally importing the source tree instead of the installed package. (<a href="https://packaging.python.org/en/latest/guides/writing-pyproject-toml/">12</a>, <a href="https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/">13</a>)</p>
 <h2 id="2-contracts">2. Contracts</h2>
 <p><strong>Input record:</strong> <code>{"service":"api","latency_ms":180,"errors":1,"requests":100}</code>. No extra fields, duplicate service IDs, negative counts, nonfinite latency, boolean counts or zero requests are allowed.</p>
 <p><strong>Classification:</strong> default warning latency 200 ms and critical latency 500 ms; warning error rate 2% and critical error rate 10%. Thresholds are inclusive. Overall severity is the maximum of latency and error severities.</p>
@@ -196,14 +200,15 @@ instrument.py: optional monotonic measurement decorator
 </tr>
 </tbody>
 </table>
-</div><p>Errors go to stderr; successful JSON goes to stdout. No partial JSON should be emitted on validation failure.</p>
+</div><p>Errors go to stderr; successful JSON goes to stdout. No partial JSON should be emitted on validation failure. (<a href="https://docs.python.org/3.12/library/json.html">9</a>)</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/typing.html">14</a>, <a href="https://docs.python.org/3.12/library/argparse.html">1</a></p>
 <h2 id="3-configuration-and-secret-handling">3. Configuration and secret handling</h2>
 <p>Precedence: safe defaults → reviewed JSON configuration file → explicit <code>SREKIT_</code> environment overrides → CLI overrides. Only documented keys are accepted. The default environment is <strong>staging</strong>. The lab refuses non-dry-run production configuration and rejects <code>--execute</code> for maintenance planning.</p>
-<p>The configuration contains a <strong>secret reference</strong>, never a secret value. Secret managers, workload identity, rotation, and credential transport belong in separately reviewed adapters. Environment variables are not a secure vault. Do not log raw config, <code>os.environ</code>, headers or stack traces containing credentials.</p>
+<p>The configuration contains a <strong>secret reference</strong>, never a secret value. Secret managers, workload identity, rotation, and credential transport belong in separately reviewed adapters. Environment variables are not a secure vault. Do not log raw config, <code>os.environ</code>, headers or stack traces containing credentials. (<a href="https://docs.python.org/3.12/library/os.html">3</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">15</a>)</p>
 <h2 id="4-instrumentation-and-performance">4. Instrumentation and performance</h2>
-<p>Use <code>time.perf_counter()</code> for monotonic elapsed-time measurement. A <code>functools.wraps</code> decorator preserves function metadata. Instrumentation should be opt-in and avoid high-cardinality labels or exposing request payloads. For production systems, send metrics to approved telemetry backends, not stdout when JSON is promised.</p>
+<p>Use <code>time.perf_counter()</code> for monotonic elapsed-time measurement. A <code>functools.wraps</code> decorator preserves function metadata. Instrumentation should be opt-in and avoid high-cardinality labels or exposing request payloads. For production systems, send metrics to approved telemetry backends, not stdout when JSON is promised. (<a href="https://docs.python.org/3.12/library/time.html">16</a>, <a href="https://docs.python.org/3.12/library/logging.html">17</a>)</p>
 <h2 id="5-packaging-and-supply-chain">5. Packaging and supply chain</h2>
-<p>Use <code>pyproject.toml</code> with a controlled build backend and a <code>[project.scripts]</code> entry point. Build and test an immutable wheel, record its SHA-256 from a trusted build, and install the exact artifact into a clean venv with <code>--no-index --no-deps</code>. Hash verification checks integrity against a trusted expected digest; it does not prove publisher identity.</p>
+<p>Use <code>pyproject.toml</code> with a controlled build backend and a <code>[project.scripts]</code> entry point. Build and test an immutable wheel, record its SHA-256 from a trusted build, and install the exact artifact into a clean venv with <code>--no-index --no-deps</code>. Hash verification checks integrity against a trusted expected digest; it does not prove publisher identity. (<a href="https://pip.pypa.io/en/stable/topics/secure-installs/">18</a>, <a href="https://pip.pypa.io/en/stable/reference/build-system/">19</a>)</p>
 <p>A production release pipeline should add pinned build tools, dependency scans, SBOM/provenance attestations, signatures or trusted publishing, change approval, and a rollback artifact. The lab uses no third-party <strong>runtime</strong> dependencies, but build tooling may need provisioning.</p>
 <h2 id="6-ci-cd-reference-workflow">6. CI/CD reference workflow</h2>
 <pre tabindex="0"><code class="language-text">PR review
@@ -215,7 +220,7 @@ instrument.py: optional monotonic measurement decorator
  → CLI smoke tests
  → approved release gate
 </code></pre>
-<p>Do not use an unreviewed wheel, dynamically fetch packages on production hosts, or rebuild between staging and production.</p>
+<p>Do not use an unreviewed wheel, dynamically fetch packages on production hosts, or rebuild between staging and production. (<a href="https://docs.github.com/en/actions/reference/security/secure-use">20</a>, <a href="https://pip.pypa.io/en/stable/topics/repeatable-installs/">21</a>)</p>
 <h2 id="7-sre-dbre-scenarios">7. SRE/DBRE scenarios</h2>
 <ul>
 <li>PostgreSQL: evaluate synthetic replication-lag or query-latency samples before adding a read-only metrics adapter.</li>
@@ -225,6 +230,7 @@ instrument.py: optional monotonic measurement decorator
 <li>Snowflake: build a sanitized report from synthetic query-duration data.</li>
 </ul>
 <p>Do not mistake a synthetic <code>healthy</code> result for a real service health check.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">1</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">22</a>, <a href="https://www.postgresql.org/docs/current/pgstatstatements.html">23</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">24</a>, <a href="https://docs.snowflake.com/en/sql-reference/account-usage/query_history">25</a>, <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">26</a></p>
 <h2 id="8-failure-mode-and-troubleshooting-matrix">8. Failure-mode and troubleshooting matrix</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -287,14 +293,17 @@ instrument.py: optional monotonic measurement decorator
 </tr>
 </tbody>
 </table>
-</div><h2 id="9-production-operational-runbooks">9. Production operational runbooks</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">1</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">27</a></p>
+<h2 id="9-production-operational-runbooks">9. Production operational runbooks</h2>
 <p><strong>Preflight:</strong> confirm interpreter, artifact digest, package version, approved config source, staging profile, file schema and read-only identity. Run unit tests before promotion.</p>
 <p><strong>Degraded classification:</strong> capture JSON and exit 3, verify source data and thresholds, correlate with authoritative metrics, and escalate using service SLOs. Do not initiate remediation based solely on synthetic data.</p>
 <p><strong>Configuration failure:</strong> exit 2, stop job, inspect sanitized config and precedence, correct approved inputs, rerun tests, and preserve an audit record.</p>
 <p><strong>Artifact integrity failure:</strong> quarantine the artifact, preserve expected and observed hashes, examine builder provenance and CI logs, and restore a previously approved version.</p>
 <p><strong>Unsafe action request:</strong> exit 4, record blocked operation, require separate reviewed workflow with least privilege and rollback. This lab intentionally provides no executor.</p>
+<p>Sources <a href="https://pip.pypa.io/en/stable/topics/repeatable-installs/">21</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">28</a></p>
 <h2 id="10-capstone-lab">10. Capstone lab</h2>
 <p><a href="labs/030-production-ready-sre-cli-capstone-lab.html">Chapter 030 — Packaged SRE CLI Capstone Lab</a> contains complete code for every file, synthetic fixtures, unit tests, build/install commands, failure injection, and a 100-point acceptance assessment.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">4</a>, <a href="https://pip.pypa.io/en/stable/cli/pip_install/">8</a></p>
 <h2 id="11-100-point-assessment">11. 100-point assessment</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -338,8 +347,45 @@ instrument.py: optional monotonic measurement decorator
 </tr>
 </tbody>
 </table>
-</div><p>Passing target: <strong>85/100</strong>, with <strong>all safety-critical checks mandatory</strong>: no real mutations, no secret leakage, blocked execution, strict input validation and clean installation. Local execution evidence is required; publication alone is not a test pass.</p>
+</div><p>Passing target: <strong>85/100</strong>, with <strong>all safety-critical checks mandatory</strong>: no real mutations, no secret leakage, blocked execution, strict input validation and clean installation. Local execution evidence is required; publication alone is not a test pass. (<a href="https://docs.python.org/3.12/library/unittest.html">4</a>)</p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/os.html">os — Miscellaneous operating system interfaces</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/__main__.html">__main__ — Top-level code environment</a></li>
+<li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/specifications/entry-points/">Entry points specification - Python Packaging User Guide</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/cli/pip_wheel/">pip wheel - pip documentation v26.3.1</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/cli/pip_install/">pip install - pip documentation v26.3.1</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/modules.html">Modules</a></li>
+<li>GitLab — <a href="https://docs.gitlab.com/ci/pipelines/">CI/CD pipelines</a></li>
+<li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/guides/writing-pyproject-toml/">Writing your pyproject.toml - Python Packaging User Guide</a></li>
+<li>Python Packaging Authority — <a href="https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/">src layout vs flat layout - Python Packaging User Guide</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/typing.html">typing — Support for type hints</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">Secrets Management - OWASP Cheat Sheet Series</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/time.html">time — Time access and conversions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/logging.html">logging — Logging facility for Python</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">Secure installs - pip documentation v26.3.1</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/reference/build-system/">Build System Interface - pip documentation v26.3.1</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/topics/repeatable-installs/">Repeatable Installs - pip documentation v26.3.1</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/pgstatstatements.html">PostgreSQL: Documentation: 19: F.34. pg_stat_statements — track statistics of SQL planning and execution</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>Snowflake — <a href="https://docs.snowflake.com/en/sql-reference/account-usage/query_history">QUERY_HISTORY view</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">The Kubernetes API</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging - OWASP Cheat Sheet Series</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="29">
+<li>Setuptools — <a href="https://setuptools.pypa.io/en/latest/userguide/package_discovery.html">Package Discovery and Namespace Packages</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+</ol>
 <hr>
 <p><a href="029-python-cli-design-argparse-operational-user-experience.html">Previous · 029</a> · <a href="../index.html#part-3">Part 3 directory</a> · <a href="../04-object-oriented-programming/031-python-classes-objects-encapsulation.html">Next · 031</a></p>
-</article></main><aside aria-label="Page navigation"><a href="030-functions-modules-packaging-production-ready-sre-cli-capstone.html">Chapter overview</a><a href="labs/030-production-ready-sre-cli-capstone-lab.html">Open the lab</a><a href="029-python-cli-design-argparse-operational-user-experience.html">← Chapter 029</a><a href="../04-object-oriented-programming/031-python-classes-objects-encapsulation.html">Chapter 031 →</a><details open><summary>On this page</summary><a href="#build-a-word-counter">Build a word counter</a><a href="#project-run-your-daily-reading-planner">Project — Run your daily reading planner</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives-and-acceptance-contract">Objectives and acceptance contract</a><a href="#architecture">Architecture</a><a href="#1-package-structure">1. Package structure</a><a href="#2-contracts">2. Contracts</a><a href="#3-configuration-and-secret-handling">3. Configuration and secret handling</a><a href="#4-instrumentation-and-performance">4. Instrumentation and performance</a><a href="#5-packaging-and-supply-chain">5. Packaging and supply chain</a><a href="#6-ci-cd-reference-workflow">6. CI/CD reference workflow</a><a href="#7-sre-dbre-scenarios">7. SRE/DBRE scenarios</a><a href="#8-failure-mode-and-troubleshooting-matrix">8. Failure-mode and troubleshooting matrix</a><a href="#9-production-operational-runbooks">9. Production operational runbooks</a><a href="#10-capstone-lab">10. Capstone lab</a><a href="#11-100-point-assessment">11. 100-point assessment</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="030-functions-modules-packaging-production-ready-sre-cli-capstone.html">Chapter overview</a><a href="labs/030-production-ready-sre-cli-capstone-lab.html">Open the lab</a><a href="029-python-cli-design-argparse-operational-user-experience.html">← Chapter 029</a><a href="../04-object-oriented-programming/031-python-classes-objects-encapsulation.html">Chapter 031 →</a><details open><summary>On this page</summary><a href="#build-a-word-counter">Build a word counter</a><a href="#project-run-your-daily-reading-planner">Project — Run your daily reading planner</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives-and-acceptance-contract">Objectives and acceptance contract</a><a href="#architecture">Architecture</a><a href="#1-package-structure">1. Package structure</a><a href="#2-contracts">2. Contracts</a><a href="#3-configuration-and-secret-handling">3. Configuration and secret handling</a><a href="#4-instrumentation-and-performance">4. Instrumentation and performance</a><a href="#5-packaging-and-supply-chain">5. Packaging and supply chain</a><a href="#6-ci-cd-reference-workflow">6. CI/CD reference workflow</a><a href="#7-sre-dbre-scenarios">7. SRE/DBRE scenarios</a><a href="#8-failure-mode-and-troubleshooting-matrix">8. Failure-mode and troubleshooting matrix</a><a href="#9-production-operational-runbooks">9. Production operational runbooks</a><a href="#10-capstone-lab">10. Capstone lab</a><a href="#11-100-point-assessment">11. 100-point assessment</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

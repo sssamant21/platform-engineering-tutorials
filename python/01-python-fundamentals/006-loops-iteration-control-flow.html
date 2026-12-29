@@ -9,7 +9,7 @@ for minutes in [15, 10, 25]:
 print(total)
 </code></pre>
 <p>Expected output is <code>50</code>.</p>
-<p>The total survives each iteration. Predict the result for an empty list.</p>
+<p>The total survives each iteration. Predict the result for an empty list. (<a href="https://docs.python.org/3.12/tutorial/controlflow.html">1</a>, <a href="https://docs.python.org/3.12/reference/simple_stmts.html">2</a>)</p>
 <h2 id="trace-a-running-total">Trace a running total</h2>
 <p>A list stores items in order. A <code>for</code> loop takes one item at a time. This list records three days for a single book.</p>
 <pre tabindex="0"><code class="language-python">daily_pages = [12, 0, 8]
@@ -47,18 +47,20 @@ print("Total", total)
 </table>
 </div><p>The final line is <code>Total 20</code>. Here <code>total += pages</code> adds the current count to the running total. The last print is outside the loop, so it runs once even for an empty list. Try <code>[]</code>. Move the initialization inside the loop and explain why that loses earlier days.</p>
 <p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/library/functions.html">Python reference</a> · <a href="007-strings-text-processing.html">Next chapter</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/tutorial/controlflow.html">1</a>, <a href="https://docs.python.org/3.12/reference/simple_stmts.html">2</a></p>
 <h2 id="optional-extension">Optional extension</h2>
 <p><strong>Part 01 — Python Fundamentals | Python 3.10+ | Estimated time: 75–100 minutes</strong></p>
+<p>Sources <a href="https://docs.python.org/3.12/tutorial/interpreter.html">3</a>, <a href="https://devguide.python.org/versions/">4</a></p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <p>Use <code>for</code> and <code>while</code> loops, <code>range()</code>, <code>enumerate()</code>, <code>zip()</code>, <code>break</code>, <code>continue</code>, and loop <code>else</code>; distinguish iterables from iterators; avoid infinite loops; and implement bounded, testable checks across a collection.</p>
 <h2 id="1-why-use-loops">1. Why use loops?</h2>
-<p>A loop can process every book in a collection or every line in a file. Loops enable consistent checks without duplicating code. Avoid unbounded retries and accidental API overload.</p>
+<p>A loop can process every book in a collection or every line in a file. Loops enable consistent checks without duplicating code. Avoid unbounded retries and accidental API overload. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">5</a>)</p>
 <h2 id="2-the-for-loop">2. The <code>for</code> loop</h2>
 <pre tabindex="0"><code class="language-python">nodes = ["node-a", "node-b", "node-c"]
 for node in nodes:
     print(f"Checking {node}")
 </code></pre>
-<p>A <code>for</code> loop asks an iterable for an iterator and consumes items until exhaustion. Dictionaries iterate over keys by default; use <code>.items()</code> for key-value pairs.</p>
+<p>A <code>for</code> loop asks an iterable for an iterator and consumes items until exhaustion. Dictionaries iterate over keys by default; use <code>.items()</code> for key-value pairs. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">5</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict">6</a>)</p>
 <pre tabindex="0"><code class="language-python">metrics = {"node-a": 45, "node-b": 92}
 for node, cpu_pct in metrics.items():
     print(node, cpu_pct)
@@ -73,7 +75,7 @@ for position, node in enumerate(["a", "b"], start=1):
 for node, latency in zip(["a", "b"], [30, 70], strict=True):
     print(node, latency)
 </code></pre>
-<p><code>range(1, 4)</code> yields 1, 2, 3. <code>enumerate</code> gives index/item pairs. <code>zip(..., strict=True)</code> (Python 3.10+) raises ValueError when iteration reaches a length mismatch. Stopping early can leave the mismatch undetected.</p>
+<p><code>range(1, 4)</code> yields 1, 2, 3. <code>enumerate</code> gives index/item pairs. <code>zip(..., strict=True)</code> (Python 3.10+) raises ValueError when iteration reaches a length mismatch. Stopping early can leave the mismatch undetected. (<a href="https://docs.python.org/3.12/library/functions.html">7</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">8</a>)</p>
 <h2 id="4-while-loops-and-bounded-retries">4. <code>while</code> loops and bounded retries</h2>
 <pre tabindex="0"><code class="language-python">attempt = 0
 max_attempts = 3
@@ -81,7 +83,7 @@ while attempt &lt; max_attempts:
     attempt += 1
     print(f"Attempt {attempt}/{max_attempts}")
 </code></pre>
-<p>In real network retries, also enforce per-request timeouts, total deadlines, exponential backoff with jitter, and idempotency; never retry every error indefinitely.</p>
+<p>In real network retries, also enforce per-request timeouts, total deadlines, exponential backoff with jitter, and idempotency; never retry every error indefinitely. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">5</a>)</p>
 <h2 id="5-break-continue-and-loop-else">5. <code>break</code>, <code>continue</code>, and loop <code>else</code></h2>
 <pre tabindex="0"><code class="language-python">for code in [503, 200, 200]:
     if code == 503:
@@ -92,7 +94,7 @@ while attempt &lt; max_attempts:
 else:
     print("no success found")
 </code></pre>
-<p>Loop <code>else</code> runs only if the loop finishes normally, without <code>break</code>. It is not the same as <code>if/else</code>.</p>
+<p>Loop <code>else</code> runs only if the loop finishes normally, without <code>break</code>. It is not the same as <code>if/else</code>. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">5</a>)</p>
 <h2 id="6-nested-loops-and-complexity">6. Nested loops and complexity</h2>
 <pre tabindex="0"><code class="language-python">namespaces = ["staging", "prod"]
 services = ["api", "worker"]
@@ -100,7 +102,7 @@ for namespace in namespaces:
     for service in services:
         print(namespace, service)
 </code></pre>
-<p>Two nested loops may process the product of their input sizes. For large fleets, use pagination, rate limiting, bounded concurrency, and backpressure.</p>
+<p>Two nested loops may process the product of their input sizes. For large fleets, use pagination, rate limiting, bounded concurrency, and backpressure. (<a href="https://docs.python.org/3.12/reference/compound_stmts.html">5</a>)</p>
 <h2 id="7-iterators-and-generators">7. Iterators and generators</h2>
 <pre tabindex="0"><code class="language-python">def batches(items: list[str], size: int):
     if size &lt;= 0:
@@ -111,7 +113,7 @@ for namespace in namespaces:
 for batch in batches(["a", "b", "c"], 2):
     print(batch)
 </code></pre>
-<p>Calling this generator function creates an iterator. The size check runs when you start consuming it. Generators yield results incrementally. They help avoid materializing every intermediate item, though the input list above is already in memory.</p>
+<p>Calling this generator function creates an iterator. The size check runs when you start consuming it. Generators yield results incrementally. They help avoid materializing every intermediate item, though the input list above is already in memory. (<a href="https://docs.python.org/3.12/reference/expressions.html">9</a>, <a href="https://docs.python.org/3.12/reference/simple_stmts.html">2</a>)</p>
 <h2 id="8-classify-a-fleet-with-prevalidated-data">8. Classify a fleet with prevalidated data</h2>
 <pre tabindex="0"><code class="language-python">def status(cpu_pct: float) -&gt; str:
     if cpu_pct &gt;= 90:
@@ -124,7 +126,7 @@ fleet = {"node-a": 40, "node-b": 80, "node-c": 95}
 for name, cpu in fleet.items():
     print(f"{name}: {status(cpu)}")
 </code></pre>
-<p>Validate data before classification; missing or non-finite telemetry should not be reported healthy.</p>
+<p>Validate data before classification; missing or non-finite telemetry should not be reported healthy. (<a href="https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict">6</a>, <a href="https://docs.python.org/3.12/reference/compound_stmts.html">5</a>)</p>
 <h2 id="9-troubleshooting">9. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -172,9 +174,10 @@ for name, cpu in fleet.items():
 </tr>
 </tbody>
 </table>
-</div><h2 id="10-lab-and-acceptance">10. Lab and acceptance</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">10</a>, <a href="https://docs.python.org/3.12/library/functions.html">7</a></p>
+<h2 id="10-lab-and-acceptance">10. Lab and acceptance</h2>
 <p>Complete <a href="labs/006-multi-node-health-check-lab.html">Chapter 006 — Multi-Node Health Check Lab</a>. The lab processes a local JSON fixture, handles invalid/missing metrics, emits a summary and has unit tests. It makes no live network calls.</p>
-<p>Acceptance: 11 unit tests pass; invalid metrics are unknown; nodes are processed in deterministic order; exit codes reflect fleet health.</p>
+<p>Acceptance: 11 unit tests pass; invalid metrics are unknown; nodes are processed in deterministic order; exit codes reflect fleet health. (<a href="https://docs.python.org/3.12/library/argparse.html">11</a>, <a href="https://docs.python.org/3.12/library/unittest.html">12</a>)</p>
 <h2 id="11-exercises">11. Exercises</h2>
 <ol>
 <li>Change thresholds to 70/90 and update tests.</li>
@@ -183,7 +186,29 @@ for name, cpu in fleet.items():
 <li>Explain why infinite retry loops are unsafe.</li>
 <li>Implement a generator yielding critical nodes.</li>
 </ol>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/controlflow.html">More Control Flow Tools</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/simple_stmts.html">Simple statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/interpreter.html">Using the Python Interpreter</a></li>
+<li>Python Developer’s Guide — <a href="https://devguide.python.org/versions/">Status of Python versions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict">Built-in Types · mapping-types-dict</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functions.html">Built-in Functions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="13">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
+</ol>
 <hr>
 <p><a href="005-conditional-statements-decision-making.html">Previous · 005</a> · <a href="../index.html#part-1">Part 1 directory</a> · <a href="007-strings-text-processing.html">Next · 007</a></p>
-</article></main><aside aria-label="Page navigation"><a href="006-loops-iteration-control-flow.html">Chapter overview</a><a href="labs/006-multi-node-health-check-lab.html">Open the lab</a><a href="005-conditional-statements-decision-making.html">← Chapter 005</a><a href="007-strings-text-processing.html">Chapter 007 →</a><details open><summary>On this page</summary><a href="#total-reading-time">Total reading time</a><a href="#trace-a-running-total">Trace a running total</a><a href="#optional-extension">Optional extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-use-loops">1. Why use loops?</a><a href="#2-the-for-loop">2. The for loop</a><a href="#3-range-enumerate-and-zip">3. range(), enumerate() and zip()</a><a href="#4-while-loops-and-bounded-retries">4. while loops and bounded retries</a><a href="#5-break-continue-and-loop-else">5. break, continue, and loop else</a><a href="#6-nested-loops-and-complexity">6. Nested loops and complexity</a><a href="#7-iterators-and-generators">7. Iterators and generators</a><a href="#8-classify-a-fleet-with-prevalidated-data">8. Classify a fleet with prevalidated data</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-lab-and-acceptance">10. Lab and acceptance</a><a href="#11-exercises">11. Exercises</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/006-loops-iteration-control-flow.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="006-loops-iteration-control-flow.html">Chapter overview</a><a href="labs/006-multi-node-health-check-lab.html">Open the lab</a><a href="005-conditional-statements-decision-making.html">← Chapter 005</a><a href="007-strings-text-processing.html">Chapter 007 →</a><details open><summary>On this page</summary><a href="#total-reading-time">Total reading time</a><a href="#trace-a-running-total">Trace a running total</a><a href="#optional-extension">Optional extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-use-loops">1. Why use loops?</a><a href="#2-the-for-loop">2. The for loop</a><a href="#3-range-enumerate-and-zip">3. range(), enumerate() and zip()</a><a href="#4-while-loops-and-bounded-retries">4. while loops and bounded retries</a><a href="#5-break-continue-and-loop-else">5. break, continue, and loop else</a><a href="#6-nested-loops-and-complexity">6. Nested loops and complexity</a><a href="#7-iterators-and-generators">7. Iterators and generators</a><a href="#8-classify-a-fleet-with-prevalidated-data">8. Classify a fleet with prevalidated data</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-lab-and-acceptance">10. Lab and acceptance</a><a href="#11-exercises">11. Exercises</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/01-python-fundamentals/006-loops-iteration-control-flow.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

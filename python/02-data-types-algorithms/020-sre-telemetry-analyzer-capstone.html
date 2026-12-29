@@ -11,6 +11,7 @@ print(counts.most_common(1))
 </code></pre>
 <p>Expected output is <code>[('red', 2)]</code>.</p>
 <p>Normalize before counting. Extend the report to show all tied winners and ignore blank votes.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/collections.html">1</a></p>
 <h2 id="project-choose-the-next-club-book">Project — Choose the next club book</h2>
 <p>Each reader has one vote. Keep the first valid vote from a reader, skip blank fields and count later votes from that reader as repeats. Ignore differences in capitalization and surrounding spaces. Report every tied winner in Python’s default string order after case folding. This compares Unicode code points and may differ from the order in a local dictionary.</p>
 <p>Save the program as <code>club.py</code> and run <code>python club.py</code>. Each input row must be a pair of strings.</p>
@@ -46,6 +47,7 @@ print(summarize(iter(votes)))
 <pre tabindex="0"><code class="language-text">(['atlas', 'poems'], 2, 1, 1)
 </code></pre>
 <p>Read the result as winners, votes per winner, blank rows and repeated votes. Ana's second vote is ignored. Cy's blank vote leaves Cy eligible to vote later. The first example in this chapter used most_common(1), which returns just one result in a tie.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/stdtypes.html">2</a>, <a href="https://docs.python.org/3.12/library/collections.html">1</a></p>
 <h3>Check the rules</h3>
 <p>Replace the votes list with each input and compare the returned tuple.</p>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -81,11 +83,14 @@ print(summarize(iter(votes)))
 </div><p>For n rows, r distinct accepted readers, b distinct accepted books and t tied winners, the expected running time is O(n + b + t log t) and the extra storage is O(r + b). These bounds assume short strings of bounded length. The loop accepts a one-pass iterator, but the set and counter grow as new names appear.</p>
 <p>Try changing the rule to allow one vote per reader per book. Which key needs to change? Explain why using a display name as a reader ID could merge two different people.</p>
 <p><a href="https://docs.python.org/3.12/library/json.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.html">Next example</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/library/collections.html">1</a>, <a href="https://docs.python.org/3.12/howto/sorting.html">3</a></p>
 <h2 id="optional-engineering-extension-telemetry-analyzer">Optional engineering extension — Telemetry analyzer</h2>
 <p><strong>Part 02 — Data Types, Collections and Algorithms | Python 3.10+ | 2–3 hours</strong></p>
+<p>Sources <a href="https://docs.python.org/3.12/library/json.html">4</a></p>
 <h2 id="capstone-mission">Capstone mission</h2>
 <p>Build an offline, read-only telemetry analyzer for synthetic SRE events. Combine the previous chapters into a single reproducible workflow: validated records, tuple identities, dictionaries and sets, lazy JSONL parsing, deques for sliding windows, frequency maps, stable sorting, and deterministic JSON output.</p>
 <p><strong>Safety:</strong> No Kubernetes, cloud, database, paging, or network access. Never put secrets or patient data in fixtures.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/collections.html">1</a>, <a href="https://docs.python.org/3.12/library/json.html">4</a></p>
 <h2 id="architecture">Architecture</h2>
 <pre tabindex="0"><code class="language-text">local synthetic JSONL
         |
@@ -110,6 +115,7 @@ severity    identity    rolling error window
               v
  stdout JSON (only after full validation)
 </code></pre>
+<p>Sources <a href="https://docs.python.org/3.12/reference/expressions.html">5</a>, <a href="https://docs.python.org/3.12/library/collections.html">1</a></p>
 <h2 id="functional-requirements">Functional requirements</h2>
 <ol>
 <li>Parse one JSON object per nonblank line using a generator, without <code>readlines()</code> or materializing all events.</li>
@@ -123,6 +129,7 @@ severity    identity    rolling error window
 <li>Limit the combined retained event count across all service windows and the byte length of each physical line. Reject overflow. A quiet service retains its last window until its next event.</li>
 <li>Include automated tests, failure injection, and a production-readiness discussion.</li>
 </ol>
+<p>Sources <a href="https://docs.python.org/3.12/library/json.html">4</a>, <a href="https://docs.python.org/3.12/library/fractions.html">6</a></p>
 <h2 id="data-structures-and-why-they-fit">Data structures and why they fit</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -171,6 +178,7 @@ severity    identity    rolling error window
 </tbody>
 </table>
 </div><p>Assume bounded record and numeric sizes and ordinary hash behavior. For n records, k unique services, and maximum retained window occupancy w across services, expected processing is O(n), final sorting O(k log k), and auxiliary memory O(k + w). Window duration does not by itself cap memory: a burst can contain many events. The lab enforces a configurable event-capacity limit.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/collections.html">1</a>, <a href="https://docs.python.org/3.12/howto/sorting.html">3</a></p>
 <h2 id="algorithm-streaming-event-time-window">Algorithm: streaming event-time window</h2>
 <p>For each event in nondecreasing timestamp order:</p>
 <ol>
@@ -182,6 +190,7 @@ severity    identity    rolling error window
 <li>Update cumulative severity counts, slow counts and maximum latency.</li>
 </ol>
 <p>Each event enters and leaves its deque at most once. A record exactly on the left boundary remains in the window.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/collections.html">1</a>, <a href="https://docs.python.org/3.12/library/fractions.html">6</a></p>
 <h2 id="operational-interpretation">Operational interpretation</h2>
 <ul>
 <li><strong>Slow event:</strong> <code>latency_ms &gt;= slow_threshold_ms</code>.</li>
@@ -191,6 +200,7 @@ severity    identity    rolling error window
 <li><strong>Percentiles:</strong> not calculated in this streaming capstone; exact ranks can be obtained by sorting retained samples or using exact frequency counts over a bounded domain. Common streaming quantile sketches approximate ranks and have an error bound that depends on the algorithm.</li>
 <li><strong>No actual paging:</strong> <code>would_alert</code> is a simulation flag.</li>
 </ul>
+<p>Sources <a href="https://docs.python.org/3.12/library/statistics.html">7</a>, <a href="https://sre.google/sre-book/service-level-objectives/">8</a></p>
 <h2 id="production-sre-dbre-scenarios">Production SRE/DBRE scenarios</h2>
 <ul>
 <li>Compare synthetic Elasticsearch timeout and latency bursts by cluster service.</li>
@@ -199,6 +209,7 @@ severity    identity    rolling error window
 <li>Detect repeated Kafka consumer errors in an offline incident exercise.</li>
 <li>Generate a deterministic artifact for incident review without touching production.</li>
 </ul>
+<p>Sources <a href="https://sre.google/sre-book/service-level-objectives/">8</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">9</a>, <a href="https://www.postgresql.org/docs/current/pgstatstatements.html">10</a>, <a href="https://kafka.apache.org/41/design/design/">11</a>, <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/">12</a></p>
 <h2 id="failure-modes-and-troubleshooting">Failure modes and troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -256,7 +267,8 @@ severity    identity    rolling error window
 </tr>
 </tbody>
 </table>
-</div><h2 id="operational-acceptance">Operational acceptance</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/json.html">4</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">13</a></p>
+<h2 id="operational-acceptance">Operational acceptance</h2>
 <ul>
 <li>All input-validation tests pass.</li>
 <li>Fixture output matches documented counts and rates.</li>
@@ -265,8 +277,9 @@ severity    identity    rolling error window
 <li>No network, infrastructure mutation or alert delivery.</li>
 <li>Document remaining gaps: durable ingestion, idempotency, late events, common-time windows, telemetry sampling, alert policy, retention and observability.</li>
 </ul>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">14</a></p>
 <h2 id="hands-on-implementation">Hands-on implementation</h2>
-<p>Follow the complete <a href="labs/020-sre-telemetry-analyzer-capstone-lab.html">Chapter 020 — SRE Telemetry Analyzer Capstone Lab</a>, which includes a fixture, full executable Python source, unit tests, commands, expected results, failure injection, and acceptance checklist.</p>
+<p>Follow the complete <a href="labs/020-sre-telemetry-analyzer-capstone-lab.html">Chapter 020 — SRE Telemetry Analyzer Capstone Lab</a>, which includes a fixture, full executable Python source, unit tests, commands, expected results, failure injection, and acceptance checklist. (<a href="https://docs.python.org/3.12/library/unittest.html">14</a>)</p>
 <h2 id="part-02-review-questions">Part 02 review questions</h2>
 <ol>
 <li>Why are tuple composite keys safer than service name alone?</li>
@@ -276,7 +289,33 @@ severity    identity    rolling error window
 <li>What is the distinction between a batch-local simulated alert and a production SLO alert?</li>
 <li>How would you incorporate late events without changing prior reports silently?</li>
 </ol>
+<p>Sources <a href="https://docs.python.org/3.12/library/collections.html">1</a>, <a href="https://docs.python.org/3.12/howto/sorting.html">3</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/collections.html">collections — Container datatypes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/howto/sorting.html">Sorting Techniques</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/fractions.html">fractions — Rational numbers</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/statistics.html">statistics — Mathematical statistics functions</a></li>
+<li>Google SRE — <a href="https://sre.google/sre-book/service-level-objectives/">Google SRE - Defining slo: service level objective meaning</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/pgstatstatements.html">PostgreSQL: Documentation: 19: F.34. pg_stat_statements — track statistics of SQL planning and execution</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/">Namespaces</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="15">
+<li>JSON Lines — <a href="https://jsonlines.org/">JSON Lines</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
+</ol>
 <hr>
 <p><a href="019-two-pointers-sliding-windows-frequency-maps.html">Previous · 019</a> · <a href="../index.html#part-2">Part 2 directory</a> · <a href="../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.html">Next · 021</a></p>
-</article></main><aside aria-label="Page navigation"><a href="020-sre-telemetry-analyzer-capstone.html">Chapter overview</a><a href="labs/020-sre-telemetry-analyzer-capstone-lab.html">Open the lab</a><a href="019-two-pointers-sliding-windows-frequency-maps.html">← Chapter 019</a><a href="../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.html">Chapter 021 →</a><details open><summary>On this page</summary><a href="#summarize-a-poll">Summarize a poll</a><a href="#project-choose-the-next-club-book">Project — Choose the next club book</a><a href="#optional-engineering-extension-telemetry-analyzer">Optional engineering extension — Telemetry analyzer</a><a href="#capstone-mission">Capstone mission</a><a href="#architecture">Architecture</a><a href="#functional-requirements">Functional requirements</a><a href="#data-structures-and-why-they-fit">Data structures and why they fit</a><a href="#algorithm-streaming-event-time-window">Algorithm: streaming event-time window</a><a href="#operational-interpretation">Operational interpretation</a><a href="#production-sre-dbre-scenarios">Production SRE/DBRE scenarios</a><a href="#failure-modes-and-troubleshooting">Failure modes and troubleshooting</a><a href="#operational-acceptance">Operational acceptance</a><a href="#hands-on-implementation">Hands-on implementation</a><a href="#part-02-review-questions">Part 02 review questions</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="020-sre-telemetry-analyzer-capstone.html">Chapter overview</a><a href="labs/020-sre-telemetry-analyzer-capstone-lab.html">Open the lab</a><a href="019-two-pointers-sliding-windows-frequency-maps.html">← Chapter 019</a><a href="../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.html">Chapter 021 →</a><details open><summary>On this page</summary><a href="#summarize-a-poll">Summarize a poll</a><a href="#project-choose-the-next-club-book">Project — Choose the next club book</a><a href="#optional-engineering-extension-telemetry-analyzer">Optional engineering extension — Telemetry analyzer</a><a href="#capstone-mission">Capstone mission</a><a href="#architecture">Architecture</a><a href="#functional-requirements">Functional requirements</a><a href="#data-structures-and-why-they-fit">Data structures and why they fit</a><a href="#algorithm-streaming-event-time-window">Algorithm: streaming event-time window</a><a href="#operational-interpretation">Operational interpretation</a><a href="#production-sre-dbre-scenarios">Production SRE/DBRE scenarios</a><a href="#failure-modes-and-troubleshooting">Failure modes and troubleshooting</a><a href="#operational-acceptance">Operational acceptance</a><a href="#hands-on-implementation">Hands-on implementation</a><a href="#part-02-review-questions">Part 02 review questions</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

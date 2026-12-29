@@ -14,8 +14,9 @@ with closing(sqlite3.connect(":memory:")) as db:
 </code></pre>
 <p>Expected output is <code>0</code>.</p>
 <p>Compare commit. This illustrates rollback locally and leaves PostgreSQL isolation for the lab.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/sqlite3.html">1</a>, <a href="https://www.sqlite.org/lang_transaction.html">2</a></p>
 <h2 id="undo-a-partially-completed-batch">Undo a partially completed batch</h2>
-<p>The second insert repeats a unique ID. Let the error leave the transaction block before catching it.</p>
+<p>The second insert repeats a unique ID. Let the error leave the transaction block before catching it. (<a href="https://docs.python.org/3.12/library/sqlite3.html">1</a>, <a href="https://www.sqlite.org/lang_transaction.html">2</a>)</p>
 <pre tabindex="0"><code class="language-python">import sqlite3
 from contextlib import closing
 
@@ -46,11 +47,12 @@ with closing(sqlite3.connect(":memory:")) as db:
   -&gt; SQLSTATE classification -&gt; bounded whole-transaction retry (only if safe)
   -&gt; idempotency ledger + reconciliation for ambiguous commits
 </code></pre>
+<p>Sources <a href="https://www.psycopg.org/psycopg3/docs/basic/transactions.html">3</a>, <a href="https://www.postgresql.org/docs/16/explicit-locking.html">4</a></p>
 <h2 id="1-transaction-semantics">1. Transaction semantics</h2>
-<p>A transaction groups changes into an atomic unit. PostgreSQL provides atomicity, consistency, isolation and durability subject to configured durability and replication semantics. A successful COMMIT confirms the server accepted the transaction; a client-side network error during COMMIT can leave the outcome <strong>unknown</strong>. Never blindly repeat an externally visible write after an ambiguous outcome. Use a stable idempotency key and query the authoritative database before replay.</p>
-<p>With psycopg 3, <code>with psycopg.connect(dsn) as conn:</code> manages commit/rollback and closes the connection. Explicit <code>with conn.transaction():</code> creates a transaction or savepoint according to connection state; avoid mixing implicit transactions and explicit transaction blocks unintentionally. psycopg defaults to non-autocommit, so even SELECT can start a transaction. Keep transactions short and close idle-in-transaction sessions.</p>
+<p>A transaction groups changes into an atomic unit. PostgreSQL provides atomicity, consistency, isolation and durability subject to configured durability and replication semantics. A successful COMMIT confirms the server accepted the transaction; a client-side network error during COMMIT can leave the outcome <strong>unknown</strong>. Never blindly repeat an externally visible write after an ambiguous outcome. Use a stable idempotency key and query the authoritative database before replay. (<a href="https://www.postgresql.org/docs/16/tutorial-transactions.html">5</a>)</p>
+<p>With psycopg 3, <code>with psycopg.connect(dsn) as conn:</code> manages commit/rollback and closes the connection. Explicit <code>with conn.transaction():</code> creates a transaction or savepoint according to connection state; avoid mixing implicit transactions and explicit transaction blocks unintentionally. psycopg defaults to non-autocommit, so even SELECT can start a transaction. Keep transactions short and close idle-in-transaction sessions. (<a href="https://www.psycopg.org/psycopg3/docs/basic/transactions.html">3</a>)</p>
 <h2 id="2-mvcc">2. MVCC</h2>
-<p>PostgreSQL Multi-Version Concurrency Control lets readers observe consistent row versions while writers create new versions. Visibility depends on snapshots and isolation level. Long-lived snapshots delay cleanup of dead tuples, increasing bloat and vacuum pressure. Monitor <code>pg_stat_activity.xact_start</code>, <code>backend_xmin</code>, wait events and autovacuum. A row version visible to one transaction may not be visible to another.</p>
+<p>PostgreSQL Multi-Version Concurrency Control lets readers observe consistent row versions while writers create new versions. Visibility depends on snapshots and isolation level. Long-lived snapshots delay cleanup of dead tuples, increasing bloat and vacuum pressure. Monitor <code>pg_stat_activity.xact_start</code>, <code>backend_xmin</code>, wait events and autovacuum. A row version visible to one transaction may not be visible to another. (<a href="https://www.postgresql.org/docs/16/transaction-iso.html">6</a>)</p>
 <h2 id="3-isolation-levels">3. Isolation levels</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -83,13 +85,13 @@ with closing(sqlite3.connect(":memory:")) as db:
 </tr>
 </tbody>
 </table>
-</div><p>Isolation is not a substitute for uniqueness constraints, conditional updates or application idempotency. PostgreSQL's REPEATABLE READ prevents phantoms within the transaction snapshot, unlike some generic SQL descriptions.</p>
+</div><p>Isolation is not a substitute for uniqueness constraints, conditional updates or application idempotency. PostgreSQL's REPEATABLE READ prevents phantoms within the transaction snapshot, unlike some generic SQL descriptions. (<a href="https://www.postgresql.org/docs/16/transaction-iso.html">6</a>, <a href="https://www.postgresql.org/docs/16/sql-set-transaction.html">7</a>)</p>
 <h2 id="4-locks-and-deadlocks">4. Locks and deadlocks</h2>
-<p><code>SELECT ... FOR UPDATE</code> obtains row locks. Two transactions locking resources in opposite order can deadlock; PostgreSQL detects a cycle and aborts one transaction with SQLSTATE <code>40P01</code>. Use a consistent lock order, short transactions and targeted indexes. <code>lock_timeout</code> bounds waiting for locks; <code>statement_timeout</code> bounds statement execution. Do not kill sessions without operational authorization.</p>
+<p><code>SELECT ... FOR UPDATE</code> obtains row locks. Two transactions locking resources in opposite order can deadlock; PostgreSQL detects a cycle and aborts one transaction with SQLSTATE <code>40P01</code>. Use a consistent lock order, short transactions and targeted indexes. <code>lock_timeout</code> bounds waiting for locks; <code>statement_timeout</code> bounds statement execution. Do not kill sessions without operational authorization. (<a href="https://www.postgresql.org/docs/16/explicit-locking.html">4</a>, <a href="https://www.postgresql.org/docs/16/runtime-config-client.html">8</a>, <a href="https://www.postgresql.org/docs/16/runtime-config-locks.html">9</a>)</p>
 <h2 id="5-savepoints">5. Savepoints</h2>
-<p><code>SAVEPOINT name</code>, <code>ROLLBACK TO SAVEPOINT name</code>, and <code>RELEASE SAVEPOINT name</code> allow a transaction to recover from a local error without aborting all prior work. psycopg's nested <code>conn.transaction()</code> can manage savepoints. Savepoints do not commit independently; an outer rollback still undoes all changes.</p>
+<p><code>SAVEPOINT name</code>, <code>ROLLBACK TO SAVEPOINT name</code>, and <code>RELEASE SAVEPOINT name</code> allow a transaction to recover from a local error without aborting all prior work. psycopg's nested <code>conn.transaction()</code> can manage savepoints. Savepoints do not commit independently; an outer rollback still undoes all changes. (<a href="https://www.psycopg.org/psycopg3/docs/basic/transactions.html">3</a>, <a href="https://www.postgresql.org/docs/16/sql-savepoint.html">10</a>)</p>
 <h2 id="6-safe-retries">6. Safe retries</h2>
-<p>Retry the <strong>entire transaction</strong>, not just the last failed statement, for retryable <code>40001</code> and <code>40P01</code>. Use a small attempt cap, jitter, deadline and metrics. Do not retry arbitrary <code>OperationalError</code> or unknown commit outcomes. Keep non-database side effects (emails, Kafka publishes, HTTP calls) outside retried blocks or use transactional outbox patterns. Preserve stable idempotency keys across retries. SQLSTATE <code>23505</code> unique violations are usually business conflicts, not automatically retryable.</p>
+<p>Retry the <strong>entire transaction</strong>, not just the last failed statement, for retryable <code>40001</code> and <code>40P01</code>. Use a small attempt cap, jitter, deadline and metrics. Do not retry arbitrary <code>OperationalError</code> or unknown commit outcomes. Keep non-database side effects (emails, Kafka publishes, HTTP calls) outside retried blocks or use transactional outbox patterns. Preserve stable idempotency keys across retries. SQLSTATE <code>23505</code> unique violations are usually business conflicts, not automatically retryable. (<a href="https://www.postgresql.org/docs/16/mvcc-serialization-failure-handling.html">11</a>, <a href="https://www.postgresql.org/docs/16/errcodes-appendix.html">12</a>)</p>
 <h2 id="7-psycopg-3-patterns">7. psycopg 3 patterns</h2>
 <pre tabindex="0"><code class="language-python">import psycopg
 from psycopg import IsolationLevel
@@ -107,9 +109,11 @@ def locked_balance(test_dsn, account_id):
                 return row["balance"]
 </code></pre>
 <p>This helper assumes the lab schema exists. The row lock ends when its transaction finishes. Put any dependent write inside that transaction. For practice, use a disposable test database and configure TLS verification and scoped credentials. Avoid changing isolation level while a transaction is active.</p>
-<p>Under Read Committed, two SELECT statements in one transaction can see different committed balances. The revised test commits a change on another connection between reads. Under Repeatable Read, the second query keeps the original snapshot. A serialization failure may occur at commit, so the retry boundary must include transaction exit.</p>
+<p>Under Read Committed, two SELECT statements in one transaction can see different committed balances. The revised test commits a change on another connection between reads. Under Repeatable Read, the second query keeps the original snapshot. A serialization failure may occur at commit, so the retry boundary must include transaction exit. (<a href="https://www.postgresql.org/docs/16/transaction-iso.html">6</a>)</p>
+<p>Sources <a href="https://www.psycopg.org/psycopg3/docs/basic/transactions.html">3</a>, <a href="https://www.psycopg.org/psycopg3/docs/basic/params.html">13</a>, <a href="https://www.postgresql.org/docs/16/explicit-locking.html">4</a></p>
 <h2 id="8-postgresql-production-observability">8. PostgreSQL production observability</h2>
-<p>Inspect <code>pg_stat_activity</code>, <code>pg_locks</code>, <code>pg_stat_database.deadlocks</code>, <code>pg_stat_statements</code> where installed, transaction age and <code>pg_blocking_pids(pid)</code>. Track SQLSTATE classes, retry attempts, lock wait duration, serialization failures, connection utilization and idempotency conflicts without exposing parameters or PII. Never log raw DSNs or customer identifiers.</p>
+<p>Inspect <code>pg_stat_activity</code>, <code>pg_locks</code>, <code>pg_stat_database.deadlocks</code>, <code>pg_stat_statements</code> where installed, transaction age and <code>pg_blocking_pids(pid)</code>. Track SQLSTATE classes, retry attempts, lock wait duration, serialization failures, connection utilization and idempotency conflicts without exposing parameters or PII. Never log raw DSNs or customer identifiers. (<a href="https://www.postgresql.org/docs/16/view-pg-locks.html">15</a>, <a href="https://www.postgresql.org/docs/16/pgstatstatements.html">16</a>)</p>
+<p>Sources <a href="https://www.postgresql.org/docs/16/monitoring-stats.html">14</a>, <a href="https://www.postgresql.org/docs/16/functions-info.html">17</a></p>
 <h2 id="9-production-incident-simulations">9. Production incident simulations</h2>
 <ol>
 <li>Concurrent updates to the same account.</li>
@@ -131,6 +135,7 @@ def locked_balance(test_dsn, account_id):
 <li>Connection pool holds idle-in-transaction sessions.</li>
 <li>Replica lag causes stale reads after a write.</li>
 </ol>
+<p>Sources <a href="https://www.postgresql.org/docs/16/explicit-locking.html">4</a>, <a href="https://www.postgresql.org/docs/16/mvcc-serialization-failure-handling.html">11</a> · Product documentation <a href="https://kafka.apache.org/41/design/design/">18</a></p>
 <h2 id="10-troubleshooting-matrix">10. Troubleshooting matrix</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -183,16 +188,56 @@ def locked_balance(test_dsn, account_id):
 </tr>
 </tbody>
 </table>
-</div><h2 id="11-runbooks">11. Runbooks</h2>
+</div><p>Sources <a href="https://www.postgresql.org/docs/16/errcodes-appendix.html">12</a>, <a href="https://www.postgresql.org/docs/16/monitoring-stats.html">14</a></p>
+<h2 id="11-runbooks">11. Runbooks</h2>
 <p><strong>Deadlock storm:</strong> capture SQLSTATE, identify conflicting statements and lock order, limit retries, inspect <code>pg_locks</code> and deploy consistent lock ordering.</p>
-<p><strong>Serialization failures:</strong> verify isolation and retry eligibility, cap whole-transaction attempts, reduce contention and confirm no external side effects.</p>
+<p><strong>Serialization failures:</strong> verify isolation and retry eligibility, cap whole-transaction attempts, reduce contention and confirm no external side effects. (<a href="https://www.postgresql.org/docs/16/mvcc-serialization-failure-handling.html">11</a>)</p>
 <p><strong>Ambiguous COMMIT:</strong> stop blind replay, query idempotency ledger on primary, reconcile transaction outcome and record evidence.</p>
 <p><strong>Long transaction:</strong> inspect <code>xact_start</code>, blockers and backend state; coordinate termination only through approved incident/change procedure.</p>
 <p><strong>Failover:</strong> validate new primary, TLS and connection pool health; reconcile uncertain writes and resume through canary operations.</p>
 <p><strong>Rollback:</strong> restore approved isolation, retry and timeout policies, rerun tests and production canaries, verify SLO and record change approval.</p>
+<p>Sources <a href="https://www.postgresql.org/docs/16/explicit-locking.html">4</a></p>
 <h2 id="12-lab">12. Lab</h2>
 <p><a href="labs/077-postgresql-transactions-isolation-reliability-sre-dbre-lab.html">Chapter 077 — PostgreSQL Transactions, Isolation and Reliability SRE/DBRE Lab</a> contains complete psycopg 3 source, an explicitly gated disposable PostgreSQL test profile, automated integration tests, fault injection, runbooks and a 100-point assessment. PostgreSQL is required for the live integration tests; they are not represented as SQLite-equivalent.</p>
+<p>Sources <a href="https://www.psycopg.org/psycopg3/docs/basic/transactions.html">3</a>, <a href="https://www.postgresql.org/docs/16/sql-insert.html">19</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sqlite3.html">sqlite3 — DB-API 2.0 interface for SQLite databases</a></li>
+<li>SQLite — <a href="https://www.sqlite.org/lang_transaction.html">Transaction</a></li>
+<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/basic/transactions.html">Transactions management</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/explicit-locking.html">Explicit Locking</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/tutorial-transactions.html">Transactions</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/transaction-iso.html">Transaction Isolation</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-set-transaction.html">PostgreSQL: Documentation: 16: SET TRANSACTION</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/runtime-config-client.html">Client Connection Defaults</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/runtime-config-locks.html">Lock Management</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-savepoint.html">PostgreSQL: Documentation: 16: SAVEPOINT</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/mvcc-serialization-failure-handling.html">Serialization Failure Handling</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/errcodes-appendix.html">PostgreSQL: Documentation: 16: Appendix A. PostgreSQL Error Codes</a></li>
+<li>Psycopg — <a href="https://www.psycopg.org/psycopg3/docs/basic/params.html">Passing parameters to SQL queries</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/view-pg-locks.html">pg_locks</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/pgstatstatements.html">PostgreSQL: Documentation: 16: F.32. pg_stat_statements — track statistics of SQL planning and execution</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/functions-info.html">System Information Functions and Operators</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-insert.html">PostgreSQL: Documentation: 16: INSERT</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="20">
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/transaction-iso.html">Transaction Isolation</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-truncate.html">PostgreSQL: Documentation: 16: TRUNCATE</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/sql-dropschema.html">PostgreSQL: Documentation: 16: DROP SCHEMA</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/libpq-connect.html">Database Connection Control Functions</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/datatype-numeric.html">Numeric Types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/concurrent.futures.html">concurrent.futures — Launching parallel tasks</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>PostgreSQL 16 — <a href="https://www.postgresql.org/docs/16/libpq-ssl.html">SSL Support</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
+</ol>
 <hr>
 <p><a href="076-python-database-connectivity-connection-pooling-fundamentals.html">Previous · 076</a> · <a href="../index.html#part-8">Part 8 directory</a> · <a href="078-python-database-query-performance-batching-streaming-results.html">Next · 078</a></p>
-</article></main><aside aria-label="Page navigation"><a href="077-python-postgresql-transactions-isolation-reliable-database-operations.html">Chapter overview</a><a href="labs/077-postgresql-transactions-isolation-reliability-sre-dbre-lab.html">Open the lab</a><a href="076-python-database-connectivity-connection-pooling-fundamentals.html">← Chapter 076</a><a href="078-python-database-query-performance-batching-streaming-results.html">Chapter 078 →</a><details open><summary>On this page</summary><a href="#undo-a-change">Undo a change</a><a href="#undo-a-partially-completed-batch">Undo a partially completed batch</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-transaction-semantics">1. Transaction semantics</a><a href="#2-mvcc">2. MVCC</a><a href="#3-isolation-levels">3. Isolation levels</a><a href="#4-locks-and-deadlocks">4. Locks and deadlocks</a><a href="#5-savepoints">5. Savepoints</a><a href="#6-safe-retries">6. Safe retries</a><a href="#7-psycopg-3-patterns">7. psycopg 3 patterns</a><a href="#8-postgresql-production-observability">8. PostgreSQL production observability</a><a href="#9-production-incident-simulations">9. Production incident simulations</a><a href="#10-troubleshooting-matrix">10. Troubleshooting matrix</a><a href="#11-runbooks">11. Runbooks</a><a href="#12-lab">12. Lab</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/077-python-postgresql-transactions-isolation-reliable-database-operations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="077-python-postgresql-transactions-isolation-reliable-database-operations.html">Chapter overview</a><a href="labs/077-postgresql-transactions-isolation-reliability-sre-dbre-lab.html">Open the lab</a><a href="076-python-database-connectivity-connection-pooling-fundamentals.html">← Chapter 076</a><a href="078-python-database-query-performance-batching-streaming-results.html">Chapter 078 →</a><details open><summary>On this page</summary><a href="#undo-a-change">Undo a change</a><a href="#undo-a-partially-completed-batch">Undo a partially completed batch</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-transaction-semantics">1. Transaction semantics</a><a href="#2-mvcc">2. MVCC</a><a href="#3-isolation-levels">3. Isolation levels</a><a href="#4-locks-and-deadlocks">4. Locks and deadlocks</a><a href="#5-savepoints">5. Savepoints</a><a href="#6-safe-retries">6. Safe retries</a><a href="#7-psycopg-3-patterns">7. psycopg 3 patterns</a><a href="#8-postgresql-production-observability">8. PostgreSQL production observability</a><a href="#9-production-incident-simulations">9. Production incident simulations</a><a href="#10-troubleshooting-matrix">10. Troubleshooting matrix</a><a href="#11-runbooks">11. Runbooks</a><a href="#12-lab">12. Lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/08-apis-networking-databases/077-python-postgresql-transactions-isolation-reliable-database-operations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

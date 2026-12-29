@@ -10,7 +10,7 @@ double = multiplier(2)
 print(double(6))
 </code></pre>
 <p>Expected output is <code>12</code>.</p>
-<p>The returned function retains access to factor. Create a second function for tripling.</p>
+<p>The returned function retains access to factor. Create a second function for tripling. (<a href="https://docs.python.org/3.12/reference/executionmodel.html">1</a>)</p>
 <h2 id="make-a-reusable-goal-checker">Make a reusable goal checker</h2>
 <p>A closure is a function that retains access to names from the surrounding function. Here each call to make_checker creates a separate target. A callback is a function another function receives and calls.</p>
 <pre tabindex="0"><code class="language-python">def make_checker(target):
@@ -33,12 +33,13 @@ print(count_days(days, stretch))
 <p>The line return reached hands back the function itself. Inside count_days, check(pages) calls it. The inner function reads target from its enclosing scope. It needs no global variable. Change 10 to 11 in the first call. Only the first result changes.</p>
 <p>A closure keeps access to a binding. If the enclosing code changes that binding, the inner function can see the change. Use nonlocal when the inner function must reassign an existing name in its enclosing function.</p>
 <p><a href="https://docs.python.org/3.12/reference/executionmodel.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="023-lambda-map-filter-reduce-functional-composition.html">Next example</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/executionmodel.html">1</a>, <a href="https://docs.python.org/3.12/reference/simple_stmts.html">2</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 03 — Functions, Modules and Packages | Python 3.10+ | 90–120 minutes</strong></p>
 <h2 id="learning-outcomes">Learning outcomes</h2>
 <p>Understand LEGB name resolution, local/global/nonlocal scope, lexical closures, late binding, function factories, callbacks, decorators, higher-order functions, and testable SRE policy composition. Build an offline telemetry filter with injectable policies and isolated per-instance state.</p>
 <h2 id="1-why-scope-matters-in-sre-automation">1. Why scope matters in SRE automation</h2>
-<p>A script that relies on mutable module-level state can mix results between environments or incident investigations. Hidden state makes concurrency, testing and retries difficult. Explicit parameters and function-local state keep operational tools predictable.</p>
+<p>A script that relies on mutable module-level state can mix results between environments or incident investigations. Hidden state makes concurrency, testing and retries difficult. Explicit parameters and function-local state keep operational tools predictable. (<a href="https://docs.python.org/3.12/reference/executionmodel.html">1</a>)</p>
 <h2 id="2-legb-local-enclosing-global-built-in">2. LEGB: local, enclosing, global, built-in</h2>
 <p>For ordinary nested functions, the LEGB mnemonic describes how Python looks up names. Class scopes have special rules and methods do not automatically capture class attributes. For the example below, search <strong>L</strong>ocal, <strong>E</strong>nclosing, <strong>G</strong>lobal and <strong>B</strong>uilt-in scopes, in that order.</p>
 <pre tabindex="0"><code class="language-python">label = "global"
@@ -52,7 +53,7 @@ def outer():
 
 assert outer() == "local"
 </code></pre>
-<p>Assignments within a function create local bindings unless declared <code>global</code> or <code>nonlocal</code>. A local read before assignment can raise <code>UnboundLocalError</code>.</p>
+<p>Assignments within a function create local bindings unless declared <code>global</code> or <code>nonlocal</code>. A local read before assignment can raise <code>UnboundLocalError</code>. (<a href="https://docs.python.org/3.12/reference/executionmodel.html">1</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">3</a>)</p>
 <h2 id="3-global-versus-nonlocal">3. global versus nonlocal</h2>
 <pre tabindex="0"><code class="language-python">def counter_factory():
     count = 0
@@ -66,7 +67,7 @@ a = counter_factory()
 b = counter_factory()
 assert (a(), a(), b()) == (1, 2, 1)
 </code></pre>
-<p><code>nonlocal count</code> directs assignments to the nearest enclosing function scope that already binds <code>count</code>. It can skip an intermediate function. Without such a binding the declaration raises <code>SyntaxError</code>, even if a module variable exists. <code>global count</code> directs assignment to the module namespace. Calling <code>items.append(value)</code> changes a list without rebinding <code>items</code>, so that call alone needs neither declaration. Prefer explicit dependency injection or isolated closures over mutable globals in operational tooling.</p>
+<p><code>nonlocal count</code> directs assignments to the nearest enclosing function scope that already binds <code>count</code>. It can skip an intermediate function. Without such a binding the declaration raises <code>SyntaxError</code>, even if a module variable exists. <code>global count</code> directs assignment to the module namespace. Calling <code>items.append(value)</code> changes a list without rebinding <code>items</code>, so that call alone needs neither declaration. Prefer explicit dependency injection or isolated closures over mutable globals in operational tooling. (<a href="https://docs.python.org/3.12/reference/simple_stmts.html">2</a>, <a href="https://docs.python.org/3.12/reference/executionmodel.html">1</a>)</p>
 <h2 id="4-closures-and-function-factories">4. Closures and function factories</h2>
 <p>A closure retains references to values from its lexical environment after the outer function returns.</p>
 <pre tabindex="0"><code class="language-python">def threshold_policy(threshold_ms):
@@ -80,6 +81,7 @@ assert slow_prod(300) is True
 assert slow_lab(300) is False
 </code></pre>
 <p>A closure captures a <strong>binding</strong>, not an immutable snapshot of an object. If it captures a mutable dictionary, later mutations can change behavior. Prefer immutable configuration values for policies.</p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/compound_stmts.html">4</a>, <a href="https://docs.python.org/3.12/reference/executionmodel.html">1</a></p>
 <h2 id="5-late-binding-trap">5. Late binding trap</h2>
 <pre tabindex="0"><code class="language-python"># Incorrect: all lambdas use the final loop variable.
 bad = [lambda: index for index in range(3)]
@@ -89,6 +91,7 @@ assert [fn() for fn in bad] == [2, 2, 2]
 good = [lambda index=index: index for index in range(3)]
 assert [fn() for fn in good] == [0, 1, 2]
 </code></pre>
+<p>Sources <a href="https://docs.python.org/3.12/tutorial/controlflow.html">5</a>, <a href="https://docs.python.org/3.12/reference/executionmodel.html">1</a></p>
 <h2 id="6-higher-order-functions">6. Higher-order functions</h2>
 <p>A higher-order function accepts or returns another function. Python functions are first-class objects.</p>
 <pre tabindex="0"><code class="language-python">def count_matching(events, predicate):
@@ -98,9 +101,9 @@ events = [{"latency_ms": 100}, {"latency_ms": 500}]
 slow = lambda event: event["latency_ms"] &gt;= 250
 assert count_matching(events, slow) == 1
 </code></pre>
-<p>Use named functions for nontrivial logic; anonymous lambdas are best for short expressions. Validate data before invoking callbacks, and never execute arbitrary callback code from untrusted sources.</p>
+<p>Use named functions for nontrivial logic; anonymous lambdas are best for short expressions. Validate data before invoking callbacks, and never execute arbitrary callback code from untrusted sources. (<a href="https://docs.python.org/3.12/reference/expressions.html">6</a>)</p>
 <h2 id="7-decorators">7. Decorators</h2>
-<p>Decorators wrap callable behavior. <code>functools.wraps</code> preserves metadata such as <code>__name__</code> and <code>__doc__</code>.</p>
+<p>Decorators wrap callable behavior. <code>functools.wraps</code> preserves metadata such as <code>__name__</code> and <code>__doc__</code>. (<a href="https://docs.python.org/3.12/library/functools.html">7</a>)</p>
 <pre tabindex="0"><code class="language-python">from functools import wraps
 
 def count_calls(function):
@@ -122,16 +125,18 @@ assert classify.get_calls() == 1
 assert classify.__name__ == "classify"
 </code></pre>
 <p>The counter is for a single-process educational example, <strong>not</strong> thread-safe or a production metric. In production use a metrics client with proper synchronization and cardinality controls. Decorators must not accidentally swallow exceptions or expose secrets in logs.</p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/compound_stmts.html">4</a></p>
 <h2 id="8-callbacks-and-dependency-injection">8. Callbacks and dependency injection</h2>
 <p>Pass a policy function as an argument rather than hardcoding alert rules:</p>
 <pre tabindex="0"><code class="language-python">def evaluate(records, predicate):
     return [record for record in records if predicate(record)]
 </code></pre>
 <p>This makes a dry-run policy, testing stub and approved production policy interchangeable without embedding network I/O in the decision function. Keep callbacks pure and avoid passing sensitive data to unknown plugins.</p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/expressions.html">6</a>, <a href="https://docs.python.org/3.12/library/typing.html">8</a></p>
 <h2 id="9-scope-state-and-concurrency">9. Scope, state and concurrency</h2>
-<p>Closures are useful for encapsulation, but mutable closure state is not automatically thread-safe. In multiworker Kubernetes jobs, each process has separate memory; a closure cannot provide global deduplication or distributed rate limits. Use an external, durable state store when cross-process coordination is required.</p>
+<p>Closures are useful for encapsulation, but mutable closure state is not automatically thread-safe. In multiworker Kubernetes jobs, each process has separate memory; a closure cannot provide global deduplication or distributed rate limits. Use an external, durable state store when cross-process coordination is required. (<a href="https://docs.python.org/3.12/reference/executionmodel.html">1</a>)</p>
 <h2 id="10-complexity">10. Complexity</h2>
-<p>For n events, a predicate-based filter evaluates each event once: O(n) time. Streaming counts require O(1) additional memory if the predicate and iterator are constant-space. Materializing selected events requires O(m) memory for m matches.</p>
+<p>For n events, a predicate-based filter evaluates each event once: O(n) time. Streaming counts require O(1) additional memory if the predicate and iterator are constant-space. Materializing selected events requires O(m) memory for m matches. (<a href="https://docs.python.org/3.12/reference/expressions.html">6</a>)</p>
 <h2 id="11-sre-dbre-scenarios">11. SRE/DBRE scenarios</h2>
 <ul>
 <li>Environment-specific Elasticsearch slow-query thresholds.</li>
@@ -141,6 +146,7 @@ assert classify.__name__ == "classify"
 <li>Synthetic Redis memory-pressure event filters.</li>
 <li>Unit-testable dry-run incident triage.</li>
 </ul>
+<p>Sources <a href="https://docs.python.org/3.12/reference/executionmodel.html">1</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">9</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">10</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">11</a>, <a href="https://redis.io/docs/latest/commands/info/">12</a>, <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">13</a></p>
 <h2 id="12-troubleshooting">12. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -188,8 +194,10 @@ assert classify.__name__ == "classify"
 </tr>
 </tbody>
 </table>
-</div><h2 id="13-hands-on-lab">13. Hands-on lab</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">3</a>, <a href="https://docs.python.org/3.12/reference/executionmodel.html">1</a></p>
+<h2 id="13-hands-on-lab">13. Hands-on lab</h2>
 <p><a href="labs/022-sre-policy-factory-callback-lab.html">Chapter 022 — SRE Policy Factory and Callback Lab</a> implements a policy factory, higher-order streaming evaluator, per-instance closure counters, and an offline JSON CLI with unit tests.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">14</a></p>
 <h2 id="14-exercises">14. Exercises</h2>
 <ol>
 <li>Explain how two calls to the same factory isolate state.</li>
@@ -198,7 +206,32 @@ assert classify.__name__ == "classify"
 <li>Describe when <code>nonlocal</code> is appropriate and when a dataclass is clearer.</li>
 <li>Explain why a closure cannot coordinate incident counts across replicas.</li>
 </ol>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/executionmodel.html">Execution model</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/simple_stmts.html">Simple statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/controlflow.html">More Control Flow Tools</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/functools.html">functools — Higher-order functions and operations on callable objects</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/typing.html">typing — Support for type hints</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>Redis — <a href="https://redis.io/docs/latest/commands/info/">INFO</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod Lifecycle</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="15">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/cli/pip_install/">pip install - pip documentation v26.3.1</a></li>
+</ol>
 <hr>
 <p><a href="021-functions-reusable-interfaces-parameters-returns-contracts.html">Previous · 021</a> · <a href="../index.html#part-3">Part 3 directory</a> · <a href="023-lambda-map-filter-reduce-functional-composition.html">Next · 023</a></p>
-</article></main><aside aria-label="Page navigation"><a href="022-function-scope-closures-higher-order-functions.html">Chapter overview</a><a href="labs/022-sre-policy-factory-callback-lab.html">Open the lab</a><a href="021-functions-reusable-interfaces-parameters-returns-contracts.html">← Chapter 021</a><a href="023-lambda-map-filter-reduce-functional-composition.html">Chapter 023 →</a><details open><summary>On this page</summary><a href="#remember-a-setting">Remember a setting</a><a href="#make-a-reusable-goal-checker">Make a reusable goal checker</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-why-scope-matters-in-sre-automation">1. Why scope matters in SRE automation</a><a href="#2-legb-local-enclosing-global-built-in">2. LEGB: local, enclosing, global, built-in</a><a href="#3-global-versus-nonlocal">3. global versus nonlocal</a><a href="#4-closures-and-function-factories">4. Closures and function factories</a><a href="#5-late-binding-trap">5. Late binding trap</a><a href="#6-higher-order-functions">6. Higher-order functions</a><a href="#7-decorators">7. Decorators</a><a href="#8-callbacks-and-dependency-injection">8. Callbacks and dependency injection</a><a href="#9-scope-state-and-concurrency">9. Scope, state and concurrency</a><a href="#10-complexity">10. Complexity</a><a href="#11-sre-dbre-scenarios">11. SRE/DBRE scenarios</a><a href="#12-troubleshooting">12. Troubleshooting</a><a href="#13-hands-on-lab">13. Hands-on lab</a><a href="#14-exercises">14. Exercises</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/022-function-scope-closures-higher-order-functions.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="022-function-scope-closures-higher-order-functions.html">Chapter overview</a><a href="labs/022-sre-policy-factory-callback-lab.html">Open the lab</a><a href="021-functions-reusable-interfaces-parameters-returns-contracts.html">← Chapter 021</a><a href="023-lambda-map-filter-reduce-functional-composition.html">Chapter 023 →</a><details open><summary>On this page</summary><a href="#remember-a-setting">Remember a setting</a><a href="#make-a-reusable-goal-checker">Make a reusable goal checker</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-why-scope-matters-in-sre-automation">1. Why scope matters in SRE automation</a><a href="#2-legb-local-enclosing-global-built-in">2. LEGB: local, enclosing, global, built-in</a><a href="#3-global-versus-nonlocal">3. global versus nonlocal</a><a href="#4-closures-and-function-factories">4. Closures and function factories</a><a href="#5-late-binding-trap">5. Late binding trap</a><a href="#6-higher-order-functions">6. Higher-order functions</a><a href="#7-decorators">7. Decorators</a><a href="#8-callbacks-and-dependency-injection">8. Callbacks and dependency injection</a><a href="#9-scope-state-and-concurrency">9. Scope, state and concurrency</a><a href="#10-complexity">10. Complexity</a><a href="#11-sre-dbre-scenarios">11. SRE/DBRE scenarios</a><a href="#12-troubleshooting">12. Troubleshooting</a><a href="#13-hands-on-lab">13. Hands-on lab</a><a href="#14-exercises">14. Exercises</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/03-functions-modules-packages/022-function-scope-closures-higher-order-functions.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

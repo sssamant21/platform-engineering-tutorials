@@ -23,7 +23,7 @@ json
 rejected
 rejected
 </code></pre>
-<p>The function validates input before any file operation. Try uppercase CSV and decide whether the contract should allow it. When adding a command line, argparse can check a list of choices too.</p>
+<p>The function validates input before any file operation. Try uppercase CSV and decide whether the contract should allow it. When adding a command line, argparse can check a list of choices too. (<a href="https://docs.python.org/3.12/library/stdtypes.html">1</a>, <a href="https://docs.python.org/3.12/library/exceptions.html">2</a>)</p>
 <p><a href="https://docs.python.org/3.12/library/exceptions.html#ValueError">Python reference · ValueError</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="labs/101-production-security-secure-coding-sre-dbre-lab.html">Extended lab</a> · <a href="102-python-identity-authentication-authorization-production-systems.html">Next example</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
@@ -49,6 +49,7 @@ rejected
   independent change approval for risky actions
 </code></pre>
 <p>Separate a data plane (requests and telemetry), a control plane (cloud/Kubernetes/DB administration), and a trust plane (identity, signing, approval and audit). Do not allow low-trust telemetry or LLM output to become privileged instructions.</p>
+<p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html">3</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">4</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">5</a></p>
 <h2 id="1-threat-modeling">1. Threat modeling</h2>
 <p>Define assets: patient/PII data, DB credentials, cloud IAM roles, Kubernetes tokens, CI artifacts, logs, backups, audit integrity and service availability. Enumerate actors and entry points: external clients, CI runners, build dependencies, webhooks, operators, third-party SDKs and compromised pods.</p>
 <p>Use STRIDE:</p>
@@ -61,15 +62,18 @@ rejected
 <li><strong>Elevation of privilege:</strong> overly broad cloud roles, confused deputy and missing object-level authorization; scope every operation.</li>
 </ul>
 <p>Build abuse cases: cross-tenant resource enumeration, unauthorized database failover, cloud metadata SSRF, dependency takeover, SQL injection, path traversal, replayed approval and log poisoning. Assign likelihood/impact, owners, controls, detection and residual risk. Review the model after architectural changes.</p>
+<p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html">3</a>, <a href="https://owasp.org/www-project-api-security/">6</a></p>
 <h2 id="2-input-validation-and-output-safety">2. Input validation and output safety</h2>
-<p>Accept only known fields; reject unknown keys, booleans masquerading as integers, invalid types, excessive lengths and unsafe resource identifiers. Validate at trust boundaries, not just UI. Normalize Unicode and encodings deliberately. Parameterize SQL queries; never concatenate user input into SQL identifiers or shell commands. Use subprocess argument arrays with <code>shell=False</code> and allowlisted commands; never execute untrusted Python expressions.</p>
-<p>For filesystem paths, lexical checks alone cannot defeat symlink races. In production, use restricted directory handles, <code>openat</code>-style operations and <code>O_NOFOLLOW</code> where supported, plus OS sandboxing. For SSRF, validate the <strong>resolved destination at connection time</strong>, deny private/link-local/loopback/metadata endpoints, handle DNS rebinding, proxies and redirects, and preferably enforce egress network policy. The executable lab deliberately makes no HTTP or filesystem calls.</p>
+<p>Accept only known fields; reject unknown keys, booleans masquerading as integers, invalid types, excessive lengths and unsafe resource identifiers. Validate at trust boundaries, not just UI. Normalize Unicode and encodings deliberately. Parameterize SQL queries; never concatenate user input into SQL identifiers or shell commands. Use subprocess argument arrays with <code>shell=False</code> and allowlisted commands; never execute untrusted Python expressions. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html">7</a>)</p>
+<p>For filesystem paths, lexical checks alone cannot defeat symlink races. In production, use restricted directory handles, <code>openat</code>-style operations and <code>O_NOFOLLOW</code> where supported, plus OS sandboxing. For SSRF, validate the <strong>resolved destination at connection time</strong>, deny private/link-local/loopback/metadata endpoints, handle DNS rebinding, proxies and redirects, and preferably enforce egress network policy. The executable lab deliberately makes no HTTP or filesystem calls. (<a href="https://docs.python.org/3.12/library/pathlib.html">8</a>)</p>
 <p>Escape untrusted output according to context (HTML, JSON, shell, logs). Redaction is defense in depth: prevent secret material from entering telemetry at all. The lab demonstrates key-based redaction, which does not find secrets embedded in arbitrary strings.</p>
 <p>The lab parses an IP literal without making a connection. <code>is_global</code> classifications vary by Python version and do not authorize a destination. Prefer a fixed list of approved services, validate every resolved address, restrict redirects and enforce outbound network policy. The path exercise accepts simple workspace names only. Rejecting empty components before normalization keeps <code>logs//stage</code> from silently becoming <code>logs/stage</code>.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/os.html">9</a>, <a href="https://docs.python.org/3.12/library/ipaddress.html">10</a>, <a href="https://docs.python.org/3/library/ipaddress.html">11</a>, <a href="https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/">12</a></p>
 <h2 id="3-authentication-and-authorization">3. Authentication and authorization</h2>
-<p>Authentication establishes principal identity; authorization checks <strong>this principal may perform this action on this resource in this environment</strong>. Validate token signature, issuer, audience, expiry, nonce/replay properties and key rotation using vetted identity libraries. Do not implement JWT cryptography from scratch. For SRE automation, prefer AWS IAM roles, Azure managed identities, GCP Workload Identity Federation and Kubernetes service-account federation.</p>
+<p>Authentication establishes principal identity; authorization checks <strong>this principal may perform this action on this resource in this environment</strong>. Validate token signature, issuer, audience, expiry, nonce/replay properties and key rotation using vetted identity libraries. Do not implement JWT cryptography from scratch. For SRE automation, prefer AWS IAM roles, Azure managed identities, GCP Workload Identity Federation and Kubernetes service-account federation. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">4</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html">13</a>)</p>
 <p>Apply deny-by-default, least privilege, separation of duties and object-level authorization. Use distinct roles for read-only inventory, policy review and production remediation. Include tenant/account/subscription/project/namespace scope in every decision. Do not rely solely on group membership or a request-supplied <code>is_admin</code> flag. Log allow/deny decisions without logging bearer tokens.</p>
 <p>The executable lab models an already-authenticated principal with a tiny role matrix; it does <strong>not</strong> implement an authentication provider or cryptographic token validation.</p>
+<p>Product documentation <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">14</a></p>
 <h2 id="4-owasp-aligned-secure-coding">4. OWASP-aligned secure coding</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -121,17 +125,21 @@ rejected
 </tr>
 </tbody>
 </table>
-</div><p>OWASP Top 10 and API Security Top 10 are useful reference taxonomies; they are not a complete security standard or substitute for risk assessment.</p>
+</div><p>OWASP Top 10 and API Security Top 10 are useful reference taxonomies; they are not a complete security standard or substitute for risk assessment. (<a href="https://owasp.org/www-project-top-ten/">15</a>, <a href="https://owasp.org/www-project-api-security/">6</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html">16</a>)</p>
+<p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html">17</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html">18</a>, <a href="https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/">12</a></p>
 <h2 id="5-dependencies-and-software-supply-chain">5. Dependencies and software supply chain</h2>
-<p>Pin exact versions with hashes in a lockfile, use approved package indexes, isolate builds and generate SBOMs. Run <code>pip-audit</code>, Bandit, Ruff and secret scanners in CI; review results and false positives. Use protected branches, signed provenance/attestations, least-privilege CI tokens and reproducible build strategies. Rotate compromised publishing credentials and quarantine suspicious packages.</p>
+<p>Pin exact versions with hashes in a lockfile, use approved package indexes, isolate builds and generate SBOMs. Run <code>pip-audit</code>, Bandit, Ruff and secret scanners in CI; review results and false positives. Use protected branches, signed provenance/attestations, least-privilege CI tokens and reproducible build strategies. Rotate compromised publishing credentials and quarantine suspicious packages. (<a href="https://pip.pypa.io/en/stable/topics/secure-installs/">19</a>, <a href="https://github.com/pypa/pip-audit">20</a>, <a href="https://bandit.readthedocs.io/en/latest/">21</a>)</p>
 <p>A SHA-256 digest proves bytes match a <strong>trusted expected digest</strong>; an attacker-controlled manifest and matching digest prove nothing about publisher authenticity. The lab verifies digest matching and checks dependency metadata but does not fetch packages or perform vulnerability scans.</p>
+<p>Sources <a href="https://docs.astral.sh/ruff/">22</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html">23</a></p>
 <h2 id="6-secrets-handling">6. Secrets handling</h2>
-<p>Prefer identity federation over static cloud keys. Retrieve secret values only in a narrow runtime boundary when absolutely necessary, never in CI logs or exception traces. Avoid command-line secrets, environment dumps, core dumps and broad Kubernetes Secret listing. Use cloud secret managers, envelope encryption and restricted KMS access. Kubernetes Secret data is base64 encoded, not inherently encrypted.</p>
-<p>Rotation runbook: inventory consumers, stage a new version, validate connection pools, retain rollback path, monitor authentication errors, then revoke the old version. For PostgreSQL, MongoDB, Elasticsearch and Kafka, account for different credentials and application reload behaviors.</p>
+<p>Prefer identity federation over static cloud keys. Retrieve secret values only in a narrow runtime boundary when absolutely necessary, never in CI logs or exception traces. Avoid command-line secrets, environment dumps, core dumps and broad Kubernetes Secret listing. Use cloud secret managers, envelope encryption and restricted KMS access. Kubernetes Secret data is base64 encoded, not inherently encrypted. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">24</a>)</p>
+<p>Rotation runbook: inventory consumers, stage a new version, validate connection pools, retain rollback path, monitor authentication errors, then revoke the old version. For PostgreSQL, MongoDB, Elasticsearch and Kafka, account for different credentials and application reload behaviors. ()</p>
 <p>The redaction helper handles selected keys in JSON-like lists and dictionaries. It cannot recognize a credential embedded in ordinary text. Emit only approved fields and fixed event names. Use the small <code>audit_event</code> record as a starting point.</p>
+<p>Product documentation <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">25</a>, <a href="https://kafka.apache.org/41/design/design/">26</a>, <a href="https://www.mongodb.com/docs/manual/reference/command/serverStatus/">27</a></p>
 <h2 id="7-safe-automation-and-change-control">7. Safe automation and change control</h2>
-<p>A production change workflow separates observation, advisory plan, independently authenticated approval, execution, verification and rollback. Bind provider, scope, resource ID, action, ticket, expected version and expiry. Idempotency keys, optimistic concurrency and write-side authorization must be enforced by the executor, not merely by a UI. SHA-256 plan fingerprints are not digital signatures.</p>
+<p>A production change workflow separates observation, advisory plan, independently authenticated approval, execution, verification and rollback. Bind provider, scope, resource ID, action, ticket, expected version and expiry. Idempotency keys, optimistic concurrency and write-side authorization must be enforced by the executor, not merely by a UI. SHA-256 plan fingerprints are not digital signatures. (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">4</a>)</p>
 <p>The Chapter 101 code implements advisory actions only; even valid simulated approval yields zero writes. It rejects <code>delete</code>, <code>restart</code> and other privileged actions.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/hashlib.html">28</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">5</a></p>
 <h2 id="8-sre-dbre-production-incident-scenarios">8. SRE/DBRE production incident scenarios</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -199,18 +207,65 @@ rejected
 </tr>
 </tbody>
 </table>
-</div><h2 id="9-operational-runbooks">9. Operational runbooks</h2>
+</div><p>Sources <a href="https://sre.google/sre-book/managing-incidents/">29</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">24</a> · Product documentation <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">30</a>, <a href="https://kubernetes.io/docs/concepts/configuration/secret/">31</a></p>
+<h2 id="9-operational-runbooks">9. Operational runbooks</h2>
 <p><strong>Unauthorized access:</strong> identify principal/resource/action and trust boundary; deny, preserve audit, assess blast radius and remediate IAM.</p>
 <p><strong>Secret exposure:</strong> contain logs, revoke compromised tokens, rotate with consumer verification and investigate downstream access.</p>
 <p><strong>Dependency compromise:</strong> freeze builds, verify SBOM/provenance, isolate affected deployments and deploy trusted artifacts.</p>
 <p><strong>Injection/SSRF:</strong> block entry point, inspect telemetry, patch validation, test egress restrictions and perform forensic review.</p>
-<p><strong>Production database access incident:</strong> confirm role, credentials, TLS, pool state, audit and recovery path before changing auth.</p>
+<p><strong>Production database access incident:</strong> confirm role, credentials, TLS, pool state, audit and recovery path before changing auth. (<a href="https://sre.google/sre-book/managing-incidents/">29</a>)</p>
 <p><strong>Change gate failure:</strong> verify approved ticket, separate approver, expiry, exact plan digest and rollback; do not proceed.</p>
+<p>Sources <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">5</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">24</a></p>
 <h2 id="10-labs-and-assessment">10. Labs and assessment</h2>
-<p>The <a href="labs/101-production-security-secure-coding-sre-dbre-lab.html">complete lab</a> and <a href="labs/101/index.html">executable project</a> cover schema validation, RBAC, path and IP guards, redaction, dependency digests, audit records, approval gates and automated unit tests.</p>
+<p>The <a href="labs/101-production-security-secure-coding-sre-dbre-lab.html">complete lab</a> and <a href="labs/101/index.html">executable project</a> cover schema validation, RBAC, path and IP guards, redaction, dependency digests, audit records, approval gates and automated unit tests. (<a href="https://docs.python.org/3.12/library/unittest.html">32</a>)</p>
 <p><strong>100-point assessment:</strong> threat modeling (20), input/OWASP defenses (20), authn/authz and least privilege (20), dependencies/secrets (15), operational safety and incident response (15), tests and runbooks (10). Passing score ≥90 with test evidence and reviewed production limitations.</p>
 <p><strong>Validation boundary:</strong> The local tests passed on Linux. Hosted CI, live identity providers and production security review remain pending.</p>
+<p>Sources <a href="https://owasp.org/www-project-application-security-verification-standard/">33</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html">Threat Modeling - OWASP Cheat Sheet Series</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">Authorization - OWASP Cheat Sheet Series</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging - OWASP Cheat Sheet Series</a></li>
+<li>OWASP — <a href="https://owasp.org/www-project-api-security/">OWASP API Security Project</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html">Input Validation - OWASP Cheat Sheet Series</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/os.html">os — Miscellaneous operating system interfaces</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/ipaddress.html">ipaddress — IPv4/IPv6 manipulation library</a></li>
+<li>Python 3 — <a href="https://docs.python.org/3/library/ipaddress.html">ipaddress — IPv4/IPv6 manipulation library</a></li>
+<li>OWASP — <a href="https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/">API7:2023 Server Side Request Forgery - OWASP API Security Top 10</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html">Authentication - OWASP Cheat Sheet Series</a></li>
+<li>AWS — <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">Security best practices in IAM - AWS Identity and Access Management</a></li>
+<li>OWASP — <a href="https://owasp.org/www-project-top-ten/">OWASP Top 10</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html">OS Command Injection Defense - OWASP Cheat Sheet Series</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html">SQL Injection Prevention - OWASP Cheat Sheet Series</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html">Deserialization - OWASP Cheat Sheet Series</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">Secure installs - pip documentation v26.3.1</a></li>
+<li>pypa/pip-audit — <a href="https://github.com/pypa/pip-audit">Project documentation</a></li>
+<li>Bandit — <a href="https://bandit.readthedocs.io/en/latest/">Welcome to Bandit</a></li>
+<li>Astral — <a href="https://docs.astral.sh/ruff/">Ruff</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html">Software Supply Chain Security - OWASP Cheat Sheet Series</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">Secrets Management - OWASP Cheat Sheet Series</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/monitor/stack-monitoring">Stack monitoring</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/design/design/">Design</a></li>
+<li>MongoDB — <a href="https://www.mongodb.com/docs/manual/reference/command/serverStatus/">serverStatus (database command) - Database Manual - MongoDB Docs</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/hashlib.html">hashlib — Secure hashes and message digests</a></li>
+<li>Google SRE — <a href="https://sre.google/sre-book/managing-incidents/">Google SRE - Incident Management: Key to Restore Operations</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Kubernetes — <a href="https://kubernetes.io/docs/concepts/configuration/secret/">Secrets</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>OWASP — <a href="https://owasp.org/www-project-application-security-verification-standard/">Overview</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="34">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/venv.html">venv — Creation of virtual environments</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html#ValueError">Built-in Exceptions · ValueError</a></li>
+</ol>
 <hr>
 <p><a href="../10-kubernetes-cloud-platform-engineering/100-python-cloud-native-platform-engineering-production-capstone.html">Previous · 100</a> · <a href="../index.html#part-11">Part 11 directory</a> · <a href="102-python-identity-authentication-authorization-production-systems.html">Next · 102</a></p>
-</article></main><aside aria-label="Page navigation"><a href="101-python-production-security-architecture-secure-coding.html">Chapter overview</a><a href="labs/101-production-security-secure-coding-sre-dbre-lab.html">Open the lab</a><a href="../10-kubernetes-cloud-platform-engineering/100-python-cloud-native-platform-engineering-production-capstone.html">← Chapter 100</a><a href="102-python-identity-authentication-authorization-production-systems.html">Chapter 102 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#validate-an-export-choice">Validate an export choice</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-threat-modeling">1. Threat modeling</a><a href="#2-input-validation-and-output-safety">2. Input validation and output safety</a><a href="#3-authentication-and-authorization">3. Authentication and authorization</a><a href="#4-owasp-aligned-secure-coding">4. OWASP-aligned secure coding</a><a href="#5-dependencies-and-software-supply-chain">5. Dependencies and software supply chain</a><a href="#6-secrets-handling">6. Secrets handling</a><a href="#7-safe-automation-and-change-control">7. Safe automation and change control</a><a href="#8-sre-dbre-production-incident-scenarios">8. SRE/DBRE production incident scenarios</a><a href="#9-operational-runbooks">9. Operational runbooks</a><a href="#10-labs-and-assessment">10. Labs and assessment</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/101-python-production-security-architecture-secure-coding.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="101-python-production-security-architecture-secure-coding.html">Chapter overview</a><a href="labs/101-production-security-secure-coding-sre-dbre-lab.html">Open the lab</a><a href="../10-kubernetes-cloud-platform-engineering/100-python-cloud-native-platform-engineering-production-capstone.html">← Chapter 100</a><a href="102-python-identity-authentication-authorization-production-systems.html">Chapter 102 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#validate-an-export-choice">Validate an export choice</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-threat-modeling">1. Threat modeling</a><a href="#2-input-validation-and-output-safety">2. Input validation and output safety</a><a href="#3-authentication-and-authorization">3. Authentication and authorization</a><a href="#4-owasp-aligned-secure-coding">4. OWASP-aligned secure coding</a><a href="#5-dependencies-and-software-supply-chain">5. Dependencies and software supply chain</a><a href="#6-secrets-handling">6. Secrets handling</a><a href="#7-safe-automation-and-change-control">7. Safe automation and change control</a><a href="#8-sre-dbre-production-incident-scenarios">8. SRE/DBRE production incident scenarios</a><a href="#9-operational-runbooks">9. Operational runbooks</a><a href="#10-labs-and-assessment">10. Labs and assessment</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/11-production-security-performance/101-python-production-security-architecture-secure-coding.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

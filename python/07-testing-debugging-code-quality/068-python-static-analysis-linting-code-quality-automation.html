@@ -8,10 +8,10 @@ tree = ast.parse("total = 1 + 2")
 print(type(tree.body[0]).__name__)
 </code></pre>
 <p>Expected output is <code>Assign</code>.</p>
-<p>Parsing checks syntax without executing the program. Try an undefined variable.</p>
+<p>Parsing checks syntax without executing the program. Try an undefined variable. (<a href="https://docs.python.org/3.12/library/ast.html">1</a>)</p>
 <h2 id="separate-style-types-and-behavior">Separate style, types and behavior</h2>
 <p>A program can be formatted consistently, have valid types and still use the wrong comparison. Give each tool a question it can answer.</p>
-<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>.</p>
+<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>. ()</p>
 <pre tabindex="0"><code class="language-python">def reached(count: int, target: int) -&gt; bool:
     return count &gt;= target
 
@@ -19,9 +19,10 @@ print(type(tree.body[0]).__name__)
 def test_equal() -&gt; None:
     assert reached(2, 2)
 </code></pre>
-<p>Run <code>python -m pip install ruff mypy</code> in the practice environment. Try <code>ruff check test_example.py</code> for lint rules, <code>ruff format --check test_example.py</code> for formatting and <code>python -m mypy --strict test_example.py</code> for types. Change <code>&gt;=</code> to <code>&gt;</code>. The tools can still pass. Run pytest to catch the change in behavior.</p>
+<p>Run <code>python -m pip install ruff mypy</code> in the practice environment. Try <code>ruff check test_example.py</code> for lint rules, <code>ruff format --check test_example.py</code> for formatting and <code>python -m mypy --strict test_example.py</code> for types. Change <code>&gt;=</code> to <code>&gt;</code>. The tools can still pass. Run pytest to catch the change in behavior. (<a href="https://docs.astral.sh/ruff/formatter/">2</a>, <a href="https://docs.astral.sh/ruff/linter/">3</a>, <a href="https://mypy.readthedocs.io/en/stable/command_line.html">4</a>)</p>
 <p><a href="https://docs.astral.sh/ruff/formatter/">Reference for this lesson</a> · <a href="reading-goal/index.html">Reading goal project</a></p>
 <p><a href="../index.html">Course directory</a> · <a href="069-python-security-testing-dependency-auditing.html">Next example</a></p>
+<p>Product documentation <a href="https://docs.pytest.org/en/stable/how-to/usage.html">5</a>, <a href="https://pip.pypa.io/en/stable/cli/pip_install/">6</a></p>
 <h2 id="optional-engineering-extension">Optional engineering extension</h2>
 <p><strong>Part 07 — Testing, Debugging and Code Quality | Python 3.11+</strong></p>
 <h2 id="outcomes">Outcomes</h2>
@@ -31,14 +32,16 @@ def test_equal() -&gt; None:
   -&gt; mypy --strict -&gt; unittest -&gt; security/dependency scans
   -&gt; trusted CI -&gt; review/branch protection -&gt; production change gate
 </code></pre>
+<p>Sources <a href="https://pre-commit.com/">7</a>, <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">8</a></p>
 <h2 id="theory">Theory</h2>
-<p><strong>Ruff:</strong> Fast linting and formatting. Select <code>E4,E7,E9,F,I,B,UP,SIM,S</code> to cover syntax, imports, common bug patterns, modernization and security heuristics. <code>ruff check --fix</code> may edit files; review the diff. <code>ruff format --check</code> is non-mutating. Ruff security rules do not replace security testing or dependency auditing.</p>
-<p><strong>mypy:</strong> Static analysis checks annotated contracts. Use <code>TypedDict</code> for wire schemas, <code>@dataclass(frozen=True)</code> to block ordinary field assignment after validation, <code>StrEnum</code> for constrained values, <code>Mapping</code> for read-only policy data, and <code>Final</code> for constants. <code>mypy --strict</code> detects missing annotations and type mismatches but cannot prove external input safety. Reject booleans as metrics, NaN, Infinity, negative values, invalid units and unknown engines at runtime.</p>
+<p><strong>Ruff:</strong> Fast linting and formatting. Select <code>E4,E7,E9,F,I,B,UP,SIM,S</code> to cover syntax, imports, common bug patterns, modernization and security heuristics. <code>ruff check --fix</code> may edit files; review the diff. <code>ruff format --check</code> is non-mutating. Ruff security rules do not replace security testing or dependency auditing. (<a href="https://docs.astral.sh/ruff/formatter/">2</a>, <a href="https://docs.astral.sh/ruff/linter/">3</a>, <a href="https://docs.python.org/3.12/library/ast.html">1</a>)</p>
+<p><strong>mypy:</strong> Static analysis checks annotated contracts. Use <code>TypedDict</code> for wire schemas, <code>@dataclass(frozen=True)</code> to block ordinary field assignment after validation, <code>StrEnum</code> for constrained values, <code>Mapping</code> for read-only policy data, and <code>Final</code> for constants. <code>mypy --strict</code> detects missing annotations and type mismatches but cannot prove external input safety. Reject booleans as metrics, NaN, Infinity, negative values, invalid units and unknown engines at runtime. (<a href="https://mypy.readthedocs.io/en/stable/command_line.html">4</a>, <a href="https://docs.python.org/3.12/library/typing.html">9</a>)</p>
 <p><strong>Formatting:</strong> Separate formatting from linting and testing. Run <code>ruff format</code> locally and <code>ruff format --check</code> in CI. Enable import sorting with Ruff's <code>I</code> rules.</p>
 <p><strong>Security lint:</strong> Review unsafe subprocess calls, hardcoded credentials, dynamic evaluation, insecure deserialization and unsafe filesystem access. Pair heuristics with secrets scanning, SCA, threat modeling, safe parameterized SQL and runtime tests. Suppress narrowly with a reason, owner and expiration.</p>
 <p><strong>Pre-commit:</strong> Pin reviewed hook versions (prefer immutable commit SHAs), install locally and run <code>pre-commit run --all-files</code>. Hooks can be skipped, so branch protection and CI must enforce policy independently.</p>
 <p><strong>CI:</strong> Split independent gates for actionable feedback; use restricted token permissions, approved dependencies, action SHA pins, no production credentials and isolated runners. Do not execute untrusted PR code with privileged secrets.</p>
 <p><code>Mapping</code> exposes a read-only interface to the type checker. <code>Final</code> discourages rebinding. Neither freezes a dictionary. <code>ast.parse</code> can build a tree for code that later fails compilation or execution. Try <code>return 1</code> at module level.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/dataclasses.html">10</a>, <a href="https://docs.python.org/3.12/library/enum.html">11</a></p>
 <h2 id="sre-dbre-scenarios">SRE/DBRE scenarios</h2>
 <ol>
 <li>PostgreSQL replication-lag collector accepts boolean <code>True</code>: static type annotation is insufficient; reject at runtime.</li>
@@ -49,6 +52,7 @@ def test_equal() -&gt; None:
 <li>A library upgrade changes typing stubs: pin versions, review compatibility and rerun gates.</li>
 <li>Toolchain drift produces local/CI disagreement: align interpreter and lockfile.</li>
 </ol>
+<p>Sources <a href="https://docs.astral.sh/ruff/linter/">3</a>, <a href="https://mypy.readthedocs.io/en/stable/command_line.html">4</a> · Product documentation <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">12</a>, <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">13</a>, <a href="https://kafka.apache.org/41/operations/monitoring/">14</a></p>
 <h2 id="troubleshooting">Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -101,14 +105,42 @@ def test_equal() -&gt; None:
 </tr>
 </tbody>
 </table>
-</div><h2 id="runbooks">Runbooks</h2>
+</div><p>Sources <a href="https://docs.astral.sh/ruff/formatter/">2</a>, <a href="https://mypy.readthedocs.io/en/stable/command_line.html">4</a></p>
+<h2 id="runbooks">Runbooks</h2>
 <p><strong>Quality gate failure:</strong> capture exact tool versions and sanitized output, isolate change, repair and rerun all checks.</p>
 <p><strong>Security finding:</strong> block promotion, triage exploitability, remove dangerous behavior, add regression tests and obtain security approval.</p>
 <p><strong>Supply-chain issue:</strong> quarantine compromised dependencies, restore approved pins, rotate credentials if exposed and rebuild trusted artifacts.</p>
 <p><strong>Rollback:</strong> restore last approved revision, rerun lint/type/test/security gates, validate service SLOs and record change approval.</p>
+<p>Sources <a href="https://docs.github.com/en/actions/reference/security/secure-use">15</a>, <a href="https://pre-commit.com/">7</a></p>
 <h2 id="hands-on-lab">Hands-on lab</h2>
 <p><a href="labs/068-static-analysis-linting-code-quality-sre-dbre-lab.html">Chapter 068 — Static Analysis and Code Quality SRE/DBRE Lab</a> provides executable code, test suite, Ruff/mypy/pre-commit/CI configuration, failure injection and a 100-point assessment.</p>
+<p>Sources <a href="https://docs.astral.sh/ruff/formatter/">2</a>, <a href="https://mypy.readthedocs.io/en/stable/command_line.html">4</a>, <a href="https://pre-commit.com/">7</a></p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/ast.html">ast — Abstract Syntax Trees</a></li>
+<li>Astral — <a href="https://docs.astral.sh/ruff/formatter/">The Ruff Formatter</a></li>
+<li>Astral — <a href="https://docs.astral.sh/ruff/linter/">The Ruff Linter</a></li>
+<li>mypy — <a href="https://mypy.readthedocs.io/en/stable/command_line.html">The mypy command line</a></li>
+<li>pytest — <a href="https://docs.pytest.org/en/stable/how-to/usage.html">How to invoke pytest</a></li>
+<li>pip — <a href="https://pip.pypa.io/en/stable/cli/pip_install/">pip install - pip documentation v26.3.1</a></li>
+<li>pre-commit — <a href="https://pre-commit.com/">pre-commit</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions - GitHub Docs</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/typing.html">typing — Support for type hints</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/dataclasses.html">dataclasses — Data Classes</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/enum.html">enum — Support for enumerations</a></li>
+<li>Elastic — <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/search-speed">Tune Elasticsearch for search speed</a></li>
+<li>PostgreSQL current — <a href="https://www.postgresql.org/docs/current/monitoring-stats.html">The Cumulative Statistics System</a></li>
+<li>Apache Kafka 4.1 — <a href="https://kafka.apache.org/41/operations/monitoring/">Monitoring</a></li>
+<li>GitHub — <a href="https://docs.github.com/en/actions/reference/security/secure-use">Secure use reference - GitHub Docs</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="16">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/math.html">math — Mathematical functions</a></li>
+<li>Astral — <a href="https://docs.astral.sh/ruff/integrations/">Integrations</a></li>
+</ol>
 <hr>
 <p><a href="067-python-logging-structured-diagnostics-observability-testing.html">Previous · 067</a> · <a href="../index.html#part-7">Part 7 directory</a> · <a href="069-python-security-testing-dependency-auditing.html">Next · 069</a></p>
-</article></main><aside aria-label="Page navigation"><a href="068-python-static-analysis-linting-code-quality-automation.html">Chapter overview</a><a href="labs/068-static-analysis-linting-code-quality-sre-dbre-lab.html">Open the lab</a><a href="067-python-logging-structured-diagnostics-observability-testing.html">← Chapter 067</a><a href="069-python-security-testing-dependency-auditing.html">Chapter 069 →</a><details open><summary>On this page</summary><a href="#inspect-syntax">Inspect syntax</a><a href="#separate-style-types-and-behavior">Separate style, types and behavior</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#architecture">Architecture</a><a href="#theory">Theory</a><a href="#sre-dbre-scenarios">SRE/DBRE scenarios</a><a href="#troubleshooting">Troubleshooting</a><a href="#runbooks">Runbooks</a><a href="#hands-on-lab">Hands-on lab</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/068-python-static-analysis-linting-code-quality-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="068-python-static-analysis-linting-code-quality-automation.html">Chapter overview</a><a href="labs/068-static-analysis-linting-code-quality-sre-dbre-lab.html">Open the lab</a><a href="067-python-logging-structured-diagnostics-observability-testing.html">← Chapter 067</a><a href="069-python-security-testing-dependency-auditing.html">Chapter 069 →</a><details open><summary>On this page</summary><a href="#inspect-syntax">Inspect syntax</a><a href="#separate-style-types-and-behavior">Separate style, types and behavior</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#architecture">Architecture</a><a href="#theory">Theory</a><a href="#sre-dbre-scenarios">SRE/DBRE scenarios</a><a href="#troubleshooting">Troubleshooting</a><a href="#runbooks">Runbooks</a><a href="#hands-on-lab">Hands-on lab</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/07-testing-debugging-code-quality/068-python-static-analysis-linting-code-quality-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

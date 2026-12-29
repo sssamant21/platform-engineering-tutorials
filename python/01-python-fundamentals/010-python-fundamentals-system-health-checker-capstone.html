@@ -12,6 +12,7 @@ print(f"Pages read = {total}")
 </code></pre>
 <p>Expected output is <code>Pages read = 55</code>.</p>
 <p>Add a count of books started. Expect 2 for this sample and 0 for an empty dictionary. Extend the program to flag negative counts.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict">1</a>, <a href="https://docs.python.org/3.12/reference/compound_stmts.html">2</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">3</a></p>
 <h2 id="finish-the-reading-log">Finish the reading log</h2>
 <p>The opening example assumes clean data. Its <code>if</code> skips a negative number without explaining the mistake. Build a version that validates each session before counting it. Keep a list of sessions so one book can appear more than once.</p>
 <p>Save this as <code>reading.py</code>. Each pair contains a title and the pages read in that session. Each entry must unpack into two values. Reject a non-text title, a blank title or a page count that is negative or not an integer. Exclude Booleans even though <code>bool</code> is a subclass of <code>int</code>.</p>
@@ -57,6 +58,7 @@ Books started = 2
 Rejected sessions = 2
 </code></pre>
 <p>The first loop cleans each title and adds the session to its book. <code>continue</code> skips the rest of the current iteration. The second loop visits each book once, so two sessions for Poems count as one book started. Dictionary order follows the first accepted appearance of each title. Capitalization still matters.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/stdtypes.html">3</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict">1</a></p>
 <h3>Check your solution</h3>
 <p>Replace only the <code>sessions</code> list for each test. Predict the summary before running it.</p>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -103,10 +105,12 @@ Rejected sessions = 2
 </table>
 </div><p>You have completed the general project when the five summaries match and you can explain why repeated titles and zero counts behave differently. For an extra challenge, combine titles without regard to case while keeping the first spelling for display.</p>
 <p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/library/json.html">Python reference</a> · <a href="../02-data-types-algorithms/011-advanced-list-operations-comprehensions.html">Next chapter</a></p>
+<p>Sources <a href="https://docs.python.org/3.12/library/stdtypes.html">3</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict">1</a></p>
 <h2 id="optional-extension-system-health-checker">Optional extension — System health checker</h2>
 <p><strong>Part 01 — Python Fundamentals | Python 3.10+ | Capstone | 2–3 hours</strong></p>
+<p>Sources <a href="https://docs.python.org/3.12/tutorial/interpreter.html">4</a>, <a href="https://devguide.python.org/versions/">5</a></p>
 <h2 id="mission">Mission</h2>
-<p>Combine Python fundamentals from Chapters 001–009 into a <strong>read-only, cross-platform SRE health checker</strong> that validates a local JSON fixture, evaluates CPU, memory and disk thresholds, reports health in JSON and returns meaningful exit codes. No production API, cloud credential, or privileged access is required.</p>
+<p>Combine Python fundamentals from Chapters 001–009 into a <strong>read-only, cross-platform SRE health checker</strong> that validates a local JSON fixture, evaluates CPU, memory and disk thresholds, reports health in JSON and returns meaningful exit codes. No production API, cloud credential, or privileged access is required. (<a href="https://docs.python.org/3.12/library/argparse.html">6</a>, <a href="https://docs.python.org/3.12/library/json.html">7</a>)</p>
 <h2 id="learning-outcomes">Learning outcomes</h2>
 <ul>
 <li>Apply variables, types, operators, conditions, loops, strings and collections.</li>
@@ -135,8 +139,9 @@ fleet aggregation and JSON output
 documented process exit code
 </code></pre>
 <p>The design separates validation, classification and presentation so each component can be tested independently. The fixture contains synthetic telemetry; the program does not query actual host metrics.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/argparse.html">6</a>, <a href="https://docs.python.org/3.12/library/json.html">7</a></p>
 <h2 id="2-data-contract">2. Data contract</h2>
-<p>Use a small, trusted UTF-8 JSON file containing a nonempty list. Names are trimmed before duplicate checks and are case-sensitive. Extra fields are ignored. The default JSON decoder keeps the last occurrence of a repeated field name within one object. Each host has a unique <code>name</code> and numeric <code>cpu_pct</code>, <code>memory_pct</code>, <code>disk_pct</code> values in the closed interval [0, 100]. All fields are required. Booleans, nulls, non-finite values, negative values and percentages above 100 are invalid.</p>
+<p>Use a small, trusted UTF-8 JSON file containing a nonempty list. Names are trimmed before duplicate checks and are case-sensitive. Extra fields are ignored. The default JSON decoder keeps the last occurrence of a repeated field name within one object. Each host has a unique <code>name</code> and numeric <code>cpu_pct</code>, <code>memory_pct</code>, <code>disk_pct</code> values in the closed interval [0, 100]. All fields are required. Booleans, nulls, non-finite values, negative values and percentages above 100 are invalid. (<a href="https://docs.python.org/3.12/library/json.html">7</a>, <a href="https://docs.python.org/3.12/library/stdtypes.html">3</a>)</p>
 <p>Example:</p>
 <pre tabindex="0"><code class="language-json">[
   {"name":"node-a","cpu_pct":45,"memory_pct":60,"disk_pct":50},
@@ -173,8 +178,9 @@ documented process exit code
 </table>
 </div><p>Any critical metric makes a host critical; otherwise any warning metric makes it warning; otherwise healthy. Fleet severity uses critical &gt; warning &gt; healthy. Invalid telemetry is a <strong>validation failure</strong>, not a healthy measurement.</p>
 <p>These are educational thresholds. Production alert policies require workload-specific baselines, sustained evaluation windows, telemetry freshness, SLOs and owner approval.</p>
+<p>Sources <a href="https://docs.python.org/3.12/reference/expressions.html">8</a>, <a href="https://docs.python.org/3.12/reference/compound_stmts.html">2</a></p>
 <h2 id="4-implementation-strategy">4. Implementation strategy</h2>
-<p>The <a href="labs/010-system-health-checker-capstone-lab.html">companion lab</a> contains the complete executable <code>health_checker.py</code>, a JSON fixture, a <code>unittest</code> suite, CLI commands and negative tests. Build it incrementally:</p>
+<p>The <a href="labs/010-system-health-checker-capstone-lab.html">companion lab</a> contains the complete executable <code>health_checker.py</code>, a JSON fixture, a <code>unittest</code> suite, CLI commands and negative tests. Build it incrementally: (<a href="https://docs.python.org/3.12/library/argparse.html">6</a>, <a href="https://docs.python.org/3.12/library/unittest.html">9</a>)</p>
 <ol>
 <li>Parse CLI arguments and read UTF-8 JSON.</li>
 <li>Validate the root list, each record, unique names and metric types.</li>
@@ -188,7 +194,7 @@ documented process exit code
 python -m unittest -v test_health_checker.py
 python -m py_compile health_checker.py
 </code></pre>
-<p>Successful report generation returns 0 for healthy, 1 for warning, 2 for critical. Argument and input validation errors use argparse's exit code 2 and <strong>do not emit a report</strong>. Because critical and invalid input both use exit 2, callers must distinguish them by checking for a valid JSON report on stdout; before production integration, consider a separate error code such as 4.</p>
+<p>Successful report generation returns 0 for healthy, 1 for warning, 2 for critical. Argument and input validation errors use argparse's exit code 2 and <strong>do not emit a report</strong>. Because critical and invalid input both use exit 2, callers must distinguish them by checking for a valid JSON report on stdout; before production integration, consider a separate error code such as 4. (<a href="https://docs.python.org/3.12/library/sys.html">10</a>, <a href="https://docs.python.org/3.12/library/argparse.html">6</a>)</p>
 <h2 id="6-reliability-and-security">6. Reliability and security</h2>
 <ul>
 <li>Never execute commands from untrusted fixture content.</li>
@@ -199,6 +205,7 @@ python -m py_compile health_checker.py
 <li>Do not confuse a single sampled percentage with a sustained service incident.</li>
 <li>Avoid reading arbitrarily large input files in a production implementation; impose an explicit file-size bound.</li>
 </ul>
+<p>Sources <a href="https://docs.python.org/3.12/library/json.html">7</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">11</a></p>
 <h2 id="7-troubleshooting">7. Troubleshooting</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -246,7 +253,8 @@ python -m py_compile health_checker.py
 </tr>
 </tbody>
 </table>
-</div><h2 id="8-capstone-acceptance-rubric-100-points">8. Capstone acceptance rubric (100 points)</h2>
+</div><p>Sources <a href="https://docs.python.org/3.12/library/exceptions.html">12</a></p>
+<h2 id="8-capstone-acceptance-rubric-100-points">8. Capstone acceptance rubric (100 points)</h2>
 <div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr>
@@ -278,11 +286,33 @@ python -m py_compile health_checker.py
 </tbody>
 </table>
 </div><p><strong>Pass recommendation:</strong> 85+ points and all critical validation tests passing.</p>
+<p>Sources <a href="https://docs.python.org/3.12/library/unittest.html">9</a></p>
 <h2 id="9-extensions">9. Extensions</h2>
-<p>Add a <code>--format text</code> output, explicit telemetry timestamps with freshness checks, configuration-driven thresholds, and a read-only live metrics adapter in a later advanced chapter. Keep the capstone's core validation logic independent of data sources.</p>
+<p>Add a <code>--format text</code> output, explicit telemetry timestamps with freshness checks, configuration-driven thresholds, and a read-only live metrics adapter in a later advanced chapter. Keep the capstone's core validation logic independent of data sources. (<a href="https://docs.python.org/3.12/library/unittest.html">9</a>)</p>
 <h2 id="part-01-completion">Part 01 completion</h2>
-<p>This capstone concludes <strong>Chapters 001–010 — Python Fundamentals</strong>. Next, Part 02 deepens collection and algorithmic skills.</p>
+<p>This capstone concludes <strong>Chapters 001–010 — Python Fundamentals</strong>. Next, Part 02 deepens collection and algorithmic skills. (<a href="https://docs.python.org/3.12/library/unittest.html">9</a>)</p>
+<h2 id="official-references-and-further-reading">Official references and further reading</h2>
+<p>Numbers in the text open the cited sources. Product links explain the tools used in examples. Sample data, thresholds and assessment rules are course choices.</p>
+<ol>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict">Built-in Types · mapping-types-dict</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/compound_stmts.html">Compound statements</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/stdtypes.html">Built-in Types</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/tutorial/interpreter.html">Using the Python Interpreter</a></li>
+<li>Python Developer’s Guide — <a href="https://devguide.python.org/versions/">Status of Python versions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/argparse.html">argparse — Parser for command-line options, arguments and subcommands</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/json.html">json — JSON encoder and decoder</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/reference/expressions.html">Expressions</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/unittest.html">unittest — Unit testing framework</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/sys.html">sys — System-specific parameters and functions</a></li>
+<li>OWASP — <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging - OWASP Cheat Sheet Series</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/exceptions.html">Built-in Exceptions</a></li>
+</ol>
+<h3>Additional reading for the chapter and lab</h3>
+<ol start="13">
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/py_compile.html">py_compile — Compile Python source files</a></li>
+<li>Python 3.12 — <a href="https://docs.python.org/3.12/library/pathlib.html">pathlib — Object-oriented filesystem paths</a></li>
+</ol>
 <hr>
 <p><a href="009-user-input-output-formatting.html">Previous · 009</a> · <a href="../index.html#part-1">Part 1 directory</a> · <a href="../02-data-types-algorithms/011-advanced-list-operations-comprehensions.html">Next · 011</a></p>
-</article></main><aside aria-label="Page navigation"><a href="010-python-fundamentals-system-health-checker-capstone.html">Chapter overview</a><a href="labs/010-system-health-checker-capstone-lab.html">Open the lab</a><a href="009-user-input-output-formatting.html">← Chapter 009</a><a href="../02-data-types-algorithms/011-advanced-list-operations-comprehensions.html">Chapter 011 →</a><details open><summary>On this page</summary><a href="#build-a-reading-report">Build a reading report</a><a href="#finish-the-reading-log">Finish the reading log</a><a href="#optional-extension-system-health-checker">Optional extension — System health checker</a><a href="#mission">Mission</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-program-flow">1. Program flow</a><a href="#2-data-contract">2. Data contract</a><a href="#3-threshold-policy">3. Threshold policy</a><a href="#4-implementation-strategy">4. Implementation strategy</a><a href="#5-cli-contract">5. CLI contract</a><a href="#6-reliability-and-security">6. Reliability and security</a><a href="#7-troubleshooting">7. Troubleshooting</a><a href="#8-capstone-acceptance-rubric-100-points">8. Capstone acceptance rubric (100 points)</a><a href="#9-extensions">9. Extensions</a><a href="#part-01-completion">Part 01 completion</a></details></aside></div>
-<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
+</article></main><aside aria-label="Page navigation"><a href="010-python-fundamentals-system-health-checker-capstone.html">Chapter overview</a><a href="labs/010-system-health-checker-capstone-lab.html">Open the lab</a><a href="009-user-input-output-formatting.html">← Chapter 009</a><a href="../02-data-types-algorithms/011-advanced-list-operations-comprehensions.html">Chapter 011 →</a><details open><summary>On this page</summary><a href="#build-a-reading-report">Build a reading report</a><a href="#finish-the-reading-log">Finish the reading log</a><a href="#optional-extension-system-health-checker">Optional extension — System health checker</a><a href="#mission">Mission</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-program-flow">1. Program flow</a><a href="#2-data-contract">2. Data contract</a><a href="#3-threshold-policy">3. Threshold policy</a><a href="#4-implementation-strategy">4. Implementation strategy</a><a href="#5-cli-contract">5. CLI contract</a><a href="#6-reliability-and-security">6. Reliability and security</a><a href="#7-troubleshooting">7. Troubleshooting</a><a href="#8-capstone-acceptance-rubric-100-points">8. Capstone acceptance rubric (100 points)</a><a href="#9-extensions">9. Extensions</a><a href="#part-01-completion">Part 01 completion</a><a href="#official-references-and-further-reading">Official references and further reading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/91febbf55cfa462c4486215c4daa39a98885647f/python/01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
