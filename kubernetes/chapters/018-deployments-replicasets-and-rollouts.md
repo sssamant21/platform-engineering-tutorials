@@ -173,9 +173,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -219,6 +224,9 @@ metadata:
 '@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespace.yaml
 Invoke-Ch018Kubectl create -f .\namespace.yaml
 Invoke-Ch018Kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/ch018 --timeout=60s
+$namespaceIds = @{}
+$namespaceIds['ch018'] = Invoke-Ch018Kubectl get namespace ch018 -o jsonpath='{.metadata.uid}'
+if (!$namespaceIds['ch018']) { throw 'Missing namespace identity' }
 
 @'
 apiVersion: v1
@@ -462,7 +470,11 @@ if ($now.metadata.uid -ne $deploymentUid -or $now.spec.paused -or
 Invoke-Ch018Kubectl -n ch018 rollout undo deployment/web --to-revision=$goodRevision
 Invoke-Ch018Kubectl -n ch018 rollout status deployment/web --timeout=180s
 $restored = Get-Ch018Deployment
-if ($restored.spec.template.spec.containers[0].readinessProbe.httpGet.path -ne '/' -or
+if (!$deploymentUid -or $restored.metadata.uid -cne $deploymentUid -or
+    $restored.status.observedGeneration -ne $restored.metadata.generation -or
+    $restored.spec.replicas -ne 3 -or $restored.status.updatedReplicas -ne 3 -or
+    $restored.spec.template.spec.containers[0].image -cne $target[0].spec.template.spec.containers[0].image -or
+    $restored.spec.template.spec.containers[0].readinessProbe.httpGet.path -ne '/' -or
     $restored.spec.template.metadata.annotations.'training.example.com/revision' -ne 'v2' -or
     $restored.status.availableReplicas -ne 3) { throw 'Review restored template and availability' }
 $recoveredPods = @(Wait-Ch018Web)
@@ -510,12 +522,14 @@ $resumedPods = @(Wait-Ch018Web)
 
 ```powershell
 foreach ($count in 4,3) {
-    Invoke-Ch018Kubectl -n ch018 scale deployment/web --replicas=$count
+    $priorCount = if ($count -eq 4) { 3 } else { 4 }
+    Invoke-Ch018Kubectl -n ch018 scale deployment/web --current-replicas=$priorCount --replicas=$count
     Invoke-Ch018Kubectl -n ch018 rollout status deployment/web --timeout=180s
     $scaledPods = @(Wait-Ch018Web -Count $count)
     $scaled = Get-Ch018Deployment
     $scaled.status | Format-List replicas,readyReplicas,availableReplicas
-    if ($scaled.spec.replicas -ne $count -or $scaled.status.readyReplicas -ne $count -or
+    if ($scaled.metadata.uid -cne $deploymentUid -or $scaled.status.observedGeneration -ne $scaled.metadata.generation -or
+        $scaled.spec.replicas -ne $count -or $scaled.status.readyReplicas -ne $count -or
         $scaled.status.availableReplicas -ne $count -or
         $scaled.metadata.annotations.$revisionKey -ne $resumed.metadata.annotations.$revisionKey) {
         throw 'Inspect scaling and revision history'
@@ -668,6 +682,13 @@ Invoke-Ch018Kubectl get pods -A
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Check the lab provider' }
+$plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch018-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Original control plane not confirmed' }
+foreach ($name in @('ch018')) {
+    $currentId = Invoke-Ch018Kubectl get namespace $name -o jsonpath='{.metadata.uid}'
+    if (!$namespaceIds[$name] -or $currentId -cne $namespaceIds[$name]) { throw 'Namespace changed. Stop cleanup.' }
+}
 Invoke-Ch018Kubectl delete namespace ch018 --timeout=180s
 if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
 $currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch018-control-plane

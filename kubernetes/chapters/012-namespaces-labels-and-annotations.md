@@ -157,9 +157,14 @@ kubectl version --client
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -213,6 +218,11 @@ metadata:
 Invoke-Ch012Kubectl apply --dry-run=server -f .\namespaces.yaml
 Invoke-Ch012Kubectl apply -f .\namespaces.yaml
 Invoke-Ch012Kubectl wait '--for=jsonpath={.status.phase}=Active' namespace/ch012-dev namespace/ch012-test --timeout=60s
+$namespaceIds = @{}
+$namespaceIds['ch012-dev'] = Invoke-Ch012Kubectl get namespace ch012-dev -o jsonpath='{.metadata.uid}'
+if (!$namespaceIds['ch012-dev']) { throw 'Missing namespace identity' }
+$namespaceIds['ch012-test'] = Invoke-Ch012Kubectl get namespace ch012-test -o jsonpath='{.metadata.uid}'
+if (!$namespaceIds['ch012-test']) { throw 'Missing namespace identity' }
 Invoke-Ch012Kubectl get namespaces --show-labels
 Invoke-Ch012Kubectl get namespace ch012-dev -o yaml
 ```
@@ -343,25 +353,30 @@ On this fresh cluster expect three Pods, two Pods, two namespaces and two Pods r
 ### Step C1 — Verify healthy endpoints
 
 ```powershell
+# Match each ready target UID to its own Pod IP. An address can be reused after replacement.
 function Wait-Ch012Endpoints([int]$expected, [string[]]$OriginalUids) {
     for ($i = 0; $i -lt 30; $i++) {
         $slices = Invoke-Ch012Kubectl --request-timeout=10s -n ch012-dev get endpointslices -l kubernetes.io/service-name=web -o json | ConvertFrom-Json
-        $addresses = @(foreach ($slice in $slices.items) {
+        $pairs = @(foreach ($slice in $slices.items) {
             foreach ($endpoint in $slice.endpoints) {
                 if ($endpoint.conditions.ready -eq $true -and !$endpoint.conditions.terminating) {
-                    $endpoint.addresses
+                    if ($endpoint.targetRef.kind -cne 'Pod' -or !$endpoint.targetRef.uid -or !$endpoint.addresses) {
+                        throw 'Check the ready endpoint target and address'
+                    }
+                    foreach ($address in $endpoint.addresses) { "$($endpoint.targetRef.uid)@$address" }
                 }
             }
         })
-        $unique = @($addresses | Sort-Object -Unique)
+        $unique = @($pairs | Sort-Object -Unique)
         $webPods = Invoke-Ch012Kubectl --request-timeout=10s -n ch012-dev get pods -l environment=dev -o json | ConvertFrom-Json -ErrorAction Stop
         $uids = @($webPods.items | ForEach-Object { $_.metadata.uid } | Sort-Object -Unique)
         $ips = @($webPods.items | Where-Object {
             !$_.metadata.deletionTimestamp -and $_.status.podIP -and
             ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
         } | ForEach-Object { $_.status.podIP } | Sort-Object -Unique)
+        $podPairs = @($webPods.items | ForEach-Object { "$($_.metadata.uid)@$($_.status.podIP)" })
         if ($webPods.items.Count -eq 2 -and $uids.Count -eq 2 -and $ips.Count -eq 2 -and $unique.Count -eq $expected -and
-            ($expected -eq 0 -or !(Compare-Object $ips $unique))) {
+            ($expected -eq 0 -or !(Compare-Object $podPairs $unique))) {
             if ($OriginalUids -and (Compare-Object $OriginalUids $uids)) {
                 throw 'Pod identity changed. Restore the selector and record the isolation test as inconclusive.'
             }
@@ -589,6 +604,13 @@ Invoke-Ch012Kubectl -n ch012-test get 'deployments,pods,services'
 Proceed only when the entire cluster belongs to this exercise. Namespace deletion removes its contents, and deleting the cluster removes every remaining workload.
 
 ```powershell
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Check the lab provider' }
+$plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch012-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Original control plane not confirmed' }
+foreach ($name in @('ch012-dev', 'ch012-test')) {
+    $currentId = Invoke-Ch012Kubectl get namespace $name -o jsonpath='{.metadata.uid}'
+    if (!$namespaceIds[$name] -or $currentId -cne $namespaceIds[$name]) { throw 'Namespace changed. Stop cleanup.' }
+}
 Invoke-Ch012Kubectl delete namespace ch012-dev ch012-test --timeout=180s
 if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
 $currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch012-control-plane

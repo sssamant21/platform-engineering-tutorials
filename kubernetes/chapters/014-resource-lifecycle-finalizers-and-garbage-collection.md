@@ -105,9 +105,14 @@ kubectl version --client
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -146,6 +151,9 @@ metadata:
 '@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch014-namespace.yaml
 Invoke-Ch014Kubectl apply -f .\ch014-namespace.yaml
 Invoke-Ch014Kubectl wait '--for=jsonpath={.status.phase}=Active' namespace/ch014 --timeout=60s
+$namespaceIds = @{}
+$namespaceIds['ch014'] = Invoke-Ch014Kubectl get namespace ch014 -o jsonpath='{.metadata.uid}'
+if (!$namespaceIds['ch014']) { throw 'Missing namespace identity' }
 
 @'
 apiVersion: apps/v1
@@ -267,7 +275,9 @@ Capture the original owner and ReplicaSet identities before orphaning.
 ```powershell
 $ownerUid = Invoke-Ch014Kubectl -n ch014 get deployment orphan-demo -o jsonpath='{.metadata.uid}'
 $rs = (Invoke-Ch014Kubectl -n ch014 get replicasets -l app=orphan-demo -o json | ConvertFrom-Json -ErrorAction Stop).items
-if ($rs.Count -ne 1 -or !$ownerUid -or $rs[0].metadata.ownerReferences[0].uid -ne $ownerUid) { throw 'Check ownership' }
+$controllers = @($rs.metadata.ownerReferences | Where-Object controller)
+if ($rs.Count -ne 1 -or !$ownerUid -or $controllers.Count -ne 1 -or
+    $controllers[0].kind -ne 'Deployment' -or $controllers[0].uid -cne $ownerUid) { throw 'Check ownership' }
 $rsName = $rs[0].metadata.name
 ```
 
@@ -294,6 +304,9 @@ The same ReplicaSet survives without its Deployment owner. Its Pod still referen
 ### Step C4 — Clean up orphaned resources
 
 ```powershell
+$currentRs = Invoke-Ch014Kubectl -n ch014 get replicaset $rsName -o json | ConvertFrom-Json -ErrorAction Stop
+if (!$orphan.metadata.uid -or $currentRs.metadata.uid -cne $orphan.metadata.uid -or
+    $currentRs.metadata.ownerReferences -or $currentRs.metadata.deletionTimestamp) { throw 'ReplicaSet changed or was adopted' }
 Invoke-Ch014Kubectl -n ch014 delete replicaset $rsName --cascade=background --timeout=90s
 Wait-Ch014Cleanup orphan-demo
 Invoke-Ch014Kubectl -n ch014 get pods -l app=orphan-demo
@@ -502,6 +515,13 @@ if ($remainingDemo) { throw 'Training ConfigMap still exists. Inspect before cle
 Continue only if the namespace has `training=resource-lifecycle` and this entire cluster belongs to your exercise. Save the report first. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Check the lab provider' }
+$plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch014-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Original control plane not confirmed' }
+foreach ($name in @('ch014')) {
+    $currentId = Invoke-Ch014Kubectl get namespace $name -o jsonpath='{.metadata.uid}'
+    if (!$namespaceIds[$name] -or $currentId -cne $namespaceIds[$name]) { throw 'Namespace changed. Stop cleanup.' }
+}
 Invoke-Ch014Kubectl delete namespace ch014 --timeout=180s
 if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
 $currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch014-control-plane

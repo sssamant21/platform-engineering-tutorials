@@ -53,9 +53,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -237,7 +242,7 @@ spec:
 
 Invoke-Ch020Kubectl apply -f .\client.yaml
 Invoke-Ch020Kubectl -n ch020 wait --for=condition=Ready pod/client --timeout=180s
-Invoke-Ch020Kubectl -n ch020 exec client '--' nslookup web.ch020.svc.cluster.local
+Invoke-Ch020Kubectl -n ch020 exec client '--' nslookup web.ch020.svc.cluster.local.
 # This lab uses a selector-based Service. Require Pod identity for every ready target.
 function Wait-Ch020Web {
     param([int]$Count = 3)
@@ -377,7 +382,11 @@ if ($now.metadata.uid -ne $deploymentUid -or $now.spec.paused -or
 Invoke-Ch020Kubectl -n ch020 rollout undo deployment/web --to-revision=$goodRevision
 Invoke-Ch020Kubectl -n ch020 rollout status deployment/web --timeout=180s
 $restored = Get-Ch020Deployment
-if ($restored.spec.template.spec.containers[0].readinessProbe.httpGet.path -ne '/' -or
+if (!$deploymentUid -or $restored.metadata.uid -cne $deploymentUid -or
+    $restored.status.observedGeneration -ne $restored.metadata.generation -or
+    $restored.spec.replicas -ne 3 -or $restored.status.updatedReplicas -ne 3 -or
+    $restored.spec.template.spec.containers[0].image -cne $target[0].spec.template.spec.containers[0].image -or
+    $restored.spec.template.spec.containers[0].readinessProbe.httpGet.path -ne '/' -or
     $restored.status.availableReplicas -ne 3) { throw 'Review restored template and availability' }
 $recoveredPods = @(Wait-Ch020Web)
 Invoke-Ch020Kubectl -n ch020 rollout history deployment/web
@@ -527,11 +536,17 @@ $victim.metadata.name, $victim.metadata.uid, $owner.uid, $deploymentUid
 ### 10.2 Delete one managed Pod
 
 ```powershell
+$currentPod = Invoke-Ch020Kubectl -n ch020 get pod $victim.metadata.name -o json | ConvertFrom-Json -ErrorAction Stop
+if (!$victim.metadata.uid -or $currentPod.metadata.uid -cne $victim.metadata.uid -or $currentPod.metadata.deletionTimestamp) {
+    throw 'Original Pod changed. Repeat the ownership check.'
+}
 Invoke-Ch020Kubectl -n ch020 delete pod $victim.metadata.name --timeout=120s
 $after = @(Wait-Ch020Web)
 $added = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
 if ($victim.metadata.uid -in $after.metadata.uid -or $added.Count -ne 1 -or
-    $added[0].metadata.ownerReferences.uid -notcontains $owner.uid) { throw 'Review replacement and owner' }
+    @($added[0].metadata.ownerReferences | Where-Object {
+        $_.controller -and $_.kind -eq 'ReplicaSet' -and $_.uid -ceq $owner.uid
+    }).Count -ne 1) { throw 'Review replacement and owner' }
 $after.metadata | Format-Table name,uid
 ```
 
@@ -717,8 +732,9 @@ Invoke-Ch020Kubectl -n ch020 exec stateful-0 '--' sh -c "echo $marker > /data/ch
 Replace-Ch020Pod -Name stateful-0
 $after = Invoke-Ch020Kubectl -n ch020 get pvc data-stateful-0 -o json | ConvertFrom-Json
 $readBack = Invoke-Ch020Kubectl -n ch020 exec stateful-0 '--' cat /data/check.txt
-if ($after.metadata.uid -ne $claimUid -or $after.spec.volumeName -ne $pvName -or
-    $readBack -ne $marker) { throw 'Check claim identity, binding and file contents' }
+if (!$claimUid -or !$pvName -or $after.metadata.deletionTimestamp -or $after.status.phase -ne 'Bound' -or
+    $after.metadata.uid -ne $claimUid -or $after.spec.volumeName -ne $pvName -or
+    @($readBack).Count -ne 1 -or [string]$readBack -cne $marker) { throw 'Check claim identity, binding and file contents' }
 Write-Output "Verified claim $claimUid on $pvName"
 ```
 
@@ -799,7 +815,7 @@ function Get-Ch020Attempts {
     $pods = Invoke-Ch020Kubectl -n ch020 get pods -l "batch.kubernetes.io/job-name=$JobName" -o json | ConvertFrom-Json
     foreach ($pod in $pods.items) {
         $owner = $pod.metadata.ownerReferences | Where-Object controller
-        if (!$job.metadata.uid -or $owner.uid -ne $job.metadata.uid) { throw 'Check Job UID' }
+        if (!$job.metadata.uid -or $owner.kind -ne 'Job' -or $owner.uid -ne $job.metadata.uid) { throw 'Check Job UID' }
         $end = ($pod.status.containerStatuses | Where-Object name -eq task).state.terminated
         $lines = Invoke-Ch020Kubectl -n ch020 logs $pod.metadata.name -c task
         [pscustomobject]@{Pod=$pod.metadata.name; Phase=$pod.status.phase; ExitCode=$end.exitCode;
@@ -906,7 +922,8 @@ $deadline = (Get-Date).AddSeconds(450)
 do {
     $jobs = Invoke-Ch020Kubectl -n ch020 get jobs -o json | ConvertFrom-Json
     $scheduled = @($jobs.items | Where-Object {
-        $_.metadata.annotations.$stampKey -and ($_.metadata.ownerReferences | Where-Object {
+        $_.metadata.uid -and !$_.metadata.deletionTimestamp -and $_.metadata.annotations.$stampKey -and
+        $_.metadata.annotations.'cronjob.kubernetes.io/instantiate' -ne 'manual' -and ($_.metadata.ownerReferences | Where-Object {
             $_.controller -and $_.uid -eq $cron.metadata.uid
         })
     })
@@ -919,8 +936,9 @@ do {
     Start-Sleep 5
 } while ($true)
 # Compare the original schedule with the manifest, independently of actual Job start time.
-$run = $scheduled[0].metadata.name
-$rawStamp = $scheduled[0].metadata.annotations.$stampKey
+$occurrence = $scheduled | Sort-Object { $_.metadata.annotations.$stampKey } -Descending | Select-Object -First 1
+$run = $occurrence.metadata.name
+$rawStamp = $occurrence.metadata.annotations.$stampKey
 if ($rawStamp -is [datetime]) {
     $stamp = $rawStamp.ToUniversalTime()
 } else {
@@ -929,10 +947,14 @@ if ($rawStamp -is [datetime]) {
 if (($stamp.Minute % 5) -ne 0 -or $stamp.Second -ne 0) { throw 'Check the original scheduled time against the five-minute UTC schedule' }
 $stamp.ToString('o')
 Invoke-Ch020Kubectl -n ch020 wait --for=condition=Complete "job/$run" --timeout=180s
+$finished = Invoke-Ch020Kubectl -n ch020 get job $run -o json | ConvertFrom-Json -ErrorAction Stop
+if (!$occurrence.metadata.uid -or $finished.metadata.uid -cne $occurrence.metadata.uid) { throw 'Scheduled Job changed' }
 $scheduledLog = Invoke-Ch020Kubectl -n ch020 logs "job/$run"
 $scheduledLog
 if ($scheduledLog -notcontains 'periodic-check-ok') { throw 'Check scheduled output' }
 ```
+
+For these unannotated Job templates, kubectl 1.37 adds `cronjob.kubernetes.io/instantiate: manual` and a CronJob controller reference to a manual Job. The owner alone cannot establish a scheduled run. Compare the controller timestamp, manual annotation and Job UIDs. Reassess this test for other clients or templates that supply either annotation.
 
 The timestamp records the intended trigger. Job creation and Pod startup can occur later. This check can detect duplicates only among Jobs still present in the same sample. Use an idempotent task and durable execution records for production.
 
@@ -944,6 +966,10 @@ Invoke-Ch020Kubectl -n ch020 patch cronjob periodic-check --type=merge --patch-f
 Invoke-Ch020Kubectl -n ch020 wait --for=jsonpath='{.spec.suspend}'=true cronjob/periodic-check --timeout=30s
 Invoke-Ch020Kubectl -n ch020 create job manual-check --from=cronjob/periodic-check
 Invoke-Ch020Kubectl -n ch020 wait --for=condition=Complete job/manual-check --timeout=180s
+$manual = Invoke-Ch020Kubectl -n ch020 get job manual-check -o json | ConvertFrom-Json -ErrorAction Stop
+if (!$manual.metadata.uid -or $manual.metadata.uid -ceq $occurrence.metadata.uid -or
+    $manual.metadata.annotations.'cronjob.kubernetes.io/instantiate' -cne 'manual' -or
+    $manual.metadata.annotations.$stampKey) { throw 'Inspect manual Job provenance and client version' }
 $manualLog = Invoke-Ch020Kubectl -n ch020 logs job/manual-check
 $manualLog
 if ($manualLog -notcontains 'periodic-check-ok') { throw 'Check manual output' }
@@ -1102,7 +1128,13 @@ Invoke-Ch020Kubectl get pv
 Proceed only when the entire cluster belongs to this exercise. Deleting a PVC can destroy the underlying data. Check the current PV reclaim policy. Retained storage may require separate recovery or disposal. If Phase 6 storage testing was skipped, no claim should exist. If it failed before recording the claim UID, stop and inspect the claim, provisioner and binding before proceeding.
 
 ```powershell
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Check the lab provider' }
+$plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch020-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Original control plane not confirmed' }
+$currentId = Invoke-Ch020Kubectl get namespace ch020 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentId -cne $nsUid) { throw 'Namespace changed. Stop cleanup.' }
 $claims = Invoke-Ch020Kubectl -n ch020 get pvc -o json | ConvertFrom-Json
+if ($claimUid -and $claims.items.Count -eq 0) { throw 'Expected claim missing. Account for the PV before cleanup.' }
 if ($claims.items.Count -gt 0) {
     if ($claims.items.Count -ne 1 -or !$claimUid -or $claims.items[0].metadata.uid -ne $claimUid -or
         $claims.items[0].metadata.name -ne 'data-stateful-0' -or $claims.items[0].spec.volumeName -ne $pvName) {
@@ -1113,7 +1145,10 @@ Invoke-Ch020Kubectl -n ch020 delete cronjob periodic-check --ignore-not-found --
 Invoke-Ch020Kubectl -n ch020 delete statefulset stateful --ignore-not-found --cascade=foreground --timeout=180s
 if ($claims.items.Count -eq 1) {
     $currentClaim = Invoke-Ch020Kubectl -n ch020 get pvc data-stateful-0 -o json | ConvertFrom-Json
-    if ($currentClaim.metadata.uid -ne $claimUid -or $currentClaim.spec.volumeName -ne $pvName) { throw 'Claim changed' }
+    $volume = Invoke-Ch020Kubectl get pv $pvName -o json | ConvertFrom-Json -ErrorAction Stop
+    if ($currentClaim.metadata.uid -ne $claimUid -or $currentClaim.spec.volumeName -ne $pvName -or
+        $currentClaim.metadata.deletionTimestamp -or $currentClaim.status.phase -ne 'Bound' -or
+        $volume.spec.claimRef.uid -cne $claimUid -or $volume.metadata.deletionTimestamp) { throw 'Claim or PV binding changed' }
     Invoke-Ch020Kubectl -n ch020 delete pvc data-stateful-0 --timeout=180s
     Invoke-Ch020Kubectl get pv $pvName --ignore-not-found
 }
@@ -1122,6 +1157,11 @@ if ($claims.items.Count -eq 1) {
 Account for any remaining volume before deleting the cluster. Never strip protection finalizers to bypass a timeout.
 
 ```powershell
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Check the lab provider' }
+$plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch020-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Original control plane not confirmed' }
+$currentId = Invoke-Ch020Kubectl get namespace ch020 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentId -cne $nsUid) { throw 'Namespace changed. Stop cleanup.' }
 Invoke-Ch020Kubectl delete namespace ch020 --timeout=180s
 if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
 $currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch020-control-plane

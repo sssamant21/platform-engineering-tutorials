@@ -168,9 +168,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -214,6 +219,9 @@ metadata:
 '@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespace.yaml
 Invoke-Ch017Kubectl create -f .\namespace.yaml
 Invoke-Ch017Kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/ch017 --timeout=60s
+$namespaceIds = @{}
+$namespaceIds['ch017'] = Invoke-Ch017Kubectl get namespace ch017 -o jsonpath='{.metadata.uid}'
+if (!$namespaceIds['ch017']) { throw 'Missing namespace identity' }
 
 @'
 apiVersion: v1
@@ -383,11 +391,14 @@ spec:
 Invoke-Ch017Kubectl apply --dry-run=server -f .\native-sidecar.yaml
 Invoke-Ch017Kubectl apply -f .\native-sidecar.yaml
 Invoke-Ch017Kubectl -n ch017 wait --for=condition=Ready pod/native-sidecar-demo --timeout=180s
-Invoke-Ch017Kubectl -n ch017 logs native-sidecar-demo -c app
+$appLog = Invoke-Ch017Kubectl -n ch017 logs native-sidecar-demo -c app
+$appLog
+if ($appLog -cnotcontains 'sidecar-started') { throw 'Inspect the marker read by the application' }
 $native = Invoke-Ch017Kubectl -n ch017 get pod native-sidecar-demo -o json | ConvertFrom-Json
 $helper = $native.status.initContainerStatuses[0]
 $helper | Format-List name,started,ready,state,restartCount
-if (!$helper.started -or !$helper.state.running) { throw 'Inspect sidecar startup' }
+if (!$helper.started -or !$helper.state.running -or $helper.restartCount -ne 0 -or
+    $native.status.containerStatuses[0].restartCount -ne 0) { throw 'Restarts can leave stale markers. Repeat the ordering test.' }
 ```
 
 **Expected:** app reads `sidecar-started`; sidecar remains running. A successful native sidecar startup probe allows later init/app containers to proceed; it does not require sidecar termination. The marker demonstrates initial ordering only. A file in a shared volume can outlive a process restart. For a real proxy check its live listener or health API.
@@ -701,6 +712,13 @@ Invoke-Ch017Kubectl get pods -A
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Check the lab provider' }
+$plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch017-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Original control plane not confirmed' }
+foreach ($name in @('ch017')) {
+    $currentId = Invoke-Ch017Kubectl get namespace $name -o jsonpath='{.metadata.uid}'
+    if (!$namespaceIds[$name] -or $currentId -cne $namespaceIds[$name]) { throw 'Namespace changed. Stop cleanup.' }
+}
 Invoke-Ch017Kubectl delete namespace ch017 --timeout=180s
 if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
 $currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch017-control-plane
