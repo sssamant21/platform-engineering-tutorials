@@ -99,9 +99,11 @@ check67() {
   [[ -n "${target:-}" && -s "$cfg" ]] || return 1
   local current actual
   actual=$(k66 config view --minify --raw -o json |
-    jq -er --arg arn "$arn" --arg name "$cluster" '
+    jq -ser --arg arn "$arn" --arg name "$cluster" '
+      select(length == 1) | .[0] |
       select(."current-context" == $name and (.clusters | length) == 1 and
         (.contexts | length) == 1 and .contexts[0].name == $name and
+        .clusters[0].cluster["certificate-authority"] == null and
         .clusters[0].cluster["proxy-url"] == null and
         .clusters[0].cluster["tls-server-name"] == null and
         .contexts[0].context.cluster == $arn and .clusters[0].name == $arn and
@@ -116,7 +118,7 @@ k66 -n kube-system get pods
 helm version
 ~~~
 
-For this direct connection, stop if a kubeconfig proxy or TLS hostname override appears. The comparison rechecks the endpoint and CA against the earlier verified target. Keep the file private and unchanged. Recreate and verify it if in doubt. For a new installation, follow the sequencing in Lab A.
+For this direct connection, stop if a kubeconfig alternate CA file, proxy or TLS hostname override appears. The comparison rechecks the endpoint and CA against the earlier verified target. Keep the file private and unchanged. Recreate and verify it if in doubt. For a new installation, follow the sequencing in Lab A.
 
 ## 6. Bootstrap managed node group
 
@@ -750,6 +752,8 @@ Evidence archive and owner:
 10. Compare scheduling and readiness percentiles, failed launches, interruption recovery, SLO compliance and cost per completed unit of work.
 
 ## 45. References
+
+- [jq input streams and exit status](https://jqlang.org/manual/)
 
 - [EKS kubeconfig generation](https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html)
 

@@ -311,7 +311,7 @@ Route alerts by ownership, severity and runbook. Avoid paging on every transient
 
 ### Example Prometheus rules
 
-Assume one cluster per Prometheus, a one-minute evaluation interval and kube-state-metrics exporting the Ready condition. Preserve cluster identity in selectors and aggregations when combining clusters. The first rule covers a reported false or unknown Ready state. The second detects sustained absence of the entire series set. Track individual missing nodes against inventory and scrape failures separately.
+Assume one cluster per Prometheus, a one-minute evaluation interval and kube-state-metrics exporting the Ready condition. Preserve cluster identity in selectors and aggregations when combining clusters. A zero on the Ready=true series means the node is not reporting Ready. The minimum across reporting replicas preserves that signal when another exporter still reports one. Investigate stale or conflicting exporters before diagnosing a node failure. The second detects sustained absence of the entire series set. Track individual missing nodes against inventory and scrape failures separately.
 
 ~~~yaml
 groups:
@@ -319,7 +319,7 @@ groups:
     interval: 1m
     rules:
       - alert: EKSNodeNotReady
-        expr: max by (node) (kube_node_status_condition{condition="Ready",status="true"}) == 0
+        expr: min by (node) (kube_node_status_condition{condition="Ready",status="true"}) == 0
         for: 5m
         labels: {severity: warning}
       - alert: EKSReadyMetricsMissing
@@ -328,7 +328,7 @@ groups:
         labels: {severity: warning}
 ~~~
 
-Check the file with promtool check rules. Test healthy, brief and sustained failure, recovery and absent series with promtool test rules. Route both alerts to the platform team. Check node conditions for the first and exporter health for the second.
+The five-minute timer starts at the first matching evaluation. A scrape gap can leave an older sample visible until it goes stale. Check the file with promtool check rules. Test healthy, brief and sustained failure, recovery and absent series with promtool test rules. Route both alerts to the platform team. Check node conditions for the first and exporter health for the second.
 
 ## 19. Upgrade strategy
 
@@ -363,19 +363,22 @@ next_minor="1.$((BASH_REMATCH[1]+1))"
 aws66 eks list-insights --cluster-name "$cluster"
 aws66 eks list-nodegroups --cluster-name "$cluster"
 addons=$(aws66 eks list-addons --cluster-name "$cluster" --output json |
-  jq -er '.addons | select(type == "array" and all(.[]; type == "string" and length > 0)) |
+  jq -ser 'select(length == 1) | .[0].addons | select(type == "array" and all(.[]; type == "string" and length > 0)) |
+    select((unique | length) == length) |
     select((["vpc-cni","coredns","kube-proxy","eks-pod-identity-agent"] - .) == []) | .[]') || exit 1
 [[ -n "$addons" ]] || exit 1
 while IFS= read -r addon; do
   aws66 eks describe-addon --cluster-name "$cluster" --addon-name "$addon" \
     --output json |
-    jq -er --arg name "$addon" --arg cluster "$cluster" '
+    jq -ser --arg name "$addon" --arg cluster "$cluster" '
+      select(length == 1) | .[0] |
       .addon | select(.addonName == $name and .clusterName == $cluster and
         .status == "ACTIVE" and .health.issues == [] and
         (.addonVersion | type == "string" and length > 0)) |
       [.addonName,.addonVersion] | @tsv' || exit 1
   aws66 eks describe-addon-versions --addon-name "$addon" --kubernetes-version "$next_minor" \
-    --output json | jq -er --arg name "$addon" --arg minor "$next_minor" '
+    --output json | jq -ser --arg name "$addon" --arg minor "$next_minor" '
+      select(length == 1) | .[0] |
       [.addons[] | select(.addonName == $name) | .addonVersions[] |
        select(any(.compatibilities[]?; .clusterVersion == $minor)) |
        .addonVersion | select(type == "string" and length > 0)] |
@@ -387,7 +390,7 @@ k66 get apiservices
 k66 get validatingwebhookconfigurations,mutatingwebhookconfigurations
 ~~~
 
-The loop requires all four managed add-ons from the lab baseline, ACTIVE status, an explicit empty issue list and a named target-version match. Adapt the expected inventory to the approved installation before testing. This inventory assumes the [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) managed add-ons. Empty results require investigation. A nonempty catalog does not establish installed compatibility. Compare each pinned build, architecture, compute type, configuration and platform version. Inventory Helm and GitOps components separately. Review insight timestamps and status, including unknown results, and check actual deprecated clients as well as manifests.
+The loop requires unique names, a single JSON response per lookup and all four managed add-ons from the lab baseline, ACTIVE status, an explicit empty issue list and a named target-version match. Adapt the expected inventory to the approved installation before testing. This inventory assumes the [Chapter 066](066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) managed add-ons. Empty results require investigation. A nonempty catalog does not establish installed compatibility. Compare each pinned build, architecture, compute type, configuration and platform version. Inventory Helm and GitOps components separately. Review insight timestamps and status, including unknown results, and check actual deprecated clients as well as manifests.
 
 Use AWS EKS upgrade insights where supported to identify deprecated API use and upgrade blockers. Review current AWS compatibility documentation rather than hard-coding a version matrix in a long-lived tutorial.
 
@@ -783,6 +786,10 @@ Audit archive:
 10. Retain scoped grant and denial results, correlated audit events, tested alerts, compatibility evidence and timed recovery results.
 
 ## 50. References
+
+- [jq input streams and exit status](https://jqlang.org/manual/)
+
+- [Prometheus absent function](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 
 - [Add-on health](https://docs.aws.amazon.com/cli/latest/reference/eks/describe-addon.html)
 

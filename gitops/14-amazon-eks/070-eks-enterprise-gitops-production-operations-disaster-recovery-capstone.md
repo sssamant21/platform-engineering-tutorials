@@ -194,12 +194,15 @@ Use pinned, compatible Terraform, provider and module versions. Encrypt and vers
 
 Use a separate provisioning session with the approved provider role, account allowlist, region, backend and committed provider lock file. Recheck the plan against the intended state key. Use an encrypted private temporary directory outside Git and avoid terminal recording. Plan files and raw state must stay out of the evidence repository.
 
+Supply the canonical absolute directory as PRIVATE_PLAN_ROOT. The example rejects symbolic links, relative components and a trailing slash. Verify encryption, ownership and access separately.
+
 ~~~bash
 set -eu -o pipefail
 umask 077
 set +x
 [[ "${PRIVATE_PLAN_ROOT:?set approved absolute path}" == /* ]] || exit 1
 root=$(cd "$PRIVATE_PLAN_ROOT" && pwd -P)
+[[ "$root" == "$PRIVATE_PLAN_ROOT" ]] || exit 1
 repo=$(git rev-parse --show-toplevel)
 repo=$(cd "$repo" && pwd -P)
 [[ "$root" != "$repo" && "$root" != "$repo/"* ]] || exit 1

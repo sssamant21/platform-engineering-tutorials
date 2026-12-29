@@ -140,7 +140,8 @@ def secrets():
             "ready",
             "old",
             "future",
-            "deleted",
+            "deleted", "version", "property", "template", "role-chain", "auth",
+            "interval", "namespace", "api", "multiple", "defaults", "decode",
         ]:
             s, e = deepcopy(store), deepcopy(ext)
             age = {"old": 700, "future": -300}.get(case, 20)
@@ -168,9 +169,30 @@ def secrets():
                 s["status"]["conditions"] = []
             if case == "deleted":
                 e["metadata"]["deletionTimestamp"] = "now"
+            ref = e["spec"]["data"][0]["remoteRef"]
+            if case in ("version", "property"):
+                ref[case] = "other"
+            if case == "template":
+                e["spec"]["target"]["template"] = {"data": {"other": "example"}}
+            if case == "role-chain":
+                aws["additionalRoles"] = ["other"]
+            if case == "auth":
+                aws["auth"]["secretRef"] = {}
+            if case == "interval":
+                e["spec"]["refreshInterval"] = "0s"
+            if case == "namespace":
+                reader["namespace"] = "other"
+            if case == "api":
+                s["apiVersion"] = "external-secrets.io/v1beta1"
+            if case == "defaults":
+                ref.update(decodingStrategy="None", conversionStrategy="Default", metadataPolicy="None")
+            if case == "decode":
+                ref["decodingStrategy"] = "Auto"
             save("store.json", s)
             save("ext.json", e)
-            run(stub + bash(n, 1 if n == 61 else 2), case != "ok")
+            if case == "multiple":
+                put("ext.json", json.dumps(e) * 2)
+            run(stub + bash(n, 1 if n == 61 else 2), case not in ("ok", "defaults"))
     for rc, ans, fail in [
         (1, "no", False),
         (0, "yes", True),
@@ -199,14 +221,14 @@ def secrets():
         for k in ["metadata", "data", "stringData", "database"]
         if re.fullmatch(rule["encrypted_regex"], k)
     ] == ["data", "stringData"]
-    print("24 ESO scenarios, four authorization outcomes and SOPS rule selection")
+    print("46 ESO scenarios, four authorization outcomes and SOPS rule selection")
 
 
 def policy():
     put("compliant-deployment.yaml", code(63, "yaml", 4))
     put("generate.py", code(63, "python"))
     run("python generate.py")
-    for name in ["compliant", "empty-owner", "missing-owner", "other-owner"]:
+    for name in ["compliant", "empty-owner", "missing-owner", "other-owner", "template-only-owner"]:
         obj = yaml.safe_load(Path(name + "-deployment.yaml").read_text())
         kv.validate(obj, "1.35.0", strict=True)
         assert bool(
@@ -240,7 +262,16 @@ def policy():
             assert not re.fullmatch(pattern, wrong)
     put("check_claims.py", code(64, "python"))
     put("test_claims.py", code(64, "python", 1))
-    assert run("python test_claims.py").count("matched expectation") == 9
+    assert run("python test_claims.py").count("matched expectation") == 11
+    for chapter in (64, 65):
+        block, = [src for _, lang, src in blocks(paths[chapter])
+                  if lang == "bash" and ".bomFormat" in src]
+        cmd = "jq -se " + block.split("jq -se ", 1)[1].split(">/dev/null", 1)[0]
+        valid = json.dumps(dict(bomFormat="CycloneDX", components=[
+            dict(type="library", name="tutorial-demo", version="1.0.0")]))
+        for body, reject in [(valid, False), ("{}", True), ("{}"+valid, True)]:
+            put("sbom.cdx.json", body)
+            run(cmd, reject)
     assert code(64, "yaml", 1) == code(65, "yaml", 3)
     d = {}
     exec(code(65, "python"), d)
@@ -261,7 +292,7 @@ def policy():
             assert assess(full, controls, labs) == "FAIL"
             data[k] = True
     print(
-        "Four owner fixtures, ten image regex checks, nine signed statements and 42 rubric cases"
+        "Five owner fixtures, ten image regex checks, eleven signed statements, six SBOM cases and 42 rubric cases"
     )
 
 
@@ -364,6 +395,8 @@ def kubeconfig():
         "ok",
         "alias",
         "context",
+        "certificate-authority",
+        "combined",
         "proxy-url",
         "tls-server-name",
         "insecure-skip-tls-verify",
@@ -371,7 +404,7 @@ def kubeconfig():
         "endpoint",
     ]:
         cfg = {"server": "https://eks.invalid", "certificate-authority-data": "Q0E="}
-        if case in ["proxy-url", "tls-server-name"]:
+        if case in ["certificate-authority", "proxy-url", "tls-server-name"]:
             cfg[case] = "other"
         if case == "insecure-skip-tls-verify":
             cfg[case] = True
@@ -394,8 +427,30 @@ def kubeconfig():
                 ],
             },
         )
+        if case == "combined":
+            put("cfg", Path("cfg").read_text() * 2)
         run(stub + fn, case != "ok")
-    print("Eight private endpoint and kubeconfig cases")
+    print("Ten private endpoint and kubeconfig cases")
+
+
+def vpc_lookup():
+    src, = [src for _, lang, src in blocks(paths[68]) if lang == "bash" and "vpc=$(" in src]
+    prefix = """
+set -eu -o pipefail
+arn=arn:example
+cluster=staging
+check67() { return 0; }
+aws66() { cat response.json; }
+"""
+    cmd = prefix + src.split("aws66 ec2 describe-subnets")[0]
+    for case in ("ok", "short", "ambiguous", "wrong", "inactive", "empty"):
+        vpc = "vpc-" + "a" * (8 if case == "short" else 17)
+        obj = dict(cluster=dict(arn="other" if case == "wrong" else "arn:example",
+            status="CREATING" if case == "inactive" else "ACTIVE",
+            resourcesVpcConfig=dict(vpcId="" if case == "empty" else vpc)))
+        put("response.json", json.dumps(obj) * (2 if case == "ambiguous" else 1))
+        run(cmd, case not in ("ok", "short"))
+    print("Six VPC lookup cases")
 
 
 def inventory():
@@ -443,7 +498,7 @@ def inventory():
         "wrong",
         "blank",
         "missing",
-        "skip",
+        "skip", "duplicate", "combined",
     ]:
         names = ["vpc-cni", "eks-pod-identity-agent", "coredns", "kube-proxy"]
         save(
@@ -456,6 +511,10 @@ def inventory():
                 )
             ),
         )
+        if case == "duplicate":
+            save("addons.json", dict(addons=names + names[:1]))
+        if case == "combined":
+            put("addons.json", Path("addons.json").read_text() * 2)
         addon = dict(
             clusterName="staging",
             addonVersion="lab1",
@@ -481,7 +540,7 @@ def inventory():
             case != "ok",
             APPROVED_TARGET="1.36" if case == "skip" else "1.35",
         )
-    print("Ten managed resource health checks and nine upgrade inventory cases")
+    print("Ten managed resource health checks and eleven upgrade inventory cases")
 
 
 def plans():
@@ -489,6 +548,7 @@ def plans():
     for folder in ["repo", "outside", "other"]:
         Path(folder).mkdir()
     run("git -C repo init -q; git -C other init -q")
+    (root / "alias").symlink_to(root / "outside")
     (root / "outside" / "link").symlink_to(root / "repo")
     os.chdir(root / "repo")
     for n in [66, 70]:
@@ -498,6 +558,7 @@ def plans():
             ("inside", Path.cwd()),
             ("redirect", root / "outside" / "link"),
             ("other", root / "other"),
+            ("alias", root / "alias"),
         ]:
             trace = Path("calls")
             trace.unlink(missing_ok=True)
@@ -512,7 +573,7 @@ def plans():
                 assert len(lines) == 5 and "-lockfile=readonly" in lines[0]
                 assert "plan -out=" + str(root / "outside") + "/" in lines[3]
     os.chdir(root)
-    print("Ten plan path checks with a Terraform stub")
+    print("Twelve plan path checks with a Terraform stub")
 
 
 def recovery():
@@ -551,7 +612,13 @@ def recovery():
             pass
         else:
             raise AssertionError(bad)
-    print("Twelve recovery boundary, timeline and control cases")
+    for stamp in ("2026-02-30T00:00:00Z", "2026-12-28T12:00:00", "2026-12-28T12:00:00+00:00"):
+        try:
+            check(stamp, "2026-12-28T12:00:00Z", "2026-12-28T13:00:00Z", **ok)
+        except ValueError:
+            continue
+        raise AssertionError("invalid timestamp accepted")
+    print("Fifteen recovery boundary, timeline and control cases")
 
 
 if __name__ == "__main__":
@@ -569,6 +636,7 @@ if __name__ == "__main__":
         policy()
         relationships()
         kubeconfig()
+        vpc_lookup()
         inventory()
         plans()
         recovery()

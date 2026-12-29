@@ -339,7 +339,7 @@ Use describe-addon-versions for the selected minor. Establish CNI permissions be
 
 ## 10. Terraform lifecycle and approval
 
-Use a separate provisioning shell with a reviewed provider lock file already committed. Set PRIVATE_PLAN_ROOT to an approved private, encrypted absolute directory outside Git. Disable tracing and recording before running this example.
+Use a separate provisioning shell with a reviewed provider lock file already committed. Set PRIVATE_PLAN_ROOT to an approved private, encrypted absolute directory outside Git. Disable tracing and recording before running this example. Supply the canonical absolute directory as PRIVATE_PLAN_ROOT. The example rejects symbolic links, relative components and a trailing slash. Verify encryption, ownership and access separately.
 
 ~~~bash
 set -eu -o pipefail
@@ -347,6 +347,7 @@ umask 077
 set +x
 [[ "${PRIVATE_PLAN_ROOT:?set approved absolute path}" == /* ]] || exit 1
 root=$(cd "$PRIVATE_PLAN_ROOT" && pwd -P)
+[[ "$root" == "$PRIVATE_PLAN_ROOT" ]] || exit 1
 repo=$(git rev-parse --show-toplevel)
 repo=$(cd "$repo" && pwd -P)
 [[ "$root" != "$repo" && "$root" != "$repo/"* ]] || exit 1
@@ -402,9 +403,11 @@ cfg="$work66/config"
 aws66 eks update-kubeconfig --name "$cluster" --alias "$cluster" --kubeconfig "$cfg"
 k66() { kubectl --kubeconfig "$cfg" --context "$cluster" "$@"; }
 actual=$(k66 config view --minify --raw -o json |
-  jq -er --arg arn "$arn" --arg name "$cluster" '
+  jq -ser --arg arn "$arn" --arg name "$cluster" '
+      select(length == 1) | .[0] |
     select(."current-context" == $name and (.clusters | length) == 1 and
         (.contexts | length) == 1 and .contexts[0].name == $name and
+        .clusters[0].cluster["certificate-authority"] == null and
         .clusters[0].cluster["proxy-url"] == null and
         .clusters[0].cluster["tls-server-name"] == null and
       .contexts[0].context.cluster == $arn and .clusters[0].name == $arn and
@@ -415,7 +418,7 @@ k66 get nodes -L topology.kubernetes.io/zone
 k66 auth can-i list pods -n demo-staging
 ~~~
 
-This lab uses direct private routing without a kubeconfig proxy or TLS hostname override. The check covers the endpoint and trust settings only. Inspect the generated exec configuration and independently verify the Kubernetes caller identity before relying on permissions. Keep the filtered raw view inside the pipe with tracing off. The private file protects your normal current context. Dispose of it after the labs. For the viewer trial use a fresh verified session, change the expected role, skip privileged inventory and node reads, then verify specific allowed and denied requests. Authentication and transport failures are inconclusive.
+This lab uses direct private routing without a kubeconfig alternate CA file, proxy or TLS hostname override. The check covers the endpoint and trust settings only. Inspect the generated exec configuration and independently verify the Kubernetes caller identity before relying on permissions. Keep the filtered raw view inside the pipe with tracing off. The private file protects your normal current context. Dispose of it after the labs. For the viewer trial use a fresh verified session, change the expected role, skip privileged inventory and node reads, then verify specific allowed and denied requests. Authentication and transport failures are inconclusive.
 
 An updated kubeconfig does not prove IAM or Kubernetes authorization. For private endpoint clusters, DNS resolution and network routing must work from the operator workstation or CI runner.
 
@@ -1023,6 +1026,8 @@ Evidence archive and owner:
 10. Require tested access, networking, storage, signed workload health, recovery, cost controls and accountable owners.
 
 ## 49. References
+
+- [jq input streams and exit status](https://jqlang.org/manual/)
 
 - [Add-on health](https://docs.aws.amazon.com/cli/latest/reference/eks/describe-addon.html)
 

@@ -358,11 +358,14 @@ import yaml
 
 for suffix, labels in [
     ("missing", None),
+    ("template-only", None),
     ("empty", {"platform.example/owner": ""}),
     ("other", {"team": "demo"}),
 ]:
     text = Path("compliant-deployment.yaml").read_text()
     obj = yaml.safe_load(text.replace("owner-good", "owner-" + suffix))
+    if suffix == "template-only":
+        obj["spec"]["template"]["metadata"]["labels"]["platform.example/owner"] = "platform-team"
     if labels is None:
         del obj["metadata"]["labels"]
     else:
@@ -371,12 +374,17 @@ for suffix, labels in [
         yaml.safe_dump(obj, stream)
 ~~~
 
-Run these offline checks once for each fixture. Inspect the named violation and pass counts. A tool failure, skipped policy or empty match does not demonstrate rejection. Gatekeeper dryrun violations can still yield a successful CLI exit.
+Run these offline checks once for each fixture. A fifth case sets the owner only on the Pod template. It must fail the Deployment owner rule because the rule reads the top-level metadata. The loop collects diagnostics for manual review. Its exit code cannot authorize a release. Inspect the named violation and pass counts. A tool failure, skipped policy or empty match does not demonstrate rejection. Gatekeeper dryrun violations can still yield a successful CLI exit.
 
 ~~~bash
-fixture=compliant-deployment.yaml
-gator test -f template.yaml -f constraint.yaml -f "$fixture" -o json
-kyverno apply kyverno-owner.yaml --resource "$fixture" --table
+for fixture in compliant-deployment.yaml missing-owner-deployment.yaml \
+  empty-owner-deployment.yaml other-owner-deployment.yaml template-only-owner-deployment.yaml; do
+  printf 'Review %s\n' "$fixture"
+  gator test -f template.yaml -f constraint.yaml -f "$fixture" -o json ||
+    printf 'Inspect Gatekeeper status %s before scoring\n' "$?" >&2
+  kyverno apply kyverno-owner.yaml --resource "$fixture" --table ||
+    printf 'Inspect Kyverno status %s before scoring\n' "$?" >&2
+done
 ~~~
 
 ## 13. GitLab CI policy-validation pipeline

@@ -126,13 +126,15 @@ with Path(sys.argv[1]).open("x") as stream:
     yaml.safe_dump(obj, stream)
 PY
 sops encrypt --filename-override "$dest" < "$lab/input.yaml" > "$lab/candidate.yaml"
-sops filestatus "$lab/candidate.yaml" | jq -e '.encrypted == true' >/dev/null
-python3 - "$lab/input.yaml" "$lab/candidate.yaml" <<'PY'
+sops filestatus "$lab/candidate.yaml" | jq -se 'length == 1 and .[0].encrypted == true' >/dev/null
+python3 - "$lab/input.yaml" "$lab/candidate.yaml" "$first" <<'PY'
 import sys, yaml
 from pathlib import Path
-plain, encrypted = (Path(p).read_text() for p in sys.argv[1:])
+plain, encrypted = (Path(p).read_text() for p in sys.argv[1:3])
 original, result = map(yaml.safe_load, (plain, encrypted))
-if (original["data"]["password"] in encrypted or
+recipients = [entry["recipient"] for entry in result["sops"]["age"]]
+if (recipients != [sys.argv[3]] or
+        original["data"]["password"] in encrypted or
         not result["data"]["password"].startswith("ENC[") or
         result["metadata"] != original["metadata"]):
     raise SystemExit("unexpected encryption coverage")
@@ -151,7 +153,7 @@ git add -- .sops.yaml "$dest"
 git diff --cached --name-only
 ~~~
 
-Only the policy and encrypted file should be staged. Run the approved local scanner before a synthetic commit. Never stage the private directory. The helper compares complete objects silently and expects the original synthetic value.
+Only the policy and encrypted file should be staged. Run the approved local scanner before a synthetic commit. Never stage the private directory. The initial check requires the expected age recipient. Review every configured key provider and recipient after changes. The helper compares complete objects silently and expects the original synthetic value.
 
 ## 9. Editing and inspecting encrypted manifests
 
@@ -642,6 +644,8 @@ Never include private keys, plaintext secret values or decrypted manifests in ev
 10. Verify historical recovery, application function, safe credential replacement and measured recovery time.
 
 ## 39. References
+
+- [jq input streams and exit status](https://jqlang.org/manual/)
 
 - [GitLab job rules](https://docs.gitlab.com/ci/jobs/job_rules/)
 

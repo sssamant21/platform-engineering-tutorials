@@ -83,7 +83,10 @@ Plan IPs for nodes, Pods, ENIs, load balancers, control-plane networking and sca
 ~~~bash
 check67 || exit 1
 vpc=$(aws66 eks describe-cluster --name "$cluster" --output json |
-  jq -er '.cluster.resourcesVpcConfig.vpcId | select(test("^vpc-[0-9a-f]+$"))')
+  jq -ser --arg arn "$arn" '
+    select(length == 1) | .[0].cluster |
+    select(.arn == $arn and .status == "ACTIVE") |
+    .resourcesVpcConfig.vpcId | select(test("^vpc-([0-9a-f]{8}|[0-9a-f]{17})$"))') || exit 1
 aws66 ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" \
   --query 'Subnets[*].{Id:SubnetId,Available:AvailableIpAddressCount,AZ:AvailabilityZone}'
 k66 -n kube-system get daemonset aws-node
@@ -91,7 +94,7 @@ k66 -n kube-system get pods -l k8s-app=aws-node -o wide
 k66 -n kube-system logs "${CNI_POD:?select aws-node on the affected node}" -c aws-node --tail=100
 ~~~
 
-Match each returned subnet to its actual purpose. A Pod may already be scheduled when IP allocation fails during sandbox creation. Check FailedCreatePodSandBox events and node-side IPAM logs if container output is incomplete. Do not infer healthy IP capacity solely from node CPU utilization. A cluster can have spare CPU but fail to schedule networked Pods because ENI/IP limits or subnet addresses are exhausted.
+Require a single response for the verified ACTIVE cluster before using the VPC ID. Match each returned subnet to its actual purpose. A Pod may already be scheduled when IP allocation fails during sandbox creation. Check FailedCreatePodSandBox events and node-side IPAM logs if container output is incomplete. Do not infer healthy IP capacity solely from node CPU utilization. A cluster can have spare CPU but fail to schedule networked Pods because ENI/IP limits or subnet addresses are exhausted.
 
 ## 7. Prefix delegation and custom networking
 
@@ -899,6 +902,8 @@ Evidence archive and owner:
 10. Combine protected reviews, admission, scoped RBAC, prune and deletion confirmations, retained resources and tested backups.
 
 ## 51. References
+
+- [jq input streams and exit status](https://jqlang.org/manual/)
 
 - [GitLab job rules](https://docs.gitlab.com/ci/jobs/job_rules/)
 

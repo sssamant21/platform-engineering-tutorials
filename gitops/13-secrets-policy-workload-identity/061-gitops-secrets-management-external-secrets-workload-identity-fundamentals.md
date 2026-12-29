@@ -276,13 +276,17 @@ The digest is synthetic. Supply a verified image with a numeric non-root user, r
 
 Use the observer binding from section 16. Verify the observer context independently. The helper below emits only a boolean. It checks the named objects, Ready conditions, reader, source mapping and refresh age (at most ten minutes) without querying any Kubernetes Secret. Keep shell tracing disabled.
 
+This fixture expects the whole current provider value, a literal five-minute refresh interval and a mutable target without a template. Reject a pinned version, property extraction, alternate credentials or another role in the chain. An equivalent duration written differently also requires review. The check reads ESO objects only and cannot establish which identity the provider actually accepted.
+
 ~~~bash
 set -eu -o pipefail
 read -r -p "Verified observer context: " observer
 [[ -n "$observer" && "$observer" == "$(kubectl config current-context)" ]] || exit 1
 observe61() {
   kubectl --context "$observer" -n eso61 get "$1" "$2" -o json |
-    jq -e --arg name "$2" --arg kind "$3" '
+    jq -se --arg name "$2" --arg kind "$3" '
+      select(length == 1) | .[0] |
+      .apiVersion == "external-secrets.io/v1" and
       .kind == $kind and .metadata.namespace == "eso61" and .metadata.name == $name and
       .metadata.deletionTimestamp == null and
       ([.status.conditions[]? | select(.type == "Ready") | .status] == ["True"]) and
@@ -291,7 +295,12 @@ observe61() {
         .spec.secretStoreRef.kind == "SecretStore" and
         .spec.target.name == "demo-db-credentials" and
         .spec.target.creationPolicy == "Owner" and .spec.target.deletionPolicy == "Retain" and
-        .spec.refreshPolicy == "Periodic" and
+        .spec.refreshPolicy == "Periodic" and .spec.refreshInterval == "5m" and
+        .spec.target.template == null and .spec.target.immutable != true and
+        .spec.data[0].remoteRef.version == null and .spec.data[0].remoteRef.property == null and
+        (.spec.data[0].remoteRef.decodingStrategy // "None") == "None" and
+        (.spec.data[0].remoteRef.conversionStrategy // "Default") == "Default" and
+        (.spec.data[0].remoteRef.metadataPolicy // "None") == "None" and
         (.spec.data | length) == 1 and (.spec.dataFrom // []) == [] and
         .spec.data[0].secretKey == "password" and
         .spec.data[0].remoteRef.key == "staging/demo-web/db-password" and
@@ -301,7 +310,9 @@ observe61() {
        else
         .spec.provider.aws.service == "SecretsManager" and
         .spec.provider.aws.region == "us-east-1" and
-        .spec.provider.aws.role == null and
+        .spec.provider.aws.role == null and (.spec.provider.aws.additionalRoles // []) == [] and
+        .spec.provider.aws.auth.secretRef == null and
+        (.spec.provider.aws.auth.jwt.serviceAccountRef.namespace // .metadata.namespace) == .metadata.namespace and
         .spec.provider.aws.auth.jwt.serviceAccountRef.name == "eso-demo-reader" and
         .spec.provider.aws.auth.jwt.serviceAccountRef.audiences == ["sts.amazonaws.com"]
        end)'
@@ -703,6 +714,8 @@ Do not archive plaintext credentials, Secret YAML with data, tokens, or unredact
 10. Record approved version IDs, timestamps, fresh connection results and revocation evidence without credential values.
 
 ## 36. References
+
+- [jq input streams and exit status](https://jqlang.org/manual/)
 
 - [ESO AWS access and Pod Identity](https://external-secrets.io/latest/provider/aws-access/)
 - [ESO ownership and deletion policies](https://external-secrets.io/latest/guides/ownership-deletion-policy/)

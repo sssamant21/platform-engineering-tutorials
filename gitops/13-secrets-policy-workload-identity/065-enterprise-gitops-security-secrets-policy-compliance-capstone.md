@@ -385,7 +385,7 @@ cosign verify-attestation --type slsaprovenance1 \
   --certificate-identity "$BUILDER_SAN" --certificate-oidc-issuer "$BUILDER_ISSUER" \
   "$image" > verified-envelopes.json
 syft "registry:$image" -o cyclonedx-json=sbom.cdx.json
-jq -e '.bomFormat == "CycloneDX" and (.components | type == "array" and length > 0)' sbom.cdx.json >/dev/null
+jq -se 'select(length == 1) | .[0] | .bomFormat == "CycloneDX" and (.components | type == "array" and length > 0)' sbom.cdx.json >/dev/null
 grype sbom:sbom.cdx.json --fail-on high -o json > scan.json
 ~~~
 
@@ -560,6 +560,8 @@ Metrics names vary by controller and version. Discover the actual exported serie
 
 Use a separate, independently verified observer session. The helper reads ESO objects and emits only boolean outcomes. The ten-minute freshness limit is illustrative. It requires synchronized clocks and UTC timestamps in whole seconds.
 
+This fixture expects the whole current provider value, a literal five-minute refresh interval and a mutable target without a template. Reject a pinned version, property extraction, alternate credentials or another role in the chain. An equivalent duration written differently also requires review. The check reads ESO objects only and cannot establish which identity the provider actually accepted.
+
 ~~~bash
 set +x
 set -eu -o pipefail
@@ -567,7 +569,9 @@ read -r -p "Verified observer context: " obs
 [[ -n "$obs" && "$obs" == "$(kubectl config current-context)" ]] || exit 1
 check65() {
   kubectl --context "$obs" -n demo-security-staging get "$1" "$2" -o json |
-    jq -e --arg name "$2" --arg kind "$3" '
+    jq -se --arg name "$2" --arg kind "$3" '
+      select(length == 1) | .[0] |
+      .apiVersion == "external-secrets.io/v1" and
       .metadata.namespace == "demo-security-staging" and .metadata.name == $name and
       .kind == $kind and .metadata.deletionTimestamp == null and
       ([.status.conditions[]? | select(.type == "Ready") | .status] == ["True"]) and
@@ -576,7 +580,12 @@ check65() {
         .spec.secretStoreRef.kind == "SecretStore" and
         .spec.target.name == "demo-db-credentials" and
         .spec.target.creationPolicy == "Owner" and .spec.target.deletionPolicy == "Retain" and
-        .spec.refreshPolicy == "Periodic" and
+        .spec.refreshPolicy == "Periodic" and .spec.refreshInterval == "5m" and
+        .spec.target.template == null and .spec.target.immutable != true and
+        .spec.data[0].remoteRef.version == null and .spec.data[0].remoteRef.property == null and
+        (.spec.data[0].remoteRef.decodingStrategy // "None") == "None" and
+        (.spec.data[0].remoteRef.conversionStrategy // "Default") == "Default" and
+        (.spec.data[0].remoteRef.metadataPolicy // "None") == "None" and
         (.spec.data | length) == 1 and (.spec.dataFrom // []) == [] and
         .spec.data[0].secretKey == "password" and
         .spec.data[0].remoteRef.key == "staging/demo-security/db-password" and
@@ -586,7 +595,9 @@ check65() {
        else
         .spec.provider.aws.service == "SecretsManager" and
         .spec.provider.aws.region == "us-east-1" and
-        .spec.provider.aws.role == null and
+        .spec.provider.aws.role == null and (.spec.provider.aws.additionalRoles // []) == [] and
+        .spec.provider.aws.auth.secretRef == null and
+        (.spec.provider.aws.auth.jwt.serviceAccountRef.namespace // .metadata.namespace) == .metadata.namespace and
         .spec.provider.aws.auth.jwt.serviceAccountRef.name == "eso-capstone-reader" and
         .spec.provider.aws.auth.jwt.serviceAccountRef.audiences == ["sts.amazonaws.com"]
        end)'
@@ -941,6 +952,8 @@ With all lab and control results confirmed, compare 85 points to 84. At 100 poin
 10. Combine successful service transactions with denied negative controls, current trust, scoped access and measured recovery.
 
 ## 42. References
+
+- [jq input streams and exit status](https://jqlang.org/manual/)
 
 - [ESO ownership and deletion](https://external-secrets.io/latest/guides/ownership-deletion-policy/)
 - [AWS authentication for ESO](https://external-secrets.io/latest/provider/aws-access/)

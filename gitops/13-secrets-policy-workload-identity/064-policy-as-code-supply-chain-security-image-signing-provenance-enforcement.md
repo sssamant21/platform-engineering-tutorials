@@ -134,7 +134,7 @@ Use a single-platform image for the first exercise. Force the registry source. T
 
 ~~~bash
 syft "registry:$image" -o cyclonedx-json=sbom.cdx.json
-jq -e '.bomFormat == "CycloneDX" and (.components | type == "array" and any(.[]; .type == "library" and .name == "tutorial-demo" and .version == "1.0.0"))' \
+jq -se 'select(length == 1) | .[0] | .bomFormat == "CycloneDX" and (.components | type == "array" and any(.[]; .type == "library" and .name == "tutorial-demo" and .version == "1.0.0"))' \
   sbom.cdx.json >/dev/null
 sha256sum sbom.cdx.json > sbom.sha256
 ~~~
@@ -231,6 +231,20 @@ Stop on any verification error. Reject duplicate JSON keys before evaluating the
 Save as `check_claims.py`. This is a narrow semantic check on an already verified and decoded statement. It assumes one subject, one Git dependency and a build type whose only external parameter is the source ref. Adapt the contract to the trusted builder. The fixed policy values and repeated hex digits are synthetic. In a release read the expected digest and commit from independent approved records.
 
 ~~~python
+import json
+
+def parse_statement(raw):
+    def unique(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("duplicate statement key")
+        return fields
+
+    def invalid(value):
+        raise ValueError("nonstandard JSON number")
+
+    return json.loads(raw, object_pairs_hook=unique, parse_constant=invalid)
+
 def check_claims(statement):
     expected = "registry.example.internal/demo/web"
     source = "git+https://gitlab.example.internal/group/project.git"
@@ -453,12 +467,12 @@ Save as `test_claims.py` beside the helper. Use Python with an approved cryptogr
 ~~~python
 import json
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from check_claims import check_claims
+from check_claims import check_claims, parse_statement
 
 signer = Ed25519PrivateKey.generate()
 source = "git+https://gitlab.example.internal/group/project.git"
 for field in ("valid", "digest", "builder", "commit", "source", "parameters",
-              "predicate", "build_type", "extra_subject"):
+              "predicate", "build_type", "extra_subject", "duplicate", "nonfinite"):
     definition = {
         "buildType": "https://build.example.internal/types/web/v1",
         "externalParameters": {"ref": "refs/heads/main"},
@@ -487,14 +501,24 @@ for field in ("valid", "digest", "builder", "commit", "source", "parameters",
     if field == "extra_subject":
         obj["subject"].append({"name": "other", "digest": {"sha256": "e" * 64}})
     raw = json.dumps(obj, sort_keys=True).encode()
+    if field == "duplicate":
+        raw = b'{"subject":[],' + raw[1:]
+    if field == "nonfinite":
+        raw = b'{"invalid":NaN,' + raw[1:]
     signature = signer.sign(raw)
     signer.public_key().verify(signature, raw)
-    if check_claims(json.loads(raw)) != (field == "valid"):
+    try:
+        matched = check_claims(parse_statement(raw))
+    except ValueError:
+        if field not in {"duplicate", "nonfinite"}:
+            raise
+        matched = False
+    if matched != (field == "valid"):
         raise SystemExit("unexpected decision for " + field)
     print(field, "matched expectation")
 ~~~
 
-All nine signatures should verify. Only the first statement should pass the claims check. Complete the registry trial separately before marking Lab D passed.
+All eleven signatures should verify. The parser must reject duplicate fields and nonstandard numeric tokens even when the exact bytes have an authentic signature. Only the first statement should pass the claims check. Complete the registry trial separately before marking Lab D passed.
 
 ## 25. Lab E — GitLab pipeline security gates
 
@@ -694,6 +718,10 @@ Never include private keys, OIDC tokens, cloud credentials or raw secrets in rel
 10. Contain the signer, update trust, inventory exposure, rebuild from reviewed inputs and verify recovery.
 
 ## 39. References
+
+- [jq input streams and exit status](https://jqlang.org/manual/)
+
+- [Python JSON duplicate keys and nonstandard numbers](https://docs.python.org/3.12/library/json.html)
 
 - [GitLab keyless signing examples](https://docs.gitlab.com/ci/yaml/signing_examples/)
 - [Cosign verification](https://docs.sigstore.dev/cosign/verifying/verify/)
