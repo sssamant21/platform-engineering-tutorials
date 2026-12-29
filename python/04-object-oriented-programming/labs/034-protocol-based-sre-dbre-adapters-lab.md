@@ -1,5 +1,9 @@
 # Chapter 034 — Protocol-Based SRE/DBRE Adapter Lab
 
+[Return to Chapter 034](../034-polymorphism-duck-typing-protocol-based-design.md) · [Course directory](../../README.md)
+
+Use one folder per optional lab. Save the two program files, sample data and tests in that folder. Run all commands from there.
+
 **Python 3.10+ | Standard library only | Offline and read-only**
 
 ## Goal
@@ -21,20 +25,26 @@ ch034/
 ```python
 """Structural typing and dependency injection for synthetic SRE metrics."""
 from dataclasses import dataclass
-import math
+import sys
 from typing import Protocol, runtime_checkable
 
 
 def finite_nonnegative(value, label):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{label} must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError(f"{label} must be finite and nonnegative")
     return float(value)
 
 
 @runtime_checkable
 class MetricReader(Protocol):
+    @property
+    def kind(self) -> str: ...
+
+    @property
+    def unit(self) -> str: ...
+
     def read_metric(self) -> float:
         ...
 
@@ -143,6 +153,8 @@ def build_report(rows):
     for row in rows:
         if not isinstance(row, dict) or set(row) != {"kind", "service", "sample"}:
             raise ValueError("invalid record schema")
+        if not isinstance(row["kind"], str) or not isinstance(row["service"], str):
+            raise ValueError("kind and service must be strings")
         identity = (row["kind"], row["service"])
         if identity in seen:
             raise ValueError("duplicate service and kind")
@@ -163,14 +175,24 @@ from pathlib import Path
 from adapters import build_report
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def run(path):
     try:
         raw = Path(path).read_text(encoding="utf-8")
         rows = json.loads(
             raw,
+            object_pairs_hook=unique_fields,
             parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")),
         )
-    except (OSError, UnicodeError, ValueError) as exc:
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         raise ValueError("input file unreadable or invalid") from exc
     return build_report(rows)
 
@@ -329,7 +351,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m py_compile adapters.py cli.py
 ```
 
-Expected synthetic classifications: PostgreSQL warning, Elasticsearch critical, Kafka healthy. The lab includes **32 unit tests**; local execution remains pending.
+Expected synthetic classifications: PostgreSQL warning, Elasticsearch critical, Kafka healthy. The lab includes **32 unit tests**.
 
 ## 6. Failure injection and troubleshooting
 

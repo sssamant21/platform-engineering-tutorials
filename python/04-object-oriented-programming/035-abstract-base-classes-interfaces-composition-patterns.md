@@ -14,9 +14,49 @@ Expected output is `DRAFT`.
 
 Swap in str.title without changing Report.
 
-[Course directory](../README.md) · [Next example](../04-object-oriented-programming/036-dataclasses-properties-python-object-models.md)
+## Give a library a loan policy
 
-## Extended lesson
+Abstraction lets the library ask for a loan length without knowing how it is chosen. Composition lets us supply a separate object that chooses the length. The library needs a duration. It can leave the choice of duration to a policy object.
+
+```python
+from abc import ABC, abstractmethod
+
+class LoanPolicy(ABC):
+    @abstractmethod
+    def days(self) -> int:
+        pass
+
+class Standard(LoanPolicy):
+    def days(self):
+        return 14
+
+class Short(LoanPolicy):
+    def days(self):
+        return 3
+
+class Library:
+    def __init__(self, policy):
+        self.policy = policy
+
+    def loan_days(self):
+        return self.policy.days()
+
+print(Library(Standard()).loan_days())
+print(Library(Short()).loan_days())
+```
+
+```text
+14
+3
+```
+
+Standard is a kind of LoanPolicy. Library has a policy. Keeping these relationships separate avoids creating one library subclass for every lending rule. Try constructing LoanPolicy() directly. Python raises TypeError because days is abstract.
+
+A subclass can still implement days incorrectly. In the final project the shared due-date calculation also checks the returned value.
+
+[Python reference](https://docs.python.org/3.12/library/abc.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/036-dataclasses-properties-python-object-models.md)
+
+## Optional engineering extension
 
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
@@ -39,7 +79,7 @@ class MetricSource(ABC):
         """Return a finite, nonnegative metric."""
 ```
 
-A subclass must implement `read`. The base class can also provide shared concrete methods. Unlike a Protocol, an ABC requires explicit inheritance (or virtual registration); an ABC is not a security boundary.
+A subclass must implement `read`. The base class can also provide shared concrete methods. This ABC uses explicit inheritance. An ABC can also recognize virtual subclasses through registration or a custom subclass hook. Registration alone does not install methods or enforce the abstract method checks.
 
 ## 2. Interfaces versus structural protocols
 

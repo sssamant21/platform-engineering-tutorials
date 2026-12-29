@@ -29,6 +29,14 @@ The [reading planner](03-functions-modules-packages/reading-project/README.md) i
 
 Built six wheels locally (the two planner versions plus labs 025, 026, 027 and 030). Installed them offline and ran commands outside the source folders, upgrading the planner from 0.1.0 to 0.2.0. Built and inspected the Chapter 027 source distribution and verified its local manifest. Build environments used preinstalled setuptools with build isolation disabled. Chapter 027 used uv in place of the build frontend shown in the lab. No external registry publication, independent provenance verification, online dependency resolution, Windows or macOS execution was performed.
 
+### Object-oriented programming review · Chapters 031–040
+
+Ran 51 Python lesson blocks, including the Chapter 037 examples that import the optional lab module. Checked all ten labs with 332 passing unit tests and 72 command-line runs, including repeated fixtures and invalid inputs. The lending library example matched its expected output and all 16 project tests passed. The ten Python documentation links opened. These results cover CPython 3.12 on Linux.
+
+Chapters 038 and 040 each processed 100,000 synthetic observations with the expected 40,000 healthy, 20,000 warning and 40,000 critical counts and five preview items. Separate checks confirmed a single capped read consumes at most 4,097 decoded characters. This is a functional check of preview and read limits, not a memory benchmark.
+
+The original Chapter 040 lab contained 41 tests and one failed because its expected cleanup order omitted the failure event. The revised suite checks the entire sequence and includes five new tests covering sink failures, snapshot isolation, preview bounds, repeated JSON fields and custom adapters. The library project is single-user and in memory. Windows and macOS execution, static type checking and real service integration remain unverified.
+
 The local exercises in Chapters 081–120 are independent practice prompts. The remaining embedded lab procedures, external services, platform-specific setup, live deployments and production acceptance still need separate verification.
 
 ## Original publication record · October 19, 2026

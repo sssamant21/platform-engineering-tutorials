@@ -1,5 +1,9 @@
 # Chapter 035 — Composable SRE/DBRE Health Service Lab
 
+[Return to Chapter 035](../035-abstract-base-classes-interfaces-composition-patterns.md) · [Course directory](../../README.md)
+
+Use one folder per optional lab. Save the two program files, sample data and tests in that folder. Run all commands from there.
+
 **Python 3.10+ · Standard library · Offline, synthetic and read-only**
 
 ## Goal and layout
@@ -19,14 +23,15 @@ ch035/
 ```python
 """Composable, synthetic SRE/DBRE health evaluation."""
 from abc import ABC, abstractmethod
+from copy import deepcopy
 from dataclasses import dataclass
-import math
+import sys
 
 
 def metric(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError("metric must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError("metric must be finite and nonnegative")
     return float(value)
 
@@ -103,12 +108,12 @@ class MemorySink(ReportSink):
 
     @property
     def reports(self):
-        return tuple(self._reports)
+        return tuple(deepcopy(self._reports))
 
     def publish(self, report):
         if not isinstance(report, dict) or report.get("schema_version") != 1:
             raise ValueError("invalid report")
-        self._reports.append(report)
+        self._reports.append(deepcopy(report))
 
 
 class HealthService:
@@ -162,6 +167,8 @@ def evaluate_batch(rows, sink=None):
     for row in rows:
         if not isinstance(row, dict) or set(row) != {"kind", "service", "value"}:
             raise ValueError("invalid record schema")
+        if not isinstance(row["kind"], str) or not isinstance(row["service"], str):
+            raise ValueError("kind and service must be strings")
         identity = (row["kind"], row["service"])
         if identity in seen:
             raise ValueError("duplicate check")
@@ -183,14 +190,24 @@ from pathlib import Path
 from health import evaluate_batch
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def run(path):
     try:
         raw = Path(path).read_text(encoding="utf-8")
         rows = json.loads(
             raw,
+            object_pairs_hook=unique_fields,
             parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")),
         )
-    except (OSError, UnicodeError, ValueError) as exc:
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         raise ValueError("input file unreadable or invalid") from exc
     return evaluate_batch(rows)
 
@@ -368,4 +385,4 @@ Expected classifications: PostgreSQL warning, Elasticsearch critical, Kafka heal
 - [ ] Invalid batches never reach sink.
 - [ ] Deterministic JSON, no network access or mutations.
 
-**Execution status:** Unit tests are included; local execution must be performed.
+Run the tests again after modifying the sample or implementation.

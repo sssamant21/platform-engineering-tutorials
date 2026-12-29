@@ -85,18 +85,20 @@ Chapters 021–024 introduce functions through reading-club exercises. In Chapte
 
 **Object-oriented design**
 
+Follow a library from its first book to a working lending system. Each chapter begins with an independent example. The [completed library project](04-object-oriented-programming/library-project/README.md) includes a runnable program and 16 tests. The engineering labs are optional.
+
 | Chapter | Practice | Extended lab |
 |---|---|---|
-| [031 · Classes, Objects and Encapsulation](04-object-oriented-programming/031-python-classes-objects-encapsulation.md) | Track a score | [Lab 031](04-object-oriented-programming/labs/031-object-oriented-sre-dbre-monitoring-lab.md) |
-| [032 · Instance Methods, Class Methods, Static Methods and Object Lifecycle](04-object-oriented-programming/032-instance-class-static-methods-object-lifecycle.md) | Construct from text | [Lab 032](04-object-oriented-programming/labs/032-sre-dbre-probe-factories-lifecycle-lab.md) |
-| [033 · Inheritance, Method Overriding and `super()`](04-object-oriented-programming/033-inheritance-method-overriding-super.md) | Extend a message | [Lab 033](04-object-oriented-programming/labs/033-inheritance-sre-dbre-health-adapters-lab.md) |
-| [034 · Polymorphism, Duck Typing and Protocol-Based Design](04-object-oriented-programming/034-polymorphism-duck-typing-protocol-based-design.md) | Use a shared behavior | [Lab 034](04-object-oriented-programming/labs/034-protocol-based-sre-dbre-adapters-lab.md) |
-| [035 · Abstract Base Classes, Interfaces and Composition Patterns](04-object-oriented-programming/035-abstract-base-classes-interfaces-composition-patterns.md) | Compose a report | [Lab 035](04-object-oriented-programming/labs/035-composable-sre-dbre-health-service-lab.md) |
-| [036 · Dataclasses, Properties and Python Object Models](04-object-oriented-programming/036-dataclasses-properties-python-object-models.md) | Compute a property | [Lab 036](04-object-oriented-programming/labs/036-immutable-sre-dbre-telemetry-object-models-lab.md) |
-| [037 · Magic Methods, Dunder Protocols and Operator Overloading](04-object-oriented-programming/037-magic-methods-dunder-protocols-operator-overloading.md) | Support len | [Lab 037](04-object-oriented-programming/labs/037-python-object-protocols-sre-dbre-metrics-lab.md) |
-| [038 · Iterators, Generators and Lazy Object-Oriented Pipelines](04-object-oriented-programming/038-iterators-generators-lazy-object-oriented-pipelines.md) | Repeat an iteration | [Lab 038](04-object-oriented-programming/labs/038-streaming-sre-dbre-telemetry-pipeline-lab.md) |
-| [039 · Context Managers, Resource Management and Exception-Safe Operations](04-object-oriented-programming/039-context-managers-resource-management-exception-safe-operations.md) | Close a stream | [Lab 039](04-object-oriented-programming/labs/039-exception-safe-sre-dbre-resource-management-lab.md) |
-| [040 · Object-oriented project](04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.md) | Model a shopping basket | [Lab 040](04-object-oriented-programming/labs/040-object-oriented-sre-dbre-production-capstone-lab.md) |
+| [031 · Classes, Objects and Encapsulation](04-object-oriented-programming/031-python-classes-objects-encapsulation.md) | Track a book’s state | [Lab 031](04-object-oriented-programming/labs/031-object-oriented-sre-dbre-monitoring-lab.md) |
+| [032 · Instance Methods, Class Methods, Static Methods and Object Lifecycle](04-object-oriented-programming/032-instance-class-static-methods-object-lifecycle.md) | Create a library card | [Lab 032](04-object-oriented-programming/labs/032-sre-dbre-probe-factories-lifecycle-lab.md) |
+| [033 · Inheritance, Method Overriding and `super()`](04-object-oriented-programming/033-inheritance-method-overriding-super.md) | Extend a loan | [Lab 033](04-object-oriented-programming/labs/033-inheritance-sre-dbre-health-adapters-lab.md) |
+| [034 · Polymorphism, Duck Typing and Protocol-Based Design](04-object-oriented-programming/034-polymorphism-duck-typing-protocol-based-design.md) | Print different labels | [Lab 034](04-object-oriented-programming/labs/034-protocol-based-sre-dbre-adapters-lab.md) |
+| [035 · Abstract Base Classes, Interfaces and Composition Patterns](04-object-oriented-programming/035-abstract-base-classes-interfaces-composition-patterns.md) | Choose a lending policy | [Lab 035](04-object-oriented-programming/labs/035-composable-sre-dbre-health-service-lab.md) |
+| [036 · Dataclasses, Properties and Python Object Models](04-object-oriented-programming/036-dataclasses-properties-python-object-models.md) | Calculate pages remaining | [Lab 036](04-object-oriented-programming/labs/036-immutable-sre-dbre-telemetry-object-models-lab.md) |
+| [037 · Magic Methods, Dunder Protocols and Operator Overloading](04-object-oriented-programming/037-magic-methods-dunder-protocols-operator-overloading.md) | Combine two shelves | [Lab 037](04-object-oriented-programming/labs/037-python-object-protocols-sre-dbre-metrics-lab.md) |
+| [038 · Iterators, Generators and Lazy Object-Oriented Pipelines](04-object-oriented-programming/038-iterators-generators-lazy-object-oriented-pipelines.md) | Filter a catalog lazily | [Lab 038](04-object-oriented-programming/labs/038-streaming-sre-dbre-telemetry-pipeline-lab.md) |
+| [039 · Context Managers, Resource Management and Exception-Safe Operations](04-object-oriented-programming/039-context-managers-resource-management-exception-safe-operations.md) | Return a reading-room loan | [Lab 039](04-object-oriented-programming/labs/039-exception-safe-sre-dbre-resource-management-lab.md) |
+| [040 · Object-oriented project](04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.md) | Build a lending library | [Lab 040](04-object-oriented-programming/labs/040-object-oriented-sre-dbre-production-capstone-lab.md) |
 
 ## Part 5
 

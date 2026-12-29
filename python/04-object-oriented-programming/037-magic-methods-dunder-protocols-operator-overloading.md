@@ -15,11 +15,48 @@ print(len(Playlist(["A", "B"])))
 
 Expected output is `2`.
 
-Python calls __len__ for len. Try an empty playlist.
+Python calls `__len__` for len. Try an empty playlist.
 
-[Course directory](../README.md) · [Next example](../04-object-oriented-programming/038-iterators-generators-lazy-object-oriented-pipelines.md)
+## Make a shelf work with Python built-ins
 
-## Extended lesson
+Names surrounded by double underscores are special methods. Python calls them for familiar operations such as len, indexing and iteration.
+
+```python
+class Shelf:
+    def __init__(self, titles):
+        self._titles = tuple(titles)
+
+    def __len__(self):
+        return len(self._titles)
+
+    def __getitem__(self, index):
+        return self._titles[index]
+
+    def __iter__(self):
+        return iter(self._titles)
+
+    def __add__(self, other):
+        if not isinstance(other, Shelf):
+            return NotImplemented
+        return Shelf(self._titles + other._titles)
+
+left = Shelf(["Atlas"])
+right = Shelf(["Poems"])
+both = left + right
+print(len(both), both[0])
+print(list(both), len(left))
+```
+
+```text
+2 Atlas
+['Atlas', 'Poems'] 1
+```
+
+The plus sign combines shelves in order and leaves the original shelves unchanged. Returning NotImplemented lets Python try the other operand's reflected method. If neither side supports the operation, Python raises TypeError. Try left + 3. Do not raise NotImplemented, which is a value, not an exception.
+
+[Python reference](https://docs.python.org/3.12/reference/datamodel.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/038-iterators-generators-lazy-object-oriented-pipelines.md)
+
+## Optional engineering extension
 
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
@@ -50,8 +87,14 @@ Avoid implementing a special method simply because it is possible; an operationa
 `__repr__` targets debugging, `__str__` targets human-readable display. Neither should reveal credentials, connection strings, query text, patient information or raw telemetry payloads. Do not assume `repr` is safe to log automatically.
 
 ```python
-def __repr__(self):
-    return f"MetricSeries(service={self.service!r}, count={len(self)})"
+class Series:
+    def __init__(self, values):
+        self._values = tuple(values)
+
+    def __repr__(self):
+        return f"Series(count={len(self._values)})"
+
+assert repr(Series([5, 8])) == "Series(count=2)"
 ```
 
 Explicitly allowlist safe fields. Prefer structured, sanitized JSON for machine consumers.
@@ -61,25 +104,42 @@ Explicitly allowlist safe fields. Prefer structured, sanitized JSON for machine 
 `__eq__` should compare meaningful values and return `NotImplemented` for unrelated types. Ordering must be clearly defined; for operational metrics, comparison is only meaningful if units and metric kinds match. An immutable value object may implement `__hash__` consistently with equality. Never hash mutable objects by fields that can change.
 
 ```python
-def __eq__(self, other):
-    if not isinstance(other, MetricValue):
-        return NotImplemented
-    return (self.kind, self.unit, self.value) == (other.kind, other.unit, other.value)
+from dataclasses import dataclass
+
+@dataclass(frozen=True, eq=False)
+class MetricValue:
+    kind: str
+    unit: str
+    value: float
+
+    def __eq__(self, other):
+        if type(other) is not type(self):
+            return NotImplemented
+        return (self.kind, self.unit, self.value) == (other.kind, other.unit, other.value)
+
+    def __hash__(self):
+        return hash((self.kind, self.unit, self.value))
+
+a = MetricValue("latency", "ms", 2)
+b = MetricValue("latency", "ms", 2)
+assert a == b and hash(a) == hash(b)
 ```
 
-Do not compare milliseconds with seconds without an explicit conversion policy. The lab rejects mixed metric kinds or units.
+Do not compare milliseconds with seconds without an explicit conversion policy. Equality compares all three fields. The lab rejects ordering across different kinds or units.
 
 ## 4. Operator overloading
 
-Use `__add__` only when addition is domain-meaningful. Combining two immutable series with identical service, kind and unit is reasonable; adding unrelated database metrics is not. For unsupported types, return `NotImplemented` so Python can try reflected operations or raise a clear `TypeError`.
+For this and the session example, save the lab’s `protocols.py` next to your script.
+
+Use `__add__` only when addition is domain-meaningful. Combining two series with tuple-backed storage with identical service, kind and unit is reasonable; adding unrelated database metrics is not. For unsupported types, return `NotImplemented` so Python can try reflected operations or raise a clear `TypeError`.
 
 ```python
-def __add__(self, other):
-    if not isinstance(other, MetricSeries):
-        return NotImplemented
-    if self.identity != other.identity:
-        raise ValueError("cannot combine different metric series")
-    return MetricSeries(self.identity, self.samples + other.samples)
+from protocols import MetricSeries
+
+first = MetricSeries("api", "elasticsearch_latency", [100])
+second = MetricSeries("api", "elasticsearch_latency", [200])
+series = first + second
+assert [item.value for item in series] == [100, 200]
 ```
 
 ## 5. Collection protocols
@@ -89,9 +149,12 @@ def __add__(self, other):
 ## 6. Context manager lifecycle
 
 ```python
+from protocols import MetricSeries, SyntheticSession
+
+series = MetricSeries("api", "elasticsearch_latency", [100])
 with SyntheticSession(series) as session:
-    for metric in session:
-        ...
+    print([metric.value for metric in session])
+assert session.state == "closed"
 ```
 
 `__enter__` acquires or validates a resource; `__exit__` releases it even on ordinary exceptions. Return `False` to propagate exceptions. Do not depend on `__del__` for cleanup, and do not silently suppress incident errors. Explicit close should be idempotent.
@@ -103,7 +166,7 @@ reviewed synthetic JSON
           |
     MetricValue (frozen, unit-aware)
           |
-    MetricSeries (immutable sequence)
+    MetricSeries (tuple-backed sequence)
        /       \
   __iter__    __add__
        \       /
@@ -119,7 +182,7 @@ The lab models PostgreSQL replication lag, Elasticsearch query latency and Kafka
 - **Correctness:** unit-aware comparison and addition prevent silent metric corruption.
 - **Safety:** no I/O in comparison, hashing, representation or iteration.
 - **Reliability:** context managers clean up on errors; repeated close is safe.
-- **Memory:** immutable series are bounded by reviewed input limits; large production streams should use iterators with backpressure instead.
+- **Memory:** series are bounded by reviewed input limits; large production streams should use iterators with backpressure instead.
 - **Observability:** expose service, metric kind, unit, count and status—not raw credentials.
 - **Concurrency:** immutable values simplify sharing; session lifecycle remains single-owner unless explicitly synchronized.
 

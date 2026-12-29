@@ -18,9 +18,41 @@ Expected output is `Welcome!`.
 
 super() delegates to the next implementation. Change the base message.
 
-[Course directory](../README.md) · [Next example](../04-object-oriented-programming/034-polymorphism-duck-typing-protocol-based-design.md)
+## Extend a loan with inheritance
 
-## Extended lesson
+A standard loan lasts fourteen days. A member with an extension gets seven more. The subclass overrides one method and reuses the date calculation.
+
+```python
+from datetime import date, timedelta
+
+class StandardLoan:
+    def days(self):
+        return 14
+
+    def due_date(self, start):
+        return start + timedelta(days=self.days())
+
+class ExtendedLoan(StandardLoan):
+    def days(self):
+        return super().days() + 7
+
+start = date(2026, 5, 1)
+print(StandardLoan().due_date(start))
+print(ExtendedLoan().due_date(start))
+```
+
+```text
+2026-05-15
+2026-05-22
+```
+
+Both objects use the inherited due_date method. Inside it, self.days() selects the implementation on the current object. In ExtendedLoan, super() continues method lookup after ExtendedLoan in the method resolution order. In this example that finds StandardLoan.
+
+Try changing fourteen to ten in StandardLoan. Both dates move. Would you want that coupling for a fixed three-day loan?
+
+[Python reference](https://docs.python.org/3.12/library/functions.html#super) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/034-polymorphism-duck-typing-protocol-based-design.md)
+
+## Optional engineering extension
 
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 

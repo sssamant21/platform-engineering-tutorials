@@ -1,5 +1,9 @@
 # Chapter 037 — Python Object Protocols for SRE/DBRE Metrics Lab
 
+[Return to Chapter 037](../037-magic-methods-dunder-protocols-operator-overloading.md) · [Course directory](../../README.md)
+
+Use one folder per optional lab. Save the two program files, sample data and tests in that folder. Run all commands from there.
+
 **Python 3.10+ | Standard library | Synthetic, offline and read-only**
 
 ## Goal
@@ -22,13 +26,13 @@ ch037/
 """Safe Python data-model protocols for synthetic SRE/DBRE telemetry."""
 from dataclasses import dataclass
 from functools import total_ordering
-import math
+import sys
 
 
 def valid_number(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError("metric must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError("metric must be finite and nonnegative")
     return float(value)
 
@@ -48,7 +52,7 @@ class MetricValue:
     value: float
 
     def __post_init__(self):
-        if self.kind not in UNITS or self.unit != UNITS[self.kind]:
+        if not isinstance(self.kind, str) or self.kind not in UNITS or self.unit != UNITS[self.kind]:
             raise ValueError("invalid kind or unit")
         object.__setattr__(self, "value", valid_number(self.value))
 
@@ -77,7 +81,7 @@ class MetricSeries:
     def __init__(self, service, kind, samples):
         if not isinstance(service, str) or not service.strip() or len(service) > 64:
             raise ValueError("invalid service")
-        if kind not in UNITS:
+        if not isinstance(kind, str) or kind not in UNITS:
             raise ValueError("unknown metric kind")
         if not isinstance(samples, (list, tuple)):
             raise TypeError("samples must be a list or tuple")
@@ -197,14 +201,24 @@ from pathlib import Path
 from protocols import report
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def run(path):
     try:
         raw = Path(path).read_text(encoding="utf-8")
         rows = json.loads(
             raw,
+            object_pairs_hook=unique_fields,
             parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")),
         )
-    except (OSError, UnicodeError, ValueError) as exc:
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         raise ValueError("input file unreadable or invalid") from exc
     return report(rows)
 
@@ -380,4 +394,4 @@ Expected output: three synthetic series with stable units and maximum values; se
 - [ ] JSON output is sanitized and deterministic.
 - [ ] No real service connections or mutations.
 
-**Execution status:** Unit tests are published but require local execution.
+Run the tests again after modifying the sample or implementation.

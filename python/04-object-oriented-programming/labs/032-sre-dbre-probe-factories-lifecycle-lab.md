@@ -1,5 +1,9 @@
 # Chapter 032 — SRE/DBRE Probe Factories and Lifecycle Lab
 
+[Return to Chapter 032](../032-instance-class-static-methods-object-lifecycle.md) · [Course directory](../../README.md)
+
+Use one folder per optional lab. Save the two program files, sample data and tests in that folder. Run all commands from there.
+
 **Python 3.10+ | Standard library | Offline/read-only**
 
 ## Goal
@@ -21,7 +25,7 @@ ch032/
 ```python
 """Offline lifecycle-safe SRE probe. No network or destructive actions."""
 from dataclasses import dataclass
-import math
+import sys
 
 
 class SessionClosed(RuntimeError):
@@ -49,7 +53,7 @@ class ProbeConfig:
         if self.environment not in ("dev", "staging", "prod"):
             raise ValueError("invalid environment")
         for value in (self.warning_ms, self.critical_ms):
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not -sys.float_info.max <= value <= sys.float_info.max:
                 raise ValueError("thresholds must be finite numeric values")
         if not 0 < self.warning_ms < self.critical_ms:
             raise ValueError("thresholds must be ordered")
@@ -79,7 +83,7 @@ class ProbeSession:
             raise TypeError("samples must be a list or tuple")
         validated = []
         for value in samples:
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= sys.float_info.max:
                 raise ValueError("samples must be finite nonnegative numbers")
             validated.append(float(value))
         self._config = config
@@ -103,7 +107,7 @@ class ProbeSession:
     def classify(latency, config):
         if not isinstance(config, ProbeConfig):
             raise TypeError("expected ProbeConfig")
-        if isinstance(latency, bool) or not isinstance(latency, (int, float)) or not math.isfinite(latency) or latency < 0:
+        if isinstance(latency, bool) or not isinstance(latency, (int, float)) or not 0 <= latency <= sys.float_info.max:
             raise ValueError("invalid latency")
         if latency >= config.critical_ms:
             return "critical"
@@ -157,11 +161,20 @@ from pathlib import Path
 from probe import ProbeSession
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def run(path):
     try:
         raw = Path(path).read_text(encoding="utf-8")
-        data = json.loads(raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
-    except (OSError, UnicodeError, ValueError) as exc:
+        data = json.loads(raw, object_pairs_hook=unique_fields, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         raise ValueError("input file could not be read or parsed") from exc
     if not isinstance(data, dict) or set(data) != {"config", "samples"}:
         raise ValueError("invalid fixture schema")

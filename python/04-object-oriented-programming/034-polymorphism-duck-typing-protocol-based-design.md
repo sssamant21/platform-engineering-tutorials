@@ -13,9 +13,43 @@ Expected output is `3 2`.
 
 Both objects support len. Try an integer and explain the exception.
 
-[Course directory](../README.md) · [Next example](../04-object-oriented-programming/035-abstract-base-classes-interfaces-composition-patterns.md)
+## Send the same request to different objects
 
-## Extended lesson
+Polymorphism lets the same function work with different objects. Here the caller asks for a label. Each object decides how to produce it.
+
+```python
+from typing import Protocol
+
+class Label(Protocol):
+    def text(self) -> str: ...
+
+class Shelf:
+    def text(self) -> str:
+        return "Shelf A"
+
+class Desk:
+    def text(self) -> str:
+        return "Returns desk"
+
+def display(label: Label):
+    print(label.text())
+
+for place in (Shelf(), Desk()):
+    display(place)
+```
+
+```text
+Shelf A
+Returns desk
+```
+
+Neither class inherits from Label. They both provide the required method. Calling the method directly relies on duck typing. The protocol documents the required shape for readers and static type checkers. Python does not automatically check the annotation at the call.
+
+Add a ReadingRoom class that returns "Quiet area". You can use it without changing display.
+
+[Python reference](https://docs.python.org/3.12/library/typing.html#typing.Protocol) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/035-abstract-base-classes-interfaces-composition-patterns.md)
+
+## Optional engineering extension
 
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
@@ -61,6 +95,11 @@ Static type checkers can verify structural conformance without explicit subclass
 Instead of constructing a database client inside a reporter, inject a reader:
 
 ```python
+from typing import Protocol
+
+class MetricReader(Protocol):
+    def read_metric(self) -> float: ...
+
 class Reporter:
     def __init__(self, reader: MetricReader):
         self._reader = reader

@@ -13,23 +13,63 @@ Expected output is `note True`.
 
 Leaving the block closes the stream. Try reading again outside it.
 
-[Course directory](../README.md) · [Next example](../04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.md)
+## Always return a temporary loan
 
-## Extended lesson
+A context manager defines what happens on entry and exit. A reading-room copy should become available again even if someone interrupts the session.
+
+```python
+from contextlib import contextmanager
+
+@contextmanager
+def reading_room(available, code):
+    if code not in available:
+        raise ValueError("Unavailable")
+    available.remove(code)
+    try:
+        yield code
+    finally:
+        available.add(code)
+
+copies = {"A1"}
+try:
+    with reading_room(copies, "A1") as code:
+        print(code, code in copies)
+        raise RuntimeError("Interrupted")
+except RuntimeError as error:
+    print(error)
+print("A1" in copies)
+```
+
+```text
+A1 False
+Interrupted
+True
+```
+
+The code before yield acquires the copy. The with body runs while the generator is paused. The finally block restores availability before the outer handler sees the exception. Remove the raise line and compare the output.
+
+This example assumes one owner of the set. Chapter 040 handles a loan being returned early and replaced by another loan during the session.
+
+[Python reference](https://docs.python.org/3.12/reference/compound_stmts.html#the-with-statement) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.md)
+
+## Optional engineering extension
 
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Objectives
 
-Understand `with` statement semantics, `__enter__`/`__exit__`, exception propagation, `contextlib.contextmanager`, `closing`, `nullcontext`, `ExitStack`, resource ownership, cleanup ordering, exception-safe temporary files, and reliable SRE/DBRE operational workflows. Implement a synthetic maintenance preflight with a guaranteed audit trail.
+Understand `with` statement semantics, `__enter__`/`__exit__`, exception propagation, `contextlib.contextmanager`, `closing`, `nullcontext`, `ExitStack`, resource ownership, cleanup ordering, exception-safe temporary files, and reliable SRE/DBRE operational workflows. Implement a synthetic maintenance preflight with an in-memory sequence of audit events.
 
 ## 1. Why deterministic cleanup matters
 
 DBRE and SRE tools acquire files, locks, sessions, temporary workspaces and API connections. Failure during validation or processing must not leak resources or silently suppress the original incident. Context managers scope ownership explicitly and run cleanup on normal completion and exceptions.
 
 ```python
-with open("fixture.json", encoding="utf-8") as handle:
+from io import StringIO
+
+with StringIO('{"title":"Atlas"}') as handle:
     data = handle.read()
+assert handle.closed
 ```
 
 The file closes whether parsing succeeds or raises. The lab never connects to a live database or performs maintenance.
@@ -72,9 +112,12 @@ A `@contextmanager` generator must yield exactly once. Exceptions from the `with
 ```python
 from contextlib import ExitStack
 
+from io import StringIO
+
 with ExitStack() as stack:
-    handles = [stack.enter_context(open(path, encoding="utf-8")) for path in paths]
-    # all previously opened handles close if a later open fails
+    handles = [stack.enter_context(StringIO(title)) for title in ("Atlas", "Poems")]
+    print([handle.read() for handle in handles])
+assert all(handle.closed for handle in handles)
 ```
 
 For `AsyncExitStack`, see asynchronous programming chapters; do not mix synchronous and asynchronous resource protocols inadvertently.
@@ -105,7 +148,7 @@ synthetic JSON fixture
      final report JSON
 ```
 
-The lab models a **dry-run maintenance preflight**, not execution: each task is evaluated as approved/rejected using an allowlist, and audit events are recorded even if a simulated task raises.
+The lab models a **dry-run maintenance preflight**, not execution: each task is evaluated as approved/rejected using an allowlist, and the caller of `run_item` can inspect its event list even after an exception. The batch helper keeps its event list local. It does not return that list on failure or write a durable audit log.
 
 ## 8. Production scenarios
 
@@ -147,4 +190,4 @@ Real production operations require approved change tickets, least-privilege cred
 
 [Chapter 039 — Exception-Safe SRE/DBRE Resource Management Lab](labs/039-exception-safe-sre-dbre-resource-management-lab.md) provides complete source, synthetic fixture, **32 unit tests**, failure injection and operational runbooks.
 
-**Next: Chapter 040 — Object-Oriented SRE/DBRE Production Capstone.**
+**Next: Chapter 040 — Object-Oriented Project — A Lending Library.**

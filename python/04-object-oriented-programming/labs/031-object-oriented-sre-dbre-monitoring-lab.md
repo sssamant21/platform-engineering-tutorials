@@ -1,5 +1,9 @@
 # Chapter 031 — Object-Oriented SRE/DBRE Monitoring Lab
 
+[Return to Chapter 031](../031-python-classes-objects-encapsulation.md) · [Course directory](../../README.md)
+
+Use one folder per optional lab. Save the two program files, sample data and tests in that folder. Run all commands from there.
+
 **Python 3.10+ | Standard library only | Offline/read-only**
 
 ## Architecture and files
@@ -19,13 +23,13 @@ Objects: immutable `MetricSnapshot`, validated `ThresholdPolicy`, encapsulated `
 ```python
 """Validated, bounded, offline SRE monitoring domain model."""
 from dataclasses import dataclass
-import math
+import sys
 
 
 def number(value, label):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{label} must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError(f"{label} must be finite and nonnegative")
     return float(value)
 
@@ -148,11 +152,20 @@ from pathlib import Path
 from monitor import MetricSnapshot, MonitoringFleet, ServiceMonitor
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def run(path):
     try:
         raw = Path(path).read_text(encoding="utf-8")
-        rows = json.loads(raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
-    except (OSError, UnicodeError, ValueError) as exc:
+        rows = json.loads(raw, object_pairs_hook=unique_fields, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         raise ValueError("input file could not be read or parsed") from exc
     if not isinstance(rows, list):
         raise ValueError("expected JSON array")
@@ -341,4 +354,4 @@ If a test fails, inspect the class invariant, constructor input and method bound
 - [ ] CLI output is deterministic and contains no secrets.
 - [ ] No live service access or destructive operations occur.
 
-**Execution status:** Source and tests are published; learner-side test execution remains pending.
+Run the tests again after modifying the sample or implementation.

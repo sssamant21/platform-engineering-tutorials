@@ -15,9 +15,45 @@ Expected output is `[3, 2, 1] [3, 2, 1]`.
 
 Each call creates a new generator. Compare reusing a single iterator.
 
-[Course directory](../README.md) · [Next example](../04-object-oriented-programming/039-context-managers-resource-management-exception-safe-operations.md)
+## Visit available titles one at a time
 
-## Extended lesson
+An iterable supplies an iterator. An iterator remembers where it stopped. A generator function uses yield to produce an item and pause. This catalog creates a fresh generator for each traversal.
+
+```python
+class Catalog:
+    def __init__(self, titles):
+        self._titles = tuple(titles)
+
+    def __iter__(self):
+        yield from self._titles
+
+    def matching(self, prefix):
+        for title in self:
+            if title.startswith(prefix):
+                yield title
+
+catalog = Catalog(["Atlas", "Poems", "Art"])
+matches = catalog.matching("A")
+print(next(matches))
+print(list(matches))
+print(list(matches))
+print(list(catalog.matching("A")))
+```
+
+```text
+Atlas
+['Art']
+[]
+['Atlas', 'Art']
+```
+
+The second list call sees an exhausted generator. The last line requests a new one. Try next(matches, "No more books") after exhaustion.
+
+Filtering is lazy. The catalog itself stores all the titles in a tuple. For a large input file you would also need to read incrementally at the source.
+
+[Python reference](https://docs.python.org/3.12/library/stdtypes.html#iterator-types) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/039-context-managers-resource-management-exception-safe-operations.md)
+
+## Optional engineering extension
 
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
@@ -35,16 +71,17 @@ def valid_lines(lines):
         if line.strip():
             yield line
 
-with open("telemetry.jsonl", encoding="utf-8") as source:
-    for line in valid_lines(source):
-        process(line)
+from io import StringIO
+
+with StringIO("first\n\nsecond\n") as source:
+    print([line.strip() for line in valid_lines(source)])
 ```
 
-This uses memory proportional to one line plus pipeline state rather than the entire input file. The lab also caps individual line size to avoid pathological records.
+This short demonstration stores both the input string and the output list. The lab reads a file incrementally and counts results without collecting every row. Its reader limits the size of each line.
 
 ## 2. Iterator protocol
 
-An **iterable** supplies `__iter__()`; an **iterator** supplies `__next__()` and normally returns itself from `__iter__()`. `next(iterator)` raises `StopIteration` when exhausted.
+An **iterable** works with `iter()`, usually through `__iter__()` or through indexed sequence access. An **iterator** supplies `__next__()` and returns itself from `__iter__()`. `next(iterator)` raises `StopIteration` when exhausted.
 
 ```python
 class Counter:
@@ -87,7 +124,9 @@ def services(records):
     for record in records:
         yield record["service"]
 
+source = [{"service": "api", "severity": "warning"}]
 pipeline = services(warnings(source))
+assert list(pipeline) == ["api"]
 ```
 
 Avoid `list(pipeline)` on unbounded sources. For a bounded summary, retain counters and a capped preview. A lazy pipeline is only as memory efficient as its most eager stage.

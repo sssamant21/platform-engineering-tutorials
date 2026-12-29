@@ -1,5 +1,9 @@
 # Chapter 039 — Exception-Safe SRE/DBRE Resource Management Lab
 
+[Return to Chapter 039](../039-context-managers-resource-management-exception-safe-operations.md) · [Course directory](../../README.md)
+
+Use one folder per optional lab. Save the two program files, sample data and tests in that folder. Run all commands from there.
+
 **Python 3.10+ | Standard library | Synthetic, offline, dry-run only**
 
 ## Goal
@@ -155,14 +159,24 @@ from pathlib import Path
 from resources import run_batch
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def run(path):
     try:
         raw = Path(path).read_text(encoding="utf-8")
         rows = json.loads(
             raw,
+            object_pairs_hook=unique_fields,
             parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")),
         )
-    except (OSError, UnicodeError, ValueError) as exc:
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         raise ValueError("input file unreadable or invalid") from exc
     return run_batch(rows)
 
@@ -385,4 +399,4 @@ Expected output: PostgreSQL and Elasticsearch validated, Kafka rejected, `dry_ru
 - [ ] Unapproved actions are rejected.
 - [ ] No network access, credentials or infrastructure mutations.
 
-**Execution status:** Tests are included; local execution is required.
+Run the tests again after modifying the sample or implementation.
