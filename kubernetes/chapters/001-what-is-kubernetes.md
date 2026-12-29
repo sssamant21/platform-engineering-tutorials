@@ -77,9 +77,14 @@ The first command prints a context name. Inspect its endpoint before creating an
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check the local Docker context' }
 $labName = 'k8s-admin-ch001'
@@ -177,6 +182,15 @@ Repeat the final command for up to three minutes. Stop and inspect events if thr
 
 ```powershell
 Invoke-Ch001Kubectl -n ch001 wait --for=condition=Ready pod -l app=web --timeout=180s
+$after = (Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o json | ConvertFrom-Json).items
+$healthy = @($after | Where-Object {
+    $_.metadata.uid -and !$_.metadata.deletionTimestamp -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+$new = @($healthy | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
+if ($after.Count -ne 3 -or $healthy.Count -ne 3 -or $new.Count -ne 1 -or $before[0].metadata.uid -in $after.metadata.uid) {
+    throw 'Replacement is inconclusive. Inspect readiness and UIDs before proceeding.'
+}
 Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,DELETING:.metadata.deletionTimestamp'
 ```
 
@@ -245,7 +259,9 @@ $currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-ad
 if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $currentControlPlane -cne $originalControlPlane) { throw 'Control plane missing or replaced. Stop cleanup.' }
 kind delete cluster --name k8s-admin-ch001 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect the cluster before retrying cleanup.' }
-kind get clusters
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains $labName) { throw 'Cluster removal could not be verified' }
+$remaining
 ```
 
 Confirm the listing succeeded and the name is absent. If the dedicated kubeconfig remains, remove only that lab file after checking its path.

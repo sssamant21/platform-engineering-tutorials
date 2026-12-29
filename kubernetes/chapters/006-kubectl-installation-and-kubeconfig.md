@@ -149,9 +149,14 @@ Use a private, nonsynchronized parent directory outside any repository. Keep all
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -294,6 +299,8 @@ try {
     $env:KUBECONFIG = $labConfig + [IO.Path]::PathSeparator + $overlay
     kubectl config get-contexts
     if ($LASTEXITCODE -ne 0) { throw 'Inspect the two lab files' }
+    $targetNs = kubectl --context ch006-system config view --minify -o jsonpath='{.contexts[0].context.namespace}'
+    if ($LASTEXITCODE -ne 0 -or $targetNs -cne 'kube-system') { throw 'Unexpected merged namespace' }
     kubectl --context ch006-system get pods
     if ($LASTEXITCODE -ne 0) { throw 'Check the referenced cluster and user names' }
 } finally {
@@ -336,6 +343,7 @@ Verify the account and role. The AWS CLI configures an exec plugin that obtains 
 
 ```powershell
 $eksFile = Join-Path $privateDir.FullName 'eks.config'
+if (Test-Path -LiteralPath $eksFile) { throw 'Use a fresh provider file to avoid merging unrelated credentials' }
 aws eks update-kubeconfig --region us-east-1 --name my-cluster --profile my-approved-profile --alias my-eks-context --kubeconfig $eksFile
 if ($LASTEXITCODE -ne 0) { throw 'Check AWS identity and cluster access' }
 kubectl --kubeconfig $eksFile config get-contexts
@@ -351,6 +359,7 @@ Confirm the tenant and subscription. Microsoft Entra-integrated clusters may req
 
 ```powershell
 $aksFile = Join-Path $privateDir.FullName 'aks.config'
+if (Test-Path -LiteralPath $aksFile) { throw 'Use a fresh provider file to avoid merging unrelated credentials' }
 az aks get-credentials --resource-group my-resource-group --name my-aks-cluster --file $aksFile
 if ($LASTEXITCODE -ne 0) { throw 'Check Azure subscription and permissions' }
 kubectl --kubeconfig $aksFile config get-contexts
@@ -363,10 +372,11 @@ gcloud auth list --filter=status:ACTIVE
 gke-gcloud-auth-plugin --version
 ```
 
-Check the active account and project. Supply the correct region or zone as the location. The CLI uses the first path in `KUBECONFIG`, so give it just one temporary target.
+Check the active account and the explicit target project. The active account listing does not identify the cluster project. Supply the correct region or zone as the location. The CLI uses the first path in `KUBECONFIG`, so give it just one temporary target.
 
 ```powershell
 $gkeFile = Join-Path $privateDir.FullName 'gke.config'
+if (Test-Path -LiteralPath $gkeFile) { throw 'Use a fresh provider file to avoid merging unrelated credentials' }
 $priorConfig = $env:KUBECONFIG
 if ((Test-Path Env:KUBECONFIG) -and !$priorConfig) { throw 'Use a session without an explicitly empty setting' }
 try {

@@ -90,9 +90,14 @@ Use a private working directory outside source control and cloud sync. Keep term
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -105,6 +110,7 @@ $miniProfile = 'ch007-' + [guid]::NewGuid().ToString('N').Substring(0,8)
 $miniProfile
 
 function Assert-Ch007Engine {
+    if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Docker environment changed' }
     $engine = docker context show
     if ($LASTEXITCODE -ne 0 -or !$labEngine -or $engine -ne $labEngine) { throw 'Check Docker context' }
 }
@@ -283,6 +289,10 @@ Invoke-Ch007Profile start --driver=docker --nodes=1 --cpus=2 --memory=3072
 kubectl --kubeconfig $miniFile config get-contexts
 Invoke-Ch007Mini wait --for=condition=Ready node --all --timeout=180s
 Invoke-Ch007Mini get nodes -o wide
+$miniUid = Invoke-Ch007Mini get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$miniUid) { throw 'Missing cluster identity' }
+$startedProfile = $miniProfile
+$startedHome = $env:MINIKUBE_HOME
 Invoke-Ch007Mini -n kube-system get pods
 Invoke-Ch007Mini -n kube-system get daemonsets
 ```
@@ -445,7 +455,7 @@ On the sequential route, return to **Lab C** now. Leave the PowerShell session o
 
 ### 11.2 Remove Minikube
 
-Check the generated name against your original record. Confirm this profile contains only your lab.
+Check the generated name against your original record. Compare the profile status and dedicated kubeconfig endpoint. The kube-system UID is a lab continuity check, not an immutable Minikube profile identifier. If the API is unavailable, stop and inventory the profile manually. Confirm this profile contains only your lab.
 
 ```powershell
 $miniProfile
@@ -455,6 +465,9 @@ Invoke-Ch007Mini -n ch007-mini get pods
 ```
 
 ```powershell
+if (!$startedProfile -or $miniProfile -cne $startedProfile -or $env:MINIKUBE_HOME -cne $startedHome) { throw 'Minikube target changed' }
+$currentUid = Invoke-Ch007Mini get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$miniUid -or $currentUid -cne $miniUid) { throw 'Check the original Minikube cluster' }
 Invoke-Ch007Profile delete
 minikube profile list
 ```

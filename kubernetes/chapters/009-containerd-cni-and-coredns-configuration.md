@@ -122,9 +122,14 @@ Create a private working folder outside Git. The helper pins all API calls to a 
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -138,6 +143,7 @@ function Invoke-Ch009Kubectl {
     if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
 }
 function Assert-Ch009Engine {
+    if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Docker environment changed' }
     $current = docker context show
     if ($LASTEXITCODE -ne 0 -or !$labEngine -or $current -ne $labEngine) { throw 'Docker context changed' }
 }
@@ -300,7 +306,7 @@ Invoke-Ch009Kubectl -n ch009 exec dns-client '--' cat /etc/resolv.conf
 Invoke-Ch009Kubectl -n ch009 exec dns-client '--' nslookup kubernetes.default.svc.cluster.local.
 Invoke-Ch009Kubectl -n ch009 exec dns-client '--' nslookup $webName
 $webIP
-if (!$webIP -or $webIP -eq 'None') { throw 'Expected an IPv4 ClusterIP for web' }
+if (!$webIP -or ([ipaddress]$webIP).AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) { throw 'Expected an IPv4 ClusterIP for web' }
 ```
 
 Compare the **answer** for web with `$webIP`. The server line identifies the resolver. Use the absolute query for the DNS check and the request to `http://web/` in Step D4 for short-name resolution. In the Linux lab, BusyBox 1.36.1 returned the correct address for `nslookup web` but also tried other suffixes, printed NXDOMAIN and exited with status 1. That exit would stop the PowerShell helper. If the absolute query works but the short-name request fails, inspect the search domains and client resolver behavior. These examples assume the default kind domain.
@@ -309,7 +315,12 @@ Compare the **answer** for web with `$webIP`. The server line identifies the res
 
 ```powershell
 $backends = (Invoke-Ch009Kubectl -n ch009 get pods -l app=web -o json | ConvertFrom-Json).items
-if ($backends.Count -ne 2 -or !$webIP) { throw 'Check the rollout and Service' }
+$healthy = @($backends | Where-Object {
+    !$_.metadata.deletionTimestamp -and $_.status.podIP -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+if ($backends.Count -ne 2 -or $healthy.Count -ne 2 -or !$webIP -or
+    $backends[0].status.podIP -eq $backends[1].status.podIP) { throw 'Check for two distinct Ready backends' }
 foreach ($backend in $backends) {
     $address = $backend.status.podIP
     if (!$address) { throw 'Missing Pod IP' }
@@ -369,7 +380,7 @@ $lookupExit = $LASTEXITCODE
 if ($lookupExit -eq 0) { throw 'Unexpected DNS success. Inspect the resolver before continuing.' }
 ```
 
-Look for a resolver timeout or refusal. Loopback belongs to this Pod, and no DNS server is listening there. An API error, missing binary or failed exec session is inconclusive. Compare the same query in the healthy client before blaming cluster DNS.
+Look for a resolver timeout or refusal. Loopback belongs to this ordinary Pod. The supplied container does not run a resolver there. DNS interception or an injected sidecar can change this result. An API error, missing binary or failed exec session is inconclusive. Compare the same query in the healthy client before blaming cluster DNS.
 
 ### Step E2 — Recreate the affected client with working DNS
 
@@ -389,6 +400,8 @@ Verify the target is `ch009/bad-dns-client`, the policy is ClusterFirst and no l
 
 ```powershell
 if (!$oldUid) { throw 'Missing original Pod UID' }
+$currentUid = Invoke-Ch009Kubectl -n ch009 get pod bad-dns-client -o jsonpath='{.metadata.uid}'
+if ($currentUid -cne $oldUid) { throw 'The failed client changed. Repeat diagnosis.' }
 Invoke-Ch009Kubectl -n ch009 delete pod bad-dns-client --timeout=90s
 Invoke-Ch009Kubectl -n ch009 create -f .\fixed-client.json
 Invoke-Ch009Kubectl -n ch009 wait --for=condition=Ready pod/bad-dns-client --timeout=180s

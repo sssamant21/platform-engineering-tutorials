@@ -87,7 +87,7 @@ Do **not** assume `docker ps` on a Kubernetes node lists all Kubernetes-managed 
 
 This lab targets **PowerShell on Windows** with Docker Desktop, `kind`, and `kubectl`. Use an isolated local machine with available CPU, memory, and disk. Internet access is required for the base image unless it is cached. Commands are not intended for production clusters.
 
-Use Docker Desktop with Buildx in Linux container mode with the Docker provider for kind. Keep one PowerShell session open, except for the second HTTP request. Run each step separately and stop on any error. Windows PowerShell can continue after a native executable fails, so check `$LASTEXITCODE` immediately if a result is unclear. Reserve ports 18080 and 18081. The kind node image also needs network access unless cached.
+Use Docker Desktop with Buildx in Linux container mode with the Docker provider for kind. Keep one PowerShell session open, except for the second HTTP request. Run each step separately and stop on any error. Windows PowerShell can continue after a native executable fails, so check `$LASTEXITCODE` immediately if a result is unclear. Reserve ports 18080 and 18081. Use Docker Engine 28.0.0 or later for this lab. Docker documents that earlier versions could expose ports published to localhost to peers on the same network segment. The kind node image also needs network access unless cached.
 
 Check the active Docker context and confirm it points to your disposable local engine before building anything.
 
@@ -109,9 +109,14 @@ $ErrorActionPreference = 'Stop'
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
 $names = @(docker ps -a --format '{{.Names}}')
@@ -190,12 +195,14 @@ docker exec $localId sh -c 'echo temporary > /tmp/lab-note'
 if ($LASTEXITCODE -ne 0) { throw 'Cannot write the marker' }
 docker restart $localId
 if ($LASTEXITCODE -ne 0) { throw 'Restart failed' }
-docker exec $localId cat /tmp/lab-note
-if ($LASTEXITCODE -ne 0) { throw 'Check the lab file before replacement' }
-docker rm --force $localId
+$marker = docker exec $localId cat /tmp/lab-note
+$marker
+if ($LASTEXITCODE -ne 0 -or $marker -cne 'temporary') { throw 'Check the lab file before replacement' }
+$firstId = $localId
+docker rm --force $firstId
 if ($LASTEXITCODE -ne 0) { throw 'Check container removal' }
 $localId = docker run --pull=never --detach --name k8s-ch002-local --publish 127.0.0.1:18080:80 $builtImage
-if ($LASTEXITCODE -ne 0) { throw 'Replacement container failed to start' }
+if ($LASTEXITCODE -ne 0 -or !$localId -or $localId -ceq $firstId) { throw 'Replacement container identity not established' }
 docker exec $localId sh -c 'test ! -e /tmp/lab-note && echo ephemeral-file-absent'
 if ($LASTEXITCODE -ne 0) { throw 'Check the replacement container and its writable layer' }
 ```

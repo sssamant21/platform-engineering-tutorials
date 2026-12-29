@@ -60,7 +60,7 @@ The kubelet reports Node status and periodically renews a Lease in `kube-node-le
 
 ### Control-plane nodes can run Pods
 
-A Kubernetes node with the control-plane role still has kubelet and a runtime. It may be tainted to discourage regular workloads, but this is a scheduling policy, not a hard architectural separation. This chapter uses a two-node kind cluster: one control-plane node and one worker.
+In this kubeadm-style layout the control-plane node also runs kubelet and a runtime. An externally hosted control plane need not register its hosts as cluster Nodes. It may be tainted to discourage regular workloads, but this is a scheduling policy, not a hard architectural separation. This chapter uses a two-node kind cluster: one control-plane node and one worker.
 
 ## 5. etcd fundamentals
 
@@ -125,9 +125,14 @@ Start in a writable parent directory. The commands create a fresh lab folder. If
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -157,6 +162,9 @@ function Invoke-Ch004Kubectl {
     if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
 }
 function Assert-Ch004Engine {
+    if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Docker environment changed' }
+    $plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch004-control-plane
+    if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Check the original cluster' }
     $current = docker context show
     if ($LASTEXITCODE -ne 0 -or !$labEngine -or $current -ne $labEngine) { throw 'Docker context changed' }
 }
@@ -333,10 +341,17 @@ Invoke-Ch004Kubectl wait --for=condition=Ready node/k8s-admin-ch004-worker --tim
 Invoke-Ch004Kubectl -n ch004 rollout status deployment/worker-web --timeout=240s
 Invoke-Ch004Kubectl -n ch004 wait --for=condition=Ready pod -l app=worker-web --timeout=180s
 Get-Ch004WorkerState
+$leaseBefore = Invoke-Ch004Kubectl -n kube-node-lease get lease $worker -o jsonpath='{.spec.renewTime}'
+Start-Sleep -Seconds 15
+$leaseAfter = Invoke-Ch004Kubectl -n kube-node-lease get lease $worker -o jsonpath='{.spec.renewTime}'
+if (!$leaseBefore -or !$leaseAfter -or [datetimeoffset]::Parse($leaseAfter) -le [datetimeoffset]::Parse($leaseBefore)) {
+    throw 'No advancing heartbeat observed. Check the renewal interval and repeat C3.'
+}
+Get-Ch004WorkerState
 Invoke-Ch004Kubectl -n ch004 get deployment worker-web
 ```
 
-Look for a renewed Lease, a Ready worker, two ready Pods and a 2/2 Deployment. Run `Get-Ch004WorkerState` again after 15 seconds. Compare both post-restart renewal timestamps and require the second to be later. If the renewal interval differs, sample over at least two configured intervals. Record recovery separately from the disruption observation. A stale Ready value alone can be misleading after a brief outage. If recovery stalls, inspect node conditions and Pod events before changing anything.
+Look for a renewed Lease, a Ready worker, two ready Pods and a 2/2 Deployment. The block compares two post-restart Lease timestamps 15 seconds apart. A missed renewal in that window leaves the result inconclusive. If the renewal interval differs, sample over at least two configured intervals. Record recovery separately from the disruption observation. A stale Ready value alone can be misleading after a brief outage. If recovery stalls, inspect node conditions and Pod events before changing anything.
 
 ### Step C4 — Compare with a scheduler-friendly placement policy
 

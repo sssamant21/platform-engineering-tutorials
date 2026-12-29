@@ -67,9 +67,14 @@ Use a local Docker engine and a fresh private directory outside Git. Keep this P
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -83,6 +88,9 @@ function Invoke-Ch010Kubectl {
     if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
 }
 function Assert-Ch010Cluster {
+    if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker') { throw 'Docker environment changed' }
+    $plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch010-control-plane
+    if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Control plane changed' }
     $current = docker context show
     if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Check Docker context' }
     $expected = @('k8s-admin-ch010-control-plane','k8s-admin-ch010-worker','k8s-admin-ch010-worker2')
@@ -115,7 +123,7 @@ $originalControlPlane = docker inspect --type container --format '{{.Id}}' k8s-a
 if ($LASTEXITCODE -ne 0 -or $originalControlPlane -cnotmatch '^[0-9a-f]{64}$') { throw 'Cannot identify the lab control plane' }
 kubectl --kubeconfig $labConfig config current-context
 Assert-Ch010Cluster
-Invoke-Ch010Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch010Kubectl wait --for=condition=Ready node/k8s-admin-ch010-control-plane node/k8s-admin-ch010-worker node/k8s-admin-ch010-worker2 --timeout=180s
 Invoke-Ch010Kubectl get nodes --show-labels
 Invoke-Ch010Kubectl get nodes -o wide
 kind get clusters
@@ -374,6 +382,9 @@ Lab B explicitly sets zero surge and one unavailable. The controller can retire 
 
 ```powershell
 Invoke-Ch010Kubectl -n ch010 rollout history deployment/web
+$baseline = Invoke-Ch010Kubectl -n ch010 get deployment web -o json | ConvertFrom-Json
+$revision = $baseline.metadata.annotations.'deployment.kubernetes.io/revision'
+if ($revision -notmatch '^[1-9][0-9]*$' -or !$baseline.metadata.uid) { throw 'Check the baseline revision and UID' }
 Invoke-Ch010Kubectl -n ch010 get deployment web -o yaml
 ```
 
@@ -397,10 +408,13 @@ Verify the annotation, a new revision, two Ready replicas on different workers a
 
 ### Step E3 — Rehearse rollback
 
-After recording the change, undo the last rollout. If it stalled, capture events and confirm the previous revision is the intended target first.
+After recording the change, restore the explicit baseline revision from E1. Stop if the old ReplicaSet was pruned or any other operator has changed the Deployment. If it stalled, capture events and confirm the previous revision is the intended target first.
 
 ```powershell
-Invoke-Ch010Kubectl -n ch010 rollout undo deployment/web
+$live = Invoke-Ch010Kubectl -n ch010 get deployment web -o json | ConvertFrom-Json
+if (!$baseline.metadata.uid -or $live.metadata.uid -cne $baseline.metadata.uid -or $revision -notmatch '^[1-9][0-9]*$' -or
+    $live.spec.template.metadata.annotations.'training.example.com/revision' -cne '2') { throw 'Check the target and intended history entry' }
+Invoke-Ch010Kubectl -n ch010 rollout undo deployment/web --to-revision=$revision
 Invoke-Ch010Kubectl -n ch010 rollout status deployment/web --timeout=240s
 Invoke-Ch010Kubectl -n ch010 get deployment web -o yaml
 Test-Ch010Web
@@ -418,6 +432,9 @@ $target = 'k8s-admin-ch010-worker'
 Invoke-Ch010Kubectl get nodes
 Invoke-Ch010Kubectl get pods -A --field-selector "spec.nodeName=$target" -o wide
 Invoke-Ch010Kubectl get pdb -A
+$core = Invoke-Ch010Kubectl get --raw /api/v1 | ConvertFrom-Json
+$eviction = @($core.resources | Where-Object { $_.name -eq 'pods/eviction' -and $_.verbs -contains 'create' })
+if ($eviction.Count -ne 1) { throw 'Eviction subresource not confirmed. Stop before drain.' }
 Invoke-Ch010Kubectl -n ch010 get pods -o wide
 ```
 
@@ -425,18 +442,28 @@ Proceed only if both workers are schedulable, each hosts one ready web Pod, the 
 
 ### Step F2 — Observe the capacity limit and restore scheduling
 
-Run this block as a unit. The drain respects eviction safeguards. The finally block attempts to restore scheduling even if a check fails. Keep the session open.
+Run this block as a unit. Verify the cluster supports the Eviction API first. Drain uses eviction when supported and can otherwise fall back to deletion, which bypasses disruption budgets. The finally block attempts to restore scheduling even if a check fails. Keep the session open.
 
 ```powershell
 Assert-Ch010Cluster
 if ($target -ne 'k8s-admin-ch010-worker') { throw 'Unexpected drain target' }
 $node = Invoke-Ch010Kubectl get node $target -o json | ConvertFrom-Json
-if ($node.spec.unschedulable) { throw 'Worker was already cordoned' }
+if (!$node.metadata.uid -or $node.spec.unschedulable) { throw 'Check worker identity and schedulability' }
+$initial = (Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o json | ConvertFrom-Json).items
+$ready = @($initial | Where-Object {
+    $_.metadata.uid -and !$_.metadata.deletionTimestamp -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+$workers = @($target,'k8s-admin-ch010-worker2')
+if ($initial.Count -ne 2 -or $ready.Count -ne 2 -or (Compare-Object $workers @($ready.spec.nodeName))) { throw 'Check baseline placement' }
+$keep = ($ready | Where-Object { $_.spec.nodeName -ne $target }).metadata.uid
+Assert-Ch010Endpoints -ExpectedUids @($ready.metadata.uid)
 try {
     Invoke-Ch010Kubectl drain $target --ignore-daemonsets --timeout=180s
     for ($i = 0; $i -lt 15; $i++) {
         $items = (Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o json | ConvertFrom-Json).items
-        $blocked = @($items | Where-Object { $_.status.phase -eq 'Pending' -and !$_.metadata.deletionTimestamp -and
+        $blocked = @($items | Where-Object { $_.metadata.uid -and $_.metadata.uid -notin $initial.metadata.uid -and
+            !$_.spec.nodeName -and $_.status.phase -eq 'Pending' -and !$_.metadata.deletionTimestamp -and
             @($_.status.conditions | Where-Object { $_.type -eq 'PodScheduled' -and $_.status -eq 'False' -and $_.reason -eq 'Unschedulable' }).Count -eq 1 })
         if ($blocked.Count -eq 1 -and $items.Count -eq 2) { break }
         Start-Sleep -Seconds 2
@@ -446,7 +473,7 @@ try {
     Invoke-Ch010Kubectl -n ch010 describe pods -l app=web
     Invoke-Ch010Kubectl -n ch010 get events --sort-by=.metadata.creationTimestamp
     $survivors = @($items | Where-Object {
-        !$_.metadata.deletionTimestamp -and $_.spec.nodeName -eq 'k8s-admin-ch010-worker2' -and
+        $_.metadata.uid -ceq $keep -and !$_.metadata.deletionTimestamp -and $_.spec.nodeName -eq 'k8s-admin-ch010-worker2' -and
         @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
     })
     if ($items.Count -ne 2 -or $blocked.Count -ne 1 -or $survivors.Count -ne 1) {
@@ -455,7 +482,9 @@ try {
     Assert-Ch010Endpoints -ExpectedUids @($survivors[0].metadata.uid)
     Test-Ch010Web
 } finally {
-    Invoke-Ch010Kubectl uncordon $target
+    $now = Invoke-Ch010Kubectl get node $target -o json | ConvertFrom-Json
+    if ($now.metadata.uid -cne $node.metadata.uid) { throw 'Worker identity changed. Inspect manually.' }
+    if ($now.spec.unschedulable) { Invoke-Ch010Kubectl uncordon $target }
 }
 ```
 
@@ -471,7 +500,11 @@ Invoke-Ch010Kubectl -n ch010 rollout status deployment/web --timeout=240s
 Invoke-Ch010Kubectl -n ch010 wait --for=condition=Ready pod -l app=web --timeout=180s
 $recovered = (Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o json | ConvertFrom-Json).items
 $workers = @('k8s-admin-ch010-worker','k8s-admin-ch010-worker2')
-if ($recovered.Count -ne 2 -or (Compare-Object $workers @($recovered.spec.nodeName))) {
+$currentReady = @($recovered | Where-Object {
+    $_.metadata.uid -and !$_.metadata.deletionTimestamp -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+if ($recovered.Count -ne 2 -or $currentReady.Count -ne 2 -or (Compare-Object $workers @($recovered.spec.nodeName))) {
     throw 'A12 requires a web Pod on each worker'
 }
 Assert-Ch010Endpoints -ExpectedUids @($recovered.metadata.uid)

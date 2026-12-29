@@ -149,9 +149,14 @@ Check for collisions and create a fresh working directory. Keep the dedicated ku
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check the Docker context' }
 $existing = @(kind get clusters)
@@ -449,7 +454,9 @@ if ($LASTEXITCODE -eq 0) { throw 'Expected a field ownership conflict' }
 Look for a conflict naming `chapter005-lab` and `data.mode`. An authorization or connection failure is inconclusive. Verify that the original value is still `declarative` before continuing.
 
 ```powershell
-Invoke-Ch005Kubectl -n ch005 get configmap server-side-demo -o jsonpath='{.data.mode}'
+$mode = Invoke-Ch005Kubectl -n ch005 get configmap server-side-demo -o jsonpath='{.data.mode}'
+if ($mode -cne 'declarative') { throw 'Unexpected persisted value after the dry run' }
+$mode
 ```
 
 ## 9. Lab D — Distinguish valid YAML from an invalid API object
@@ -554,6 +561,10 @@ Invoke-Ch005Kubectl -n ch005 get 'deployment,replicaset,pods,service,configmap'
 Proceed only for your own `k8s-admin-ch005-control-plane` node and `ch005` namespace labeled `purpose=training`. Stop if anything unexpected is present.
 
 ```powershell
+$plane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch005-control-plane
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $plane -cne $originalControlPlane) { throw 'Original control plane not confirmed' }
+$purpose = Invoke-Ch005Kubectl get namespace ch005 -o jsonpath='{.metadata.labels.purpose}'
+if ($purpose -cne 'training') { throw 'Unexpected namespace label' }
 Invoke-Ch005Kubectl delete namespace ch005 --timeout=120s
 if ($env:KIND_EXPERIMENTAL_PROVIDER -cne 'docker' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Check the original provider and Docker environment' }
 $currentControlPlane = docker inspect --type container --format '{{.Id}}' k8s-admin-ch005-control-plane

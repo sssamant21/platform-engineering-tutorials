@@ -140,9 +140,14 @@ You need a working container engine and sufficient local resources (approximatel
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+    throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+    throw 'Local engine not confirmed'
+}
 $labEngine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -277,7 +282,9 @@ Invoke-Ch003Kubectl apply -f $manifest
 Invoke-Ch003Kubectl -n ch003 wait --for=condition=PodScheduled=False pod/unschedulable-demo --timeout=60s
 Invoke-Ch003Kubectl -n ch003 get pod unschedulable-demo -o wide
 Invoke-Ch003Kubectl -n ch003 describe pod unschedulable-demo
-Invoke-Ch003Kubectl -n ch003 get events --field-selector involvedObject.name=unschedulable-demo --sort-by=.metadata.creationTimestamp
+$failedUid = Invoke-Ch003Kubectl -n ch003 get pod unschedulable-demo -o jsonpath='{.metadata.uid}'
+if (!$failedUid) { throw 'Cannot identify the failed Pod' }
+Invoke-Ch003Kubectl -n ch003 get events --field-selector "involvedObject.uid=$failedUid" --sort-by=.metadata.creationTimestamp
 ```
 
 | Evidence | Interpretation |
@@ -287,7 +294,7 @@ Invoke-Ch003Kubectl -n ch003 get events --field-selector involvedObject.name=uns
 | `PodScheduled=False` with reason `Unschedulable` | The scheduler evaluated the Pod and found no feasible node. |
 | `FailedScheduling` mentions node affinity or selectors | Compare the required label with the node inventory. Adding CPU cannot fix a missing label. |
 
-The wait checks the condition value only. Verify the reason and the failed scheduling event before changing the manifest. A timeout stops the helper. In that case, run the three read-only commands after the wait separately. A missing condition alone cannot establish the cause. Check that the scheduler is running and inspect the actual events before attempting recovery.
+The wait checks the condition value only. Verify the reason and the failed scheduling event before changing the manifest. A timeout stops the helper. In that case, run the read-only checks after the wait separately. A missing condition alone cannot establish the cause. Check that the scheduler is running and inspect the actual events before attempting recovery.
 
 ### Recover safely
 
@@ -305,7 +312,7 @@ Confirm the name is `unschedulable-demo`, the namespace is `ch003` and the selec
 
 ```powershell
 $oldUid = Invoke-Ch003Kubectl -n ch003 get pod unschedulable-demo -o jsonpath='{.metadata.uid}'
-if (!$oldUid) { throw 'Missing original Pod UID' }
+if (!$failedUid -or $oldUid -cne $failedUid) { throw 'The observed Pod changed. Repeat diagnosis before deletion.' }
 Invoke-Ch003Kubectl -n ch003 delete pod unschedulable-demo --timeout=90s
 Invoke-Ch003Kubectl -n ch003 create -f $fixed
 Invoke-Ch003Kubectl -n ch003 wait --for=condition=Ready pod/unschedulable-demo --timeout=180s
@@ -315,7 +322,7 @@ if (!$newUid -or $oldUid -eq $newUid) { throw 'Replacement identity not verified
 $oldUid
 ```
 
-Expect a different UID and an assigned node. The name still describes the original failure. If scheduling succeeds but startup stalls, inspect the new Pod’s container state. Events for the old UID may still appear under the reused name. No node labels or scheduler settings changed.
+Expect a different UID and an assigned node. The name still describes the original failure. If scheduling succeeds but startup stalls, inspect the new Pod’s container state. Events for the old UID may still appear under the reused name. Filter by the involved object UID to separate the two histories. This preflight cannot prevent a concurrent change between the read and delete. No node labels or scheduler settings changed.
 
 ## 11. Troubleshooting playbook
 
