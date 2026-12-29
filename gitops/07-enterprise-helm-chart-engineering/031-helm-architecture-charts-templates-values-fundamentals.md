@@ -73,6 +73,8 @@ charts/demo-app/
 
 `Chart.yaml` describes the chart. `values.yaml` supplies defaults. Files in `templates/` render Kubernetes resources. Helper templates reduce duplication. A JSON schema validates expected value types and required fields.
 
+Use an explicit dotted registry host for this lab. Validate the actual port, repository and digest separately. Keep release names lowercase and letter-led. The generated Service name must fit 63 characters without truncation. An explicit fullnameOverride must be unique in the namespace.
+
 ## 5. Lab prerequisites
 
 - Bash and a pinned Helm CLI. This lab targets Helm 4 and retains Helm 3 compatibility. Helm 3 security support is scheduled to end February 10, 2027. Record the actual Helm version used by Argo CD separately. Only the optional live lab needs kubectl.
@@ -181,14 +183,21 @@ Create `values.schema.json` from section 16 before running any lint or render co
 
 ```gotemplate
 {{- define "demo-app.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimAll "-" -}}
 {{- end -}}
 
 {{- define "demo-app.fullname" -}}
 {{- if .Values.fullnameOverride -}}
-{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- .Values.fullnameOverride | trunc 63 | trimAll "-" -}}
 {{- else -}}
-{{- printf "%s-%s" .Release.Name (include "demo-app.name" .) | trunc 63 | trimSuffix "-" -}}
+{{- $name := printf "%s-%s" .Release.Name (include "demo-app.name" .) -}}
+{{- if not (regexMatch "^[a-z]([-a-z0-9]*[a-z0-9])?$" $name) -}}
+{{- fail "use a letter-led release name with lowercase letters, digits and hyphens" -}}
+{{- end -}}
+{{- if gt (len $name) 63 -}}
+{{- fail "combined name exceeds 63 characters, choose a shorter name" -}}
+{{- end -}}
+{{- $name -}}
 {{- end -}}
 {{- end -}}
 
@@ -482,7 +491,7 @@ Avoid unreviewed command-line overrides in GitOps because they make the release 
       "additionalProperties": false,
       "required": ["repository","digest","pullPolicy"],
       "properties": {
-        "repository": {"type":"string","pattern":"^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/[a-z0-9]+([._/-][a-z0-9]+)*$"},
+        "repository": {"type":"string","pattern":"^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+(:[1-9][0-9]{0,4})?/[a-z0-9]+([._/-][a-z0-9]+)*$"},
         "digest": {"type":"string","pattern":"^sha256:[a-f0-9]{64}$","maxLength":71},
         "pullPolicy": {"enum":["IfNotPresent","Always"]}
       }
@@ -630,9 +639,22 @@ labhelm() {
 Proceed only after successful installation. Record the release history and inspect ready backends and HTTP responses using the Chapter 028 checks with Service `demo-dev-demo-app`. A server dry run tests the submitted objects, not Pod scheduling or image pulls. For an optional configuration upgrade, change only the Dev feature flag and recheck the rendered digest and checksum. Keep the approved image fixed.
 
 ```bash
-labhelm upgrade demo-dev charts/demo-app --reset-values \
-  -f environments/dev/values.yaml --wait --timeout 5m &&
+(
+  set -euo pipefail
+  file=environments/dev/values.yaml
+  read -r -p "Re-enter the approved installed repository@digest: " expected
+  image_of() {
+    kubectl --context="$ctx" -n demo-dev create --dry-run=client -f - \
+      -o jsonpath='{.spec.template.spec.containers[0].image}'
+  }
+  current=$(kubectl --context="$ctx" -n demo-dev get deployment demo-dev-demo-app \
+    -o jsonpath='{.spec.template.spec.containers[0].image}')
+  candidate=$(labhelm template demo-dev charts/demo-app --is-upgrade -f "$file" \
+    --show-only templates/deployment.yaml | image_of)
+  [[ -n "$expected" && "$expected" == "$current" && "$candidate" == "$current" ]]
+  labhelm upgrade demo-dev charts/demo-app --reset-values -f "$file" --wait --timeout 5m
   labhelm history demo-dev
+)
 ```
 
 Use section 21 for a reviewed rollback. Keep secret values out of Helm release storage.

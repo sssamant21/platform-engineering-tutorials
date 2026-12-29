@@ -65,10 +65,12 @@ Pin the Argo CD release and inspect rendered scheduling rules. The upstream HA i
 
 **Worked zone-loss example.** A stateless API needs two ready replicas at peak. Three replicas on three nodes placed 2/1 across zones leave only one if the larger zone fails. Placement 1/1/1 leaves two after any one zone loss, with no further headroom. If each surviving replica sustains 60 requests/s at the latency objective, two can serve 120 requests/s. A 130 requests/s peak still fails.
 
-This offline Python screen checks immediate surviving capacity before rescheduling. Supply measured safe per-replica throughput and the observed count of ready replicas by zone.
+This offline Python screen checks immediate surviving capacity before rescheduling. Supply measured safe per-replica throughput and the observed count of ready replicas by zone. Deduplicate Pods by UID and join each to a verified node and zone before counting. Stop on an unknown zone. Include zero-count zones in the inventory. An empty zone contributes no spare capacity.
 
 ~~~python
 def zone_screen(ready, required, safe_rps, peak_rps):
+    if type(ready) is not dict or any(type(z) is not str or not z.strip() for z in ready):
+        raise ValueError("Missing zone identity")
     if len(ready) < 2 or any(type(v) is not int or v < 0 for v in ready.values()):
         raise ValueError("Supply counts for at least two zones")
     if any(type(v) is not int or v <= 0 for v in (required, safe_rps, peak_rps)):
@@ -107,7 +109,7 @@ Use synthetic data and a separate test receiver. Record owner, baseline, time li
 
 ## 8. Lab 1 — Baseline
 
-Use [Chapter 088](../18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) Section 5's incident-context.sh from a trusted directory. Set LAB_CONFIG, MGMT_CONTEXT, MGMT_UID, WORKLOAD_CONTEXT and WORKLOAD_UID from verified staging inventory. The helper checks each kube-system namespace UID. Run this Bash script once per workload cluster. Adjust the management namespace only after checking the installation.
+Use [Chapter 088](../18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) Section 5's incident-context.sh from a trusted directory. Set LAB_CONFIG, MGMT_CONTEXT, MGMT_SERVER, MGMT_UID, WORKLOAD_CONTEXT, WORKLOAD_SERVER and WORKLOAD_UID from verified staging inventory. The helper requires jq and checks the selected HTTPS endpoint before reading each kube-system namespace UID. Run this Bash script once per workload cluster. Adjust the management namespace only after checking the installation.
 
 ~~~bash
 source ./incident-context.sh || exit 1

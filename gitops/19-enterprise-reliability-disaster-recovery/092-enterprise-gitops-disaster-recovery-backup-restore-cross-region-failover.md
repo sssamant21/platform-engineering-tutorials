@@ -78,12 +78,20 @@ Backups must be encrypted, access controlled, retention tested, isolated from pr
 
 ## 7. Preflight for isolated staging
 
-Use clean Bash sessions with trusted configuration. Save the following as dr-context.sh in a trusted directory and load it only with source as shown. Use the same disposable cluster for the namespace exercise in Labs 07 and 11. Supply a separate approved context for the clean recovery cluster in Lab 12. Verify account, region, endpoint, TLS and privileges independently. The namespace UIDs come from a separately approved inventory.
+Use clean Bash sessions with jq, trusted configuration and EXPECTED_SERVER set to the exact approved HTTPS API URL including any explicit port. Save the following as dr-context.sh in a trusted directory and load it only with source as shown. Use the same disposable cluster for the namespace exercise in Labs 07 and 11. Supply a separate approved context for the clean recovery cluster in Lab 12. Verify account, region, endpoint, TLS and privileges independently. The namespace UIDs come from a separately approved inventory.
 
 ~~~bash
 set -euo pipefail
 : "${LAB_CONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_SYSTEM_UID:?}"
 k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$LAB_CONTEXT" --request-timeout=20s)
+[[ "${EXPECTED_SERVER:?}" == https://?* ]] || return 1
+"${k[@]}" config view --minify -o json |
+  jq -e --arg url "${EXPECTED_SERVER:?}" --arg ctx "$LAB_CONTEXT" '
+    ."current-context" == $ctx and (.clusters | length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    (.clusters[0].cluster | .server == $url and
+      .["insecure-skip-tls-verify"] != true and
+      .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null || return 1
 check_ns() {
   local actual
   actual=$("${k[@]}" get namespace "$1" -o jsonpath='{.metadata.uid}') || return 1
@@ -136,13 +144,14 @@ def score_dr(point, disruption, declared, db_ready, validated, *,
 
 ### Lab 03 — Git repository recovery
 
-Use a reviewed synthetic repository without credentials in the URL. Freeze fixture updates during comparison. Set APPROVED_COMMIT from an independently verified signed release record. Run once against the source and once against the protected secondary using separate private output paths. The commands read remote refs and make a local mirror only.
+Use a reviewed synthetic repository without credentials in the URL. Freeze fixture updates during comparison. Set APPROVED_COMMIT from an independently verified signed release record. Run once against the source and once against the protected secondary using separate absolute paths under trusted private directories. The commands read remote refs and make a local mirror only.
 
 ~~~bash
 set -euo pipefail
 umask 077
 : "${LAB_REPO_URL:?}" "${APPROVED_COMMIT:?}" "${MIRROR_DIR:?}"
-[[ "$APPROVED_COMMIT" =~ ^[0-9a-f]{40}$ && ! -e "$MIRROR_DIR" ]]
+[[ "$APPROVED_COMMIT" =~ ^[0-9a-f]{40}$ && "$MIRROR_DIR" == /* && ! -e "$MIRROR_DIR" && ! -L "$MIRROR_DIR" ]]
+export GIT_NO_REPLACE_OBJECTS=1
 git clone --mirror --no-local -- "$LAB_REPO_URL" "$MIRROR_DIR"
 git -C "$MIRROR_DIR" fsck --full
 head_sha=$(git -C "$MIRROR_DIR" rev-parse --verify 'refs/heads/main^{commit}')
@@ -224,7 +233,7 @@ check_ns "$LAB_NS" "${EXPECTED_SOURCE_UID:?}"
 
 ### Lab 09 — Database-consistent restore
 
-For this PostgreSQL logical restore use trusted local libpq service profiles lab092_source and lab092_recovery on separate disposable instances. Independently verify server identities, TLS, source read permissions and a dedicated destination role with CREATE DATABASE only in the sandbox. Use protected credential files and an encrypted scratch directory. Require compatible clients and a trusted source. Restoring an untrusted dump can execute arbitrary database code.
+For this PostgreSQL logical restore use trusted local libpq service profiles lab092_source and lab092_recovery on separate disposable instances. Independently verify server identities, TLS, source read permissions and a dedicated destination role with CREATE DATABASE only in the sandbox. Use protected credential files and an absolute path to an encrypted private scratch directory outside Git. Require compatible clients and a trusted source. Restoring an untrusted dump can execute arbitrary database code.
 
 The quiesced source database lab092_source contains a synthetic public.dr_ledger table with unique positive integer id and integer amount, both non-null. Record a known nonempty ledger from the independent test client as EXPECTED_LEDGER, in the format below. The recovery profile connects to postgres for database creation. Use a clean environment without conflicting libpq overrides.
 
@@ -232,6 +241,8 @@ The quiesced source database lab092_source contains a synthetic public.dr_ledger
 set -euo pipefail
 umask 077
 : "${PGSERVICEFILE:?}" "${DR_SCRATCH:?}" "${EXPECTED_LEDGER:?}"
+[[ "$DR_SCRATCH" == /* && -d "$DR_SCRATCH" ]]
+[[ "$EXPECTED_LEDGER" =~ ^[1-9][0-9]*:-?[0-9]+(,[1-9][0-9]*:-?[0-9]+)*$ ]]
 src="service=lab092_source dbname=lab092_source"
 dst="service=lab092_recovery dbname=lab092_restored"
 ledger() {
@@ -261,7 +272,7 @@ Using a DR workload identity, read a synthetic secret and decrypt a test object 
 
 ### Lab 11 — Restore into an alternate namespace
 
-Use the completed Lab 07 backup and a separate precreated namespace with no prior restored marker. Confirm no competing writers or reconcilers. Verify the protected archive, backup UID and storage location against the Lab 07 record. Save as restore.yaml.
+Use the completed Lab 07 backup and a separate precreated namespace with no prior restored marker. Confirm no competing writers or reconcilers. Verify the protected archive, backup UID and storage location against the Lab 07 record. Supply EXPECTED_BACKUP_UID from that record. After submission capture the new restore UID as EXPECTED_RESTORE_OBJECT_UID separately from EXPECTED_RESTORE_UID, which identifies the destination namespace. This lab stops on any warnings pending investigation. Save as restore.yaml.
 
 ~~~yaml
 apiVersion: velero.io/v1
@@ -283,11 +294,14 @@ spec:
 source ./dr-context.sh || exit 1
 check_ns velero "${EXPECTED_VELERO_UID:?}"
 check_ns "$RESTORE_NS" "${EXPECTED_RESTORE_UID:?}"
-phase=$("${k[@]}" -n velero get backups.velero.io lab092 -o jsonpath='{.status.phase}')
-[[ "$phase" == Completed ]]
+"${k[@]}" -n velero get backups.velero.io lab092 -o json |
+  jq -e --arg uid "${EXPECTED_BACKUP_UID:?}" '
+    .metadata.uid == $uid and .metadata.deletionTimestamp == null and
+    .spec.storageLocation == "default" and .status.phase == "Completed" and
+    (.status.errors // 0) == 0 and (.status.warnings // 0) == 0' >/dev/null
 prior=$("${k[@]}" -n "$RESTORE_NS" get configmap dr-marker --ignore-not-found -o name)
 [[ -z "$prior" ]]
-"${k[@]}" -n velero create -f restore.yaml
+"${k[@]}" -n velero create -f restore.yaml -o jsonpath='{.metadata.uid}{"\n"}'
 ~~~
 
 After the controller finishes, run the following separately.
@@ -296,8 +310,11 @@ After the controller finishes, run the following separately.
 source ./dr-context.sh || exit 1
 check_ns velero "${EXPECTED_VELERO_UID:?}"
 check_ns "$RESTORE_NS" "${EXPECTED_RESTORE_UID:?}"
-phase=$("${k[@]}" -n velero get restores.velero.io lab092-restore -o jsonpath='{.status.phase}')
-[[ "$phase" == Completed ]]
+"${k[@]}" -n velero get restores.velero.io lab092-restore -o json |
+  jq -e --arg uid "${EXPECTED_RESTORE_OBJECT_UID:?}" '
+    .metadata.uid == $uid and .metadata.deletionTimestamp == null and
+    .spec.backupName == "lab092" and .status.phase == "Completed" and
+    (.status.errors // 0) == 0 and (.status.warnings // 0) == 0' >/dev/null
 value=$("${k[@]}" -n "$RESTORE_NS" get configmap dr-marker -o jsonpath='{.data.marker}')
 [[ "$value" == lab092-v1 ]]
 ~~~
@@ -489,6 +506,7 @@ The team can rebuild a clean isolated GitOps control plane from pinned sources, 
 
 ## Official references
 
+- [Inspect a kubeconfig locally](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/)
 - [Velero resource filters](https://velero.io/docs/v1.17/resource-filtering/)
 - [Velero restore behavior](https://velero.io/docs/v1.17/restore-reference/)
 - [PostgreSQL archive restore](https://www.postgresql.org/docs/current/app-pgrestore.html)

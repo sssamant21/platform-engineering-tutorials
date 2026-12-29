@@ -96,10 +96,21 @@ Collect controller, repo-server, API server, ApplicationSet controller and notif
 
 Run this read-only Bash script against the approved management cluster. Supply a trusted single-file kubeconfig, context and independently recorded kube-system UID. The example assumes Argo CD runs in the argocd namespace.
 
+Use jq and supply EXPECTED_SERVER from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.
+
 ~~~bash
 set -euo pipefail
 : "${KUBECONFIG:?}" "${MGMT_CONTEXT:?}" "${EXPECTED_UID:?}"
 k=(kubectl --kubeconfig "$KUBECONFIG" --context "$MGMT_CONTEXT" --request-timeout=15s)
+: "${EXPECTED_SERVER:?}"
+[[ "$EXPECTED_SERVER" == https://* ]]
+"${k[@]}" config view --minify -o json |
+  jq -e --arg server "$EXPECTED_SERVER" --arg context "$MGMT_CONTEXT" '
+    ."current-context" == $context and (.clusters | length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    (.clusters[0].cluster | .server == $server and
+      .["insecure-skip-tls-verify"] != true and
+      .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null
 uid=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
 [[ "$uid" == "$EXPECTED_UID" ]]
 "${k[@]}" -n argocd get deployment,statefulset,pod,service
@@ -721,6 +732,7 @@ Cost, owner and approval:
 
 ## 52. References
 
+- [Kubernetes context inspection](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/)
 - [GitLab Runner monitoring](https://docs.gitlab.com/runner/monitoring/)
 - [Prometheus Operator API](https://prometheus-operator.dev/docs/api-reference/api/)
 - [PromQL functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
@@ -738,7 +750,7 @@ Cost, owner and approval:
 - [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/)
 - [Prometheus](https://prometheus.io/docs/)
 - [Prometheus alerting](https://prometheus.io/docs/alerting/latest/overview/)
-- [Grafana](https://grafana.com/docs/grafana/latest/)
+- [Grafana dashboard best practices](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/best-practices/)
 - [Argo CD metrics](https://argo-cd.readthedocs.io/en/stable/operator-manual/metrics/)
 - [Argo CD ApplicationSet](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/)
 - [GitLab CI/CD](https://docs.gitlab.com/ci/)

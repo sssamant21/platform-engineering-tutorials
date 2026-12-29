@@ -212,6 +212,8 @@ Use approved Azure remote backend with encryption, access control, versioning an
 
 Use a clean working directory for each environment. Pre-create the backend outside the deployment stack. Confirm the approved backend account, container, state key, provider tenant, subscription and identity separately from the operator session. The recovery key must differ from the source key. Never copy source state to instantiate a second cluster.
 
+Run from a fresh trusted repository root with a clean Terraform environment. Set PRIVATE_PLAN_ROOT to an existing absolute, encrypted, operator-only directory outside all checkouts. Disable terminal capture before starting. Verify the backend, identity and workspace separately. Treat plan output as sensitive and expire saved plans under the approved retention policy.
+
 ~~~bash
 set -eu -o pipefail
 umask 077
@@ -220,7 +222,14 @@ case "$env75" in
   staging|recovery) ;;
   *) exit 1 ;;
 esac
-plans=$(mktemp -d "${PRIVATE_PLAN_ROOT:?required}/aks-plan.XXXXXXXX")
+set +x
+[[ ${PRIVATE_PLAN_ROOT:?required} == /* ]] || exit 1
+root=$(cd -- "$PRIVATE_PLAN_ROOT" && pwd -P)
+repo=$(git rev-parse --show-toplevel)
+repo=$(cd -- "$repo" && pwd -P)
+[[ "$root" != "$repo" && "$root" != "$repo/"* ]] || exit 1
+if git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then exit 1; fi
+plans=$(mktemp -d "$root/aks-plan.XXXXXXXX")
 plans=$(cd "$plans" && pwd -P)
 terraform -chdir=terraform fmt -check
 terraform -chdir=terraform init -lockfile=readonly \
@@ -230,7 +239,7 @@ terraform -chdir=terraform plan -var-file="environments/$env75.tfvars" -out="$pl
 terraform -chdir=terraform show "$plans/aks.tfplan"
 ~~~
 
-Set PRIVATE_PLAN_ROOT to an encrypted private directory outside Git. Keep tracing and terminal recording off. Review the saved plan privately, bind approval to its source revision and state key, and discard stale plans. Use a reviewed provider lock file. Remove sensitive artifacts under the approved retention procedure.
+For recovery, adapt the staging names, tags, CIDRs, regional dependencies and identity bindings from Chapter 071. Use a distinct state key and validate the rendered target. Selecting a different input file alone cannot change hardcoded values. Review the saved plan privately, bind approval to its source revision and state key, and discard stale plans. Use a reviewed provider lock file. Remove sensitive artifacts under the approved retention procedure.
 
 Apply only through protected change control. Plan files can contain sensitive information and should not be published as unrestricted CI artifacts.
 
@@ -266,7 +275,7 @@ For disaster recovery, verify:
 | --- | --- |
 | CSI snapshot in the staging cluster | Follow [Chapter 073](073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md). Wait for readyToUse, request sufficient capacity in a new claim in the snapshot namespace, attach a separate consumer and verify a distinct volume ID. |
 | Azure Disk regional recovery | Verify supported size, encryption and networking for every disk. Azure Backup cross-region restore requires eligible vaulted data, geo-redundant vault storage, Cross Region Restore and an Azure paired region. Test with the intended identity and target cluster. |
-| Azure Files | Azure Backup for AKS supports eligible SMB shares in the Operational Tier only. It excludes NFS and private endpoint shares and cannot restore those share snapshots across regions or subscriptions. Preserve [Chapter 073](073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md) private networking and test an independent application export and import to a fresh share. |
+| Azure Files | Azure Backup for AKS supports eligible SMB shares in the Operational Tier only. Check the current support matrix before each drill. Require Azure Files CSI 1.32 or later and at most 25,000 files per eligible share under the reviewed limits. Reconcile the actual protected volumes with the expected inventory. The service excludes NFS and private endpoint shares and cannot restore those share snapshots across regions or subscriptions. Preserve [Chapter 073](073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md) private networking and test an independent application export and import to a fresh share. |
 | Application backup | Restore a verified base copy, replay ordered changes, validate application invariants and compare the independent transaction ledger before traffic moves. |
 
 Reconcile the full PVC inventory with protected volume IDs and restore results. Unsupported resources can be skipped. Never weaken disk or file network restrictions to qualify for backup. Rebuild excluded platform components from approved sources. For a different namespace use a supported import or remapping operation. A namespace-local snapshot reference alone cannot transfer data to another cluster.
@@ -462,7 +471,7 @@ For each lab capture a baseline, test owner, spend and time limits, stop criteri
 
 ## 24. Lab F — Spot and batch interruption
 
-1. Deploy retryable synthetic batch job on isolated Spot pool.
+1. Give the retryable synthetic batch Job a toleration for `kubernetes.azure.com/scalesetpriority=spot:NoSchedule` and required node affinity for `kubernetes.azure.com/scalesetpriority=spot`. A toleration alone permits scheduling without selecting the Spot pool. Verify the assigned node and pool before testing interruption.
 2. Confirm taints, tolerations and node affinity.
 3. Simulate interruption using approved test mechanism.
 4. Verify retries/checkpoint handling.
@@ -805,6 +814,7 @@ Missing live evidence or required independent approval leaves readiness pending.
 
 ## 50. References
 
+- [Terraform saved plans and sensitive values](https://developer.hashicorp.com/terraform/cli/commands/plan)
 - [Azure Kubernetes Service](https://learn.microsoft.com/azure/aks/)
 - [AKS baseline architecture](https://learn.microsoft.com/azure/architecture/reference-architectures/containers/aks/baseline-aks)
 - [AKS private clusters](https://learn.microsoft.com/azure/aks/private-clusters)
@@ -817,6 +827,7 @@ Missing live evidence or required independent approval leaves readiness pending.
 - [AKS Key Vault CSI](https://learn.microsoft.com/azure/aks/csi-secrets-store-driver)
 - [AKS monitoring](https://learn.microsoft.com/azure/aks/monitor-aks)
 - [AKS upgrades](https://learn.microsoft.com/azure/aks/upgrade-aks-control-plane)
+- [AKS Spot pool scheduling and eviction](https://learn.microsoft.com/azure/aks/spot-node-pool)
 - [Terraform AzureRM](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs)
 - [Argo CD](https://argo-cd.readthedocs.io/en/stable/)
 - [GitLab CI/CD](https://docs.gitlab.com/ci/)

@@ -149,12 +149,12 @@ demo-app/
 ```
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch019-quality-gates
-mkdir -p src tests scripts
+git clone https://gitlab.example.com/training/demo-app.git &&
+cd demo-app &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch019-quality-gates &&
+mkdir -p src tests scripts &&
 touch src/__init__.py scripts/__init__.py
 ```
 
@@ -347,6 +347,7 @@ print("PASS: package created")
 
 ```python
 import hashlib
+import tarfile
 import json
 import os
 from pathlib import Path
@@ -365,10 +366,20 @@ if manifest != expected:
     raise SystemExit("package manifest mismatch")
 if (out / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
     raise SystemExit("checksum file mismatch")
+with tarfile.open(archive, "r:gz") as tar:
+    if tar.getnames() != ["src/__init__.py", "src/service.py"]:
+        raise SystemExit("Unexpected archive contents")
+    for member in tar.getmembers():
+        source = Path(member.name)
+        if not member.isfile() or source.is_symlink() or not source.is_file():
+            raise SystemExit("Expected regular source files")
+        stream = tar.extractfile(member)
+        if stream is None or stream.read() != source.read_bytes():
+            raise SystemExit("Package differs from checkout")
 print("PASS: package integrity")
 ```
 
-A matching checksum detects accidental changes. A compromised producer can replace the archive and its metadata together. Treat MR artifacts as untrusted and verify independently signed provenance before release.
+The verifier checks the expected regular files against the checkout without extracting them to disk. A matching checksum detects accidental changes. A compromised producer can replace the archive and its metadata together. Treat MR artifacts as untrusted and verify independently signed provenance before release.
 
 ### Step E — GitLab CI configuration
 
@@ -496,10 +507,15 @@ PASS: package integrity
 ### Step G — MR pipeline
 
 ```bash
-git add .gitlab-ci.yml README.md src/*.py tests/*.py scripts/*.py
-git diff --cached --stat
-# Stop if any unexpected files are staged.
-git commit -m "ci: implement mandatory quality gates and recovery tests"
+git add .gitlab-ci.yml README.md src/*.py tests/*.py scripts/*.py &&
+git diff --cached --check &&
+git diff --cached
+```
+
+Stop if the staged diff contains unexpected changes. After reviewing it, publish the training branch.
+
+```bash
+git commit -m "ci: implement mandatory quality gates and recovery tests" &&
 git push -u origin feature/ch019-quality-gates
 ```
 
@@ -669,6 +685,7 @@ Open risks and owners:
 
 ## Official references
 
+- [Python archive member inspection](https://docs.python.org/3.12/library/tarfile.html)
 - [GitLab CI/CD YAML reference](https://docs.gitlab.com/ci/yaml/)
 - [Unit test reports](https://docs.gitlab.com/ci/testing/unit_test_reports/)
 - [Job rules](https://docs.gitlab.com/ci/jobs/job_rules/)

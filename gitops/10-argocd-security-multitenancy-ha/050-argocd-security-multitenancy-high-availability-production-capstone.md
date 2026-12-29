@@ -278,7 +278,7 @@ spec:
               memory: 128Mi
 ```
 
-Do not deploy the synthetic image. Select an approved signed build with a numeric non-root user that serves `/` on port 8080 using a read-only root filesystem. Verify the promoted digest, resource limits, probe behavior and scheduling capacity in the isolated lab.
+The tenant Role can change a Deployment and thereby influence which credentials its Pods use. Limit permitted ServiceAccounts, images and volume sources through admission policy. Do not deploy the synthetic image. Select an approved signed build with a numeric non-root user that serves `/` on port 8080 using a read-only root filesystem. Verify the promoted digest, resource limits, probe behavior and scheduling capacity in the isolated lab.
 
 `apps/demo-web/base/service.yaml`:
 
@@ -365,27 +365,32 @@ Switch to the intended tenant operator and verify both contexts again. Bind the 
 set -eu -o pipefail
 read -r -p "Approved tenant (team-a or team-b): " team
 case "$team" in
-  team-a) server=https://cluster-a-staging.example.invalid ;;
-  team-b) server=https://cluster-b-staging.example.invalid ;;
+  team-a) tenant_api=https://cluster-a-staging.example.invalid ;;
+  team-b) tenant_api=https://cluster-b-staging.example.invalid ;;
   *) exit 1 ;;
 esac
+# The login helper reserves server for the Argo CD endpoint. Keep the tenant API separate.
+read -r -p "Independently verified full workload image reference: " approved_image
+[[ "$approved_image" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+(:[1-9][0-9]{0,4})?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]] || exit 1
+[[ "$approved_image" != registry.example.invalid/* && ! "$approved_image" =~ @sha256:a{64}$ ]] || exit 1
 app="$team-demo"
 ns="$team-dev"
 repo="https://gitlab.example.internal/platform/$team-gitops.git"
 read -r -p "Approved workload commit: " rev
 [[ "$rev" =~ ^[0-9a-f]{40}$ && ! "$rev" =~ ^0{40}$ ]] || exit 1
 verify_app() {
-  [[ "$endpoint" == "$server" ]] || return 1
+  [[ "$endpoint" == "$tenant_api" ]] || return 1
   verify_remote || return 1
   lab_argo app get "$app" --app-namespace argocd --refresh --timeout 60 -o json |
-    jq -e --arg app "$app" --arg team "$team" --arg server "$server" \
+    jq -e --arg app "$app" --arg team "$team" --arg server "$tenant_api" \
       --arg ns "$ns" --arg repo "$repo" --arg rev "$rev" '
       .metadata.name == $app and .metadata.namespace == "argocd" and
-      (.metadata.ownerReferences // []) == [] and .metadata.deletionTimestamp == null and
+      (.metadata.ownerReferences // []) == [] and .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and
       .spec.project == $team and .spec.destination == {server:$server,namespace:$ns} and
       .spec.source == {repoURL:$repo,targetRevision:$rev,path:"apps/demo-web/overlays/staging"} and
       (.spec.sources // []) == [] and (.spec.syncPolicy // {}) == {} and
       (.spec.ignoreDifferences // []) == [] and .operation == null and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
       .status.sync.revision == $rev and
       (.status.sync.status == "Synced" or .status.sync.status == "OutOfSync") and
       ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0
@@ -417,11 +422,28 @@ lab_argo app get "$app" --app-namespace argocd -o json |
     .status.operationState.syncResult.revision == $rev and
     .status.sync.revision == $rev and .status.sync.status == "Synced" and
     .status.health.status == "Healthy"'
+verify_remote || exit 1
 remote_kube -n "$ns" rollout status deploy/demo-web --timeout=5m
 remote_kube -n "$ns" get deploy demo-web -o json |
-  jq -e '.spec.replicas == 2 and .status.readyReplicas == 2 and .status.updatedReplicas == 2'
-remote_kube -n "$ns" get endpointslices -l kubernetes.io/service-name=demo-web
+  jq -e --arg image "$approved_image" '
+    .metadata.deletionTimestamp == null and .metadata.generation != null and
+    .status.observedGeneration == .metadata.generation and
+    (.spec.template.spec.containers | length) == 1 and
+    .spec.template.spec.containers[0].image == $image and
+    .spec.replicas == 2 and .status.readyReplicas == 2 and
+    .status.updatedReplicas == 2 and .status.availableReplicas == 2'
+remote_kube -n "$ns" get endpointslices -l kubernetes.io/service-name=demo-web -o json |
+  jq -e --arg ns "$ns" '
+    [.items[] | select(.metadata.deletionTimestamp == null) |
+      select(any(.ports[]?; .port == 8080 and .protocol == "TCP")) |
+      .endpoints[]? | select(.conditions.ready == true and
+        .conditions.terminating != true and .conditions.serving != false and
+        .targetRef.kind == "Pod" and .targetRef.namespace == $ns and
+        (.targetRef.uid | type == "string" and length > 0)) |
+      .targetRef.uid] | unique | length == 2'
 ```
+
+This lab requires two distinct ready Pod UIDs on TCP port 8080. Counting UIDs avoids double counting across [EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/). The operator needs permission to list EndpointSlices. Keep the reconciliation Role scoped as shown. Verify the UIDs against the current Deployment’s Pods and confirm the Service has `publishNotReadyAddresses` disabled. If discovery is still converging, repeat the read checks before proceeding.
 
 Confirm ready endpoints, actual image digest and HTTP probes for both tenants. If no diff was reported, verify actual applied history and runtime health separately. Do not force a sync to manufacture evidence. After any error or timeout inspect operation state and peer impact before retrying.
 
@@ -640,6 +662,7 @@ Waivers apply only to noncritical supporting gaps, never required tests. Require
 
 ## 22. References
 
+- [Kubernetes workload creation and RBAC risks](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
 - [Argo CD Operator Manual](https://argo-cd.readthedocs.io/en/stable/operator-manual/)
 - [Argo CD RBAC](https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/)
 - [Argo CD Projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)

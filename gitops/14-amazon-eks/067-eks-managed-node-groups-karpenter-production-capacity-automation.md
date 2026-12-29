@@ -101,6 +101,9 @@ check67() {
   actual=$(k66 config view --minify --raw -o json |
     jq -er --arg arn "$arn" --arg name "$cluster" '
       select(."current-context" == $name and (.clusters | length) == 1 and
+        (.contexts | length) == 1 and .contexts[0].name == $name and
+        .clusters[0].cluster["proxy-url"] == null and
+        .clusters[0].cluster["tls-server-name"] == null and
         .contexts[0].context.cluster == $arn and .clusters[0].name == $arn and
         .clusters[0].cluster["insecure-skip-tls-verify"] != true) |
       .clusters[0].cluster | [.server, ."certificate-authority-data"] | @tsv') || return 1
@@ -113,7 +116,7 @@ k66 -n kube-system get pods
 helm version
 ~~~
 
-The comparison rechecks the endpoint and CA against the earlier verified target. Keep the file private and unchanged. Recreate and verify it if in doubt. For a new installation, follow the sequencing in Lab A.
+For this direct connection, stop if a kubeconfig proxy or TLS hostname override appears. The comparison rechecks the endpoint and CA against the earlier verified target. Keep the file private and unchanged. Recreate and verify it if in doubt. For a new installation, follow the sequencing in Lab A.
 
 ## 6. Bootstrap managed node group
 
@@ -371,6 +374,8 @@ Karpenter-managed NodeClaims and EC2 instances are controller-generated resource
 
 ## 18. GitLab policy gate
 
+The workflow admits merge requests and default-branch pushes. Explicit job rules include these checks in both pipelines. Use isolated runners without deployment credentials and verify the job list in GitLab CI Lint.
+
 ~~~yaml
 workflow:
   rules:
@@ -379,6 +384,8 @@ workflow:
 stages: [validate, policy]
 
 validate_karpenter:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/kubernetes-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -386,6 +393,8 @@ validate_karpenter:
     - ./ci/validate-nodepool-budgets.sh
 
 policy_nodepools:
+  rules:
+    - when: on_success
   stage: policy
   image: registry.example.internal/ci/policy-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -741,6 +750,10 @@ Evidence archive and owner:
 10. Compare scheduling and readiness percentiles, failed launches, interruption recovery, SLO compliance and cost per completed unit of work.
 
 ## 45. References
+
+- [EKS kubeconfig generation](https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html)
+
+- [GitLab job rules](https://docs.gitlab.com/ci/jobs/job_rules/)
 
 - [EKS guidance for Karpenter](https://docs.aws.amazon.com/eks/latest/best-practices/karpenter.html)
 - [Karpenter CRD lifecycle and upgrades](https://karpenter.sh/docs/upgrading/upgrade-guide/)

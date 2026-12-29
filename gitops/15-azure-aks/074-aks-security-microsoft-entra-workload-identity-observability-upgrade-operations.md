@@ -497,6 +497,8 @@ workflow:
 stages: [validate, compatibility, report]
 
 validate:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/kubernetes-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -508,6 +510,8 @@ validate:
     expire_in: 1 day
 
 compatibility:
+  rules:
+    - when: on_success
   stage: compatibility
   image: registry.example.internal/ci/azure-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -519,6 +523,8 @@ compatibility:
     expire_in: 1 day
 
 report:
+  rules:
+    - when: on_success
   stage: report
   needs: [validate, compatibility]
   image: registry.example.internal/ci/report-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
@@ -853,6 +859,7 @@ Recovery time and approver:
 
 ## 50. References
 
+- [GitLab job rules and merge request defaults](https://docs.gitlab.com/ci/jobs/job_rules/)
 - [AKS Microsoft Entra integration](https://learn.microsoft.com/azure/aks/entra-id-control-plane-authentication)
 - [AKS Azure RBAC](https://learn.microsoft.com/azure/aks/entra-id-authorization)
 - [AKS Workload Identity](https://learn.microsoft.com/azure/aks/workload-identity-overview)

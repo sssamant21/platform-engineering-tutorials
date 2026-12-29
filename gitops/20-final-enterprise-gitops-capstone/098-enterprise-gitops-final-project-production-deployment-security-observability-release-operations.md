@@ -125,7 +125,7 @@ For a rolling 30-day 99.9% success objective, count eligible completed requests 
 
 ### Fast-burn page
 
-Assume an instrumented gateway exports monotonically increasing eligible_requests_total with service, environment and outcome labels. Initialize both good and bad counters even at zero. Define the two recording rules below at the same aggregation level. This illustrative page requires both windows to exceed 14.4 times the allowed error fraction. Also design slower alerts and an independent missing-data signal. Zero traffic, missing series and stale scrapes cannot establish health.
+Assume an instrumented gateway exports monotonically increasing eligible_requests_total with service, environment and outcome labels. Initialize both good and bad counters even at zero. Restrict both denominators to those outcomes. Alert separately on any other classification and block review until counts reconcile with the gateway ledger. Define the two recording rules below at the same aggregation level. This illustrative page requires both windows to exceed 14.4 times the allowed error fraction. Also design slower alerts and an independent missing-data signal. Zero traffic, missing series and stale scrapes cannot establish health.
 
 ```yaml
 groups:
@@ -136,12 +136,12 @@ groups:
         expr: |
           sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome="bad"}[5m]))
           /
-          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging"}[5m]))
+          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome=~"good|bad"}[5m]))
       - record: service:bad_fraction:rate1h
         expr: |
           sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome="bad"}[1h]))
           /
-          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging"}[1h]))
+          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome=~"good|bad"}[1h]))
       - alert: StagingFastBurn
         expr: |
           (service:bad_fraction:rate1h{service="synthetic-api",environment="staging"} > 0.0144)
@@ -157,7 +157,7 @@ Save as rules.yaml. Run `promtool check rules rules.yaml` and exercise both wind
 
 ### Candidate decision
 
-Compare concurrent five-minute windows for the same route and traffic mix. Use integer request counts, pooled successful-request p95 in milliseconds rounded up and an independent transaction result. Require at least 1,000 eligible requests per cohort. The example permits at most 0.1% failures and 300 ms p95 in either cohort, with at most 20% candidate latency regression. These are illustrative release thresholds. One window cannot prove the monthly objective. Hold on insufficient data and stop on a failed transaction or lost telemetry. Require fresh evidence before every expansion.
+Compare concurrent five-minute windows for the same route and traffic mix. Use integer request counts, pooled successful-request p95 in milliseconds rounded up and an independent transaction result. Require at least 1,000 eligible requests per cohort. The example permits at most 0.1% failures and 300 ms p95 in either cohort, with at most 20% candidate latency regression. These are illustrative release thresholds. One window cannot prove the monthly objective. Hold expansion for a positive sample below 1,000 only when all safety checks pass. Stop on zero volume, an invalid percentile, a failed transaction, lost telemetry or any threshold breach, even with a small sample. Require fresh evidence before every expansion.
 
 Save as scripts/canary.py. A trusted observer supplies the JSON document for one staging release. The script evaluates a single window and does not control traffic.
 
@@ -176,18 +176,21 @@ def unique(pairs):
     return obj
 
 
-def decide(report, revision, digest, now):
-    fields = {"revision", "digest", "environment", "start", "end",
+def decide(report, revision, digest, now, stable_digest, ready_at):
+    fields = {"revision", "digest", "stable_digest", "environment", "start", "end",
               "transaction", "telemetry", "stable", "candidate"}
     if (type(report) is not dict or set(report) != fields
             or not re.fullmatch("[0-9a-f]{40}", revision)
             or not re.fullmatch("sha256:[0-9a-f]{64}", digest)
+            or not re.fullmatch("sha256:[0-9a-f]{64}", stable_digest)
+            or digest == stable_digest or report["stable_digest"] != stable_digest
             or report["revision"] != revision or report["digest"] != digest
             or report["environment"] != "staging"
             or report["transaction"] is not True or report["telemetry"] is not True):
         return "STOP"
     start, end = report["start"], report["end"]
-    if (any(type(t) is not int or t < 0 for t in (start, end, now))
+    if (any(type(t) is not int or t < 0 for t in (ready_at, start, end, now))
+            or start < ready_at
             or end - start != 300 or not 0 <= now - end <= 120):
         return "STOP"
     hold = False
@@ -197,33 +200,35 @@ def decide(report, revision, digest, now):
                 or any(type(v) is not int or v < 0 for v in x.values())
                 or x["bad"] > x["total"]):
             return "STOP"
+        if x["total"] == 0:
+            return "STOP"
+        if not 0 < x["p95_ms"] <= 300 or 1000 * x["bad"] > x["total"]:
+            return "STOP"
         if x["total"] < 1000:
             hold = True
-        elif not 0 < x["p95_ms"] <= 300 or 1000 * x["bad"] > x["total"]:
-            return "STOP"
-    if hold:
-        return "HOLD"
     if 5 * report["candidate"]["p95_ms"] > 6 * report["stable"]["p95_ms"]:
         return "STOP"
-    return "REVIEW"
+    return "HOLD" if hold else "REVIEW"
 
 
 if __name__ == "__main__":
     raw = Path(os.environ["WINDOW_FILE"]).read_text(encoding="utf-8")
     result = decide(json.loads(raw, object_pairs_hook=unique),
                     os.environ["CI_COMMIT_SHA"], os.environ["APPROVED_DIGEST"],
-                    int(time.time()))
+                    int(time.time()), os.environ["APPROVED_STABLE_DIGEST"],
+                    int(os.environ["ROLLOUT_READY_AT"]))
     print(result)
     raise SystemExit(0 if result == "REVIEW" else 1)
 ```
 
-Example offline fixture with Unix seconds. For a deterministic unit test call decide with the matching revision and digest and now equal to 1400. Expect REVIEW. Historical fixture timestamps must fail a current pipeline.
+Example offline fixture with Unix seconds. For a deterministic unit test call decide with the matching revision, candidate digest, now equal to 1400, stable digest and ready_at equal to 995, in that order. Expect REVIEW. Historical fixture timestamps must fail a current pipeline.
 
 ```json
 {
   "environment": "staging",
   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "stable_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
   "start": 1000, "end": 1300,
   "transaction": true, "telemetry": true,
   "stable": {"total": 2000, "bad": 1, "p95_ms": 200},
@@ -233,7 +238,9 @@ Example offline fixture with Unix seconds. For a deterministic unit test call de
 
 ## 6. GitLab protected promotion pattern
 
-Use this separate review pipeline on the approved chart commit after the staging canary has started. The default branch tip must still match the deployed chart commit. In this workflow the platform bootstrap definition lives in a separate protected project. Require [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) build, provenance and policy evidence before starting. Independently authenticate the observer and validate its report against the deployed stable and candidate identities. Supply WINDOW_FILE as a protected GitLab file variable containing that JSON and APPROVED_DIGEST as the protected verified candidate digest. Restrict pipeline and manual variable overrides. Only trusted automation should update the evidence. Never accept a report from the candidate repository itself.
+Use this separate review pipeline on the approved chart commit after the staging canary has started. The default branch tip must still match the deployed chart commit. In this workflow the platform bootstrap definition lives in a separate protected project. Require [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) build, provenance and policy evidence before starting. Independently authenticate the observer and validate its report against the deployed stable and candidate identities. Supply WINDOW_FILE as a protected GitLab file variable containing that JSON and APPROVED_DIGEST as the protected verified candidate digest. Supply APPROVED_STABLE_DIGEST independently from the approved baseline and ROLLOUT_READY_AT as integer Unix seconds from the trusted deployment record. Use the latest time at which both cohorts were ready and routing was confirmed for this rollout. Invalidate evidence on any subsequent revision, identity or routing change. This exercise requires distinct images. A window starting before readiness must stop the review.
+
+Keep these jobs in a dedicated review configuration. When integrating them into Chapter 097, combine workflow rules explicitly and test both push and web pipelines before enabling promotion. Restrict pipeline and manual variable overrides. Only trusted automation should update the evidence. Never accept a report from the candidate repository itself.
 
 ```yaml
 workflow:
@@ -344,7 +351,7 @@ First run the Section 5 fixture. In an approved staging experiment route a small
 
 Change only the offline fixture to report three bad candidate requests in 2,000. Repeat with missing telemetry and then with 999 eligible requests and no failures.
 
-**Acceptance.** Expect STOP, STOP and HOLD. Verify the live abort mechanism separately against a disposable route.
+**Acceptance.** Expect STOP, STOP and HOLD. Reset the fixture before each case. With 999 requests and one failure expect STOP because 1/999 exceeds 0.1%. Verify the live abort mechanism separately against a disposable route.
 
 ### Lab 14 — Argo CD drift review
 

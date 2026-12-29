@@ -61,22 +61,43 @@ Ordinary ConfigMap and Secret volume updates propagate eventually. A `subPath` m
 - Use one Bash session for cluster commands. Compare the displayed API endpoint to your training inventory and keep kubeconfig unchanged.
 
 ```bash
-kubectl config get-contexts
-read -r -p "Approved training context: " LAB_CONTEXT
-kubectl --context="${LAB_CONTEXT:?missing context}" config view --minify \
-  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
-read -r -p "Retype context after checking endpoint: " confirmed
+# Use a trusted, stable kubeconfig and an independently approved HTTPS endpoint.
+# Stop on failed required permissions. This check cannot detect all identity changes.
+unset LAB_CONTEXT confirmed LAB_ENDPOINT
+verify_context() {
+  local endpoint
+  kubectl config get-contexts || return 1
+  read -r -p "Approved training context: " LAB_CONTEXT || return 1
+  [[ -n "$LAB_CONTEXT" ]] || return 1
+  endpoint=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$endpoint" == https://?* ]] || return 1
+  printf 'Training endpoint: %s\n' "$endpoint"
+  read -r -p "Retype context after independently checking endpoint: " confirmed || return 1
+  [[ "$LAB_CONTEXT" == "$confirmed" ]] || return 1
+  LAB_ENDPOINT=$endpoint
+}
 lab() {
-  [[ -n "${LAB_CONTEXT:-}" && "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  local current
+  [[ -n "${LAB_ENDPOINT:-}" && -n "${LAB_CONTEXT:-}" && "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  current=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$current" == "$LAB_ENDPOINT" ]] || return 1
   kubectl --context="$LAB_CONTEXT" --namespace=demo-dev "$@"
 }
+verify_context || echo "Unverified context. Stop and repeat this entire block." >&2
 for resource in configmaps serviceaccounts deployments.apps services; do
   lab auth can-i create "$resource"
 done
 lab auth can-i patch deployments.apps
 lab auth can-i patch configmaps
 lab auth can-i create pods --subresource=portforward
-lab auth can-i get secrets || echo "No Secret access confirmed. Review any API error."
+if lab auth can-i get secrets; then
+  echo "Unexpected namespace-wide Secret read permission. Stop for review." >&2
+  unset LAB_ENDPOINT
+else
+  echo "Inspect the response. An API error does not establish denial." >&2
+fi
 ```
 
 Stop if a required check fails. Also confirm read, watch and cleanup access to lab objects. The final Secret authorization query only checks permission. A denial is expected for many users and does not block the configuration lab.
@@ -148,7 +169,7 @@ class ServerTests(unittest.TestCase):
                 ))
 ```
 
-Run `python -B -m unittest discover -s tests -v`. Commit the reviewed training files and use Chapter 021 steps 5–10 in a clean checkout. Record the actual verified image reference. This training endpoint exposes only two nonsecret fields. Never return the complete environment or expose the debug endpoint publicly.
+Run `python -B -m unittest discover -s tests -v`. Require all three tests to pass with no skips. A negative broad Secret check cannot rule out named Secret access, list/watch access or indirect access through workload creation. Commit the reviewed training files and use Chapter 021 steps 5–10 in a clean checkout. Record the actual verified image reference. This training endpoint exposes only two nonsecret fields. Never return the complete environment or expose the debug endpoint publicly.
 
 ### ConfigMap
 
@@ -251,6 +272,8 @@ spec:
 
 Validate all four files before creating any objects. The create commands avoid overwriting existing resources. Record the UID of every created object, including partial runs.
 
+Use the Chapter 021 lab naming convention with a dotted registry hostname. The syntax filter accepts a restricted subset of names. Check the exact repository, port and digest against independent approval.
+
 ```bash
 (
   set -e
@@ -260,7 +283,7 @@ Validate all four files before creating any objects. The create commands avoid o
   done
   image=$(lab create --dry-run=client -f k8s/deployment.yaml \
     -o jsonpath='{.spec.template.spec.containers[0].image}')
-  [[ "$image" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
+  [[ "$image" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[1-9][0-9]{0,4})?(/[a-z0-9]+([._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}$ ]]
   read -r -p "Approved full image reference: " approved
   [[ "$image" == "$approved" ]]
   for file in "${files[@]}"; do
@@ -704,6 +727,7 @@ Open risks and owners:
 
 ## Official references
 
+- [Python test outcomes and skips](https://docs.python.org/3.12/library/unittest.html)
 - [ConfigMaps](https://kubernetes.io/docs/concepts/configuration/configmap/)
 - [Secrets](https://kubernetes.io/docs/concepts/configuration/secret/)
 - [Secret handling practices](https://kubernetes.io/docs/concepts/security/secrets-good-practices/)

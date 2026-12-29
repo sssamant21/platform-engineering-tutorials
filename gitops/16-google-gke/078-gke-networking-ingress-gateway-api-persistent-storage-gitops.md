@@ -24,7 +24,7 @@
 
 | Path | What to verify |
 | --- | --- |
-| Pod → cluster DNS → Service | Name, ClusterIP, selector and ready EndpointSlices |
+| Pod → cluster DNS → Service | Name, ClusterIP, selector and ready endpoints in EndpointSlices |
 | VPC client → internal passthrough load balancer → node → Pod | Source ranges, forwarding rules and node health |
 | HTTPS client → internal application load balancer → Pod network endpoint group (NEG) | Certificate, host, path, proxy subnet and backend health |
 | Pod → mounted filesystem | CSI provisioning, topology, mount permissions and recovery point |
@@ -88,7 +88,7 @@ Inspect actual routes, NAT configuration and firewall rules. Avoid broad allow-a
 
 Inspect dnsConfig and the configured resolver. Standard clusters can use kube-dns or Cloud DNS for GKE. NodeLocal DNSCache may sit in front of either. VPC private zones and forwarding are separate dependencies. A normal ClusterIP Service can resolve even if it has no ready backends.
 
-Use the [Chapter 077 Deployment](./077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) with label app=demo-api and HTTP 200 on /ready at port 8080. Add ports: [{containerPort: 8080}] to the api container in Git for the NEG health check example. Publish this internal discovery Service first.
+Use the [Chapter 077 Deployment](./077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) with label app=demo-api and HTTP 200 on /ready at port 8080. Retain the api container’s named HTTP port 8080 for NEG health checks. Publish this internal discovery Service first.
 
 ~~~yaml
 apiVersion: v1
@@ -330,13 +330,30 @@ spec:
           port: 80
 ~~~
 
-The listener authorizes cross-namespace attachment. The backend is local to the route, so this design needs no ReferenceGrant. A cross-namespace backend would need controller support and permission from its target namespace.
+Set APPROVED_PRIVATE_VIP from the allocated internal Gateway address in the approved inventory before the status check. Verify the GatewayClass controller identity independently. This gate requires current condition generations. Missing conditions require investigation of controller support and reconciliation before proceeding. The listener authorizes cross-namespace attachment. The backend is local to the route, so this design needs no ReferenceGrant. A cross-namespace backend would need controller support and permission from its target namespace.
 
 ~~~bash
-"${k[@]}" get gatewayclass gke-l7-rilb
+set -euo pipefail
+controller=$("${k[@]}" get gatewayclass gke-l7-rilb -o json |
+  jq -er '.spec.controllerName | strings | select(length > 0)')
+current78='def ok($kind; $gen):
+  any(.conditions[]?; .type == $kind and .status == "True" and
+    .observedGeneration == $gen and ($gen | type) == "number");'
 kubectl --kubeconfig="$KUBECONFIG" --context="$ctx" -n platform-ingress \
-  get gateway internal-apps -o json | jq '.status | {addresses,conditions,listeners}'
-"${k[@]}" get httproute demo-api -o json | jq '.status.parents'
+  get gateway internal-apps -o json |
+  jq -e --arg vip "${APPROVED_PRIVATE_VIP:?}" "$current78"'
+    .metadata.generation as $g |
+    .spec.gatewayClassName == "gke-l7-rilb" and
+    (.status | ok("Accepted"; $g) and ok("Programmed"; $g) and
+      any(.addresses[]?; .value == $vip) and
+      any(.listeners[]?; .name == "https" and ok("Accepted"; $g) and
+        ok("ResolvedRefs"; $g)))'
+"${k[@]}" get httproute demo-api -o json |
+  jq -e --arg owner "$controller" "$current78"'
+    .metadata.generation as $g |
+    any(.status.parents[]?; .controllerName == $owner and
+      .parentRef.name == "internal-apps" and .parentRef.namespace == "platform-ingress" and
+      .parentRef.sectionName == "https" and ok("Accepted"; $g) and ok("ResolvedRefs"; $g))'
 "${k[@]}" get healthcheckpolicy gateway-ready -o yaml
 ~~~
 
@@ -924,6 +941,7 @@ Measured recovery, owner and approval:
 ## 52. References
 
 - [GKE VPC-native clusters](https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
+- [Kubernetes EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
 - [GKE private clusters](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation)
 - [GKE Dataplane V2](https://cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2)
 - [GKE NetworkPolicy](https://cloud.google.com/kubernetes-engine/docs/how-to/network-policy)

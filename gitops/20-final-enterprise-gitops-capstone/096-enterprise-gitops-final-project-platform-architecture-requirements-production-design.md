@@ -120,7 +120,7 @@ Repository permission does not restrict a path or revision. Protect Application 
 
 ### Offline review of a proposed release
 
-Use Python 3 and PyYAML with a trusted local review copy. Save the project as project.yaml. Supply a single Application as application.yaml and the rendered YAML stream as rendered.yaml. Use a trusted renderer that rejects duplicate keys. Pass the independently approved full Git SHA-1 as the argument to review.py. The moving branch example in [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) should fail until pinned. Replace the placeholder repository consistently for a real lab. This limited check covers selected fields only. It cannot establish RBAC, admission, chart provenance or runtime isolation.
+Use Python 3 and PyYAML with a trusted local review copy. Save the project as project.yaml. Supply a single Application as application.yaml and the rendered YAML stream as rendered.yaml. Use a trusted renderer that rejects duplicate keys. Pass the independently approved full Git SHA-1 as the argument to review.py. The unfilled revision placeholder in [Chapter 097](097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) should fail until pinned. Replace the placeholder repository consistently for a real lab. This limited check covers selected fields only. It cannot establish RBAC, admission, chart provenance or runtime isolation.
 
 ```python
 import re
@@ -136,6 +136,8 @@ def review(project, app, objects, revision):
     kinds = [{"group": "apps", "kind": "Deployment"}, {"group": "", "kind": "Service"}]
     boundary = project["spec"].copy()
     boundary.pop("description", None)
+    if any(x["apiVersion"] != "argoproj.io/v1alpha1" for x in (project, app)):
+        raise ValueError("unexpected control API")
     if (project["kind"] != "AppProject" or app["kind"] != "Application"
             or project["metadata"]["name"] != "capstone-lab"
             or any(x["metadata"]["namespace"] != "argocd" for x in (project, app))
@@ -144,6 +146,12 @@ def review(project, app, objects, revision):
         raise ValueError("unexpected project or control namespace")
     spec = app["spec"]
     src = spec["source"]
+    if (app["metadata"]["name"] != "capstone-lab"
+            or set(spec) != {"project", "destination", "source", "syncPolicy"}
+            or spec["syncPolicy"] != {"syncOptions": ["CreateNamespace=false"]}
+            or set(src) != {"repoURL", "path", "targetRevision", "helm"}
+            or src["helm"] != {"releaseName": "capstone-lab"}):
+        raise ValueError("unexpected source overrides or synchronization policy")
     if (spec["project"] != "capstone-lab" or spec["destination"] != dest
             or "sources" in spec or src["repoURL"] != repo
             or src["path"] != "applications/synthetic-api/chart"
@@ -154,8 +162,10 @@ def review(project, app, objects, revision):
     seen = set()
     for obj in objects:
         pair = obj["apiVersion"], obj["kind"]
-        if pair not in expected or obj["metadata"].get("namespace", ns) != ns:
-            raise ValueError("unexpected resource or namespace")
+        if (pair not in expected or pair in seen
+                or obj["metadata"].get("namespace") != ns
+                or obj["metadata"].get("name") != "synthetic-api"):
+            raise ValueError("unexpected, duplicate or unscoped resource")
         seen.add(pair)
     if seen != expected:
         raise ValueError("incomplete render")
@@ -206,7 +216,7 @@ assert capacity(1200, 100, 75, 3) == (8, 24)
 assert capacity(1201, 100, 75, 3) == (9, 27)
 ```
 
-This is a throughput lower bound. Validate spreading and available capacity with a load test. For a monthly estimate sum node-hours by pool times unit price, storage and backup GiB-months, I/O, egress, telemetry, CI minutes and standby costs. Document currency, region, rate date and utilization assumptions. Compare normal, surge and recovery scenarios.
+This is a throughput lower bound. The two-replica example in Chapter 097 uses smaller requests and has no zone placement rule. It cannot demonstrate NFR-05. Measure throughput at the actual resource settings and record ready replicas per zone before and during a controlled zone-loss exercise. Validate spreading and available capacity with a load test. For a monthly estimate sum node-hours by pool times unit price, storage and backup GiB-months, I/O, egress, telemetry, CI minutes and standby costs. Document currency, region, rate date and utilization assumptions. Compare normal, surge and recovery scenarios.
 
 ## 9. Hands-on architecture labs (18)
 

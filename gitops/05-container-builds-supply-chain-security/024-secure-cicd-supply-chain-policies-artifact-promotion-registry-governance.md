@@ -509,7 +509,16 @@ policy_tests:
     - job: syntax
       artifacts: false
   script:
-    - python -m unittest discover -s tests -v
+    # Expect exactly 20 tests in this fixture. Review the count when adding tests.
+    - |
+      python -B - <<'PYTEST'
+      import unittest
+      suite = unittest.defaultTestLoader.discover("tests")
+      result = unittest.TextTestRunner(verbosity=2).run(suite)
+      if (result.testsRun != 20 or not result.wasSuccessful()
+              or result.skipped or result.expectedFailures):
+          raise SystemExit("Incomplete or failing training suite")
+      PYTEST
 
 promotion_policy_lab:
   rules: *lab_rules
@@ -750,6 +759,7 @@ Open risks / owners / due dates:
 
 ## Official references
 
+- [Python test outcomes and skips](https://docs.python.org/3.12/library/unittest.html)
 - [GitLab registry authentication](https://docs.gitlab.com/user/packages/container_registry/authenticate_with_container_registry/)
 - [Immutable tags](https://docs.gitlab.com/user/packages/container_registry/immutable_container_tags/)
 - [Registry cleanup and garbage collection](https://docs.gitlab.com/user/packages/container_registry/reduce_container_registry_storage/)

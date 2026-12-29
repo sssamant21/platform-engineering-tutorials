@@ -182,6 +182,7 @@ Place CODEOWNERS at the GitOps project root. GitLab evaluates sections independe
 /argocd/                           @platform/argocd-admins
 /CODEOWNERS                         @platform/argocd-admins
 /.gitlab-ci.yml                     @platform/argocd-admins
+/ci/                                @platform/argocd-admins
 
 [Security]
 /apps/demo-web/overlays/prod/      @security/reviewers
@@ -189,6 +190,7 @@ Place CODEOWNERS at the GitOps project root. GitLab evaluates sections independe
 /argocd/                           @security/reviewers
 /CODEOWNERS                         @security/reviewers
 /.gitlab-ci.yml                     @security/reviewers
+/ci/                                @security/reviewers
 /changes/                           @security/reviewers
 /runbooks/                          @security/reviewers
 /policies/                          @security/reviewers
@@ -340,7 +342,7 @@ lab_kube -n demo-prod get deployment demo-web -o json |
     [.spec.template.spec.containers[] | select(.name=="web") | .image] == [$image]'
 ~~~
 
-This checks desired image and rollout counters only. Follow Deployment → ReplicaSet → Pod owner UIDs, inspect each serving web container’s readiness and runtime imageID, and correlate ready EndpointSlices with those Pods. For an OCI index, verify the node platform’s child manifest against the approved index using trusted registry and runtime metadata. Treat ambiguous runtime identifiers as unresolved. Require passing traffic and SLO checks before sign-off.
+This checks desired image and rollout counters only. Follow Deployment → ReplicaSet → Pod owner UIDs, inspect each serving web container’s readiness and runtime imageID, and correlate ready endpoints in EndpointSlices with those Pods. For an OCI index, verify the node platform’s child manifest against the approved index using trusted registry and runtime metadata. Treat ambiguous runtime identifiers as unresolved. Require passing traffic and SLO checks before sign-off.
 
 ## 12. Lab A — Unauthorized release denial
 
@@ -597,6 +599,7 @@ Follow-up owner and due date:
 ## 28. References
 
 - [GitLab Code Owners syntax](https://docs.gitlab.com/user/project/codeowners/reference/)
+- [Kubernetes EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
 - [GitLab job dependencies](https://docs.gitlab.com/ci/yaml/needs/)
 - [Argo CD diff flags](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/)
 - [Kubernetes images and multi-architecture indexes](https://kubernetes.io/docs/concepts/containers/images/)

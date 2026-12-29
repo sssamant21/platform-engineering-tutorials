@@ -274,7 +274,7 @@ The digest is synthetic. Supply a verified image with a numeric non-root user, r
 
 ## 11. Verify synchronization without printing secrets
 
-Use the observer binding from section 16. Verify the observer context independently. The helper below emits only a boolean. It checks the named objects and Ready conditions without querying any Kubernetes Secret. Keep shell tracing disabled.
+Use the observer binding from section 16. Verify the observer context independently. The helper below emits only a boolean. It checks the named objects, Ready conditions, reader, source mapping and refresh age (at most ten minutes) without querying any Kubernetes Secret. Keep shell tracing disabled.
 
 ~~~bash
 set -eu -o pipefail
@@ -282,16 +282,35 @@ read -r -p "Verified observer context: " observer
 [[ -n "$observer" && "$observer" == "$(kubectl config current-context)" ]] || exit 1
 observe61() {
   kubectl --context "$observer" -n eso61 get "$1" "$2" -o json |
-    jq -e --arg name "$2" '
-      .metadata.namespace == "eso61" and .metadata.name == $name and
+    jq -e --arg name "$2" --arg kind "$3" '
+      .kind == $kind and .metadata.namespace == "eso61" and .metadata.name == $name and
       .metadata.deletionTimestamp == null and
-      ([.status.conditions[]? | select(.type == "Ready") | .status] == ["True"])'
+      ([.status.conditions[]? | select(.type == "Ready") | .status] == ["True"]) and
+      (if $kind == "ExternalSecret" then
+        .spec.secretStoreRef.name == "demo-aws-secrets" and
+        .spec.secretStoreRef.kind == "SecretStore" and
+        .spec.target.name == "demo-db-credentials" and
+        .spec.target.creationPolicy == "Owner" and .spec.target.deletionPolicy == "Retain" and
+        .spec.refreshPolicy == "Periodic" and
+        (.spec.data | length) == 1 and (.spec.dataFrom // []) == [] and
+        .spec.data[0].secretKey == "password" and
+        .spec.data[0].remoteRef.key == "staging/demo-web/db-password" and
+        .spec.data[0].sourceRef == null and
+        ((now - (.status.refreshTime | fromdateiso8601)) as $age |
+          $age >= 0 and $age <= 600)
+       else
+        .spec.provider.aws.service == "SecretsManager" and
+        .spec.provider.aws.region == "us-east-1" and
+        .spec.provider.aws.role == null and
+        .spec.provider.aws.auth.jwt.serviceAccountRef.name == "eso-demo-reader" and
+        .spec.provider.aws.auth.jwt.serviceAccountRef.audiences == ["sts.amazonaws.com"]
+       end)'
 }
-observe61 secretstores.external-secrets.io demo-aws-secrets
-observe61 externalsecrets.external-secrets.io demo-db-credentials
+observe61 secretstores.external-secrets.io demo-aws-secrets SecretStore
+observe61 externalsecrets.external-secrets.io demo-db-credentials ExternalSecret
 ~~~
 
-A previously successful Ready condition can persist during an outage. Compare the refresh timestamp with the last change and verify workload behavior. ESO object reads still return full specifications to the client. Keep inline credentials out of those objects and never archive raw responses, condition messages, events or debug logs. Kubernetes Secret get, list and watch can expose values regardless of output formatting.
+This check assumes the IRSA example. Review the full approved configuration, including any provider defaults, independently. It cannot establish the role actually used or prove adoption by a consumer. A previously successful Ready condition can persist during an outage. Compare the refresh timestamp with the last change and verify workload behavior. ESO object reads still return full specifications to the client. Keep inline credentials out of those objects and never archive raw responses, condition messages, events or debug logs. Kubernetes Secret get, list and watch can expose values regardless of output formatting.
 
 ## 12. Cloud workload identity comparison
 

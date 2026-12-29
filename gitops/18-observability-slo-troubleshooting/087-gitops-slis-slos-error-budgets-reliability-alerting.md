@@ -356,11 +356,12 @@ slo_gate:
 
 Define verify in stages, replace the image placeholder and protect both jobs and the validator from unreviewed edits. Require the promotion job to depend on slo_gate with a nonoptional needs entry and the same inclusion rules. Do not allow skipped pipelines to authorize deployment. Restrict pipeline variable overrides. Use an independent release approval and recheck freshness before sync.
 
-Save the following as ci/check_canary.py. This example runs in the GitOps repository where CI_COMMIT_SHA identifies the candidate GitOps commit. The producer must verify the running digest against the reviewed manifest and compute the Boolean checks for the same release. This ten-minute synthetic gate follows [Chapter 082](../17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md). Its 1% threshold is separate from the 30-day request objective.
+Commit the single expected sha256 digest in release/demo-api.digest alongside the reviewed deployment change. Check it against the rendered image in review. Limit the producer artifact to canary.json so extraction cannot overwrite the checked-out validator or digest. Use the same digest type throughout, comparing the signed index to its verified platform manifest separately. Save the following as ci/check_canary.py. This example runs in the GitOps repository where CI_COMMIT_SHA identifies the candidate GitOps commit. The producer must verify the running digest against the reviewed manifest and compute the Boolean checks for the same release. This ten-minute synthetic gate follows [Chapter 082](../17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md). Its 1% threshold is separate from the 30-day request objective.
 
 ~~~python
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -375,8 +376,13 @@ def unique(pairs):
     return data
 
 
-def ready(row, now, pipeline, revision):
-    identity = dict(pipeline=pipeline, revision=revision, cluster="eks-staging",
+def ready(row, now, pipeline, revision, digest):
+    if (type(now) is not int or now < 0
+            or not re.fullmatch(r"[1-9][0-9]*", pipeline)
+            or not re.fullmatch(r"[0-9a-f]{40}", revision)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)):
+        return False
+    identity = dict(pipeline=pipeline, revision=revision, digest=digest, cluster="eks-staging",
                     service="demo-api", environment="staging", status="pass")
     flags = ("complete", "digest_ok", "budget_ok", "dependencies_ok")
     numbers = ("synced_at", "start", "end", "total", "failed")
@@ -399,7 +405,8 @@ if __name__ == "__main__":
     report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"),
                         object_pairs_hook=unique)
     if not ready(report, int(time.time()), os.environ["CI_PIPELINE_ID"],
-                 os.environ["CI_COMMIT_SHA"]):
+                 os.environ["CI_COMMIT_SHA"],
+                 Path("release/demo-api.digest").read_text(encoding="ascii").strip()):
         raise SystemExit("Canary evidence rejected")
 ~~~
 
@@ -408,6 +415,7 @@ Use synchronized UTC epoch seconds, integer probe counts, JSON booleans and stri
 ~~~json
 {
   "pipeline": "42", "revision": "1111111111111111111111111111111111111111",
+  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "cluster": "eks-staging", "environment": "staging", "service": "demo-api",
   "status": "pass", "complete": true, "digest_ok": true,
   "budget_ok": true, "dependencies_ok": true, "synced_at": 1700000000,

@@ -57,7 +57,7 @@ A protected tag does **not** by itself guarantee a signed, immutable release art
 - Immutable image digest publication and provenance.
 - Registry retention and artifact-signing controls.
 
-Branch and tag protections are separate. Check every matching tag pattern because another wildcard can grant creation. Deleting a protected tag in GitLab requires Maintainer or Owner access and permission to create that tag.
+Branch and tag protections are separate. Check every matching tag pattern because another wildcard can grant creation. Deleting a protected tag requires Maintainer or Owner access and permission to create that tag. Use the GitLab UI or API for authorized cleanup. Deleting a tag leaves its protection rule in place.
 
 Inspect the remote from a verified clone without updating local refs.
 
@@ -197,7 +197,7 @@ In GitLab, open the project branch-rule settings (menu location varies).
 1. Set **Allowed to push and merge** to **No one**, **Allowed to merge** to **Maintainers** and disable force pushes.
 2. Enable **Pipelines must succeed**. Keep skipped pipelines from counting as successful.
 3. On Premium or Ultimate, require one independent approval on main. Include the non-owner reviewer as an eligible general approver. Prevent author approval and editing approval rules in individual MRs. Enable mandatory Code Owner approval on the protected target.
-4. Record the approval reset setting. GitLab Free approvals are optional. Mark unavailable enforcement unverified.
+4. Record the approval reset setting. Inspect each required approval rule for eligible independent reviewers. An impossible ordinary rule can show **Auto approved**. Treat that as a failed control. An invalid rule created by a merge request approval policy instead blocks the MR with **Action required**. GitLab Free approvals are optional. Mark unavailable enforcement unverified.
 
 Inspect other branch rules and wildcard patterns to ensure they do not accidentally broaden access.
 
@@ -212,15 +212,20 @@ Choose Maintainers under **Allowed to create** for this lab. Confirm no addition
 As the Developer, replace the URL with the disposable project URL. Start in a fresh directory. Stop on errors and verify the remote before pushing.
 
 ```bash
-git clone https://gitlab.example.com/training-platform/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch007-branch-protection
-printf '\nReview and governance test.\n' >> README.md
-git add README.md
+git clone https://gitlab.example.com/training-platform/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch007-branch-protection &&
+printf '\nReview and governance test.\n' >> README.md &&
+git add README.md &&
 git commit -m "docs: validate repository governance"
+```
+
+Confirm the training URL and inspect the commit before publishing it.
+
+```bash
 git push -u origin feature/ch007-branch-protection
 ```
 
@@ -235,13 +240,13 @@ As the Developer, use an approved authenticated read-only client for `GET /api/v
 As the Developer, branch from the merged main and change a covered file.
 
 ```bash
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch007-owner-review
-printf '\n# Exercise platform review\n' >> .gitlab-ci.yml
-git add .gitlab-ci.yml
-git diff --cached --check
-git commit -m "ci: exercise platform review"
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch007-owner-review &&
+printf '\n# Exercise platform review\n' >> .gitlab-ci.yml &&
+git add .gitlab-ci.yml &&
+git diff --cached --check &&
+git commit -m "ci: exercise platform review" &&
 git push -u origin feature/ch007-owner-review
 ```
 
@@ -258,26 +263,27 @@ check_training_tag() (
   set -eu
   tag=v0.0.0-training
   ref="refs/tags/$tag"
-  git fetch origin main
-  git tag -a "$tag" FETCH_HEAD -m "Disposable permission test"
+  git fetch origin main || exit 2
+  git tag -a "$tag" FETCH_HEAD -m "Disposable permission test" || exit 2
   trap 'git tag -d "$tag"' EXIT
-  before=$(git ls-remote --refs origin "$ref")
+  before=$(git ls-remote --refs origin "$ref") || exit 2
   if test -n "$before"; then
     echo "Remote tag already exists. Stop."
     exit 2
   fi
-  if git push origin "$ref:$ref"; then
+  if git push --no-follow-tags origin "$ref:$ref"; then
     echo "Unexpected tag creation. Stop and notify the administrator."
     exit 1
   fi
-  after=$(git ls-remote --refs origin "$ref")
-  test -z "$after"
+  after=$(git ls-remote --refs origin "$ref") || exit 2
+  test -z "$after" || exit 1
   echo "Tag absent. Check the server message for a protected-tag denial."
+  exit 2
 )
 check_training_tag
 ```
 
-An existing local tag stops creation before the cleanup trap is installed. The trap removes only the newly created local tag. Require both an explicit server policy denial and remote tag absence. Authentication, transport or unrelated hook errors are inconclusive. Unexpected creation fails the control. Preserve evidence and have an authorized maintainer review the remote tag before cleanup.
+This negative probe deliberately returns nonzero. Run it separately. Status 1 flags an unexpected remote change. Status 2 requires inspection of the setup and server response, even when the remote tag is absent. Neither status alone proves enforcement. The push disables automatic following of other annotated tags. An existing local tag stops creation before the cleanup trap is installed. The trap removes only the newly created local tag. Require both an explicit server policy denial and remote tag absence. Authentication, transport or unrelated hook errors are inconclusive. Unexpected creation fails the control. Preserve evidence and have an authorized maintainer review the remote tag before cleanup.
 
 ### Step 8 — Validate approval reset behavior
 
@@ -372,6 +378,7 @@ Use protected paths, appropriate reviewer separation, automated policy validatio
 
 ## Official references
 
+- [GitLab MR pipeline eligibility](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
 - [Protected branches](https://docs.gitlab.com/user/project/repository/branches/protected/)
 - [Protected tags](https://docs.gitlab.com/user/project/protected_tags/)
 - [Code Owners and file locations](https://docs.gitlab.com/user/project/codeowners/)

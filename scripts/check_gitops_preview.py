@@ -5,6 +5,7 @@ from threading import Thread
 from urllib.request import urlopen
 from urllib.parse import urljoin
 from tempfile import TemporaryDirectory
+import os
 import sys
 
 
@@ -12,7 +13,7 @@ def layouts(root, pages):
     from playwright.sync_api import sync_playwright
     failures = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = pw.chromium.launch(executable_path=os.environ.get("GITOPS_CHROMIUM") or None)
         page = browser.new_page()
         page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(root) else route.abort())
         for path in pages:

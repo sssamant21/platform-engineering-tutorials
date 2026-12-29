@@ -197,7 +197,7 @@ Count one outcome per eligible request at a single agreed boundary. Document exc
 
 For a 99.9% request SLO, 100,000 eligible requests allow 100 failures. The 43.2 minutes in a 30-day period apply to 99.9% time-based availability. Request loss depends on traffic during the outage. Aggregate fleet availability by dividing summed good counts by summed eligible counts. For example, 99,900/99,900 and 0/100 together meet 99.9% while the smaller cluster is completely down.
 
-Use counter increases over the full window and account for resets before aggregation. Require complete coverage and sufficient retention. For a classic latency histogram use the cumulative le="0.5" bucket in seconds over the matching count. Confirm that every eligible outcome is represented. Zero traffic or missing evidence leaves the SLI unknown.
+Use counter increases over the full window and account for resets before aggregation. Require complete coverage and sufficient retention. Avoid averaging per-instance summary quantiles across clusters. Those values discard the distribution needed for a fleet percentile. For a classic latency histogram use the cumulative le="0.5" bucket in seconds over the matching count. Confirm that every eligible outcome is represented. Zero traffic or missing evidence leaves the SLI unknown.
 
 ## 11. Example SLO contract
 
@@ -362,6 +362,23 @@ For a single-writer drill use an independent ledger of sequenced synthetic commi
 - Observed recovery gap equals disruption time minus the verified recovery point for this stopped-write drill. Backup completion time can overstate freshness.
 - Observed downtime equals validated client recovery time minus disruption time. Include approval, provisioning, restore and cutover delays.
 - With a 09:48 point, 10:00 interruption and 10:52 validated recovery on the same UTC day, the gap is 12 minutes and downtime is 52 minutes. These meet [Chapter 080](../16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md)'s illustrative 15- and 60-minute limits. Missing timestamps, clock ambiguity or failed integrity checks prevent acceptance.
+
+Score the same stopped-write case with the Chapter 085 limits. Supply trusted UTC epoch seconds for the last contiguous recovered commit, disruption, confirmed fencing, first promotion and verified client recovery. A late fence cannot establish safe promotion. The Boolean checks represent independently reviewed evidence. Set history_complete only after reconciling every acknowledgement, including the known loss interval.
+
+~~~python
+def score_dr(point, disruption, fenced, promoted, recovered, *,
+             history_complete, checksum_ok, old_writer_blocked, clients_ok):
+    times = (point, disruption, fenced, promoted, recovered)
+    if any(type(t) is not int or t < 0 for t in times) or tuple(sorted(times)) != times:
+        raise ValueError("Invalid stopped-write timeline")
+    if fenced == promoted:
+        raise ValueError("Need finer timestamps to establish fence order")
+    gap, outage = disruption - point, recovered - disruption
+    evidence = (history_complete, checksum_ok, old_writer_blocked, clients_ok)
+    return gap, outage, gap <= 900 and outage <= 3600 and all(x is True for x in evidence)
+~~~
+
+For the example above use seconds since midnight added to the same UTC date, with fencing at 10:20 and promotion at 10:40. Expect (720, 3120, True) only when all four checks pass. An exception leaves the drill unscored. Apply separate objectives for other services.
 
 A snapshot may be crash-consistent rather than application-consistent. Use database-native backups, WAL/binlog/oplog or approved replication as appropriate.
 

@@ -129,17 +129,17 @@ validate_docs:
     - grep -Fxq '# Health checks' docs/health-checks.md
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 ```
 
-Use GitLab CI Lint and confirm a successful default-branch pipeline. The job checks for an exact heading line, not the accuracy of the text. The first rule includes MR pipelines and the second includes default-branch pipelines. A standard MR pipeline tests the source revision. Use merged results pipelines where available to test integration with the target.
+Use GitLab CI Lint and confirm a successful default-branch pipeline. The job checks for an exact heading line, not the accuracy of the text. The first rule includes MR pipelines and the second includes only default-branch pushes. A schedule or a web run on main also has a branch value, so the push check matters. A standard MR pipeline tests the source revision. Use merged results pipelines where available to test integration with the target.
 
 ### Step 1 — Configure the gates
 
 Have a maintainer check these settings before the exercise.
 
-1. Under **Settings → Repository → Branch rules**, protect `main`. Set **Allowed to push and merge** explicitly to **No one**, **Allowed to merge** to **Maintainers**, and disable force pushes. Inspect overlapping wildcard and group rules because the most permissive permission can apply. Configure protected release tags separately.
-2. Under **Settings → Merge requests**, enable **Pipelines must succeed**. Leave the option allowing skipped pipelines to count as successful disabled. An absent pipeline also blocks merging under this gate.
+1. Under **Settings → Repository → Branch rules**, protect `main`. Set **Allowed to push and merge** explicitly to **No one**, **Allowed to merge** to **Maintainers**, and disable force pushes. Inspect overlapping wildcard and group rules because matching push and merge grants combine permissively. Code Owner approval follows the stricter rule if any match requires it. Configure protected release tags separately.
+2. Under **Settings → Merge requests**, enable **Pipelines must succeed**. Leave the option allowing skipped pipelines to count as successful disabled. An absent pipeline also blocks merging under this gate. Confirm that the required job appears in the relevant pipeline. A successful pipeline that omitted the job does not establish that the job ran.
 3. On Premium or Ultimate, require Code Owner approval for the protected branch, verify eligible reviewers and prevent author approval. Check the target branch’s CODEOWNERS file. For this lab use a squash merge with fast-forward or a normal merge commit. Record the method.
 
 ### Step 2 — Clone and inspect
@@ -147,14 +147,14 @@ Have a maintainer check these settings before the exercise.
 Replace the URL with the disposable project URL. Run each block in order in one Bash session in a fresh directory. Stop at any error or unexpected output. Configure your Git author name and email locally if needed. Never put a token in the URL.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git status
-git branch -a
-git log --oneline -5
-git switch main
-git pull --ff-only origin main
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git status &&
+git branch -a &&
+git log --oneline -5 &&
+git switch main &&
+git pull --ff-only origin main &&
 cat docs/health-checks.md
 ```
 
@@ -163,17 +163,17 @@ Confirm the project URL, a clean worktree, the expected baseline and an up-to-da
 ### Step 3 — Propose a documentation change
 
 ```bash
-git switch -c feature/add-health-documentation
-printf '\nReadiness controls traffic eligibility. Repeated liveness failures can trigger a container restart.\n' >> docs/health-checks.md
-git add docs/health-checks.md
-git diff --cached --check
+git switch -c feature/add-health-documentation &&
+printf '\nReadiness controls traffic eligibility. Repeated liveness failures can trigger a container restart.\n' >> docs/health-checks.md &&
+git add docs/health-checks.md &&
+git diff --cached --check &&
 git diff --cached
 ```
 
 Confirm that only the intended paragraph changed.
 
 ```bash
-git commit -m "docs: explain readiness and liveness"
+git commit -m "docs: explain readiness and liveness" &&
 git push -u origin feature/add-health-documentation
 ```
 
@@ -190,10 +190,10 @@ Inspect effective permissions for a Developer account without pushing to main. C
 After review and successful CI, have an authorized maintainer merge. Record the MR URL, pipeline, approvals, resulting commit ID and branch settings. Pause other merges until the recovery exercise ends.
 
 ```bash
-git switch main
-git pull --ff-only origin main
-git log --oneline -5
-git show --stat --oneline HEAD
+git switch main &&
+git pull --ff-only origin main &&
+git log --oneline -5 &&
+git show --stat --oneline HEAD &&
 git show -s --format='%H %P' HEAD
 ```
 
@@ -204,41 +204,42 @@ The last line shows the commit followed by its parents. Compare the first ID wit
 Start with a clean worktree. For this single-change exercise, verify the target again and confirm the first parent is the previous main revision.
 
 ```bash
-git status --short
-git switch -c revert/health-documentation
-target=$(git rev-parse HEAD)
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
+git switch -c revert/health-documentation &&
+target=$(git rev-parse HEAD) &&
 git diff "$target^1" "$target" -- docs/health-checks.md
 ```
 
 Run **exactly one** of the next two commands. For a one-parent squash or ordinary commit, use
 
 ```bash
-git revert --no-edit "$target"
+git revert --no-edit "${target:?Resume the verified lab session}"
 ```
 
 For a two-parent merge commit, only after verifying parent 1 was main, use
 
 ```bash
-git revert --no-edit -m 1 "$target"
+git revert --no-edit -m 1 "${target:?Resume the verified lab session}"
 ```
 
 If conflicts occur, stop. Use `git revert --abort` to cancel an in-progress revert. Reverting a merge affects what later merges can reintroduce. Review the Git documentation before reusing the original branch.
 
 ```bash
-git diff --exit-code "$target^1" HEAD
+git diff --exit-code "${target:?Resume the verified lab session}^1" HEAD &&
 git push -u origin revert/health-documentation
 ```
 
-The diff must be empty in this isolated exercise. Open a new MR to main, obtain the same reviews and passing pipeline, merge and verify the restored file on main. Never force-push shared history.
+The diff must be empty in this isolated exercise. A difference or a command error prevents the push. Stop and inspect the target and worktree if either command fails. Open a new MR to main, obtain the same reviews and passing pipeline, merge and verify the restored file on main. Never force-push shared history.
 
 ### Step 8 — Cleanup
 
 After both MRs have merged, remove their source branches in GitLab if needed. Refresh local main and check the restored tree.
 
 ```bash
-git switch main
-git pull --ff-only origin main
-git diff --exit-code "$target^1" HEAD
+git switch main &&
+git pull --ff-only origin main &&
+git diff --exit-code "${target:?Resume the verified lab session}^1" HEAD &&
 git branch --merged main
 ```
 
@@ -304,6 +305,16 @@ Record the evidence for each gate, including any tier limitations. Claim an enfo
 
 ## Official references
 
+- [GitLab overlapping protection rules](https://docs.gitlab.com/user/project/repository/branches/protection_rules/)
+- [Git status and porcelain output](https://git-scm.com/docs/git-status)
+- [GitLab CI job rules](https://docs.gitlab.com/ci/yaml/)
+- [Kubernetes image digests](https://kubernetes.io/docs/concepts/containers/images/)
+- [Kubernetes tenant isolation](https://kubernetes.io/docs/concepts/security/multi-tenancy/)
+- [GitLab runner matching](https://docs.gitlab.com/ci/runners/configure_runners/)
+- [Kubernetes readiness and liveness](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
+- [GitLab merged results pipelines](https://docs.gitlab.com/ci/pipelines/merged_results_pipelines/)
+- [Git merge and squash behavior](https://git-scm.com/docs/git-merge)
+- [Git diff exit codes](https://git-scm.com/docs/git-diff)
 - [GitLab branch rules](https://docs.gitlab.com/user/project/repository/branches/protected/)
 - [Code Owners](https://docs.gitlab.com/user/project/codeowners/)
 - [Merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)

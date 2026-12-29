@@ -42,7 +42,7 @@ The source merge request (MR) runs CI before review and integration. Later modul
 ## 3. Prerequisites and safety
 
 - Authorized administrative access to a **disposable** GitLab group or training subgroup.
-- Separate test accounts for the Developer author, a non-owner reviewer, eligible platform, security and release reviewers, and an authorized merger. Keep platform and release approvers disjoint for the two-person test.
+- Separate test accounts for the Developer author, a non-owner reviewer, eligible platform, security and release reviewers, and an authorized merger. Keep platform reviewers disjoint from both security and release reviewers for the two-person tests.
 - An isolated unprivileged Docker or Kubernetes runner accepting untagged jobs. No production identity or shared privileged cache.
 - Git, Bash (Git Bash on Windows) and Python 3.12.
 - A known GitLab version/tier, recorded in the evidence sheet.
@@ -103,7 +103,7 @@ baseline:
 Configure all four projects as follows.
 
 - Protect main. Set **Allowed to push and merge** explicitly to **No one**, restrict **Allowed to merge** to Maintainers and disable force pushes. Inspect overlapping group and project rules.
-- Enable **Pipelines must succeed** and keep skipped pipelines from counting as successful. Use **Merge commit** without squashing for the application recovery lab.
+- Enable **Pipelines must succeed** and keep skipped pipelines from counting as successful. Inspect each required approval rule for eligible independent reviewers. An impossible ordinary rule can show **Auto approved**. Treat that as a failed control. An invalid rule created by a merge request approval policy instead blocks the MR with **Action required**. Use **Merge commit** without squashing for the application recovery lab.
 - Require independent review. On Premium or Ultimate require Code Owner approval on main, prevent author approval and restrict MR rule edits. Free approvals are optional.
 - Protect `v*` tags separately. Restrict creation to Maintainers and review overlapping tag patterns.
 
@@ -152,13 +152,13 @@ Within one section only the last matching rule applies. Separate sections retain
 Use the Developer account in a fresh directory. Replace the URL and verify the remote, branch and existing setup files before continuing. Stop on unexpected errors.
 
 ```bash
-git clone https://gitlab.example.com/training-platform/applications/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch010-governance-capstone
-mkdir -p security src tests
+git clone https://gitlab.example.com/training-platform/applications/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch010-governance-capstone &&
+mkdir -p security src tests &&
 touch src/__init__.py tests/__init__.py
 ```
 
@@ -280,27 +280,30 @@ unit_tests:
 ### `CODEOWNERS` in the application repository
 
 ```text
-/.gitlab-ci.yml @platform-reviewers
-/security/      @security-reviewers
-/CODEOWNERS     @platform-reviewers
+[Platform]
+/.gitlab-ci.yml  @platform-reviewers
+/CODEOWNERS      @platform-reviewers
+
+[Security]
+/security/       @security-reviewers
 ```
 
-Confirm this file already exists on main with eligible training groups. Both workflows admit MR events and default-branch pushes. Pin reviewed image digests outside the lab.
+Confirm this file already exists on main with eligible training groups. Use separate mandatory sections on the target branch and disjoint eligible reviewer groups. For a change touching both CI and security files, verify that one platform approval leaves Security pending and a different security reviewer clears it. One person eligible for both sections can satisfy both rules. Both workflows admit MR events and default-branch pushes. Pin reviewed image digests outside the lab.
 
 ### Commit and run
 
 ```bash
-python security/check.py
-python -B -m unittest -v tests.test_app.HealthTests.test_health
-git add .gitlab-ci.yml security/check.py src/__init__.py src/app.py tests/__init__.py tests/test_app.py
-git diff --cached --check
+python security/check.py &&
+python -B -m unittest -v tests.test_app.HealthTests.test_health &&
+git add .gitlab-ci.yml security/check.py src/__init__.py src/app.py tests/__init__.py tests/test_app.py &&
+git diff --cached --check &&
 git diff --cached
 ```
 
 Review the staged changes and check the YAML with CI Lint before pushing.
 
 ```bash
-git commit -m "security: add repository governance capstone"
+git commit -m "security: add repository governance capstone" &&
 git push -u origin feature/ch010-governance-capstone
 ```
 
@@ -326,17 +329,17 @@ Create a harmless marker only in the training clone. Stop if the file already ex
 Run `python security/check.py` separately. Require a nonzero result with the synthetic marker message. Commit only the training fixture.
 
 ```bash
-git add security/lab-marker.txt
-git commit -m "test: demonstrate synthetic policy failure"
+git add security/lab-marker.txt &&
+git commit -m "test: demonstrate synthetic policy failure" &&
 git push origin feature/ch010-governance-capstone
 ```
 
 Wait for the latest MR pipeline. Confirm the policy job fails, unit tests do not run and merging is blocked. Record the SHA and pipeline ID before restoring the clean state.
 
 ```bash
-git rm -- security/lab-marker.txt
-python security/check.py
-git commit -m "test: restore clean training checkout"
+git rm -- security/lab-marker.txt &&
+python security/check.py &&
+git commit -m "test: restore clean training checkout" &&
 git push origin feature/ch010-governance-capstone
 ```
 
@@ -352,7 +355,7 @@ As the Developer, follow [Chapter 007, Step 7](007-gitlab-protected-branches-tag
 
 ### Test D — CODEOWNERS enforcement
 
-Use the open application MR that changes `.gitlab-ci.yml` and `security/check.py`. Verify the correct owner group is requested and that a non-owner cannot satisfy a mandatory owner approval. If enforcement is unavailable, record the limitation and compensating control.
+Use the open application MR that changes `.gitlab-ci.yml` and `security/check.py`. Verify both Platform and Security are required, a non-owner satisfies neither, and each eligible reviewer clears only their section. If enforcement is unavailable, record the limitation and compensating control.
 
 ### Test E — Production GitOps access denied
 
@@ -417,49 +420,59 @@ Follow-up owner/date:
 Revert a separate README change so the policy and CI remain in force. Keep the same Bash session, use the configured merge commit method and pause other merges during this exercise. Start from a clean clone of the integrated application.
 
 ```bash
-git switch main
-git pull --ff-only origin main
-test -z "$(git status --porcelain)"
-baseline=$(git rev-parse HEAD)
-git switch -c docs/ch010-recovery
-printf '\nTemporary recovery exercise.\n' >> README.md
-git add README.md
-git commit -m "docs: exercise controlled recovery"
-change=$(git rev-parse HEAD)
+git switch main &&
+git pull --ff-only origin main &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+test -z "$lab_state" &&
+baseline=$(git rev-parse HEAD) &&
+fetched=$(git rev-parse FETCH_HEAD) &&
+test "$baseline" = "$fetched" &&
+git switch -c docs/ch010-recovery &&
+printf '\nTemporary recovery exercise.\n' >> README.md &&
+git add README.md &&
+git commit -m "docs: exercise controlled recovery" &&
+change=$(git rev-parse HEAD) &&
+printf 'Recovery change %s\n' "$change" &&
 git push -u origin docs/ch010-recovery
 ```
 
 Open a documentation MR, obtain review and passing CI, then merge through GitLab. Check that main contains the expected two-parent merge with the baseline first. Stop if the comparison fails.
 
 ```bash
-git switch main
-git pull --ff-only origin main
-target=$(git rev-parse HEAD)
-test "$(git show -s --format=%P "$target")" = "$baseline $change"
+git switch main &&
+git pull --ff-only origin main &&
+target=$(git rev-parse HEAD) &&
+test "$(git show -s --format=%P "$target")" = "${baseline:?Resume the verified lab session} ${change:?Resume the verified lab session}"
 ```
 
 The first parent preserves the governance baseline. If the revert conflicts, stop and use `git revert --abort` to cancel the in-progress operation.
 
 ```bash
-git switch -c revert/ch010-governance
-git revert --no-edit -m 1 "$target"
-git diff --exit-code "$baseline" HEAD
-python security/check.py
+test "$(git rev-parse HEAD)" = "${target:?Resume the verified lab session}" &&
+test "$(git show -s --format=%P "${target:?Resume the verified lab session}")" = "${baseline:?Resume the verified lab session} ${change:?Resume the verified lab session}" &&
+git switch -c revert/ch010-governance &&
+git revert --no-edit -m 1 "${target:?Resume the verified lab session}" &&
+git diff --exit-code "${baseline:?Resume the verified lab session}" HEAD &&
+python security/check.py &&
 python -B -m unittest -v tests.test_app.HealthTests.test_health
 ```
 
 Require an empty diff and both checks passing before pushing.
 
 ```bash
+test "$(git branch --show-current)" = revert/ch010-governance &&
+git diff --exit-code "${baseline:?Resume the verified lab session}" HEAD &&
+python security/check.py &&
+python -B -m unittest -v tests.test_app.HealthTests.test_health &&
 git push -u origin revert/ch010-governance
 ```
 
 Open a revert MR and repeat review and CI. After merging, confirm the main pipeline passes and the tree matches the baseline.
 
 ```bash
-git switch main
-git pull --ff-only origin main
-git diff --exit-code "$baseline" HEAD
+git switch main &&
+git pull --ff-only origin main &&
+git diff --exit-code "${baseline:?Resume the verified lab session}" HEAD
 ```
 
 Keep sanitized evidence. Remove only disposable branches and grants after confirming ownership and dependencies.
@@ -503,6 +516,10 @@ For a suspected real secret exposure, **revoke and rotate immediately**; deletin
 
 ## Official references
 
+- [Git diff exit status](https://git-scm.com/docs/git-diff)
+- [GitLab MR pipeline eligibility](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- [GitLab invalid approval rules](https://docs.gitlab.com/user/project/merge_requests/approvals/)
+- [Git status and porcelain output](https://git-scm.com/docs/git-status)
 - [CODEOWNERS syntax](https://docs.gitlab.com/user/project/codeowners/reference/)
 - [Approval rules](https://docs.gitlab.com/user/project/merge_requests/approvals/rules/)
 - [Branch rule precedence](https://docs.gitlab.com/user/project/repository/branches/protection_rules/)

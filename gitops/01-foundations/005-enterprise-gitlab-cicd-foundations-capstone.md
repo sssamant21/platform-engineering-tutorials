@@ -50,13 +50,19 @@ Initialize a fresh disposable GitLab project with a README on `main`. Have a mai
 
 Use Python 3.12 and Bash (Git Bash on Windows). In a clean clone, verify the training remote and an empty status before continuing. Stop on any error.
 
+Confirm the intended project before running this block. Stop on any nonzero result. A clean status alone cannot detect local commits ahead of main. The comparison with the fetched commit catches that case.
+
 ```bash
-git remote -v
-git status --short
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch005-foundations-capstone
-mkdir -p src tests scripts
+git remote -v &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+{ test -z "$lab_state" || { echo "Stop. Use a clean training checkout." >&2; false; }; } &&
+git switch main &&
+git pull --ff-only origin main &&
+lab_head=$(git rev-parse HEAD) &&
+lab_remote=$(git rev-parse FETCH_HEAD) &&
+test "$lab_head" = "$lab_remote" &&
+git switch -c feature/ch005-foundations-capstone &&
+mkdir -p src tests scripts &&
 touch src/__init__.py tests/__init__.py
 ```
 
@@ -332,7 +338,7 @@ Packaging waits for tests without downloading reports. Verification receives the
 /scripts/             @platform-reviewers
 ```
 
-Replace the placeholder with an eligible group. GitLab Free approvals are optional. Premium and Ultimate support required approvals and Code Owner enforcement. Verify the actual project settings.
+Replace the placeholder with an eligible group. GitLab Free approvals are optional. Premium and Ultimate support required approvals and Code Owner enforcement. Verify the actual project settings. Inspect each required approval rule for eligible independent reviewers. An impossible ordinary rule can show **Auto approved**. Treat that as a failed control. An invalid rule created by a merge request approval policy instead blocks the MR with **Action required**.
 
 1. Protect `main`. Set **Allowed to push and merge** to **No one**, **Allowed to merge** to **Maintainers** and disable force pushes. Review overlapping group and wildcard rules. Protect release tags separately.
 2. Enable **Pipelines must succeed** and keep skipped pipelines from counting as successful. Confirm the first MR pipeline can run before relying on this check.
@@ -348,13 +354,13 @@ Keep production GitOps configuration in a separate protected repository or proje
 On the branch created in Section 3, run CI Lint on the complete YAML. Inspect the staged diff for unrelated changes or sensitive data.
 
 ```bash
-git add .gitlab-ci.yml .gitignore src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py scripts/validate.py scripts/make_release.py scripts/verify_release.py
-git diff --cached --check
+git add .gitlab-ci.yml .gitignore src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py scripts/validate.py scripts/make_release.py scripts/verify_release.py &&
+git diff --cached --check &&
 git diff --cached
 ```
 
 ```bash
-git commit -m "ci: complete foundations capstone"
+git commit -m "ci: complete foundations capstone" &&
 git push -u origin feature/ch005-foundations-capstone
 ```
 
@@ -373,12 +379,13 @@ Inspect the job trace and artifact download. The release manifest must contain t
 
 ### Step C — Run the equivalent checks locally
 
-From the clean project root after committing, run the following in Bash. The subshell stops on errors and keeps the local identity separate from the parent shell. The Python commands work on Windows with Git Bash and Python 3.12 on PATH.
+From the clean project root after committing, run the following in Bash. The subshell stops on errors and keeps the local identity separate from the parent shell. For Windows, use Git Bash with Python 3.12 on PATH and verify the local result before relying on it.
 
 ```bash
 (
   set -eu
-  test -z "$(git status --porcelain)"
+  lab_state=$(git status --porcelain=v1 --untracked-files=all)
+  test -z "$lab_state"
   CI_COMMIT_SHA=$(git rev-parse HEAD)
   CI_PIPELINE_ID=local-lab
   export CI_COMMIT_SHA CI_PIPELINE_ID
@@ -491,6 +498,8 @@ Record the result and evidence for each control. Leave Part 01 open until all ei
 
 ## Official references
 
+- [GitLab overlapping protection rules](https://docs.gitlab.com/user/project/repository/branches/protection_rules/)
+- [Git status and porcelain output](https://git-scm.com/docs/git-status)
 - [GitLab YAML reference](https://docs.gitlab.com/ci/yaml/)
 - [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
 - [Job dependencies](https://docs.gitlab.com/ci/yaml/needs/)

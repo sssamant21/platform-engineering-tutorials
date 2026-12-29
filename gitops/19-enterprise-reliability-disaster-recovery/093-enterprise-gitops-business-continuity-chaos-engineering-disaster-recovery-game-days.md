@@ -91,21 +91,29 @@ Advance only when the prior level is demonstrably safe and repeatable.
 
 ## 6. Preflight for hands-on labs
 
-Save this helper as game-context.sh in a trusted directory. Run each later Bash block separately from that directory. Use a single trusted kubeconfig and context names from approved inventory. Supply the kube-system UID of each cluster as MGMT_UID or LAB_UID and the workload namespace UID as LAB_NS_UID. Verify the cloud account, API endpoint, TLS trust and operator independently. Use read-only credentials. The examples assume a management namespace named argocd.
+Use jq and supply MGMT_SERVER and LAB_SERVER as exact approved HTTPS endpoints. Save this helper as game-context.sh in a trusted directory. Run each later Bash block separately from that directory. Use a single trusted kubeconfig and context names from approved inventory. Supply the kube-system UID of each cluster as MGMT_UID or LAB_UID and the workload namespace UID as LAB_NS_UID. Verify the cloud account, API endpoint, TLS trust and operator independently. Use read-only credentials. The examples assume a management namespace named argocd.
 
 ~~~bash
 set -euo pipefail
 LAB_NS=gitops-chaos-lab
 LAB_DEPLOY=synthetic-api
 game_context() {
-  local context expected actual
+  local context expected actual endpoint
   : "${LAB_CONFIG:?}"
   case "$1" in
-    management) context=${MGMT_CONTEXT:?}; expected=${MGMT_UID:?} ;;
-    workload) context=${LAB_CONTEXT:?}; expected=${LAB_UID:?} ;;
+    management) context=${MGMT_CONTEXT:?}; endpoint=${MGMT_SERVER:?}; expected=${MGMT_UID:?} ;;
+    workload) context=${LAB_CONTEXT:?}; endpoint=${LAB_SERVER:?}; expected=${LAB_UID:?} ;;
     *) return 2 ;;
   esac
   k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$context" --request-timeout=20s)
+  [[ "$endpoint" == https://?* ]] || return 1
+  "${k[@]}" config view --minify -o json |
+    jq -e --arg url "$endpoint" --arg ctx "$context" '
+      ."current-context" == $ctx and (.clusters | length) == 1 and
+      .contexts[0].context.cluster == .clusters[0].name and
+      (.clusters[0].cluster | .server == $url and
+        .["insecure-skip-tls-verify"] != true and
+        .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null || return 1
   actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
   [[ "$actual" == "$expected" ]] || return 1
   if [[ "$1" == workload ]]; then
@@ -482,6 +490,7 @@ Remove only explicitly identified disposable chaos resources after verifying the
 
 ### Primary references
 
+- [Inspect a kubeconfig locally](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/)
 - [Kubernetes disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [Admission webhook failure policy](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)
 - [NetworkPolicy isolation](https://kubernetes.io/docs/concepts/services-networking/network-policies/)

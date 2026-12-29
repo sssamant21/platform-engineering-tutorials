@@ -406,7 +406,7 @@ Monitor:
 - Argo CD reconciliation drift.
 - Upgrade progress and SLO regression.
 
-For a synthetic app labeled app=demo-api in demo-staging, expose a named container port metrics for /metrics using an instrumented image. Restrict it to authorized scrapers. Ensure the endpoint exports demo_api_requests_total with a bounded code label. The [Chapter 077](077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) readiness endpoint alone does not provide metrics.
+For a synthetic app labeled app=demo-api in demo-staging, serve /metrics on the named metrics port (9090) in the Chapter 077 and 080 examples. Verify the instrumented image actually serves it. Restrict it to authorized scrapers. Ensure the endpoint exports demo_api_requests_total with a bounded code label. The [Chapter 077](077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) readiness endpoint alone does not provide metrics.
 
 ~~~yaml
 apiVersion: monitoring.googleapis.com/v1

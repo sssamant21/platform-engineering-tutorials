@@ -83,13 +83,15 @@ read -r -p "Approved remote context: " remote
 read -r -p "Approved staging API URL: " endpoint
 read -r -p "Inventory UID of remote demo-dev namespace: " ns_uid
 [[ -n "$remote" && "$remote" != "$ctx" && "$endpoint" == https://* && -n "$ns_uid" ]] || exit 1
+central_endpoint=$(lab_kube config view --minify -o jsonpath='{.clusters[0].cluster.server}')
+[[ -n "$central_endpoint" && "$central_endpoint" != "$endpoint" ]] || exit 1
 remote_kube() { kubectl --context="$remote" "$@"; }
 verify_remote() {
   local actual observed
   actual=$(remote_kube config view --minify -o jsonpath='{.clusters[0].cluster.server}') || return 1
   [[ "$actual" == "$endpoint" ]] || return 1
   observed=$(remote_kube get namespace demo-dev -o jsonpath='{.metadata.uid}') || return 1
-  [[ "$observed" == "$ns_uid" ]]
+  [[ -n "$observed" && "$observed" == "$ns_uid" ]]
 }
 verify_remote || exit 1
 remote_kube get namespace fleet-system demo-dev
@@ -176,8 +178,13 @@ probe no create pods -n demo-dev
 probe no patch replicasets.apps -n demo-dev
 probe no delete deployments.apps -n demo-dev
 probe no get secrets -n demo-dev
+probe no list secrets -n demo-dev
+probe no watch secrets -n demo-dev
+probe no create rolebindings.rbac.authorization.k8s.io -n demo-dev
 probe no create clusterroles.rbac.authorization.k8s.io
 ```
+
+A Deployment writer can influence Pod creation, mount namespace Secrets or select a more privileged ServiceAccount even when direct reads and Pod creation are denied. Isolate the destination, enforce admission restrictions on workloads and identities, and keep unrelated secrets out of it. Review Service types and external exposure separately.
 
 These checks sample effective authorization, including inherited grants. They cannot prove admission success or remote controller connectivity. This Role omits pruning and namespace creation. Discovery, cache and health checks may require additional access. Investigate actual denials and review each exception. The earlier Helm chart creates additional kinds and is outside this Role's scope.
 
@@ -365,8 +372,11 @@ check_fleet() {
       ([$apps[].metadata.name] | sort) == ($targets | keys) and
       all($apps[];
         .metadata.name as $name |
+        .metadata.namespace == "argocd" and (.metadata.ownerReferences | length) == 1 and
+        .metadata.ownerReferences[0].name == "team-a-staging-fleet" and
         .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and
-        .operation == null and .spec.project == "team-a-staging" and
+        .operation == null and
+        (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and .spec.project == "team-a-staging" and
         .spec.destination == {server:$targets[$name],namespace:"demo-dev"} and
         .spec.source == {repoURL:"https://gitlab.example.internal/platform/team-a-gitops.git",
                          targetRevision:$rev,path:"apps/demo/overlays/staging"} and
@@ -535,6 +545,7 @@ Record PASS, FAIL or NOT TESTED per destination with the reviewer, UTC evidence 
 
 ## 21. References
 
+- [Kubernetes workload creation and RBAC risks](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
 - [Argo CD Declarative Setup](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/)
 - [Argo CD Cluster Management](https://argo-cd.readthedocs.io/en/stable/operator-manual/cluster-management/)
 - [Argo CD ApplicationSet Cluster Generator](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/)

@@ -218,7 +218,7 @@ Keep the default Helm release name equal to the Application name. The training c
 
 ## 10. Lab A — Offline render and compare
 
-Use Python 3.10+, PyYAML and Helm 3.22 or 4. Run Chapter 040 preflight first. It checks all four saved Application files, the Project, the locked dependency and selectors. Save the following as `tests/ownership.py` to check resource identities across the four renders.
+Use Python 3.10+, PyYAML and Helm 3.22 or 4. Run Chapter 040 preflight first. Keep this exact offline repository URL and branch in the fixtures. Review any live substitution independently in every checker. It checks all four saved Application files, the Project, the locked dependency and selectors. Save the following as `tests/ownership.py` to check resource identities across the four renders.
 
 ```python
 from pathlib import Path
@@ -229,13 +229,29 @@ def require(ok, reason):
     if not ok:
         raise SystemExit(reason)
 
+class Unique(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep=deep)
+        if len(result) != len(node.value):
+            raise ValueError("duplicate mapping key")
+        return result
+
 owners = {}
 for env in ("dev", "test", "staging", "prod"):
     release, ns = "demo-app-" + env, "demo-" + env
     path = Path("apps") / (release + ".yaml")
-    app = yaml.safe_load(path.read_text())
+    require(path.resolve() == Path.cwd() / path, "redirected Application")
+    app = yaml.load(path.read_text(encoding="utf-8"), Loader=Unique)
+    require(set(app) == {"apiVersion", "kind", "metadata", "spec"} and
+            app["apiVersion"] == "argoproj.io/v1alpha1" and app["kind"] == "Application"
+            and app["metadata"] == dict(name=release, namespace="argocd"), "identity")
     spec = app["spec"]
     src = spec["source"]
+    require(set(spec) == {"source", "project", "destination"} and
+            spec["project"] == "demo-platform" and
+            set(src) == {"repoURL", "targetRevision", "path", "helm"} and
+            src["repoURL"] == "https://gitlab.example.com/platform/demo-gitops.git"
+            and src["targetRevision"] == "main", "unexpected source or policy")
     require(app["metadata"]["name"] == release and
             spec["destination"] == dict(server="https://kubernetes.default.svc", namespace=ns),
             "unexpected target")
@@ -244,16 +260,22 @@ for env in ("dev", "test", "staging", "prod"):
             "unexpected chart or values")
     chart = Path(src["path"]).resolve(strict=True)
     overlay = (chart / src["helm"]["valueFiles"][0]).resolve(strict=True)
-    require(chart.is_relative_to(Path.cwd()) and overlay.is_relative_to(Path.cwd()),
-            "path outside repository")
+    require(chart == Path.cwd() / "charts/demo-app" and
+            overlay == Path.cwd() / "environments" / env / "values.yaml",
+            "redirected chart or environment values")
     result = subprocess.run(["helm", "template", release, str(chart), "--namespace", ns,
                              "--include-crds", "-f", str(overlay)],
                             capture_output=True, text=True)
     require(result.returncode == 0, f"{release}: render failed")
+    expected = {"Deployment", "Service", "ServiceAccount", "ConfigMap"}
+    if env in ("staging", "prod"):
+        expected.update({"HorizontalPodAutoscaler", "PodDisruptionBudget"})
     count = 0
-    for obj in yaml.safe_load_all(result.stdout):
+    for obj in yaml.load_all(result.stdout, Loader=Unique):
         if obj is None:
             continue
+        require(obj["kind"] in expected, "unexpected or repeated kind")
+        expected.remove(obj["kind"])
         meta = obj["metadata"]
         key = (spec["destination"]["server"], obj["apiVersion"].rpartition("/")[0],
                obj["kind"], meta.get("namespace"), meta["name"])

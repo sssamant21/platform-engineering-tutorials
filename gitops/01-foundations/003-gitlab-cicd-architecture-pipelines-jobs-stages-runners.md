@@ -76,13 +76,20 @@ By default, stages run in order and jobs in a stage can run concurrently when ru
 - Use an isolated, non-privileged Docker or Kubernetes executor that can pull the training image and accept untagged jobs. No production credentials, local Docker installation or Kubernetes access are needed.
 - From a clean clone in Bash, verify the remote URL and confirm `git status --short` is empty. Stop on errors. Create the branch **before** writing any files.
 
+Confirm the intended project before running this block. Stop on any nonzero result. A clean status alone cannot detect local commits ahead of main. The comparison with the fetched commit catches that case.
+
 ```bash
-git remote -v
-git status --short
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch003-ci-pipeline
-mkdir -p src tests
+git remote -v &&
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &&
+{ test -z "$lab_state" || { echo "Stop. Use a clean training checkout." >&2; false; }; } &&
+git switch main &&
+git pull --ff-only origin main &&
+lab_head=$(git rev-parse HEAD) &&
+lab_remote=$(git rev-parse FETCH_HEAD) &&
+test "$lab_head" = "$lab_remote" &&
+git switch -c feature/ch003-ci-pipeline &&
+mkdir -p src tests &&
+touch src/__init__.py tests/__init__.py
 ```
 
 ### Step A — Create lab files
@@ -91,10 +98,14 @@ mkdir -p src tests
 demo-app/
 ├── .gitlab-ci.yml
 ├── src/
+│   ├── __init__.py
 │   └── calculator.py
 └── tests/
+    ├── __init__.py
     └── test_calculator.py
 ```
+
+Keep both empty `__init__.py` files in Git. Running from the project root then resolves the local packages even if a later import path contains another regular package named `src` or `tests`. Without these files, that package can take precedence over a local namespace package.
 
 `src/calculator.py`:
 
@@ -165,7 +176,7 @@ package_source:
     expire_in: 7 days
 ```
 
-The root workflow admits the same events for all three jobs. The pipeline runs for MR events and pushes to the default branch. Feature pushes without an MR, tags, schedules, API and web runs are excluded. Checking the branch alone would also admit some non-push events. The training image tag can move. Record the resolved digest if comparing runs. These jobs are safe to interrupt because they have no deployment side effects.
+The root workflow admits the same events for all three jobs. The pipeline runs for MR events and pushes to the default branch. Feature pushes without an MR, tags, schedules, API and web runs are excluded. Checking the branch alone would also admit some non-push events. Keep the MR rule in the root configuration. A rule defined only inside an included file does not establish MR pipeline eligibility. Verify the actual job list after adding any job-specific rules. The training image tag can move. Record the resolved digest if comparing runs. These jobs are safe to interrupt because they have no deployment side effects.
 
 **What each job proves**
 
@@ -185,13 +196,13 @@ Here `needs` documents a simple chain. Stage order alone would give the same res
 Use GitLab CI Lint on the full root configuration before pushing. A default-branch push simulation does not exercise an MR event. Inspect the staged diff for unrelated files before committing.
 
 ```bash
-git add .gitlab-ci.yml src/calculator.py tests/test_calculator.py
-git diff --cached --check
+git add .gitlab-ci.yml src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py &&
+git diff --cached --check &&
 git diff --cached
 ```
 
 ```bash
-git commit -m "ci: add validated three-stage demo pipeline"
+git commit -m "ci: add validated three-stage demo pipeline" &&
 git push -u origin feature/ch003-ci-pipeline
 ```
 
@@ -326,6 +337,8 @@ Useful diagnostics:
 
 ## Official references
 
+- [Git status and porcelain output](https://git-scm.com/docs/git-status)
+- [Python import resolution for namespace packages](https://peps.python.org/pep-0420/)
 - [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
 - [Job rules](https://docs.gitlab.com/ci/jobs/job_rules/)
 - [Merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)

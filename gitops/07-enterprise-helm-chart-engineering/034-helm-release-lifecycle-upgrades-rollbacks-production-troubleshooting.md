@@ -265,8 +265,8 @@ lab_kube port-forward --address 127.0.0.1 "service/$rel" 8080:80
 In a second terminal, run the second request only if the app exposes a nonsecret `/config` endpoint. This samples one selected Pod. Check each replica and the actual traffic path separately.
 
 ```bash
-curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/healthz
-curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/config
+curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/healthz
+curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/config
 ```
 
 Stop port-forward with Ctrl+C. Record revision 2, rollout duration, ready replicas and configuration result.
@@ -364,6 +364,16 @@ release_helm history "$rel"
 read -r -p "Verified healthy upgrade revision: " good
 [[ "$good" =~ ^[1-9][0-9]*$ ]] || exit 1
 release_helm get values "$rel" --revision "$good"
+release_helm get manifest "$rel" --revision "$good" > "$lab/rollback.yaml"
+check_lab_image "$lab/rollback.yaml"
+python - "$lab/upgrade.yaml" "$lab/rollback.yaml" <<'PYROLL'
+import sys, yaml
+def resources(path):
+    with open(path) as stream:
+        return [doc for doc in yaml.safe_load_all(stream) if doc]
+if resources(sys.argv[1]) != resources(sys.argv[2]):
+    raise SystemExit("Revision differs from the reviewed healthy upgrade")
+PYROLL
 read -r -p "Confirm revision after review: " confirm_revision
 [[ "$confirm_revision" == "$good" ]] || exit 1
 release_helm rollback "$rel" "$good" --wait --timeout 5m
@@ -597,6 +607,7 @@ Open risks and owners:
 
 ## Official references
 
+- [Inspect a historical release manifest](https://helm.sh/docs/helm/helm_get_manifest/)
 - [Helm 4 upgrade](https://helm.sh/docs/helm/helm_upgrade/)
 - [Helm 3 upgrade](https://helm.sh/docs/v3/helm/helm_upgrade/)
 - [Helm rollback](https://helm.sh/docs/helm/helm_rollback/)

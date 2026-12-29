@@ -152,7 +152,7 @@ lab_kube -n demo-staging get pods -l app=demo-web -o wide
 
 Use a fresh, disposable checkout of the approved GitOps repository with Bash, Git, Python 3.10+, PyYAML and kubectl. Verify the origin, complete history and trusted validation scripts. Freeze competing releases. Start from the current protected branch tip, even when another environment has advanced. Identify the **actual single-parent promotion commit** that changed the Staging digest. The failed Argo CD revision may be a later merge commit. Confirm their relationship using release evidence.
 
-The following exercise accepts exactly one digest substitution in the [Chapter 051](051-environment-promotion-architecture-release-governance.md) overlay. It stops on merge commits, mixed changes, a dirty checkout or a later Staging edit. It permits unrelated later changes elsewhere. Use an individually reviewed corrective MR for cases outside these constraints. Never guess a merge parent.
+The following exercise accepts exactly one digest substitution in the [Chapter 051](051-environment-promotion-architecture-release-governance.md) overlay. It requires a regular 100644 overlay and stops on merge commits, mixed changes, a dirty checkout or a later Staging edit. It permits unrelated later changes elsewhere. Use an individually reviewed corrective MR for cases outside these constraints. Never guess a merge parent.
 
 ```bash
 set -eu -o pipefail
@@ -183,6 +183,9 @@ if git("diff", "--no-renames", "--name-only", "-z", parent, failed) != path.enco
     raise SystemExit("Unexpected changed paths")
 if git("rev-list", "-1", tip, "--", path).strip().decode() != failed:
     raise SystemExit("Staging has moved")
+for rev in (parent, failed, tip):
+    if not git("ls-tree", rev, "--", path).startswith(b"100644 blob "):
+        raise SystemExit("Require a regular non-executable overlay")
 old, new = (git("show", rev + ":" + path) for rev in (parent, failed))
 needle = ("digest: " + good).encode()
 if old.count(needle) != 1 or old.replace(needle, ("digest: " + bad).encode()) != new:
@@ -288,6 +291,8 @@ read -r -p "Approved restored digest: " restored
 lab_argo app get demo-staging --app-namespace argocd --refresh --timeout 60 -o json |
   jq -e --arg rev "$recovered" '
     .metadata.name == "demo-staging" and .metadata.namespace == "argocd" and
+    .metadata.deletionTimestamp == null and (.metadata.ownerReferences // []) == [] and
+    (.metadata.finalizers // []) == [] and
     .spec.project == "demo-staging" and .operation == null and
     .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-staging"} and
     .spec.source == {repoURL:"https://gitlab.example.internal/platform/gitops-config.git",
@@ -301,8 +306,10 @@ lab_argo app get demo-staging --app-namespace argocd --refresh --timeout 60 -o j
 lab_kube -n demo-staging rollout status deployment/demo-web --timeout=5m
 lab_kube -n demo-staging get deployment demo-web -o json |
   jq -e --arg image "registry.example.internal/demo/web@$restored" '
+    .metadata.namespace == "demo-staging" and .metadata.name == "demo-web" and
+    .metadata.deletionTimestamp == null and .metadata.generation != null and
     .metadata.generation == .status.observedGeneration and
-    .spec.replicas == 2 and .status.updatedReplicas == 2 and
+    .spec.replicas == 2 and .status.replicas == 2 and .status.updatedReplicas == 2 and
     .status.availableReplicas == 2 and .status.readyReplicas == 2 and
     [.spec.template.spec.containers[] | select(.name == "web") | .image] == [$image]'
 lab_kube -n demo-staging get endpointslices -l kubernetes.io/service-name=demo-web
@@ -506,6 +513,7 @@ For production, every rollback requires an explicit data-compatibility decision.
 - [Kubernetes Probes](https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/)
 - [Kubernetes Pod Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [PostgreSQL Continuous Archiving and PITR](https://www.postgresql.org/docs/current/continuous-archiving.html)
+- [Git tree entries and modes](https://git-scm.com/docs/git-ls-tree)
 - [Git revert and merge parents](https://git-scm.com/docs/git-revert)
 - [Argo CD revision diff](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/)
 - [Argo CD disaster recovery](https://argo-cd.readthedocs.io/en/stable/operator-manual/disaster_recovery/)

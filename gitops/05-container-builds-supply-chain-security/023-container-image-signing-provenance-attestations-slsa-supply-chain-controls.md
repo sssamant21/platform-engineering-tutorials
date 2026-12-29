@@ -97,7 +97,7 @@ jq --version
 git --version
 ```
 
-**Compatibility note:** Cosign signature storage, key handling, attestation payloads and verification options vary by version and registry capabilities. This chapter uses the established key-pair CLI workflow; confirm with `cosign sign --help`, `cosign verify --help` `cosign attest --help` and `cosign verify-attestation --help` on the installed release.
+**Compatibility note:** Cosign signature storage, key handling, attestation payloads and verification options vary by version and registry capabilities. This chapter uses the established key-pair CLI workflow; confirm with `cosign sign --help`, `cosign verify --help`, `cosign attest --help` and `cosign verify-attestation --help` on the installed release.
 
 ## 6. Lab A — Generate a disposable signing identity
 
@@ -128,16 +128,20 @@ Use a fresh directory outside synced folders. Record the public key through a se
 
 Set values to the **real** registry repository and digest from [Chapter 021](021-secure-container-image-builds-registries-immutable-tags.md):
 
+Use the Chapter 021 lab naming convention with a dotted registry hostname. The syntax filter accepts a restricted subset of names. Check the exact repository, port and digest against independent approval.
+
 ```bash
 read -r -p "Approved training repository (host/path): " IMAGE_REPO
 read -r -p "Recorded registry digest: " IMAGE_DIGEST
-[[ "$IMAGE_REPO" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+$ ]] || exit 1
+[[ "$IMAGE_REPO" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[1-9][0-9]{0,4})?(/[a-z0-9]+([._-][a-z0-9]+)*)+$ ]] || exit 1
 [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
 IMAGE_REF="$IMAGE_REPO@$IMAGE_DIGEST"
 read -r -p "Writer Docker config directory: " writer
 read -r -p "Reader Docker config directory: " reader
 [[ -d "$writer" && -d "$reader" && ! "$writer" -ef "$reader" ]] || exit 1
 printf 'Check against the approved Chapter 021 record: %s\n' "$IMAGE_REF"
+read -r -p "Paste the independently approved full reference: " approved
+[[ "$approved" == "$IMAGE_REF" ]] || exit 1
 ```
 
 Compare the full repository and digest with the approved record. Syntax checks cannot authorize a target. Confirm that the reader can resolve it:
@@ -205,9 +209,10 @@ Verify the signed attestation:
 ```bash
 DOCKER_CONFIG="$reader" cosign verify-attestation --key ./cosign.pub \
   --type https://example.com/training/provenance/v1 \
-  "$IMAGE_REF" > verified-envelopes.json
+  "$IMAGE_REF" > verified-envelopes.json || exit 1
 
 # Inspect only after successful Cosign verification in this session.
+# Do not reuse output files from a previous attempt.
 jq -es --arg repo "$IMAGE_REPO" --arg hex "${IMAGE_DIGEST#sha256:}" \
   --slurpfile expected training-provenance.json '
   if length != 1 or ($expected | length) != 1 then error("ambiguous input") else .[0] end
@@ -219,7 +224,7 @@ jq -es --arg repo "$IMAGE_REPO" --arg hex "${IMAGE_DIGEST#sha256:}" \
   | select((.subject | type) == "array" and (.subject | length) == 1)
   | select(.subject[0].name == $repo and .subject[0].digest.sha256 == $hex)
   | select(.predicate == $expected[0])
-  ' verified-envelopes.json > checked-statement.json
+  ' verified-envelopes.json > checked-statement.json || exit 1
 test -s checked-statement.json
 ```
 

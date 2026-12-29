@@ -235,14 +235,14 @@ Monitor pending job count, queue age, CPU, memory, executor concurrency and per-
 Initialize a fresh project with a README on `main`. Use an isolated Docker or Kubernetes runner accepting untagged jobs. Replace the placeholder URL. Stop at unexpected errors and verify the remote before editing.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch012-dag-optimization
-mkdir -p src tests scripts
-touch src/__init__.py tests/__init__.py
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch012-dag-optimization &&
+mkdir -p src tests scripts &&
+touch src/__init__.py tests/__init__.py &&
 printf 'dist/\n__pycache__/\n*.pyc\n' > .gitignore
 ```
 
@@ -424,7 +424,20 @@ unit_tests:
     - job: lint
       artifacts: false
   script:
-    - python -B -m unittest -v tests.test_math_service.MathServiceTests.test_total tests.test_math_service.MathServiceTests.test_average tests.test_math_service.MathServiceTests.test_empty_average
+    - |
+      python -B - <<'PY'
+      import unittest
+      names = [
+          "tests.test_math_service.MathServiceTests.test_total",
+          "tests.test_math_service.MathServiceTests.test_average",
+          "tests.test_math_service.MathServiceTests.test_empty_average",
+      ]
+      suite = unittest.defaultTestLoader.loadTestsFromNames(names)
+      result = unittest.TextTestRunner(verbosity=2).run(suite)
+      if (result.testsRun != len(names) or not result.wasSuccessful()
+              or result.skipped or result.expectedFailures):
+          raise SystemExit("Required tests did not all pass")
+      PY
 
 package:
   stage: package
@@ -453,11 +466,13 @@ verify:
     - python scripts/verify.py
 ```
 
+The lab requires each named test to run successfully. The result check also rejects skipped cases and expected failures, which can otherwise leave a successful test command.
+
 **Gate policy.** The job named `lint` checks compilation only. The package waits for compilation, the synthetic security check and all three named tests. The marker check covers Python files under src and tests only. Use a dedicated scanner for real secrets. The documentation job requires at least one non-whitespace character and can fail with a warning. To make it mandatory, remove `allow_failure: true` and add `docs_check` to the package needs list. Verification downloads the three declared files. Review actual expiry because latest successful artifacts can be retained longer.
 
 ### Step C — Validate locally
 
-Run in the project root. The local labels identify an uncommitted training run. The verifier compares metadata, checksum and source contents. It cannot authenticate who produced the archive.
+Run in the project root. The local labels identify an uncommitted training run. The local smoke command checks the named methods, but plain unittest can return success with skips. Require three passing cases in its output. CI rejects skips automatically. The local README presence check is a prerequisite here, while the CI documentation job remains advisory. The verifier compares metadata, checksum and source contents. It cannot authenticate who produced the archive.
 
 ```bash
 (
@@ -477,13 +492,13 @@ Run in the project root. The local labels identify an uncommitted training run. 
 Run CI Lint on the full YAML. Its default-branch simulation cannot establish merge request (MR) behavior. Review the staged files before publishing the branch.
 
 ```bash
-git add .gitignore .gitlab-ci.yml README.md src/__init__.py src/math_service.py tests/__init__.py tests/test_math_service.py scripts/check_security.py scripts/package.py scripts/verify.py
-git diff --cached --check
+git add .gitignore .gitlab-ci.yml README.md src/__init__.py src/math_service.py tests/__init__.py tests/test_math_service.py scripts/check_security.py scripts/package.py scripts/verify.py &&
+git diff --cached --check &&
 git diff --cached
 ```
 
 ```bash
-git commit -m "ci: implement gated DAG pipeline"
+git commit -m "ci: implement gated DAG pipeline" &&
 git push -u origin feature/ch012-dag-optimization
 ```
 
@@ -521,16 +536,16 @@ In the same disposable project, capture the current DAG pipeline job start/end t
 Once the DAG branch is clean and restored, create a second branch from its latest commit. Remove the entire `needs` lists from `unit_tests` and `package` only. Leave `verify` unchanged because the package is its only producer. Keep the same jobs, scripts, advisory status and runner configuration.
 
 ```bash
-git switch feature/ch012-dag-optimization
+git switch feature/ch012-dag-optimization &&
 git switch -c experiment/ch012-stages
 ```
 
 After editing the file, confirm only the two dependency lists changed and rerun CI Lint.
 
 ```bash
-git diff -- .gitlab-ci.yml
-git add .gitlab-ci.yml
-git commit -m "ci: measure stage barriers with the same checks"
+git diff -- .gitlab-ci.yml &&
+git add .gitlab-ci.yml &&
+git commit -m "ci: measure stage barriers with the same checks" &&
 git push -u origin experiment/ch012-stages
 ```
 

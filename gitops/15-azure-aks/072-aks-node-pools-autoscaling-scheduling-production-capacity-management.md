@@ -447,6 +447,8 @@ workflow:
 stages: [validate, policy]
 
 validate:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/kubernetes-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -454,6 +456,8 @@ validate:
     - ./ci/validate-pdb-topology.sh
 
 capacity_policy:
+  rules:
+    - when: on_success
   stage: policy
   image: registry.example.internal/ci/policy-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -821,6 +825,7 @@ Recovery time, owner and approver:
 
 ## 49. References
 
+- [GitLab job rules and merge request defaults](https://docs.gitlab.com/ci/jobs/job_rules/)
 - [AKS Node Pools](https://learn.microsoft.com/azure/aks/create-node-pools)
 - [AKS Cluster Autoscaler](https://learn.microsoft.com/azure/aks/cluster-autoscaler)
 - [AKS Node Auto-Provisioning](https://learn.microsoft.com/azure/aks/node-auto-provisioning)

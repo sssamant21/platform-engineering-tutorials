@@ -259,7 +259,7 @@ Rehearse in staging. For every runbook record the incident ID, owner, UTC timeli
 | Audit, FinOps and operational handoff | 5 | Signed owners, runbooks, risks |
 | **Total** | **100** | |
 
-Award the full row weight for complete, independently verified evidence or zero otherwise. The board records its rationale for each row. Require at least 90 points, all ten mandatory gates, no open critical security or data-integrity findings and independent signoff on the same evidence revision. Scores from 80 through 89 require targeted remediation and retesting. Below 80, repeat the full assessment after corrective work. A failed gate or unresolved critical finding blocks graduation at every score.
+Award the full row weight for complete, independently verified evidence or zero otherwise. The board records its rationale for each row. Reconcile the evidence identifiers before scoring. G7 requires verified recovery and fencing. G8 additionally requires both timing limits and tested cutover and failback. A passing Chapter 099 calculation alone cannot set either gate. If the evidence revision changes after review, clear signoff and recheck the affected gates. Require at least 90 points, all ten mandatory gates, no open critical security or data-integrity findings and independent signoff on the same evidence revision. Scores from 80 through 89 require targeted remediation and retesting. Below 80, repeat the full assessment after corrective work. A failed gate or unresolved critical finding blocks graduation at every score.
 
 ### Reproduce the board decision offline
 

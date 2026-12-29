@@ -1,6 +1,6 @@
 # GitOps Pages integration
 
-The [combined preview](https://github.com/sssamant21/platform-engineering-tutorials/tree/5baf3f2403a6f6c4ce002adeb11ada9d75b3c001) adds GitOps alongside Kubernetes and OpenShift. It is a static GitHub branch snapshot, separate from the public site. This supplements the earlier [source audit](gitops/READINESS.md). The preview has passed static and local HTTP checks. Interactive browser review and public deployment remain open.
+The [combined preview](https://github.com/sssamant21/platform-engineering-tutorials/tree/5baf3f2403a6f6c4ce002adeb11ada9d75b3c001) adds GitOps alongside Kubernetes and OpenShift. It is a static GitHub branch snapshot, separate from the public site. This supplements the earlier [source audit](gitops/READINESS.md). The original baseline subsequently shipped through [PR #6](https://github.com/sssamant21/platform-engineering-tutorials/pull/6). See the [final cross-chapter audit](gitops/READINESS.md#final-cross-chapter-audit) for the later review candidate. The inputs and results below describe the original preview.
 
 ## Inputs and scope
 
@@ -23,7 +23,7 @@ The candidate modifies the landing page and adds 121 files under gitops/. It ret
 
 The build checked each chapter against its own index, one main heading per HTML file, relative destinations and HTML fragments. A loopback HTTP server returned matching content for 356 files and four directory routes under the project prefix. All 30 SVG assets parsed. All 122 changed files matched the candidate commit. No existing track path changed in the Git diff.
 
-The local Chromium executable was unavailable and the separate browser could not reach the loopback server. The mobile and desktop checks below are pending. The reference inventory and live lab limitations remain in the [GitOps tracker](gitops/VALIDATION.md).
+Chromium was unavailable during the original preview. The later review candidate passed mobile and desktop layout checks. The optional GITOPS_CHROMIUM environment variable selects a local Chromium executable for the browser test. The reference inventory and live lab limitations remain in the [GitOps tracker](gitops/VALIDATION.md).
 
 ## Rebuild and check
 

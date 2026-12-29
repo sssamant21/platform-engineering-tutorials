@@ -120,7 +120,14 @@ for env in envs:
     overlay = read(folder / "values.yaml")
     check(overlay["config"]["appEnv"] == env, "Wrong environment overlay")
 
-parent = read(Path("argocd/applicationsets/demo-multisource.yaml"))
+def platform_file(path):
+    p = Path(path)
+    check(p.resolve(strict=True) == Path.cwd() / p, "Redirected platform file")
+    return read(p)
+
+project = platform_file("argocd/projects/demo-platform.yaml")
+parent = platform_file("argocd/applicationsets/demo-multisource.yaml")
+check(set(parent) == {"apiVersion", "kind", "metadata", "spec"}, "Unexpected parent field")
 check(parent["metadata"] == dict(name="demo-multisource", namespace="argocd") and
       parent["kind"] == "ApplicationSet" and parent["apiVersion"] == "argoproj.io/v1alpha1",
       "Parent identity")
@@ -135,6 +142,15 @@ check(spec["syncPolicy"] == dict(applicationsSync="create-update", preserveResou
 chart = "https://charts.example.com"
 values = "https://gitlab.example.com/platform/demo-gitops-values.git"
 server = "https://kubernetes.default.svc"
+kinds = [("", "Service"), ("", "ServiceAccount"), ("", "ConfigMap"),
+         ("apps", "Deployment"), ("autoscaling", "HorizontalPodAutoscaler"),
+         ("policy", "PodDisruptionBudget")]
+rules = dict(sourceRepos=[chart, values], clusterResourceWhitelist=[],
+             destinations=[dict(server=server, namespace="demo-" + e) for e in envs],
+             namespaceResourceWhitelist=[dict(group=g, kind=k) for g, k in kinds])
+check(project == dict(apiVersion="argoproj.io/v1alpha1", kind="AppProject",
+                      metadata=dict(name="demo-platform", namespace="argocd"), spec=rules),
+      "Unexpected Project boundary")
 sources = [
     dict(repoURL=chart, chart="demo-app", targetRevision="0.1.0",
          helm=dict(valueFiles=["$values/environments/{{ .name }}/values.yaml"])),
@@ -144,7 +160,7 @@ expected = dict(project="demo-platform", sources=sources,
                 destination=dict(server=server, namespace="demo-{{ .name }}"))
 meta = dict(name="demo-app-{{ .name }}", namespace="argocd")
 check(spec["template"] == dict(metadata=meta, spec=expected), "Unexpected child template")
-print("PASS: inventory and template only", arg)
+print("PASS: local inventory, Project and template", arg)
 ```
 
 ```bash
@@ -288,7 +304,8 @@ Compare the complete preview with sections 5–7. Require four unique names, cor
 After separate authorization and a fresh conflict check, create the parent once.
 
 ```bash
-lab_kube create -n argocd -f "$parent"
+created_uid=$(lab_kube create -n argocd -f "$parent" -o jsonpath='{.metadata.uid}')
+printf 'Record parent UID: %s\n' "${created_uid:?missing parent UID}"
 ```
 
 Wait for reconciliation. Check parent conditions and compare its UID with the creation record. Run the following read-only check before every promotion and after recovery using the independently reviewed values commit.
@@ -298,16 +315,20 @@ read -r -p "Approved values commit: " rev
 [[ "$rev" =~ ^[0-9a-f]{40}$ && ! "$rev" =~ ^0{40}$ ]] || exit 1
 uid=$(lab_kube get applicationsets.argoproj.io demo-multisource -n argocd \
   -o jsonpath='{.metadata.uid}')
+[[ "$uid" == "${created_uid:?restore recorded parent UID}" ]] || exit 1
 lab_kube get applications.argoproj.io -n argocd -o json |
   jq -e --arg uid "${uid:?missing parent UID}" --arg rev "$rev" '
     [.items[] | select(any(.metadata.ownerReferences[]?;
-      .kind == "ApplicationSet" and .controller == true and .uid == $uid))] as $children |
+      .kind == "ApplicationSet" and .name == "demo-multisource" and
+      .controller == true and .uid == $uid))] as $children |
     ([$children[].metadata.name] | sort) ==
       ["demo-app-dev","demo-app-prod","demo-app-staging","demo-app-test"] and
     all($children[];
       (.metadata.name | sub("^demo-app-"; "")) as $e |
+      .metadata.namespace == "argocd" and (.metadata.ownerReferences | length) == 1 and
       .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and
-      .operation == null and .spec.project == "demo-platform" and
+      .operation == null and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and .spec.project == "demo-platform" and
       .spec.destination == {server:"https://kubernetes.default.svc",namespace:("demo-" + $e)} and
       .spec.source == null and (.spec.syncPolicy // {}) == {} and
       (.spec.ignoreDifferences // []) == [] and
@@ -325,7 +346,7 @@ Stop on false, missing output or errors. Investigate unexpected defaults and pen
 
 ## 11. Phase 8 — Manual Dev deployment
 
-Use [Chapter 044](044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) section 12 in the same verified session. Run its diff and approval steps for the generated Dev child only. Skip standalone creation. Confirm both compared revisions and inspect the exact diff. A clean diff requires no sync. Recheck ownership, pins and permissions before the approved operation. Verify the successful operation's applied revision pair, rollout, ready endpoints and HTTP behavior. Investigate timeouts before retrying.
+Use [Chapter 044](044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) section 12 in the same verified session. Run its diff and approval steps for the generated Dev child only. Skip standalone creation. Supply the verified parent UID at the ownership prompt. Confirm both compared revisions and inspect the exact diff. A clean diff requires no sync. Recheck ownership, pins and permissions before the approved operation. Verify the successful operation's applied revision pair, rollout, ready endpoints and HTTP behavior. Investigate timeouts before retrying.
 
 Before testing, record request path, expected response, minimum sample size, observation window, latency and error thresholds. Report failed requests separately and compute latency percentiles on the stated population. Missing traffic cannot establish an SLO pass.
 

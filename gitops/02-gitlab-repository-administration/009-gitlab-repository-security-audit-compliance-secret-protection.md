@@ -90,7 +90,7 @@ For each handoff, identify who can change the inputs, what the receiving job can
 | Control | When it acts | Evidence to collect |
 | --- | --- | --- |
 | Secret push protection (Ultimate) | Before GitLab accepts a covered push | Confirm effective settings and an authorized synthetic test result |
-| Pipeline secret detection (all tiers) | After a push, in the `secret_detection` job | Confirm the job ran for the intended revision and review the restricted JSON report |
+| Pipeline secret detection (all tiers) | After a push, in the `secret_detection` job | Confirm the job ran for the intended revision and review the JSON report under verified artifact access controls |
 | Chapter 009 policy job | After a push, in the training pipeline | Confirm the exact synthetic marker causes a nonzero exit |
 
 A completed scan is separate from a decision to block merging. Verify that the applicable policy actually prevents a merge. Review scan scope and exclusions. When first enabling pipeline detection, plan a historic scan because routine scans do not guarantee coverage of earlier commits. The lab below does not enable either native control.
@@ -173,12 +173,15 @@ Disposable repository security lab. Never store real credentials here.
 Create `CODEOWNERS`:
 
 ```text
+[Platform]
 /.gitlab-ci.yml  @platform-reviewers
 /CODEOWNERS      @platform-reviewers
+
+[Security]
 /security/       @security-reviewers
 ```
 
-Replace placeholders with actual authorized training groups. Verify effective CODEOWNERS enforcement; a file alone does not create mandatory approval.
+Replace placeholders with actual authorized training groups. Use separate mandatory sections on the target branch and disjoint eligible reviewer groups. For a change touching both CI and security files, verify that one platform approval leaves Security pending and a different security reviewer clears it. One person eligible for both sections can satisfy both rules. Verify effective CODEOWNERS enforcement; a file alone does not create mandatory approval.
 
 Protect main as in [Chapter 007](007-gitlab-protected-branches-tags-codeowners-approval-policies.md). On Premium or Ultimate require independent approval and enforce Code Owner review on the target. On Free, record review as manual. Enable **Pipelines must succeed** and keep skipped pipelines from counting as successful. If a required setup pipeline already exists, integrate its jobs instead of replacing them.
 
@@ -187,12 +190,12 @@ Protect main as in [Chapter 007](007-gitlab-protected-branches-tags-codeowners-a
 As the Developer, replace the URL and start in a fresh directory. Confirm the remote before writing files. Stop at unexpected errors.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch009-security-controls
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch009-security-controls &&
 mkdir -p security
 ```
 
@@ -264,16 +267,16 @@ repository_policy:
 Check the full YAML in CI Lint. This workflow admits MR events and default-branch pushes. The training image tag can change. Pin a reviewed digest for production.
 
 ```bash
-python security/check_repository.py
-git add .gitlab-ci.yml security/check_repository.py
-git diff --cached --check
+python security/check_repository.py &&
+git add .gitlab-ci.yml security/check_repository.py &&
+git diff --cached --check &&
 git diff --cached
 ```
 
 After reviewing the staged changes, publish the feature branch.
 
 ```bash
-git commit -m "security: add training repository policy check"
+git commit -m "security: add training repository policy check" &&
 git push -u origin feature/ch009-security-controls
 ```
 
@@ -290,17 +293,17 @@ Create a disposable file with this harmless value. Stop if the filename already 
 Run `python security/check_repository.py` separately. Expect a nonzero exit with `FAIL: synthetic marker detected`. If the result differs, stop and investigate. Only commit the synthetic fixture in the isolated exercise.
 
 ```bash
-git add security/lab-marker.txt
-git commit -m "test: exercise synthetic marker rejection"
+git add security/lab-marker.txt &&
+git commit -m "test: exercise synthetic marker rejection" &&
 git push origin feature/ch009-security-controls
 ```
 
 Wait for the failed job. Check that the MR cannot merge and record its pipeline ID and SHA. Remove only the test fixture and confirm recovery.
 
 ```bash
-git rm -- security/lab-marker.txt
-python security/check_repository.py
-git commit -m "test: remove synthetic marker"
+git rm -- security/lab-marker.txt &&
+python security/check_repository.py &&
+git commit -m "test: remove synthetic marker" &&
 git push origin feature/ch009-security-controls
 ```
 
@@ -420,6 +423,10 @@ Remove the synthetic marker, merge or close the training MR, and delete only dis
 
 ## Official references
 
+- [GitLab MR pipeline eligibility](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- [GitLab multiple approval rules](https://docs.gitlab.com/user/project/merge_requests/approvals/rules/)
+- [GitLab CODEOWNERS sections](https://docs.gitlab.com/user/project/codeowners/reference/)
+- [GitLab overlapping protection rules](https://docs.gitlab.com/user/project/repository/branches/protection_rules/)
 - [Pipeline secret detection](https://docs.gitlab.com/user/application_security/secret_detection/pipeline/)
 - [Secret push protection](https://docs.gitlab.com/user/application_security/secret_detection/secret_push_protection/)
 - [Audit events and retention](https://docs.gitlab.com/user/compliance/audit_events/)

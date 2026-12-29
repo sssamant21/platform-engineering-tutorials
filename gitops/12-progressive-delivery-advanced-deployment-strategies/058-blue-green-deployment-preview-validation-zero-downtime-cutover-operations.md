@@ -222,11 +222,12 @@ spec:
               sum(increase(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) >= 100)
+              and (time() - min(timestamp(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."})) <= 45)
               and (time() - min(timestamp(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"})) <= 45)
             ) or vector(-1)
 ~~~
 
-Each overlapping window requires at least 100 estimated requests and 99% 2xx. The first failed measurement fails the metric. Missing matches, insufficient volume or visible samples older than 45 seconds yield −1. Scrape timestamps alone cannot expose all missing targets, cached metrics or requests lost before the app. Monitor target completeness and client-side failures independently. Block promotion on incomplete evidence, provider errors or inconclusive results. Post-promotion Failed or Error can automatically switch traffic back. Verify the actual routing outcome immediately.
+The two age checks cover all responses and the 2xx subset separately. A historical 2xx increase can remain in the range after that series disappears from the instant vector. Each overlapping window requires at least 100 estimated requests and 99% 2xx. The first failed measurement fails the metric. Missing matches, insufficient volume or visible samples older than 45 seconds yield −1. Scrape timestamps alone cannot expose all missing targets, cached metrics or requests lost before the app. Monitor target completeness and client-side failures independently. Block promotion on incomplete evidence, provider errors or inconclusive results. Post-promotion Failed or Error can automatically switch traffic back. Verify the actual routing outcome immediately.
 
 ### Version and readiness checks
 
@@ -483,6 +484,8 @@ Audit archive reference:
 8. Old code can misinterpret new writes. Resolve compatibility before enabling automatic reversal.
 
 ## References
+
+- [PromQL comparison and set operators](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 
 - [Blue-green analysis and rollback](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)
 - [Prometheus functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)

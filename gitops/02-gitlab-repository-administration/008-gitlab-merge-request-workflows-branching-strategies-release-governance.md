@@ -229,12 +229,12 @@ Use CI Lint and confirm the default-branch pipeline passes before starting. This
 Replace the example URL with your disposable project. Work in one Bash session from a fresh directory. Stop on errors except for the deliberate merge conflict in Step 5. Check the remote, branch and README before changing files.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-cat README.md
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+cat README.md &&
 git switch -c feature/health-version
 ```
 
@@ -253,17 +253,17 @@ Run `python -B -m unittest -v tests.test_app.HealthTests.test_health` before upd
 ```
 
 ```bash
-printf 'Health response: status and version\n' > README.md
-python -B -m unittest -v tests.test_app.HealthTests.test_health
-git add README.md src/app.py tests/test_app.py
-git diff --cached --check
+printf 'Health response: status and version\n' > README.md &&
+python -B -m unittest -v tests.test_app.HealthTests.test_health &&
+git add README.md src/app.py tests/test_app.py &&
+git diff --cached --check &&
 git diff --cached
 ```
 
 After inspecting the diff, publish only the feature branch.
 
 ```bash
-git commit -m "feat: include version in health response"
+git commit -m "feat: include version in health response" &&
 git push -u origin feature/health-version
 ```
 
@@ -284,9 +284,9 @@ The reviewer asks whether one caller can change the next caller’s result. Repl
 ```
 
 ```bash
-python -B -m unittest -v tests.test_app.HealthTests.test_health
-git add tests/test_app.py
-git commit -m "test: check that health responses are independent"
+python -B -m unittest -v tests.test_app.HealthTests.test_health &&
+git add tests/test_app.py &&
+git commit -m "test: check that health responses are independent" &&
 git push origin feature/health-version
 ```
 
@@ -297,20 +297,21 @@ Confirm the new pipeline SHA. If an approval was previously given, check the con
 Start a second branch from the original main, without the feature changes. This branch edits the same README line.
 
 ```bash
-git fetch origin
-git switch -c docs/health-format origin/main
-printf 'JSON health response: status\n' > README.md
-git add README.md
-git commit -m "docs: identify JSON health format"
+git fetch origin &&
+git switch -c docs/health-format origin/main &&
+printf 'JSON health response: status\n' > README.md &&
+git add README.md &&
+git commit -m "docs: identify JSON health format" &&
 git push -u origin docs/health-format
 ```
 
 Open a separate documentation MR. Review it, run CI and merge it first. Keep the original feature MR open. Pause other lab merges until the revert is complete. Confirm that `origin/main` now contains the JSON wording.
 
 ```bash
-git fetch origin
-git show origin/main:README.md
-git switch feature/health-version
+git fetch origin &&
+docs_tip=$(git rev-parse origin/main) &&
+git show "$docs_tip:README.md" &&
+git switch feature/health-version &&
 git status --short
 ```
 
@@ -328,25 +329,26 @@ git diff -- README.md
 Stop if the unmerged list differs from `README.md`. To cancel an in-progress merge, use `git merge --abort`. After reviewing both versions, preserve both edits in the single-line file.
 
 ```bash
-printf 'JSON health response: status and version\n' > README.md
-git add README.md
-git diff --cached --check
-python -B -m unittest -v tests.test_app.HealthTests.test_health
-git commit -m "merge: retain JSON format and version documentation"
-git push origin feature/health-version
-git rev-parse HEAD
+printf 'JSON health response: status and version\n' > README.md &&
+git add README.md &&
+git diff --cached --check &&
+python -B -m unittest -v tests.test_app.HealthTests.test_health &&
+git commit -m "merge: retain JSON format and version documentation" &&
+git push origin feature/health-version &&
+feature_tip=$(git rev-parse HEAD) &&
+printf '%s\n' "$feature_tip"
 ```
 
 **Private rebase practice.** Use an unpublished scratch branch to see how rebase changes a commit ID. These commands replay one local file addition from the original main onto the new main. Do not push this scratch branch. If rebase stops unexpectedly, inspect the state and use `git rebase --abort` for an active rebase.
 
 ```bash
-git switch -c practice/local-rebase main
-printf 'Local exercise only\n' > rebase-note.txt
-git add rebase-note.txt
-git commit -m "docs: practice local rebase"
-git rev-parse HEAD
-git rebase origin/main
-git rev-parse HEAD
+git switch -c practice/local-rebase main &&
+printf 'Local exercise only\n' > rebase-note.txt &&
+git add rebase-note.txt &&
+git commit -m "docs: practice local rebase" &&
+git rev-parse HEAD &&
+git rebase origin/main &&
+git rev-parse HEAD &&
 git switch feature/health-version
 ```
 
@@ -355,10 +357,10 @@ git switch feature/health-version
 Mark the feature MR ready. Check the latest CI run and current approvals. Confirm that the draft state and unresolved discussions are cleared. Record the feature SHA, MR URL, pipeline type, tested SHA, reviewer decisions and rollback plan. Merge through GitLab using the configured merge commit method.
 
 ```bash
-git switch main
-git pull --ff-only origin main
-git show -s --format='%H %P' HEAD
-git show HEAD^1:README.md
+git switch main &&
+git pull --ff-only origin main &&
+git show -s --format='%H %P' HEAD &&
+git show HEAD^1:README.md &&
 git diff HEAD^1 HEAD -- README.md src/app.py tests/test_app.py
 ```
 
@@ -369,26 +371,31 @@ Find the line from `git show` containing three full commit IDs after the pull ou
 Continue only after the parent checks above. A fast-forward, squash-only commit or a newer unrelated change requires a different target analysis. This exercise relies on the outer merge into main, not the conflict-resolution commit inside the feature.
 
 ```bash
-target=$(git rev-parse HEAD)
-git switch -c revert/health-version
-git revert --no-edit -m 1 "$target"
-git diff --exit-code "$target^1" HEAD
-cat README.md
+target=$(git rev-parse HEAD) &&
+parents=$(git show -s --format=%P "$target") &&
+test "$parents" = "${docs_tip:?Resume the verified lab session} ${feature_tip:?Resume the verified lab session}" &&
+git switch -c revert/health-version &&
+git revert --no-edit -m 1 "$target" &&
+git diff --exit-code "$target^1" HEAD &&
+cat README.md &&
 python -B -m unittest -v tests.test_app.HealthTests.test_health
 ```
 
 Stop on conflicts. Use `git revert --abort` to cancel an in-progress revert. The diff must be empty and the README must say `JSON health response: status`. The baseline test must pass. Reverting a merge affects what future merges can reintroduce. Review any follow-up fix as a new change.
 
 ```bash
+test "$(git branch --show-current)" = revert/health-version &&
+git diff --exit-code "${docs_tip:?Resume the verified lab session}" HEAD &&
+python -B -m unittest -v tests.test_app.HealthTests.test_health &&
 git push -u origin revert/health-version
 ```
 
 Open a separate revert MR. Obtain review and passing CI, then merge it through GitLab. Verify the restored main tree in the same session.
 
 ```bash
-git switch main
-git pull --ff-only origin main
-git diff --exit-code "$target^1" HEAD
+git switch main &&
+git pull --ff-only origin main &&
+git diff --exit-code "${target:?Resume the verified lab session}^1" HEAD &&
 python -B -m unittest -v tests.test_app.HealthTests.test_health
 ```
 
@@ -458,6 +465,7 @@ Record the observed evidence for each control. The source lab does not publish a
 
 ## Official references
 
+- [GitLab overlapping protection rules](https://docs.gitlab.com/user/project/repository/branches/protection_rules/)
 - [Merge methods](https://docs.gitlab.com/user/project/merge_requests/methods/)
 - [Squash and merge](https://docs.gitlab.com/user/project/merge_requests/squash_and_merge/)
 - [Description templates](https://docs.gitlab.com/user/project/description_templates/)

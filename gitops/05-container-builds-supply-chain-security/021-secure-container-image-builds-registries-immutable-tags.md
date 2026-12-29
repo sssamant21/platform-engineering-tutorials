@@ -209,13 +209,15 @@ python -B -m unittest discover -s tests -v
 Expect two passing tests. Create the validation file in section 6 before committing. Review the staged files and commit only the training sources.
 
 ```bash
-git add .dockerignore Dockerfile README.md src/__init__.py src/server.py tests/test_server.py .gitlab-ci.yml
-git diff --cached --stat
-# Stop if any unexpected files are staged.
+git add .dockerignore Dockerfile README.md src/__init__.py src/server.py tests/test_server.py .gitlab-ci.yml &&
+git diff --cached --stat &&
+git diff --cached &&
+read -r -p "Type commit after reviewing every staged change: " decision &&
+[[ "$decision" == commit ]] &&
 git commit -m "Add Chapter 021 disposable image lab"
 ```
 
-Save the Bash blocks in steps 5–10 in order as **one script outside the checkout**. Review the script first, then run it from the project root with Bash in an interactive terminal. It stops on failure. Use a dedicated training registry account. The script checks the checkout before building. Keep generated files outside the checkout. Do not source the script into your login shell.
+Save the Bash blocks in steps 5–10 in order as **one script outside the checkout**. Review the script first, then run it from the project root with Bash in an interactive terminal. It stops on failure. Use a dedicated training registry account. The script checks the checkout before building. Keep generated files outside the checkout. This intentionally rejects ignored files too, including a local Dockerfile.dockerignore that could override the reviewed context rules. Use a fresh clone if necessary. Do not source the script into your login shell.
 
 ### Step 5 — Build the image
 
@@ -232,10 +234,13 @@ cleanup() {
   rmdir "$work" || true
 }
 trap cleanup EXIT
-state=$(git status --porcelain)
+state=$(git status --porcelain --untracked-files=all --ignored)
 [[ -z "$state" ]] || { echo "Use a clean training checkout"; exit 1; }
 commit=$(git rev-parse --verify HEAD)
-python -B -m unittest discover -s tests -v
+python -B -c 'import unittest as u
+suite = u.defaultTestLoader.discover("tests")
+r = u.TextTestRunner(verbosity=2).run(suite)
+raise SystemExit(0 if r.testsRun >= 2 and r.wasSuccessful() and not r.skipped and not r.expectedFailures else 1)'
 docker build --pull -t demo-app:ch021 .
 image_id=$(docker image inspect demo-app:ch021 --format '{{.Id}}')
 [[ -n "$image_id" ]]
@@ -243,7 +248,7 @@ user=$(docker image inspect "$image_id" --format '{{.Config.User}}')
 [[ "$user" == "65532:65532" ]] || exit 1
 ```
 
-Use the local image ID for the run and tag steps. This ID identifies the local image configuration, not the registry manifest. A user check alone does not detect embedded secrets.
+The shared build step requires at least two passing tests. Run the exact suite for the chapter first. Use the local image ID for the run and tag steps. This ID identifies the local image configuration, not the registry manifest. A user check alone does not detect embedded secrets.
 
 ### Step 6 — Run the container without extra privileges
 
@@ -251,7 +256,13 @@ Use the local image ID for the run and tag steps. This ID identifies the local i
 cid=$(docker run --rm --read-only --cap-drop ALL \
   --security-opt no-new-privileges=true \
   -p 127.0.0.1:8080:8080 -d "$image_id")
-docker inspect "$cid" --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}'
+docker inspect "$cid" --format '{{json .HostConfig}}' |
+  python -c 'import json,sys
+cfg = json.load(sys.stdin)
+opts = cfg.get("SecurityOpt") or []
+ok = (cfg.get("ReadonlyRootfs") is True and "ALL" in (cfg.get("CapDrop") or [])
+      and any(x in ("no-new-privileges", "no-new-privileges=true") for x in opts))
+sys.exit(0 if ok else 1)'
 docker exec "$cid" python -c 'import os, sys; sys.exit((os.getuid(), os.getgid()) != (65532, 65532))'
 curl --noproxy '*' --retry 8 --retry-connrefused --retry-delay 1 \
   --max-time 3 --fail --silent --show-error http://127.0.0.1:8080/healthz |
@@ -271,12 +282,12 @@ The read-only filesystem works for this simple app; more complex applications ma
 
 ### Step 7 — Tag for a disposable registry
 
-Enter the exact disposable repository path from the project, including any registry port, without a URL scheme or tag. Never use a release repository. The unique suffix reduces collisions on rebuilds.
+Use a dotted, lowercase registry hostname and simple lowercase path components. A short name such as `group/project` can default to Docker Hub. This lab deliberately accepts a subset of valid names. Independently verify the host, port and project against the registry owner’s record before entering credentials. Enter the exact disposable repository path from the project, including any registry port, without a URL scheme or tag. Never use a release repository. The unique suffix reduces collisions on rebuilds.
 
 ```bash
 read -r -p "Training registry host[:port]/group/project: " repo
 registry=${repo%%/*}
-[[ "$repo" == */* && -n "$registry" && "$repo" != *://* && "$repo" != *@* ]] || exit 1
+[[ "$repo" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[1-9][0-9]{0,4})?(/[a-z0-9]+([._-][a-z0-9]+)*)+$ ]] || exit 1
 tag="lab-${commit:0:12}-$(date -u +%Y%m%d%H%M%S)"
 ref="$repo:$tag"
 printf 'Commit %s, push target %s\n' "$commit" "$ref"
@@ -287,7 +298,7 @@ docker tag "$image_id" "$ref"
 
 ### Step 8 — Authenticate securely
 
-Use an expiring training deploy token with GitLab `read_registry` and `write_registry` for a push. Use only `read_registry` for pulls. Docker can persist credentials in a helper or local configuration. The exit trap logs out after a successful login. Check logout and revoke the token after the lab.
+Use an expiring training deploy token with GitLab `read_registry` and `write_registry` for a push. Use only `read_registry` for independent pull jobs. Step 10 reuses the publisher session for a round trip, so it cannot prove reader access. Repeat the pull separately with the intended reader identity. Docker can persist credentials in a helper or local configuration. The exit trap logs out after a successful login. Check logout and revoke the token after the lab.
 
 ```bash
 read -r -p "Registry username: " username
@@ -362,7 +373,16 @@ unit_tests:
     - job: syntax
       artifacts: false
   script:
-    - python -B -m unittest discover -s tests -v
+    # Expect exactly 2 tests in this fixture. Review the count when adding tests.
+    - |
+      python -B - <<'PYTEST'
+      import unittest
+      suite = unittest.defaultTestLoader.discover("tests")
+      result = unittest.TextTestRunner(verbosity=2).run(suite)
+      if (result.testsRun != 2 or not result.wasSuccessful()
+              or result.skipped or result.expectedFailures):
+          raise SystemExit("Incomplete or failing training suite")
+      PYTEST
 ```
 
 A **separate, centrally governed trusted publish pipeline** should run only on protected refs and a dedicated build runner. Choose a supported nonprivileged BuildKit/build service and implement registry authentication via a secret manager or approved GitLab CI registry variables. Do not copy MR-supplied arbitrary Dockerfiles into a highly privileged build environment without threat-modeling the build process.
@@ -574,6 +594,8 @@ Open risks and owners:
 
 ## Official references
 
+- [Docker image references and default registry](https://docs.docker.com/reference/cli/docker/image/tag/)
+- [Python test outcomes and skips](https://docs.python.org/3.12/library/unittest.html)
 - [Multi-stage builds](https://docs.docker.com/build/building/multi-stage/)
 - [Build context and ignore rules](https://docs.docker.com/build/building/context/)
 - [Docker push](https://docs.docker.com/reference/cli/docker/image/push/)

@@ -158,7 +158,7 @@ Expect two allows and 20 denials. Test the mapped group string, not a shortened 
 
 ## 6. AppProject source, destination and resource controls
 
-AppProjects limit allowed sources, destinations and Kubernetes resource kinds. Save this dedicated canary Project as `tenant-dev.yaml`. The exercise needs only a non-sensitive ConfigMap in a pre-existing namespace.
+AppProjects limit allowed sources, destinations and Kubernetes resource kinds. Exclude the Argo CD control-plane namespace from tenant destinations. A project that can deploy there grants administrative access through its Applications. Verify that wildcard destinations cannot reopen that path. Save this dedicated canary Project as `tenant-dev.yaml`. The exercise needs only a non-sensitive ConfigMap in a pre-existing namespace.
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
@@ -382,7 +382,9 @@ check_app() {
   lab_argo app get "$app" --app-namespace argocd --refresh --timeout 60 -o json |
     jq -e --arg rev "$rev" --arg state "$1" '
       .metadata.name == "tenant-dev-demo" and .metadata.namespace == "argocd" and
-      .metadata.deletionTimestamp == null and .operation == null and
+      .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and (.metadata.ownerReferences // []) == [] and
+      .operation == null and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
       .spec.project == "tenant-dev" and (.spec.syncPolicy // {}) == {} and
       (.spec.ignoreDifferences // []) == [] and (.spec.sources // []) == [] and
       .spec.source == {repoURL:"https://gitlab.example.internal/platform/team-dev-gitops.git",
@@ -391,18 +393,22 @@ check_app() {
       .status.sync.revision == $rev and .status.sync.status == $state and
       ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0 and
       (.status.resources | length) == 1 and
-      (.status.resources[0] | .kind == "ConfigMap" and .name == "audit-canary" and
+      (.status.resources[0] | (.group // "") == "" and .kind == "ConfigMap" and .name == "audit-canary" and
        .namespace == "demo-dev" and .status == $state)' >/dev/null
 }
 snapshot() {
   lab_kube -n demo-dev get configmap audit-canary -o json |
-    jq -er --arg val "$1" 'select(.data == {marker:$val} and .metadata.deletionTimestamp == null) |
+    jq -er --arg val "$1" 'select(.data == {marker:$val} and .metadata.deletionTimestamp == null and
+       (.binaryData // {}) == {} and .immutable != true and
+       (.metadata.uid | type == "string" and length > 0) and
+       (.metadata.resourceVersion | type == "string" and length > 0)) |
       [.metadata.uid,.metadata.resourceVersion] | @tsv'
 }
 check_app Synced
 before=$(snapshot baseline)
 IFS=$'\t' read -r uid rv <<< "$before"
 [[ -n "$uid" && -n "$rv" ]] || exit 1
+printf 'Record the original UID %s and resource version %s for recovery.\n' "$uid" "$rv"
 ```
 
 Only after approval, patch the tracked value. UID and resource version tests stop the write if the object was replaced or changed. A newly added unmanaged annotation might never produce a useful diff.
@@ -428,11 +434,12 @@ lab_argo app diff "$app" --app-namespace argocd --diff-exit-code 42 || rc=$?
 [[ "$rc" == 42 ]] || exit 1
 ```
 
-The diff must show only the marker change. Exit 42 indicates a difference, not its cause. If the drill misses its deadline or the diff is unexpected, stop the drill and proceed to recovery review even if the shell exited. Have the designated operator verify the exact UID, approved commit and diff, then restore the tracked marker through an approved canary-only manual sync. Never sync unrelated differences. If the session ended, re-establish context and use the recorded original UID.
+The diff must show only the marker change. Exit 42 indicates a difference, not its cause. If the drill misses its deadline or the diff is unexpected, stop the drill and proceed to recovery review even if the shell exited. Have the designated operator verify the exact UID, approved commit and diff, then restore the tracked marker through an approved canary-only manual sync. Never sync unrelated differences. If the session ended, re-establish context and restore the recorded original UID and resource version.
 
 ```bash
 check_app Synced
 after=$(snapshot baseline)
+[[ "${after#*$'\t'}" != "$rv" ]] || exit 1
 [[ -n "$uid" && "${after%%$'\t'*}" == "$uid" ]] || exit 1
 ```
 
@@ -533,6 +540,7 @@ Record each control as PASS, FAIL or NOT TESTED with an owner, UTC time and reda
 ## 20. References
 
 - [Argo CD RBAC](https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/)
+- [Argo CD declarative setup and project privileges](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/)
 - [Argo CD Projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
 - [Argo CD Security Considerations](https://argo-cd.readthedocs.io/en/stable/operator-manual/security/)
 - [Argo CD User Management](https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/)

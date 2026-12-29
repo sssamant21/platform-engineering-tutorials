@@ -58,7 +58,7 @@ A passing Argo CD health check does not prove a business transaction, data consi
 
 ## 5. Example read-only preflight script
 
-Save as `scripts/dr-preflight.sh`. This example assumes Argo CD and the workload share a disposable cluster. For separate clusters use independent inventories and clients as in Chapter 093. Mount a trusted, immutable kubeconfig at /run/dr/config and a file at /run/dr/inventory with exactly one line containing the approved API URL and the UIDs of kube-system, gitops-dr-lab and argocd, in that order, separated by spaces. Obtain these independently from the platform owner. Verify cloud account, CA trust, credential source and expiry before mounting. Disable insecure TLS and prevent job users from replacing the mounts or overriding trusted tools.
+Save as `scripts/dr-preflight.sh`. Use Bash 4 or later and jq. This example assumes Argo CD and the workload share a disposable cluster. For separate clusters use independent inventories and clients as in Chapter 093. Mount a trusted, immutable kubeconfig at /run/dr/config and a file at /run/dr/inventory with exactly one line containing the approved API URL and the UIDs of kube-system, gitops-dr-lab and argocd, in that order, separated by spaces. Obtain these independently from the platform owner. Verify cloud account, CA trust, credential source and expiry before mounting. Disable insecure TLS and prevent job users from replacing the mounts or overriding trusted tools.
 
 Grant get on those named namespaces and list on only the resources below in their respective namespaces. The script checks list authorization and performs the actual lists. Even a successful empty list proves access only. The change ID is a correlation field. Verify ticket authority independently.
 
@@ -68,11 +68,19 @@ set -Eeuo pipefail
 umask 077
 [[ ${CHANGE_ID:-} =~ ^CHG-[0-9]{1,12}$ ]] || exit 20
 [[ ${RECOVERY_MODE:-} == plan ]] || exit 21
-read -r server system_uid lab_uid argo_uid extra < /run/dr/inventory
-[[ $server == https://?* && -n $system_uid && -n $lab_uid && -n $argo_uid && -z $extra ]] || exit 22
+mapfile -t inventory < /run/dr/inventory
+[[ ${#inventory[@]} == 1 ]] || exit 22
+read -r server system_uid lab_uid argo_uid extra <<< "${inventory[0]}"
+[[ -n $system_uid && -n $lab_uid && -n $argo_uid && -z $extra ]] || exit 22
 k=(kubectl --kubeconfig=/run/dr/config --context=dr-staging --request-timeout=15s)
-actual=$("${k[@]}" config view --minify -o jsonpath='{.clusters[0].cluster.server}')
-[[ $actual == "$server" ]] || exit 23
+[[ "$server" == https://?* ]] || exit 23
+"${k[@]}" config view --minify -o json |
+  jq -e --arg url "$server" --arg ctx "dr-staging" '
+    ."current-context" == $ctx and (.clusters | length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    (.clusters[0].cluster | .server == $url and
+      .["insecure-skip-tls-verify"] != true and
+      .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null || exit 23
 verify_ns() {
   local uid
   uid=$("${k[@]}" get namespace "$1" -o jsonpath='{.metadata.uid}') || return 1
@@ -99,7 +107,7 @@ Run from a clean trusted working directory. Existing evidence directories cause 
 
 ## 6. Example GitLab CI recovery gate
 
-Use this as a dedicated pipeline. Replace the image placeholder with an approved digest for an image containing Bash, kubectl and core utilities. Use an isolated protected runner with a fresh workspace. Restrict pipeline and manual job variable overrides, protect the default branch and configure the recovery-plan environment with authorized operators before use. Where environment protection is unavailable, enforce authorization separately before providing access. The validation job runs automatically on eligible pushes and needs its own restricted read-only identity.
+Use this as a dedicated pipeline. Replace the image placeholder with an approved digest for an image containing Bash, kubectl, jq and core utilities. Use an isolated protected runner with a fresh workspace. Restrict pipeline and manual job variable overrides, protect the default branch and configure the recovery-plan environment with authorized operators before use. Where environment protection is unavailable, enforce authorization separately before providing access. The validation job runs automatically on eligible pushes and needs its own restricted read-only identity.
 
 ```yaml
 workflow:
@@ -212,9 +220,22 @@ Use a separate approved sandbox identity with get and patch permissions for one 
 
 In a dedicated Bash session with the verified sandbox kubeconfig at /run/dr/dry-config, confirm the existing dr-marker object is disposable. Dry run requires the same authorization as a real request. Never grant this permission to the CI inspection identity.
 
+Supply the approved HTTPS endpoint as EXPECTED_SERVER and the destination namespace UID as EXPECTED_NS_UID. Use jq and grant the dry-run identity read access to that specific namespace object for the identity check.
+
 ```bash
 set -euo pipefail
-kubectl --kubeconfig=/run/dr/dry-config --context=dr-staging --request-timeout=15s \
+k=(kubectl --kubeconfig=/run/dr/dry-config --context=dr-staging --request-timeout=15s)
+[[ "${EXPECTED_SERVER:?}" == https://?* ]] || exit 1
+"${k[@]}" config view --minify -o json |
+  jq -e --arg url "${EXPECTED_SERVER:?}" --arg ctx "dr-staging" '
+    ."current-context" == $ctx and (.clusters | length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    (.clusters[0].cluster | .server == $url and
+      .["insecure-skip-tls-verify"] != true and
+      .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null || exit 1
+uid=$("${k[@]}" get namespace gitops-dr-lab -o jsonpath='{.metadata.uid}')
+[[ "$uid" == "${EXPECTED_NS_UID:?}" ]]
+"${k[@]}" \
   -n gitops-dr-lab apply --server-side --dry-run=server --validate=strict -f - <<'YAML'
 apiVersion: v1
 kind: ConfigMap
@@ -385,9 +406,9 @@ These are integration requirements. Sections 5–6 cover access and planning onl
 
 ## 11. RTO/RPO measurement
 
-Measure from first business impact until the agreed transaction and SLO remain healthy through the required stability period. Record declaration and first success separately. Compare elapsed duration with the RTO. Compare the time from the latest verified consistent checkpoint after replay to the failure boundary with the RPO. Use synchronized UTC clocks and an independent ledger. If evidence is missing, report unknown.
+Measure from first business impact until the agreed transaction and SLO remain healthy through the required stability period. Record declaration and first success separately. Compare elapsed duration with the RTO. Compare the time from the latest verified consistent checkpoint after replay to the last possible source write with the RPO. Use impact as that boundary only when writes stopped at impact. Otherwise use the confirmed fence and reconcile intervening acknowledgements. Use synchronized UTC clocks and an independent ledger. If evidence is missing, report unknown.
 
-For example, impact at 12:00, declaration at 12:05, first success at 12:12 and stable recovery at 12:17 give 17 minutes of interruption. A verified 11:58 checkpoint against a 12:00 failure gives a two-minute gap. A 15-minute RTO fails and a five-minute RPO passes.
+For example, impact at 12:00, declaration at 12:05, first success at 12:12 and stable recovery at 12:17 give 17 minutes of interruption. With writes stopped at impact, a verified 11:58 checkpoint against a 12:00 failure gives a two-minute gap. A 15-minute RTO fails and a five-minute RPO passes.
 
 ## 12. Acceptance scorecard (100 points)
 
@@ -430,6 +451,7 @@ Remove only explicitly labeled disposable resources after verifying original tra
 
 ### Primary references
 
+- [Inspect a kubeconfig locally](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/)
 - [GitLab manual jobs and protected environments](https://docs.gitlab.com/ci/jobs/job_control/)
 - [GitLab CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
 - [Kubernetes dry-run semantics](https://kubernetes.io/docs/reference/using-api/api-concepts/)
