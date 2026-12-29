@@ -196,6 +196,8 @@ Expect two passing tests. Section 13 builds and runs the image once for the opti
 
 ## 7. Offline promotion policy: environment rules
 
+A completed Trivy scan can return zero with critical findings. Use the remote image source and approved digest as in Chapter 022. Check scanner completion, database freshness, platform coverage and report identity before deriving the policy inputs. Test a completed scan containing a critical finding separately from a scanner error. Both must block this exercise. The JSON records below simulate the results of those checks.
+
 `policy/environments.json`:
 
 ```json
@@ -957,6 +959,7 @@ Track the offline and integration decisions separately. Do not award live contro
 - [Kubernetes images](https://kubernetes.io/docs/concepts/containers/images/)
 - [Argo CD automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 - [SLSA artifact verification](https://slsa.dev/spec/v1.2/verifying-artifacts)
+- [Trivy exit status and findings](https://trivy.dev/docs/latest/configuration/others/)
 - [Trivy image options](https://trivy.dev/docs/latest/references/configuration/cli/trivy_image/)
 - [Syft SBOM generation](https://oss.anchore.com/docs/guides/sbom/getting-started/)
 - [Sigstore verification](https://docs.sigstore.dev/cosign/verifying/verify/)

@@ -6,6 +6,28 @@
 
 [Curriculum](README.md) · [Chapter evidence](VALIDATION.md) · [Reference inventory](references.csv)
 
+## Technical support for refreshed references
+
+**2026-12-28 · Source baseline [d3e56f7](https://github.com/sssamant21/platform-engineering-tutorials/commit/d3e56f70b2b299c28a6696f090cc4d146c1bc3d5).** Rechecked the [100 chapter claims](#chapter-source-review) against their cited sources and examined the subjects of all 79 refreshed citations in 27 chapters. The 42 destinations below are grouped by subject. Chapter numbers refer to the refreshed citations, excluding earlier uses of the same URL. Treat product introductions as background. Commands, environment-specific grants, thresholds and recovery results need separate evidence.
+
+| Chapters | Source and finding |
+|---|---|
+| 001, 016, 017, 027, 049, 061, 076, 079, 080, 083 | GKE federation concepts support workload principals and short-lived credentials. The configuration guide in 076 and 079 distinguishes direct grants and impersonation. Chapter 049 now separately cites API authentication and IAM/RBAC for the target cluster. |
+| 021, 025 | Docker context rules support excluding files before building. They do not establish the contents of a published image. |
+| 022, 025 | Trivy supports image source selection and JSON reporting. Both lessons now cite exit behavior and distinguish a completed scan from a passing policy. Chapter 025 tests a scanner failure and a completed scan with a critical finding separately. |
+| 028, 073, 078, 080 | Gateway API introduction, cross-namespace guide and GKE Gateway concepts support route attachment and class selection. Chapter 028 now cites the class definition directly. Listener permission and backend ReferenceGrant serve different purposes. |
+| 054 | Probe documentation distinguishes service readiness from container termination. Restart behavior is qualified for the Deployment in the example. |
+| 062, 063, 065 | Sealed Secrets documents name and namespace binding under strict scope. Kyverno and Argo CD introductions explain controller roles. Introduction pages alone do not validate installed policies or prove recovery of sealing keys. |
+| 076, 078 | VPC-native address guidance now scopes alias ranges to IPv4. Dataplane V2 always enforces NetworkPolicy. A policy still has to select the traffic. |
+| 076, 077, 080 | Architecture, Autopilot, regional control planes, autoscaling, pools, GPUs, Spot and node auto-provisioning support the placement model. Requests influence scaling. Spot availability and zone-loss capacity require separate tests. |
+| 076, 079, 080, 081, 085 | GKE documentation provides platform context. Access control, baseline security, Artifact Registry and Binary Authorization cover distinct permissions, storage and admission controls. Registry access alone does not authorize deployment. |
+| 078, 080 | Ingress, internal load balancing, network policy, Persistent Disk and Filestore guides support the distinct controller and storage paths. Chapter 078 now includes the minimum version for its small Basic HDD claim. Chapter 080 cites network isolation for the distinction between private nodes and API access. |
+| 079, 080 | Release channels and upgrade guidance distinguish version availability from scheduled rollout. The managed Secret Manager add-on supports mounted credentials. The lesson pins a version, so the rollout must change that reference. |
+| 079, 080, 083, 084 | GKE observability, Cloud Audit Logs, Cloud Monitoring, Managed Service for Prometheus and Secret Manager describe distinct evidence sources. Reading a secret, refreshing a mount and application adoption are separate observations. |
+| 085, 086, 088, 090 | The Prometheus overview supports labeled time series and scraping. Chapter 085 now cites the function reference for applying rate before aggregation. Chapter 088 checks label scope and scrape recency before interpreting missing data. |
+
+**Scope.** Chapter 007 and its review row now distinguish creating a branch rule from clearing an existing rule. The 20 opening unit suites passed 85 tests. The review did not independently re-prove every assertion in the curriculum or execute cloud and production labs. The earlier audit counts below describe the revisions at the time of each test.
+
 ## Live reference audit · 2026-12-28
 
 Extracted 1,503 citation occurrences from the 100 published chapters at source revision [1e29c46](https://github.com/sssamant21/platform-engineering-tutorials/commit/1e29c468f673519a8c0aee15053eb61f3ceac778). Of 588 distinct reference URLs, 475 returned HTTP 200 directly or after redirects. The network filter blocked 113 AWS and Google Cloud URLs. A separate web reader retrieved documentation for all 113. All three section fragments resolved. The four Terraform Registry responses were JavaScript shells, so we also checked the provider documentation at the refs in the inventory. The 100 separate GitHub source links returned HTTP 200.
@@ -364,11 +386,11 @@ Separately ran the reviewed Python examples from Chapters 093–100 in an isolat
 
 ## Reference coverage
 
-The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
+The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
 
 | Method | Distinct URLs | Limitation |
 |---|---:|---|
-| Web reader | 564 | Retrieved source content, including replacement destinations |
+| Web reader | 567 | Retrieved source content, including replacement destinations |
 | GitHub file | 10 | Retrieved the referenced file at its specified ref through GitHub |
 | GitHub directory sample | 2 | Confirmed one representative child file per directory |
 | Provider source | 4 | Registry pages returned a JavaScript shell. Checked corresponding upstream provider documentation instead |
@@ -392,7 +414,7 @@ The review uses [the published revision](https://github.com/sssamant21/platform-
 | [004](01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md) | Masked variables can still be exposed by malicious job scripts. | [docs.gitlab.com](https://docs.gitlab.com/ci/variables/) |
 | [005](01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) | GitLab evaluates workflow rules before job rules. | [docs.gitlab.com](https://docs.gitlab.com/ci/yaml/workflow/) |
 | [006](02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md) | Manage inherited project membership in the group that granted it. | [docs.gitlab.com](https://docs.gitlab.com/user/project/members/) |
-| [007](02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md) | Explicitly choose No one for direct pushes. An unset permission does not establish that restriction. | [docs.gitlab.com](https://docs.gitlab.com/user/project/repository/branches/protected/) |
+| [007](02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md) | In the GitLab UI, new rules preselect Maintainers for pushes. Clearing all push selections on an existing rule denies pushes under that rule. Inspect overlapping rules. | [docs.gitlab.com](https://docs.gitlab.com/user/project/repository/branches/protected/) |
 | [008](02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) | A merged results pipeline tests a temporary commit combining source and target. | [docs.gitlab.com](https://docs.gitlab.com/ci/pipelines/merged_results_pipelines/) |
 | [009](02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.md) | GitLab recommends external secret management for sensitive values. | [docs.gitlab.com](https://docs.gitlab.com/ci/pipeline_security/) |
 | [010](02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) | Optional approvals do not block merging. Required rules can block it. | [docs.gitlab.com](https://docs.gitlab.com/user/project/merge_requests/approvals/rules/) |

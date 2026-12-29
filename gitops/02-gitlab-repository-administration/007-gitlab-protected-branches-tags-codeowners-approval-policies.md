@@ -36,7 +36,7 @@ A protected branch controls which actors may push, merge and (where supported) f
 | `release/*` | Explicitly restricted | Approved release operators | Release verification |
 | `feature/*` | Authorized contributors | Merge via MR to protected target | Standard CI and review |
 
-Set **Allowed to push and merge** explicitly to **No one**. Configure **Allowed to merge** separately. A user who can push directly can skip MR checks. If `main` denies pushes but `*` allows Developers, the wildcard can still grant access. GitLab combines matching push, merge and force-push rules permissively. Required Code Owner approval is an exception. If any matching rule requires it, that requirement applies to the MR.
+Set **Allowed to push and merge** explicitly to **No one**. Configure **Allowed to merge** separately. In the GitLab UI a new branch rule preselects Maintainers for direct pushes. Clearing all push selections on an existing rule denies pushes under that rule. Check every matching rule and test the effective access with a disposable branch. A user who can push directly can skip MR checks. If `main` denies pushes but `*` allows Developers, the wildcard can still grant access. GitLab combines matching push, merge and force-push rules permissively. Required Code Owner approval is an exception. If any matching rule requires it, that requirement applies to the MR.
 
 ### Minimum requirements
 

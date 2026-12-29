@@ -136,7 +136,7 @@ spec:
               memory: 512Mi
 ```
 
-The repeated digest is synthetic. The Chapter 051 baseline serves `/healthz`. Verify `/readyz` separately before adopting this example. A startup probe delays readiness and liveness checks until startup succeeds. Thirty failures at two-second intervals give a nominal 60-second startup budget. Readiness failure removes a Pod from normal Service traffic. Repeated liveness failures restart the container, so keep liveness independent of downstream outages.
+The repeated digest is synthetic. The Chapter 051 baseline serves `/healthz`. Verify `/readyz` separately before adopting this example. A startup probe delays readiness and liveness checks until startup succeeds. Thirty failures at two-second intervals give a nominal 60-second startup budget. Readiness failure removes a Pod from normal Service traffic. At the configured failure threshold the kubelet terminates the failing container. The Deployment’s Always restart policy causes a restart. Keep liveness independent of downstream outages.
 
 With two desired replicas the Deployment can surge to three non-terminating Pods and aims to retain two available replicas during the update. Allow extra capacity for terminating Pods. A Ready Pod must remain ready for ten seconds to count as available. A stalled rollout can report `ProgressDeadlineExceeded` after 180 seconds without progress. Kubernetes does not automatically undo the revision. Neither zero configured unavailability nor a disruption budget guarantees zero user impact. PDBs do not constrain the Deployment controller's own rolling updates.
 

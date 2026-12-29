@@ -65,6 +65,8 @@ Use a dedicated identity in each managed cluster, granting only the namespaces a
 
 Prefer short-lived cloud-native authentication where the deployed Argo CD version, client library and cloud provider support it. Validate the exact EKS/AKS/GKE authentication plugin and Argo CD cluster-secret configuration against the version in use. Do not assume the local `kubectl` login mechanism works unattended inside Argo CD pods.
 
+For GKE, separate the caller’s identity from its permissions on the destination. Workload Identity Federation for GKE can supply Google credentials to an eligible Pod running on GKE. It does not configure the remote Kubernetes client or grant deployment rights. For an Argo CD controller outside GKE, document the actual credential source and supported client integration. Verify endpoint reachability, authenticated identity and effective IAM and RBAC permissions on the target. Test both an allowed read and a denied out-of-scope action.
+
 ### Model C — Argo CD-managed cluster bootstrap
 
 A platform bootstrap process creates approved cluster identities, AppProjects and labels declaratively. Bootstrap must have a recovery path that does not depend solely on the Argo CD instance it is restoring.
@@ -552,6 +554,8 @@ Record PASS, FAIL or NOT TESTED per destination with the reviewer, UTC evidence 
 - [Argo CD Projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
 - [Amazon EKS Access Entries](https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html)
 - [Azure AKS Identity and Access](https://learn.microsoft.com/en-us/azure/aks/concepts-identity)
+- [GKE API server authentication](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/api-server-authentication)
+- [GKE IAM and RBAC interaction](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/access-control)
 - [Google Kubernetes Engine Workload Identity Federation](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 - [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
 - [ApplicationSet modification policies](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)

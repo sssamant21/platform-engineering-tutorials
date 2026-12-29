@@ -459,7 +459,7 @@ Before each fault, record the healthy baseline, authorization, one disposable ta
 
 1. Introduce synthetic API latency regression.
 2. Record GitLab revision and Argo CD sync.
-3. Inspect Prometheus latency/error metrics.
+3. Inspect Prometheus latency and error series. Confirm that cluster, namespace and service labels select the affected workload. Compare the scrape timestamps and target status before interpreting an empty graph as recovery.
 4. Find structured log and trace.
 5. Locate dependency bottleneck.
 6. Roll back and verify SLO.

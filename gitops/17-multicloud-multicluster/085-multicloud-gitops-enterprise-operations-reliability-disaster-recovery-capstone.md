@@ -409,7 +409,7 @@ Burn rate = observed error fraction / error budget fraction
 
 Define service-specific availability and latency objectives, exclusions, reporting windows, synthetic checks and owner approvals.
 
-Sum successful and eligible counts across the same interval before dividing. Inspect every cluster separately. For 100,000 eligible requests a 99.9% objective permits 100 failures. At 200 failures the observed burn is 2×. Missing series and zero traffic leave availability unknown. A short drill cannot establish a 30-day result.
+For Prometheus counters, apply rate to each original series before summing so resets remain visible. Keep the cluster label for per-cluster checks. For raw request counts, sum successful and eligible counts separately across the same interval before dividing. Inspect every cluster separately. For 100,000 eligible requests a 99.9% objective permits 100 failures. At 200 failures the observed burn is 2×. Missing series and zero traffic leave availability unknown. A short drill cannot establish a 30-day result.
 
 ## 21. Fleet promotion gates
 
@@ -882,6 +882,7 @@ Do not include secret values, tokens, private keys or privileged kubeconfigs.
 - [Kubernetes NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 - [OpenTelemetry](https://opentelemetry.io/docs/)
 - [Prometheus](https://prometheus.io/docs/introduction/overview/)
+- [PromQL rate and counter resets](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 - [Google SRE workbook](https://sre.google/workbook/table-of-contents/)
 
 ---

@@ -99,7 +99,7 @@ Check for container, compute, iam, iamcredentials, artifactregistry, logging, mo
 
 ## 7. VPC-native networking
 
-GKE VPC-native clusters use alias IP ranges. This example explicitly allocates both secondary ranges. Newer clusters can use a GKE-managed Service range. With the Standard default of 110 Pods per node and default allocation, each node reserves a /24. The /16 provides 256 such blocks before other consumers. Allow space for upgrades and replacement pools.
+This lab uses IPv4. IPv4 and dual-stack VPC-native clusters use alias IP ranges for IPv4. Single-stack IPv6 clusters use direct address allocation, so the IPv4 capacity calculation below does not apply to them. This example explicitly allocates both secondary ranges. Newer clusters can use a GKE-managed Service range. With the Standard default of 110 Pods per node and default allocation, each node reserves a /24. The /16 provides 256 such blocks before other consumers. Allow space for upgrades and replacement pools.
 
 ~~~text
 VPC:                  vpc-gke-staging

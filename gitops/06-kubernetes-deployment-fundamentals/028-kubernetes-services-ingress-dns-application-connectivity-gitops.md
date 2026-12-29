@@ -417,7 +417,7 @@ Require HTTP 200 and the expected JSON. Confirm that the controller does not exp
 
 Gateway API separates infrastructure ownership and application routing:
 
-- `GatewayClass`: controller implementation.
+- `GatewayClass`: cluster-scoped resource identifying the controller and optional configuration for a class of Gateways.
 - `Gateway`: listener and traffic entry point.
 - `HTTPRoute`: HTTP matching and backend routing.
 - `ReferenceGrant`: controlled cross-namespace reference permissions.
@@ -718,6 +718,7 @@ Open risks / owners:
 - [Debugging Services](https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/)
 - [Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 - [Port forwarding](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/)
+- [GatewayClass scope and parameters](https://gateway-api.sigs.k8s.io/reference/api-types/gatewayclass/)
 - [Gateway cross-namespace routing](https://gateway-api.sigs.k8s.io/guides/user-guides/multiple-ns/)
 - [ReferenceGrant semantics](https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/apis/v1beta1/referencegrant_types.go)
 - [Route conditions](https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/apis/v1/shared_types.go)

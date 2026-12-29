@@ -33,7 +33,7 @@
 
 ## 3. VPC-native addressing
 
-GKE VPC-native clusters use alias IPs. Nodes consume primary subnet addresses, Pods consume the Pod secondary range, and ClusterIPs in the [Chapter 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) example come from its custom Service range. Other clusters can use a GKE-managed Service range. A Service VIP does not allocate a VM interface.
+This IPv4 example uses alias IPs. Dual-stack GKE clusters also use alias ranges for IPv4. Single-stack IPv6 clusters allocate addresses directly without alias ranges. Nodes consume primary subnet addresses, Pods consume the Pod secondary range, and ClusterIPs in the [Chapter 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) example come from its custom Service range. Other clusters can use a GKE-managed Service range. A Service VIP does not allocate a VM interface.
 
 ~~~text
 Primary node subnet:  10.50.0.0/20
@@ -112,7 +112,7 @@ From an approved test Pod, resolve demo-api.demo-staging.svc.cluster.local using
 
 ## 9. NetworkPolicy enforcement
 
-NetworkPolicy only enforces traffic when the cluster's dataplane/policy provider supports it and enforcement is enabled. GKE Dataplane V2 behavior differs from legacy policy implementations; validate feature-specific support.
+NetworkPolicy enforcement is always enabled on GKE Dataplane V2. This does not create a default deny policy. Check which policies select the Pod and direction. On the legacy dataplane verify network policy enforcement before relying on the objects. Test an allowed client and a denied client against the same ready backend.
 
 ~~~yaml
 apiVersion: networking.k8s.io/v1
@@ -487,7 +487,7 @@ volumeBindingMode: Immediate
 allowVolumeExpansion: false
 ~~~
 
-This example uses [Chapter 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md)'s custom VPC. Verify the Filestore API, driver, nonoverlapping service address space and node-to-NFS firewall path. Shared VPC requires separate host-project configuration. Check eligibility for the GKE CSI Basic HDD 100 GiB option. A sub-TiB instance still consumes 1 TiB of quota. Stop if unsupported or outside budget. Immediate binding can create billable storage before any Pod starts.
+This example uses [Chapter 076](076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md)'s custom VPC. Verify the Filestore API, driver, nonoverlapping service address space and node-to-NFS firewall path. Shared VPC requires separate host-project configuration. The Filestore CSI compatibility table lists GKE 1.33 as the minimum for the 100 GiB Basic HDD single-share option. Verify tier and location availability before creating this claim. Do not increase the request to 1 TiB automatically if provisioning fails. A sub-TiB instance still consumes 1 TiB of quota. Stop if unsupported or outside budget. Immediate binding can create billable storage before any Pod starts.
 
 ~~~yaml
 apiVersion: v1
@@ -796,7 +796,7 @@ Correlate Cloud Logging, Cloud Monitoring, GKE events, load balancer logs, CSI c
 | 4 | Cluster DNS timeout | Upstream/network | Restore resolver path |
 | 5 | Private API inaccessible | Endpoint/DNS/routing | Restore approved access |
 | 6 | Private node egress fails | NAT/Private Google Access | Repair egress |
-| 7 | NetworkPolicy ineffective | Enforcement not enabled | Verify dataplane |
+| 7 | NetworkPolicy ineffective | Selector mismatch, additive allow or legacy enforcement disabled | Inspect policies and dataplane |
 | 8 | NetworkPolicy blocks traffic | Missing allowed path | Fix scoped policy |
 | 9 | Internal LB Pending | Controller/IAM/quota | Inspect events |
 | 10 | Internal LB unreachable | Firewall/route/health | Trace frontend |
