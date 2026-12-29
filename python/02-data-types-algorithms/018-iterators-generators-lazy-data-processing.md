@@ -126,9 +126,9 @@ The file remains open while the generator is suspended inside the `with` block. 
 
 ## 6. JSONL versus JSON arrays
 
-JSONL stores one JSON object per line, allowing incremental parsing and line-numbered errors:
+JSON Lines uses one valid JSON value per line. The records in this exercise must be objects. Read one line at a time so you can report the line number of an invalid record.
 
-```json
+```jsonl
 {"service":"api","severity":"warning","latency_ms":220}
 {"service":"db","severity":"critical","latency_ms":950}
 ```

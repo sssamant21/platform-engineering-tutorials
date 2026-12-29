@@ -105,7 +105,7 @@ Assess Compute machine type, disk size/IOPS, GKE node-pool capacity, Cloud SQL s
 
 ## 8. Pagination, retries and idempotency
 
-Google Cloud client iterators may automatically fetch pages. Bound page/item budgets and API deadlines. Retry transient 429/500/502/503/504 with exponential backoff and jitter; respect retry hints. Do not retry 403. For mutations, use request IDs where supported, poll long-running operations and reconcile authoritative state after ambiguous results. The lab intentionally has no write API path.
+Google Cloud client iterators may automatically fetch pages. Bound page/item budgets and API deadlines. For reads or safely replayable operations, retry transient 429/500/502/503/504 with exponential backoff and jitter; respect retry hints. Do not retry 403. For mutations, use request IDs where supported, poll long-running operations and reconcile authoritative state after ambiguous results. The lab intentionally has no write API path.
 
 ## 9. Dry-run, approval and audit
 

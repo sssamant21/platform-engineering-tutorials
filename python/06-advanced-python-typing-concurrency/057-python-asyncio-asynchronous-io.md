@@ -72,10 +72,10 @@ if __name__ == "__main__":
 `asyncio.run` creates and closes the event loop. Do not call it inside an already running loop; in notebooks, `await` the coroutine instead.
 
 ## 2. Coroutines, tasks and gather
-Calling an `async def` function produces a coroutine object; it does not run until awaited or scheduled. `asyncio.create_task` schedules a coroutine. `asyncio.gather` waits for multiple awaitables and returns results in input order, even if completion order differs. By default, when one awaitable fails, `gather` propagates that failure but does not necessarily cancel all sibling tasks. This makes explicit lifecycle management important.
+Calling an `async def` function without `yield` produces a coroutine object. Its body runs when the coroutine is awaited or scheduled. An `async def` function containing `yield` produces an asynchronous generator instead. Iterate over that object with `async for`. `asyncio.create_task` schedules a coroutine. `asyncio.gather` waits for multiple awaitables and returns results in input order, even if completion order differs. By default, when one awaitable fails, `gather` propagates that failure but does not necessarily cancel all sibling tasks. This makes explicit lifecycle management important.
 
 ## 3. TaskGroup and structured concurrency
-Python 3.11 introduced `asyncio.TaskGroup`. It scopes child tasks so the parent does not exit the group until they finish or are cancelled and cleaned up. On a non-cancellation failure, remaining siblings are cancelled and exceptions are grouped in an `ExceptionGroup`.
+Python 3.11 introduced `asyncio.TaskGroup`. It scopes child tasks so the parent does not exit the group until they finish or are cancelled and cleaned up. If a child raises an exception other than `CancelledError`, the group requests cancellation of the remaining children and waits for cleanup. Ordinary failures are collected in an `ExceptionGroup`. A `BaseExceptionGroup` can contain other base exceptions. The group re-raises `KeyboardInterrupt` or `SystemExit` directly after cleanup.
 
 ```python
 import asyncio

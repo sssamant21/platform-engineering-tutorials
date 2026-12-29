@@ -22,7 +22,7 @@ class Tests(unittest.TestCase):
     def test_resource(self):self.rs[0].validate()
     def test_provider(self):self.reject(lambda:replace(self.rs[0],provider="unknown").validate())
     def test_identity(self):self.reject(lambda:replace(self.rs[0],scope="../bad").validate())
-    def test_cost(self):self.reject(lambda:replace(self.rs[0],cost_monthly_usd=-1).validate())
+    def test_reject_negative_cost(self):self.reject(lambda:replace(self.rs[0],cost_monthly_usd=-1).validate())
     def test_nan(self):self.reject(lambda:replace(self.rs[0],cost_monthly_usd=float("nan")).validate())
     def test_capacity(self):self.reject(lambda:replace(self.rs[0],storage_free_pct=101).validate())
     def test_rotation(self):self.reject(lambda:replace(self.rs[0],secret_age_days=-1).validate())

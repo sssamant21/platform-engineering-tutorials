@@ -31,7 +31,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(rollout(self.r,Observed(3,3,2,1,self.r.image,self.r.revision)),"progressing")
     def test_image_drift(self):
         self.assertEqual(rollout(self.r,Observed(3,3,2,2,"sha256:"+"b"*64,self.r.revision)),"drift")
-    def test_git_drift(self):
+    def test_rollout_git_drift(self):
         self.assertEqual(rollout(self.r,Observed(3,3,2,2,self.r.image,"other")),"drift")
     def test_invalid_counters(self):
         with self.assertRaises(ReleaseError):rollout(self.r,Observed(-1,0,0,0,self.r.image,self.r.revision))

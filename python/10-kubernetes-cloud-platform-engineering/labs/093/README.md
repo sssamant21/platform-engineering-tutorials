@@ -1,6 +1,6 @@
 # Chapter 093 — Executable Kubernetes GitOps and Release Automation Lab
 
-[Source](release.py) · [33 offline unit tests](test_release.py)
+[Source](release.py) · [34 offline unit tests](test_release.py)
 
 **Requirements:** Python 3.11+ standard library only. No kubeconfig, cloud credentials, GitOps controller or live infrastructure required.
 
@@ -86,4 +86,4 @@ jobs:
 
 Pin reviewed GitHub Actions SHAs before enabling.
 
-**Local checks** · 33 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.
+**Local checks** · 34 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

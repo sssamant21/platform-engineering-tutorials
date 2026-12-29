@@ -104,7 +104,7 @@ Evaluate utilization, storage headroom, quotas, AKS node-pool capacity, VM SKU a
 
 ## 6. Pagination, retries and idempotency
 
-Azure SDK pageable operations should be consumed with explicit resource budgets. Handle transient 429/500/502/503/504 with capped exponential backoff and jitter, respecting Retry-After where available. Do not retry authorization failures (401/403) or invalid requests. Use request timeouts and per-service concurrency limits. For real mutations, Azure ARM long-running operations return pollers; record operation IDs, inspect final state, and do not repeat ambiguous writes blindly.
+Azure SDK pageable operations should be consumed with explicit resource budgets. For reads or safely replayable operations, handle transient 429/500/502/503/504 with capped exponential backoff and jitter, respecting Retry-After where available. Do not retry authorization failures (401/403) or invalid requests. Use request timeouts and per-service concurrency limits. For real mutations, Azure ARM long-running operations return pollers; record operation IDs, inspect final state, and do not repeat ambiguous writes blindly.
 
 ## 7. Dry-run, approvals and audit
 

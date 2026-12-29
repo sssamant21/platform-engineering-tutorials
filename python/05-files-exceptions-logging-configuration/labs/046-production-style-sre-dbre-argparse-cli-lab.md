@@ -45,7 +45,9 @@ def parse_json(text):
     try:
         return json.loads(text, object_pairs_hook=unique_pairs,
             parse_constant=lambda _: (_ for _ in ()).throw(InputError("nonfinite JSON")))
-    except json.JSONDecodeError as exc:
+    except InputError:
+        raise
+    except (ValueError, RecursionError) as exc:
         raise InputError("malformed JSON") from exc
 
 def load_inventory(path):
@@ -71,9 +73,9 @@ def load_inventory(path):
         service,engine,value=row["service"],row["engine"],row["value"]
         if not isinstance(service,str) or not 1<=len(service)<=64 or not all(c.isalnum() or c in "-_" for c in service):
             raise InputError("invalid service")
-        if engine not in LIMITS:
+        if not isinstance(engine,str) or engine not in LIMITS:
             raise InputError("unknown engine")
-        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<0:
+        if isinstance(value,bool) or not isinstance(value,(int,float)) or (isinstance(value,float) and not math.isfinite(value)) or value<0:
             raise InputError("invalid metric")
         if (engine,service) in seen:
             raise InputError("duplicate service")
@@ -199,6 +201,11 @@ class CLITests(unittest.TestCase):
     def test_engine(self):
         self.write([{"service":"pg","engine":"mysql","value":1}])
         with self.assertRaises(InputError): load_inventory(self.path)
+    def test_invalid_json_shapes(self):
+        for field, value in (("engine", []), ("engine", {})):
+            with self.subTest(field=field, value=value):
+                self.write([{**ROWS[0], field:value}])
+                self.assertEqual(self.invoke("validate")[0], 3)
     def test_negative(self):
         self.write([{**ROWS[0],"value":-1}])
         with self.assertRaises(InputError): load_inventory(self.path)

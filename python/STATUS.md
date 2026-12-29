@@ -8,7 +8,7 @@ Local checks used CPython 3.12 on Linux.
 
 - Ran both Chapter 001 programs and compared the output of all 118 opening examples in Chapters 003–120 with their stated results.
 - Extracted the source and tests from the first ten lab guides into a fresh virtual environment. All 94 tests passed after the fundamentals revision.
-- Ran unittest discovery separately in each of the 36 project directories for Chapters 085–120. All 1,471 tests passed in the final local regression run, including the Chapter 097 Azure ID checks.
+- Ran unittest discovery separately in each of the 36 project directories for Chapters 085–120. All 1,473 tests passed in the final local regression run, including the Chapter 097 Azure ID checks.
 - Checked relative Markdown link destinations and compiled the Python files and fenced Python examples. Compilation alone does not verify behavior.
 
 ### Fundamentals review · Chapters 001–010
@@ -39,7 +39,7 @@ The original Chapter 040 lab contained 41 tests and one failed because its expec
 
 ### Files, errors and configuration review · Chapters 041–050
 
-Ran all 29 lesson blocks, using the supplied fixtures for Chapters 041 and 042. All 20 introductory outputs matched. The loan report passed eight tests, including a leap day, duplicate IDs, quoted titles and invalid input. The ten lab suites passed 481 tests on CPython 3.12.16 on Linux. Chapter 048 adds three regression tests for invalid offset minutes, a floating-point fold and UTC conversion outside the supported date range.
+Ran all 29 lesson blocks, using the supplied fixtures for Chapters 041 and 042. All 20 introductory outputs matched. The loan report passed eight tests, including a leap day, duplicate IDs, quoted titles and invalid input. The ten lab suites passed 482 tests on CPython 3.12.16 on Linux. Chapter 048 adds three regression tests for invalid offset minutes, a floating-point fold and UTC conversion outside the supported date range.
 
 Ran 19 lab CLI commands with the documented directories and fixtures. Chapter 046 returned 1 for the warning-only selection and 2 for critical findings. Chapter 047 returned 2 for critical findings. Chapter 050 successfully wrote a report with one warning and two critical findings. These checks used local synthetic data. Windows, macOS and live integrations remain untested.
 
@@ -73,7 +73,7 @@ The in-memory photo planner passed eight tests, including destination collisions
 
 ### Kubernetes and cloud concepts · Chapters 091–100
 
-Ran all ten opening examples and matched their expected output. The stock report passed eight tests. The ten optional lab suites passed 385 tests. Ran 17 offline CLI examples including partial inventories, simulated capacity pressure and a failed canary. The checks cover malformed continuation values, empty intermediate pages, incomplete inventory baselines and exact SLO boundaries.
+Ran all ten opening examples and matched their expected output. The stock report passed eight tests. The ten optional lab suites passed 387 tests. Ran 17 offline CLI examples including partial inventories, simulated capacity pressure and a failed canary. The checks cover malformed continuation values, empty intermediate pages, incomplete inventory baselines and exact SLO boundaries.
 
 The Azure example uses azure-mgmt-postgresqlflexibleservers 3.0.0. Constructed and closed the Azure and Google Cloud clients without making service calls. No cluster or cloud inventory was queried. The synthetic approval examples compare normalized labels. Production systems need trusted principal IDs and independent authorization.
 
@@ -91,7 +91,7 @@ Ran 475 tests and 18 CLI examples in the ten engineering capstones. Checked exac
 
 ### Course-wide local regression
 
-All 120 chapters and their 120 lab guides are linked from the course directory. Ran 1,471 tests across the 36 standalone engineering labs in Chapters 085–120 and 90 tests in ten general projects. These totals include the Chapter 111–120 tests above. The earlier embedded lab results are recorded by part. Compiled the Python files and fenced Python snippets and checked relative Markdown destinations. A destination check does not verify the contents of an external reference or rendered page.
+All 120 chapters and their 120 lab guides are linked from the course directory. Ran 1,473 tests across the 36 standalone engineering labs in Chapters 085–120 and 90 tests in ten general projects. These totals include the Chapter 111–120 tests above. The earlier embedded lab results are recorded by part. Compiled the Python files and fenced Python snippets and checked relative Markdown destinations. A destination check does not verify the contents of an external reference or rendered page.
 
 The detailed content pass covers 120 of 120 chapters. The draft remains under review. Hosted CI, native Windows and macOS runs, remaining live integrations, production load and recovery drills, external reference review and publication acceptance remain separate.
 

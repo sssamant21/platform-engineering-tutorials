@@ -92,7 +92,7 @@ A semaphore bounds active work. Use `async with semaphore` so permits are releas
 Retries are safe only for idempotent operations or operations with deduplication guarantees. The lab retries **synthetic read-only** telemetry, limits attempts to 1–4, and applies small exponential backoff. In production, use jitter, a total deadline, per-attempt timeouts, rate limits and a circuit breaker where appropriate. Never automatically retry a database write whose outcome is unknown.
 
 ## 8. Structured concurrency and deadlines
-`asyncio.TaskGroup` owns child tasks and cancels siblings after a non-cancellation failure. Exceptions are collected in `ExceptionGroup`. `asyncio.timeout` enforces a cooperative deadline; blocking synchronous I/O and cancellation suppression can prevent prompt shutdown. Always preserve `CancelledError` and verify cleanup.
+`asyncio.TaskGroup` owns child tasks and cancels siblings after a non-cancellation failure. Ordinary failures are collected in an `ExceptionGroup`. See Chapter 057 for the special handling of base exceptions and interrupts. `asyncio.timeout` enforces a cooperative deadline; blocking synchronous I/O and cancellation suppression can prevent prompt shutdown. Always preserve `CancelledError` and verify cleanup.
 
 ## 9. Architecture
 ```text

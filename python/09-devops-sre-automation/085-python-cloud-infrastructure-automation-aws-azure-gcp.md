@@ -60,7 +60,9 @@ Inventory is not remediation. Treat every account, subscription, project and reg
 
 ## 2. AWS boto3
 
-`boto3.Session(profile_name=..., region_name=...)` uses the standard AWS credential-provider chain; in CI prefer role assumption or workload identity instead of long-lived static access keys. Verify the AWS account with STS `GetCallerIdentity` when permitted, and scope the role's IAM policy to the required read operations. EC2 `describe_instances` supports `NextToken` pagination and `MaxResults` with caveats depending on filters. The lab enumerates EC2 instance IDs using the `describe_instances` paginator. Real AWS quotas and throttling differ by API. Set `botocore.config.Config(retries={"mode":"standard","max_attempts":3},connect_timeout=...,read_timeout=...)` and understand that SDK retries are already enabled; avoid stacking unbounded application retries.
+`boto3.Session(profile_name=..., region_name=...)` uses the standard AWS credential-provider chain; in CI prefer role assumption or workload identity instead of long-lived static access keys. Verify the AWS account with STS `GetCallerIdentity` when permitted, and scope the role's IAM policy to the required read operations. EC2 `describe_instances` supports `NextToken` pagination and `MaxResults` with caveats depending on filters. The lab enumerates EC2 instance IDs using the `describe_instances` paginator. Real AWS quotas and throttling differ by API. Set `botocore.config.Config(retries={"mode":"standard","total_max_attempts":3},connect_timeout=3,read_timeout=10)` and understand that SDK retries are already enabled; avoid stacking unbounded application retries.
+
+In a botocore `Config` object, `total_max_attempts=3` allows the initial request and up to two retries for one SDK operation. In that same object `max_attempts=3` allows three retries after the initial request. The shared AWS configuration file and `AWS_MAX_ATTEMPTS` count the initial call. Each page can require another request, so budget the entire scan separately.
 
 ## 3. Azure SDK
 

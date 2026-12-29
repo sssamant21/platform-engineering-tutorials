@@ -197,7 +197,7 @@ if __name__ == "__main__":
 
 ## 3. sample.jsonl
 
-```json
+```jsonl
 {"service":"pg-replica","kind":"postgresql_lag","unit":"seconds","value":5}
 {"service":"pg-replica","kind":"postgresql_lag","unit":"seconds","value":45}
 {"service":"search-api","kind":"elasticsearch_latency","unit":"milliseconds","value":650}

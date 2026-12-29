@@ -95,7 +95,7 @@ Bind to a dedicated service account through a namespace-scoped RoleBinding after
 
 ## 5. Watch streams and controller semantics
 
-A watch is not a reliable message queue. Start from a known list resourceVersion; process ADDED/MODIFIED/DELETED/BOOKMARK, honor timeout and reconnect. HTTP 410 means the resourceVersion is too old: relist and rebuild state. Handle network disconnects, duplicate events, out-of-order observations, and `ERROR` events. Do not trigger destructive actions from a single watch event. Production controllers need leader election, bounded work queues, exponential backoff, rate limiting and periodic full reconciliation.
+A watch is not a reliable message queue. Start from a known list resourceVersion; process ADDED/MODIFIED/DELETED/BOOKMARK, honor timeout and reconnect. If the watch reports 410 Gone because its history is unavailable, discard stale state, relist and restart at the new list version. Check the status in streamed ERROR events as well as the HTTP response. Handle network disconnects, duplicate events, out-of-order observations, and `ERROR` events. Do not trigger destructive actions from a single watch event. Production controllers need leader election, bounded work queues, exponential backoff, rate limiting and periodic full reconciliation.
 
 ## 6. Retry policy and rate limiting
 

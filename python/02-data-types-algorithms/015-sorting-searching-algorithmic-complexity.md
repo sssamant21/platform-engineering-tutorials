@@ -59,8 +59,8 @@ Big O describes asymptotic upper bounds, not exact elapsed time. Common growth c
 |---|---|---|
 | List indexing | O(1) | O(1) |
 | Linear scan | O(n) | O(1) |
-| Dict/set membership | O(1) average | O(n) for index |
-| Binary search sorted list | O(log n) | O(1) |
+| Dict/set membership with an existing index | O(1) average | O(1) per lookup, O(n) to store the index |
+| Iterative binary search on a sorted list without slicing | O(log n) | O(1) |
 | Python `sorted` | O(n log n) worst-case | O(n) worst-case |
 | Nested all-pairs comparison | O(n²) | O(1) if streamed |
 

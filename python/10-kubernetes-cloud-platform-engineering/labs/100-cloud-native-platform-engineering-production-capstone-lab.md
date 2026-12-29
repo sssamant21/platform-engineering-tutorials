@@ -2,7 +2,7 @@
 
 [Return to Chapter 100](../100-python-cloud-native-platform-engineering-production-capstone.md) · [Course directory](../../README.md)
 
-[Project README](100/README.md) · [Python engine](100/capstone.py) · [54 automated tests](100/test_capstone.py)
+[Project README](100/README.md) · [Python engine](100/capstone.py) · [55 automated tests](100/test_capstone.py)
 
 ## Scenario
 
@@ -138,4 +138,4 @@ Bind a safe advisory action to provider, scope, resource ID, incident ticket and
 
 **Part 10 acceptance:** Theory, hands-on lab and executable project are published for Chapters 091–100. Live SDKs, CI and production readiness require separate engineering and security sign-off.
 
-**Local checks** · 54 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.
+**Local checks** · 55 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

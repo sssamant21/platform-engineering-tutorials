@@ -1,4 +1,5 @@
 """Check the course offline. Requires markdown-it-py and Python 3.12."""
+import ast
 import csv
 import re
 from collections import Counter
@@ -24,8 +25,20 @@ def published(path):
     return not any(part.startswith(".") for part in path.relative_to(root).parts)
 
 
+def check_python(source, path):
+    compile(source, str(path), "exec")
+    for node in ast.walk(ast.parse(source, filename=str(path))):
+        if isinstance(node, (ast.Module, ast.ClassDef)):
+            names = [
+                item.name for item in node.body
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and item.name.startswith("test_")
+            ]
+            require(len(names) == len(set(names)), f"Duplicate test in {path}")
+
+
 for path in sorted(filter(published, root.rglob("*.py"))):
-    compile(path.read_bytes(), str(path), "exec")
+    check_python(path.read_bytes(), path)
     files += 1
 
 for path in sorted(filter(published, root.rglob("*.md"))):
@@ -34,7 +47,7 @@ for path in sorted(filter(published, root.rglob("*.md"))):
     require(sum(t.type == "heading_open" and t.tag == "h1" for t in tokens) == 1, path)
     for token in tokens:
         if token.type == "fence" and token.info.strip() == "python":
-            compile(token.content, str(path), "exec")
+            check_python(token.content, path)
             blocks += 1
         for item in token.children or []:
             if item.type not in ("link_open", "image"):
@@ -69,3 +82,17 @@ require(dict(external) == recorded, "Review changed URLs and update references.c
 print(f"{len(links)} pages, {sum(map(len, links.values()))} local links, "
       f"{len(external)} distinct references, {external.total()} citations")
 print(f"Compiled {files} Python files and {blocks} Python blocks")
+
+# Check coverage of the recorded review. Running this does not refresh the evidence.
+with Path(__file__).with_name("claims.csv").open(encoding="utf-8", newline="") as stream:
+    claims = list(csv.DictReader(stream))
+with Path(__file__).with_name("lab-results.csv").open(encoding="utf-8", newline="") as stream:
+    results = list(csv.DictReader(stream))
+ids = [p.name[:3] for p in lessons]
+require([row["Chapter"] for row in results] == ids, "Missing or duplicate lab result")
+for scope in ("Example", "Boundary or procedure"):
+    require([r["Chapter"] for r in claims if r["Scope"] == scope] == ids, scope)
+for row in claims:
+    require(row["Chapter"] in ids and row["Official reference"].startswith("https://")
+            and row["Find in source"] and row["Checked behavior or caveat"], row)
+print(f"Recorded evidence for {len(claims)} claims and {len(results)} lab suites")

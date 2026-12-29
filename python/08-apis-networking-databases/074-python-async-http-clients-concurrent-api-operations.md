@@ -70,13 +70,13 @@ SRE scheduler -> bounded work queue -> N asyncio workers
 ```
 
 ## 1. asyncio fundamentals
-`async def` creates a coroutine. `await` suspends it so the event loop can run other work. Use `asyncio.create_task`, `TaskGroup`, `gather`, `Semaphore`, `Queue` and `asyncio.timeout` deliberately. Concurrency is not parallel CPU execution: blocking synchronous calls in the event loop stall all tasks. Offload blocking code with `asyncio.to_thread` when appropriate and use separate workers/processes for CPU-bound workloads.
+A definition using `async def` without `yield` defines a coroutine function. Calling it returns a coroutine object. An `await` can suspend the current task when the result is pending. An already available result may let the task continue immediately. Use `asyncio.create_task`, `TaskGroup`, `gather`, `Semaphore`, `Queue` and `asyncio.timeout` deliberately. Concurrency is not parallel CPU execution: blocking synchronous calls in the event loop stall all tasks. Offload blocking code with `asyncio.to_thread` when appropriate and use separate workers/processes for CPU-bound workloads.
 
 ## 2. httpx and aiohttp
 `httpx.AsyncClient` offers async requests, pooling, explicit timeout/connection limits, HTTP/2 where supported, and transport injection for tests. `aiohttp.ClientSession` is an alternative with a different API and connector configuration. Reuse clients for related calls; do not create a new client per request. Close clients via `async with`. Do not share mutable auth state indiscriminately.
 
 ## 3. Pooling and backpressure
-Configure `httpx.Limits(max_connections=N, max_keepalive_connections=M)`. A semaphore limits in-flight application requests; pool limits cap connections. These protect different boundaries. A bounded `asyncio.Queue(maxsize=...)` prevents unbounded work accumulation. A queue may block producers; design shedding, expiry or admission control for overload. Expose queue depth, wait duration, active requests, error classes and drops with bounded-cardinality labels.
+Configure `httpx.Limits(max_connections=N, max_keepalive_connections=M)`. A semaphore limits in-flight application requests; pool limits cap connections. These protect different boundaries. A positive `maxsize` limits the items inside an `asyncio.Queue`. It does not limit the number of tasks waiting to put items or the memory used by those tasks. Bound the producer count as well. A queue may block producers; design shedding, expiry or admission control for overload. Expose queue depth, wait duration, active requests, error classes and drops with bounded-cardinality labels.
 
 ## 4. Timeouts, retries and deadlines
 Configure connect, read, write and pool timeouts. Apply a total deadline using `asyncio.timeout` around the whole operation or batch. Retry only safe/idempotent requests and only documented transient statuses such as 429, 502, 503 and 504. Bound attempts, exponential backoff and jitter; respect bounded Retry-After when supported. Avoid retries from both transport and application layers. Cancellation should propagate; never swallow `asyncio.CancelledError` accidentally.

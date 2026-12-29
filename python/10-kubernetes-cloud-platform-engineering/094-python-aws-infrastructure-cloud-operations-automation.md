@@ -65,7 +65,9 @@ boto3 sessions resolve identity via explicit profiles, environment credentials, 
 
 Use `boto3.Session(profile_name=...,region_name=...)` and service clients: `sts`, `ec2`, `eks`, `rds`, `cloudwatch` and `ce` (Cost Explorer). `sts.get_caller_identity()` confirms the current account and ARN; do not infer permission from successful authentication. Cross-account `AssumeRole` requires explicit trust and least-privilege role policy. Restrict approved account IDs and regions.
 
-Use botocore `Config(retries={"mode":"standard","max_attempts":...},connect_timeout=...,read_timeout=...)` and application-level deadlines. Never stack uncontrolled retries.
+Use botocore `Config(retries={"mode":"standard","total_max_attempts":3},connect_timeout=3,read_timeout=10)` and application-level deadlines. Never stack uncontrolled retries.
+
+In a botocore `Config` object, `total_max_attempts=3` allows the initial request and up to two retries for one SDK operation. In that same object `max_attempts=3` allows three retries after the initial request. The shared AWS configuration file and `AWS_MAX_ATTEMPTS` count the initial call. Each page can require another request, so budget the entire scan separately.
 
 ## 2. Inventory and pagination
 

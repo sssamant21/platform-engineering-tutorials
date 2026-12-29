@@ -1,0 +1,264 @@
+Chapter,Scope,Checked behavior or caveat,Official reference,Find in source
+001,Example,print writes the reading log and ends the line by default.,https://docs.python.org/3.12/library/functions.html,print
+001,Boundary or procedure,Run the file in the terminal. The interactive prompt expects Python expressions.,https://docs.python.org/3.12/tutorial/interpreter.html,script
+002,Example,sys.executable identifies the running interpreter when the path is available.,https://docs.python.org/3.12/library/sys.html,executable
+002,Boundary or procedure,Compare sys.prefix with sys.base_prefix to check a venv without relying on activation.,https://docs.python.org/3.12/library/venv.html,sys.base_prefix
+003,Example,Assignment binds the result to a name. Reassigning pages uses the old value first.,https://docs.python.org/3.12/reference/simple_stmts.html,assignment
+003,Boundary or procedure,Multiplying text by an integer repeats it. Convert a numeric string before arithmetic.,https://docs.python.org/3.12/library/stdtypes.html,repetition
+004,Example,23 // 5 gives four full boxes and 23 % 5 leaves three items.,https://docs.python.org/3.12/library/stdtypes.html,floor
+004,Boundary or procedure,A formatted decimal display can hide binary rounding in a float.,https://docs.python.org/3.12/tutorial/floatingpoint.html,binary
+005,Example,An age equal to 12 fails the strict less-than test.,https://docs.python.org/3.12/tutorial/controlflow.html,elif
+005,Boundary or procedure,Only the first true branch runs. The else branch handles no match.,https://docs.python.org/3.12/reference/compound_stmts.html,if statement
+006,Example,The loop visits each duration in list order.,https://docs.python.org/3.12/tutorial/controlflow.html,for statement
+006,Boundary or procedure,A positive-step range excludes the stop value. Check loop bounds with an empty range.,https://docs.python.org/3.12/library/stdtypes.html,range
+007,Example,strip removes surrounding whitespace by default.,https://docs.python.org/3.12/library/stdtypes.html,str.strip
+007,Boundary or procedure,title uses word boundaries that can capitalize after apostrophes. Check names before saving.,https://docs.python.org/3.12/library/stdtypes.html,str.title
+008,Example,The set collapses the repeated tea vote.,https://docs.python.org/3.12/library/stdtypes.html,set
+008,Boundary or procedure,Set iteration has no promised display order. Sort comparable values for a stable report.,https://docs.python.org/3.12/tutorial/datastructures.html,sets
+009,Example,int converts the text quantity before multiplication.,https://docs.python.org/3.12/library/functions.html,int
+009,Boundary or procedure,The .2f display shows two fractional digits. It leaves the original value unchanged.,https://docs.python.org/3.12/tutorial/inputoutput.html,format specifier
+010,Example,items supplies title and page count pairs including zero.,https://docs.python.org/3.12/library/stdtypes.html,items
+010,Boundary or procedure,Repeated dump calls to one stream do not frame a sequence of JSON documents.,https://docs.python.org/3.12/library/json.html,dump
+011,Example,The filter keeps even inputs before the expression squares them.,https://docs.python.org/3.12/tutorial/datastructures.html,list comprehensions
+011,Boundary or procedure,range(6) stops before six. An empty input creates an empty result.,https://docs.python.org/3.12/tutorial/controlflow.html,range
+012,Example,Set intersection keeps interests present on both sides.,https://docs.python.org/3.12/library/stdtypes.html,intersection
+012,Boundary or procedure,A mutable set cannot be a dictionary key. A frozenset can.,https://docs.python.org/3.12/library/stdtypes.html,hashable
+013,Example,The default dataclass decorator generates an initializer from the fields.,https://docs.python.org/3.12/library/dataclasses.html,__init__
+013,Boundary or procedure,Use a factory for a separate mutable default on every instance.,https://docs.python.org/3.12/library/dataclasses.html,default_factory
+014,Example,popleft serves the oldest item added at the right.,https://docs.python.org/3.12/library/collections.html,popleft
+014,Boundary or procedure,For a Queue each retrieved job needs one matching task_done before join can finish.,https://docs.python.org/3.12/library/queue.html,task_done
+015,Example,Equal length keys keep original order under Python's stable sort.,https://docs.python.org/3.12/howto/sorting.html,stable
+015,Boundary or procedure,Binary search finds the position quickly. Shifting list elements for insertion can take linear time.,https://docs.python.org/3.12/library/bisect.html,O(n)
+015,Additional review,Iterative bisection on an indexed list narrows the search logarithmically. Copying slices changes the space cost.,https://docs.python.org/3.12/library/bisect.html,logarithmic
+016,Example,The recursive example descends into list objects and adds numeric leaves.,https://docs.python.org/3.12/library/functions.html,isinstance
+016,Boundary or procedure,Deep input can exhaust the interpreter stack. Raising the limit too far can crash Python.,https://docs.python.org/3.12/library/sys.html,getrecursionlimit
+017,Example,dict.fromkeys retains the first occurrence order of the distinct keys.,https://docs.python.org/3.12/library/stdtypes.html,insertion order
+017,Boundary or procedure,Equal hashable objects need equal hashes. Different keys can share a hash.,https://docs.python.org/3.12/reference/datamodel.html,__hash__
+018,Example,next consumes the first square before list reads the remainder.,https://docs.python.org/3.12/library/functions.html,next
+018,Boundary or procedure,An exhausted iterator must stay exhausted. Create a new one for a second pass.,https://docs.python.org/3.12/library/stdtypes.html,StopIteration
+018,Additional review,Objects are required by the lab schema. JSON Lines also permits other JSON values.,https://jsonlines.org/,valid JSON value
+019,Example,pairwise yields overlapping neighbors and produces no pair for one input.,https://docs.python.org/3.12/library/itertools.html,pairwise
+019,Boundary or procedure,"Without a default, max on an empty iterable raises ValueError. Handle a short sample first.",https://docs.python.org/3.12/library/functions.html,max
+020,Example,Counter counts normalized poll labels as keys.,https://docs.python.org/3.12/library/collections.html,Counter
+020,Boundary or procedure,Ties in most_common follow first encounter order. Add a secondary sort for another rule.,https://docs.python.org/3.12/library/collections.html,most_common
+021,Example,The omitted height takes its default value.,https://docs.python.org/3.12/tutorial/controlflow.html,default argument
+021,Boundary or procedure,A mutable default can retain changes across calls. Allocate a fresh list inside the function.,https://docs.python.org/3.12/tutorial/controlflow.html,evaluated only once
+022,Example,The returned function resolves factor in its enclosing scope.,https://docs.python.org/3.12/reference/executionmodel.html,free variable
+022,Boundary or procedure,To rebind an enclosing function variable use nonlocal with an existing binding.,https://docs.python.org/3.12/reference/simple_stmts.html,nonlocal
+023,Example,map returns an iterator. The list call consumes it.,https://docs.python.org/3.12/library/functions.html,map
+023,Boundary or procedure,Provide a suitable initializer when reduction must work on an empty stream.,https://docs.python.org/3.12/library/functools.html,reduce
+024,Example,wraps copies metadata from the decorated function.,https://docs.python.org/3.12/library/functools.html,wraps
+024,Boundary or procedure,Cache arguments must be hashable. Concurrent misses can compute the same value more than once.,https://docs.python.org/3.12/library/functools.html,lru_cache
+025,Example,The middle value of the ordered sample is four.,https://docs.python.org/3.12/library/statistics.html,median
+025,Boundary or procedure,A local file with a standard module name can shadow the intended import.,https://docs.python.org/3.12/tutorial/modules.html,search path
+026,Example,True assumes an interpreter with a known executable path. An empty string or None is possible.,https://docs.python.org/3.12/library/sys.html,sys.executable
+026,Boundary or procedure,Invoke the environment interpreter directly to run pip against that environment.,https://docs.python.org/3.12/library/venv.html,activation
+027,Example,version reads installed distribution metadata and raises when pip is absent.,https://docs.python.org/3.12/library/importlib.metadata.html,PackageNotFoundError
+027,Boundary or procedure,A wheel is a built distribution. Check compatibility tags before choosing an artifact.,https://packaging.python.org/en/latest/specifications/binary-distribution-format/,wheel
+028,Example,get uses the fallback for an absent key and leaves the mapping unchanged.,https://docs.python.org/3.12/library/stdtypes.html,get(key
+028,Boundary or procedure,Environment values are strings. Parse and validate numeric settings before use.,https://docs.python.org/3.12/library/os.html,environ
+029,Example,Passing a list lets the parser process a fixed example without reading the shell.,https://docs.python.org/3.12/library/argparse.html,parse_args
+029,Boundary or procedure,Default argument errors go to stderr and exit with status 2.,https://docs.python.org/3.12/library/argparse.html,status code
+030,Example,split without a separator collapses whitespace and returns no words for blank input.,https://docs.python.org/3.12/library/stdtypes.html,str.split
+030,Boundary or procedure,Guard command execution so importing the module does not run the CLI.,https://docs.python.org/3.12/library/__main__.html,__main__
+031,Example,The initializer assigns points to each score instance.,https://docs.python.org/3.12/tutorial/classes.html,instance variables
+031,Boundary or procedure,A mutable class attribute can be shared. Create per-user state on the instance.,https://docs.python.org/3.12/tutorial/classes.html,class variables
+032,Example,A class method receives the class as its implicit first argument.,https://docs.python.org/3.12/library/functions.html,classmethod
+032,Boundary or procedure,A static method receives no implicit instance or class.,https://docs.python.org/3.12/library/functions.html,staticmethod
+033,Example,super delegates to the next implementation in method resolution order.,https://docs.python.org/3.12/library/functions.html,super
+033,Boundary or procedure,A subclass can override an inherited method. Keep compatible argument expectations.,https://docs.python.org/3.12/tutorial/classes.html,override
+034,Example,len works on both a string and a list.,https://docs.python.org/3.12/library/functions.html,len
+034,Boundary or procedure,A runtime protocol check examines attribute presence without enforcing type signatures.,https://docs.python.org/3.12/library/typing.html,runtime_checkable
+035,Example,The injected upper function returns an uppercase copy of the draft.,https://docs.python.org/3.12/library/stdtypes.html,str.upper
+035,Boundary or procedure,A subclass with unimplemented abstract methods cannot be instantiated.,https://docs.python.org/3.12/library/abc.html,abstractmethod
+036,Example,The dataclass stores the side as a field.,https://docs.python.org/3.12/library/dataclasses.html,dataclass
+036,Boundary or procedure,A property computes a value on access. A setter is optional.,https://docs.python.org/3.12/library/functions.html,property
+037,Example,len delegates to the length protocol and expects a nonnegative integer.,https://docs.python.org/3.12/reference/datamodel.html,__len__
+037,Boundary or procedure,A tuple keeps its entries fixed but a referenced list can still change.,https://docs.python.org/3.12/library/stdtypes.html,immutable
+038,Example,Each fresh call to the generator method creates a new iterator.,https://docs.python.org/3.12/reference/datamodel.html,__iter__
+038,Boundary or procedure,An iterator returns itself from iter. A reusable container can return a fresh iterator.,https://docs.python.org/3.12/library/stdtypes.html,iterator types
+038,Additional review,Read each telemetry line separately. The sample file is a sequence of records.,https://jsonlines.org/,valid JSON value
+039,Example,The in-memory stream closes on leaving the with block.,https://docs.python.org/3.12/library/io.html,StringIO
+039,Boundary or procedure,A generator context manager must yield once. Re-raise failures unless handling them intentionally.,https://docs.python.org/3.12/library/contextlib.html,contextmanager
+040,Example,Adding a duration to a date produces a due date.,https://docs.python.org/3.12/library/datetime.html,timedelta
+040,Boundary or procedure,Registered cleanup runs in reverse order. Use the stack as a context manager.,https://docs.python.org/3.12/library/contextlib.html,ExitStack
+040,Additional review,The capstone input has multiple JSON documents. Parse each line before validating its schema.,https://jsonlines.org/,valid JSON value
+041,Example,with_suffix returns a changed path object without renaming the file.,https://docs.python.org/3.12/library/pathlib.html,with_suffix
+041,Boundary or procedure,Use a temporary file on the destination filesystem. A cross-filesystem replace can fail.,https://docs.python.org/3.12/library/os.html,os.replace
+042,Example,A quoted comma stays inside the name field. Fields normally come back as strings.,https://docs.python.org/3.12/library/csv.html,reader
+042,Boundary or procedure,Open CSV files with newline set to the empty string so the parser handles line endings.,https://docs.python.org/3.12/library/csv.html,newline
+043,Example,The invalid decimal text raises ValueError.,https://docs.python.org/3.12/library/exceptions.html,ValueError
+043,Boundary or procedure,Use finally for cleanup. A return in finally can suppress an outstanding exception.,https://docs.python.org/3.12/tutorial/errors.html,finally
+044,Example,The handler sends the captured message to the chosen stream.,https://docs.python.org/3.12/library/logging.html,StreamHandler
+044,Boundary or procedure,Attaching handlers at multiple levels can duplicate a record when propagation is enabled.,https://docs.python.org/3.12/library/logging.html,propagate
+045,Example,Lookups search the layered mappings in order.,https://docs.python.org/3.12/library/collections.html,ChainMap
+045,Boundary or procedure,Writes go to the first mapping. Copy a layer first to protect the original values.,https://docs.python.org/3.12/library/collections.html,first mapping
+046,Example,The reverse switch sets a Boolean without consuming a value.,https://docs.python.org/3.12/library/argparse.html,store_true
+046,Boundary or procedure,sorted returns a new list. Reverse order does not mutate the input.,https://docs.python.org/3.12/library/functions.html,sorted
+046,Additional review,Only attempt dictionary membership after checking that the decoded engine is a string. Lists and dictionaries cannot be hashed.,https://docs.python.org/3.12/library/stdtypes.html,hashable
+046,Additional review,Extremely long numeric strings can raise ValueError. Translate decoding failures into the documented input error.,https://docs.python.org/3.12/library/json.html,integer string conversion
+047,Example,findall collects nonoverlapping matches. The explicit digit class limits matches to ASCII digits.,https://docs.python.org/3.12/library/re.html,findall
+047,Boundary or procedure,A word boundary depends on adjacent word characters. Test an underscore beside a code.,https://docs.python.org/3.12/library/re.html,word boundaries
+048,Example,Adding a day to February 28 in the leap year 2024 reaches February 29.,https://docs.python.org/3.12/library/datetime.html,timedelta
+048,Boundary or procedure,Use fold to distinguish repeated local times at a backward clock transition.,https://docs.python.org/3.12/library/zoneinfo.html,fold
+049,Example,loads converts a JSON integer to a Python int by default.,https://docs.python.org/3.12/library/json.html,loads
+049,Boundary or procedure,Booleans are an integer subtype. The exact type check rejects true as a page count.,https://docs.python.org/3.12/library/stdtypes.html,subtype
+050,Example,DictReader uses the first row as field names when none are supplied.,https://docs.python.org/3.12/library/csv.html,DictReader
+050,Boundary or procedure,Later duplicate keys overwrite earlier entries. Detect duplicate titles before conversion.,https://docs.python.org/3.12/reference/expressions.html,dictionary display
+051,Example,Annotations alone do not check arguments during execution.,https://docs.python.org/3.12/library/typing.html,enforce
+051,Boundary or procedure,An empty name has no first character. Validate it before indexing.,https://docs.python.org/3.12/library/exceptions.html,IndexError
+052,Example,islice limits the infinite counter to three results.,https://docs.python.org/3.12/library/itertools.html,islice
+052,Boundary or procedure,Bound the consumer before materializing a stream with no end.,https://docs.python.org/3.12/library/itertools.html,count
+053,Example,A bounded cache evicts least recently used entries.,https://docs.python.org/3.12/library/functools.html,lru_cache
+053,Boundary or procedure,Clear cached values when their dependencies change. Cache size bounds entries rather than bytes.,https://docs.python.org/3.12/library/functools.html,cache_clear
+054,Example,The yield separates setup from the code that runs on exit.,https://docs.python.org/3.12/library/contextlib.html,contextmanager
+054,Boundary or procedure,Log and re-raise an error thrown back into the generator to avoid suppressing it.,https://docs.python.org/3.12/library/contextlib.html,reraised
+055,Example,The same lock protects each shared increment.,https://docs.python.org/3.12/library/threading.html,Lock
+055,Boundary or procedure,Join the workers before reading the total. A timed join needs a separate is_alive check.,https://docs.python.org/3.12/library/threading.html,join
+056,Example,Workers must be able to import the main module and process picklable inputs.,https://docs.python.org/3.12/library/concurrent.futures.html,ProcessPoolExecutor
+056,Boundary or procedure,A future timeout ends the wait. Cancellation can fail once execution begins.,https://docs.python.org/3.12/library/concurrent.futures.html,cancel
+057,Example,gather returns successful results in input order.,https://docs.python.org/3.12/library/asyncio-task.html,gather
+057,Boundary or procedure,TaskGroup requests sibling cancellation on ordinary errors. Interrupts and SystemExit have special handling.,https://docs.python.org/3.12/library/asyncio-task.html,BaseExceptionGroup
+057,Additional review,An async function containing yield produces an asynchronous generator. Consume it using asynchronous iteration.,https://docs.python.org/3.12/reference/expressions.html,asynchronous generator functions
+058,Example,A full bounded queue suspends another put until a slot opens.,https://docs.python.org/3.12/library/asyncio-queue.html,maxsize
+058,Boundary or procedure,Retrieval frees a slot. Completion accounting controls join.,https://docs.python.org/3.12/library/asyncio-queue.html,task_done
+058,Additional review,A child cancellation alone does not trigger the same sibling shutdown as an ordinary child exception.,https://docs.python.org/3.12/library/asyncio-task.html,CancelledError
+059,Example,While the only permit is held another acquire would block.,https://docs.python.org/3.12/library/asyncio-sync.html,Semaphore
+059,Boundary or procedure,Use BoundedSemaphore to expose releases above the starting value.,https://docs.python.org/3.12/library/asyncio-sync.html,BoundedSemaphore
+059,Additional review,A task group re-raises SystemExit after waiting for sibling cleanup.,https://docs.python.org/3.12/library/asyncio-task.html,SystemExit
+060,Example,Executor map supplies results in input order even with overlapping calls.,https://docs.python.org/3.12/library/concurrent.futures.html,map
+060,Boundary or procedure,Leaving the executor context waits for work to finish. Include shutdown in the time budget.,https://docs.python.org/3.12/library/concurrent.futures.html,shutdown
+061,Example,assertEqual compares actual and expected values.,https://docs.python.org/3.12/library/unittest.html,assertEqual
+061,Boundary or procedure,Run discovery in the intended test directory. A successful process with zero tests needs investigation.,https://docs.python.org/3.12/library/unittest.html,discover
+062,Example,A configured mock can return a fixed value without a service.,https://docs.python.org/3.12/library/unittest.mock.html,return_value
+062,Boundary or procedure,Patch where the tested code looks up the name.,https://docs.python.org/3.12/library/unittest.mock.html,where to patch
+063,Example,The loop checks three explicit input and expected result pairs.,https://docs.python.org/3.12/library/stdtypes.html,str.strip
+063,Boundary or procedure,Parametrization reports separate test cases. Mutable parameter values can be reused without copying.,https://docs.pytest.org/en/stable/how-to/parametrize.html,parametrize
+063,Additional review,The example workflow deliberately stops until the files are materialized. Set a working directory that exists on the runner.,https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,working-directory
+064,Example,Stripping the supplied strings twice gives the same result as once.,https://docs.python.org/3.12/library/stdtypes.html,str.strip
+064,Boundary or procedure,Use generated inputs to explore more cases. A finite passing run cannot prove the property universally.,https://hypothesis.readthedocs.io/en/latest/quickstart.html,given
+065,Example,The test reads the inserted row on the same in-memory connection.,https://docs.python.org/3.12/library/sqlite3.html,:memory:
+065,Boundary or procedure,A connection context manages transactions. Use closing or an explicit close to release the connection.,https://docs.python.org/3.12/library/sqlite3.html,close
+066,Example,The measurement is elapsed time over the chosen repetitions.,https://docs.python.org/3.12/library/timeit.html,timeit
+066,Boundary or procedure,Use a profiler to locate cost and a separate benchmark to compare timings.,https://docs.python.org/3.12/library/profile.html,benchmark
+067,Example,assertLogs captures matching records at the selected severity or above.,https://docs.python.org/3.12/library/unittest.html,assertLogs
+067,Boundary or procedure,Use caplog records to assert severity and message separately.,https://docs.pytest.org/en/stable/how-to/logging.html,caplog
+068,Example,The first statement in the parsed tree is an assignment.,https://docs.python.org/3.12/library/ast.html,Assign
+068,Boundary or procedure,Parsing alone can accept code that fails compilation. Run compile and tests as separate checks.,https://docs.python.org/3.12/library/ast.html,compile
+069,Example,Set membership rejects the unlisted export format.,https://docs.python.org/3.12/library/stdtypes.html,membership
+069,Boundary or procedure,Dependency auditing checks known vulnerabilities. It cannot establish that a package is trustworthy.,https://pypi.org/project/pip-audit/,vulnerabilities
+070,Example,Splitting and rejoining words collapses runs of whitespace.,https://docs.python.org/3.12/library/stdtypes.html,str.join
+070,Boundary or procedure,Branch coverage distinguishes alternate destinations. A line can run while a branch stays untested.,https://coverage.readthedocs.io/en/latest/branch.html,branch
+071,Example,urlencode constructs query parameters and normally uses a plus for spaces.,https://docs.python.org/3.12/library/urllib.parse.html,urlencode
+071,Boundary or procedure,Parsing a URL does not establish trust. Validate scheme and host before connecting.,https://docs.python.org/3.12/library/urllib.parse.html,validation
+072,Example,Building a Request lets the example inspect a header without sending traffic.,https://docs.python.org/3.12/library/urllib.request.html,has_header
+072,Boundary or procedure,Use a bearer token in the Authorization header over TLS. Keep it out of logged URLs.,https://www.rfc-editor.org/rfc/rfc6750.html,Authorization
+073,Example,The nested comprehension flattens the supplied pages in iteration order.,https://docs.python.org/3.12/tutorial/datastructures.html,nested
+073,Boundary or procedure,A read timeout limits waiting between received bytes. Add a separate overall budget.,https://requests.readthedocs.io/en/latest/user/advanced/,read timeout
+074,Example,Awaiting sleep yields to other tasks. The example makes no HTTP request.,https://docs.python.org/3.12/library/asyncio-task.html,sleep
+074,Boundary or procedure,Reuse an async client across a loop and close it to release pooled connections.,https://www.python-httpx.org/async/,AsyncClient
+074,Additional review,A positive queue limit caps queued items. Bound producers separately to control the number of waiting tasks.,https://docs.python.org/3.12/library/asyncio-queue.html,maxsize
+074,Additional review,Defining a coroutine function does not start a task. Calling it produces an awaitable.,https://docs.python.org/3.12/library/asyncio-task.html,coroutine function
+075,Example,127.0.0.1 is a loopback address.,https://docs.python.org/3.12/library/ipaddress.html,is_loopback
+075,Boundary or procedure,A TCP connection test establishes transport connectivity only. Check the application protocol separately.,https://docs.python.org/3.12/library/socket.html,create_connection
+076,Example,The placeholder binds the apostrophe as data in one parameter.,https://docs.python.org/3.12/library/sqlite3.html,placeholders
+076,Boundary or procedure,Engine options use pool_timeout. QueuePool takes timeout. A finite positive pool plus finite overflow sets the concurrent checkout cap.,https://docs.sqlalchemy.org/en/20/core/pooling.html,pool_timeout
+076,Additional review,"With five pool slots and two overflow slots, an eighth concurrent checkout waits or times out while all seven are held.",https://docs.sqlalchemy.org/en/20/core/pooling.html,QueuePool
+077,Example,Rollback discards the uncommitted insert in this example.,https://docs.python.org/3.12/library/sqlite3.html,rollback
+077,Boundary or procedure,On a serialization failure retry the complete transaction using a fresh snapshot when replay is safe.,https://www.postgresql.org/docs/current/transaction-iso.html,serialization
+078,Example,Successive fetchmany calls advance through the ordered result. An empty list indicates exhaustion.,https://docs.python.org/3.12/library/sqlite3.html,fetchmany
+078,Boundary or procedure,A client-side cursor may already hold the result. Use a server-side cursor to limit client buffering.,https://www.psycopg.org/psycopg3/docs/advanced/cursors.html,server-side
+079,Example,An additive schema change introduces a column. Confirm the existing rows still read correctly.,https://www.sqlite.org/lang_altertable.html,ADD COLUMN
+079,Boundary or procedure,Test forward and reverse migrations on disposable data. A downgrade function alone cannot recover dropped values.,https://alembic.sqlalchemy.org/en/latest/tutorial.html,downgrade
+080,Example,executemany applies the parameterized insert to each supplied row.,https://docs.python.org/3.12/library/sqlite3.html,executemany
+080,Boundary or procedure,Reject invalid JSON before opening a write transaction and validate the decoded record shape.,https://docs.python.org/3.12/library/json.html,JSONDecodeError
+081,Example,PurePath.name extracts the final component without changing the filesystem.,https://docs.python.org/3.12/library/pathlib.html,PurePath
+081,Boundary or procedure,Pass arguments as a sequence and avoid shell parsing. Validate command choices separately.,https://docs.python.org/3.12/library/subprocess.html,shell
+082,Example,run with check enabled raises CalledProcessError for a nonzero status.,https://docs.python.org/3.12/library/subprocess.html,check_returncode
+082,Boundary or procedure,A run timeout kills and waits for the child. Process creation itself may delay the timeout.,https://docs.python.org/3.12/library/subprocess.html,TimeoutExpired
+083,Example,A set keeps one entry for each day and person pair within this process.,https://docs.python.org/3.12/library/stdtypes.html,set
+083,Boundary or procedure,Coalescing can combine missed executions. It cannot make external side effects unique.,https://apscheduler.readthedocs.io/en/3.x/userguide.html,coalescing
+084,Example,The language fallback applies only when the key is absent.,https://docs.python.org/3.12/library/stdtypes.html,get(key
+084,Boundary or procedure,Open files for tomllib.load in binary mode. Check required keys and allowed values after parsing.,https://docs.python.org/3.12/library/tomllib.html,binary
+085,Example,Provider field names can differ while both records satisfy the mapping interface.,https://docs.python.org/3.12/library/collections.abc.html,Mapping
+085,Boundary or procedure,The optional EC2 adapter permits three total attempts per request. This excludes any separate application retry loop.,https://docs.aws.amazon.com/boto3/latest/guide/retries.html,total_max_attempts
+085,Additional review,Credential selection can differ between a workstation and an automated job. Verify the identity used before inventory.,https://learn.microsoft.com/en-us/azure/developer/python/sdk/authentication/credential-chains,credential chain
+086,Example,Clamping desired minus completed at zero avoids a negative work count.,https://docs.python.org/3.12/library/functions.html,max
+086,Boundary or procedure,"For expired Kubernetes watch history clear stale state, list again and resume at the new resourceVersion.",https://kubernetes.io/docs/reference/using-api/api-concepts/,410
+087,Example,Counter maintains the number of events for each day.,https://docs.python.org/3.12/library/collections.html,Counter
+087,Boundary or procedure,Keep metric labels bounded. A separate label for every user can produce an unbounded series count.,https://prometheus.io/docs/practices/naming/,cardinality
+088,Example,suffix returns the last extension. A suffix cannot establish file contents.,https://docs.python.org/3.12/library/pathlib.html,suffix
+088,Boundary or procedure,Redact secrets in diagnostics before storing or forwarding incident evidence.,https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html,access tokens
+089,Example,The fraction of True observations equals their arithmetic mean for a nonempty Boolean sample.,https://docs.python.org/3.12/library/statistics.html,mean
+089,Boundary or procedure,Define eligible requests and the measurement window before interpreting a success ratio.,https://sre.google/sre-book/service-level-objectives/,indicator
+090,Example,The ISO date parser accepts the leap day in 2024. Month formatting creates the target folder name.,https://docs.python.org/3.12/library/datetime.html,fromisoformat
+090,Boundary or procedure,Relate alert urgency to budget consumption over a window rather than a single failed check.,https://sre.google/workbook/alerting-on-slos/,burn rate
+091,Example,The decoder converts the supplied JSON text into Python values.,https://docs.python.org/3.12/library/json.html,loads
+091,Boundary or procedure,Use the server continuation token to retrieve remaining pages. Start a fresh list after an expired snapshot.,https://kubernetes.io/docs/reference/using-api/api-concepts/,continue
+091,Additional review,"When watch history expires, obtain a fresh list and rebuild the local cache before resuming the watch.",https://kubernetes.io/docs/reference/using-api/api-concepts/,410 Gone
+092,Example,Set differences identify missing and extra entries in opposite directions.,https://docs.python.org/3.12/library/stdtypes.html,difference
+092,Boundary or procedure,A controller repeatedly compares current and desired state. Re-read after updates before planning further writes.,https://kubernetes.io/docs/concepts/architecture/controller/,desired state
+092,Additional review,Use resource versions for optimistic update checks. Re-read after a conflict instead of replaying a stale object.,https://kubernetes.io/docs/reference/using-api/api-concepts/,resourceVersion
+093,Example,A deep copy separates the accepted nested draft from the original.,https://docs.python.org/3.12/library/copy.html,deepcopy
+093,Boundary or procedure,A Deployment rollback restores the Pod template. Plan separate data recovery for migrations.,https://kubernetes.io/docs/concepts/workloads/controllers/deployment/,rollback
+093,Additional review,The second definition with the same class attribute name replaced the first rollout test. The two tests now have distinct names.,https://docs.python.org/3.12/reference/executionmodel.html,function definitions
+094,Example,Visited tokens expose a cycle in the sample page chain.,https://docs.python.org/3.12/library/stdtypes.html,set
+094,Boundary or procedure,In a Config object total_max_attempts includes the initial call. Track page and time limits separately.,https://docs.aws.amazon.com/boto3/latest/guide/retries.html,total_max_attempts
+094,Additional review,Use a separate end-to-end scan deadline because the SDK cap applies per operation.,https://docs.aws.amazon.com/boto3/latest/guide/retries.html,total_max_attempts
+095,Example,A mock can expose a known permission set without obtaining a credential.,https://docs.python.org/3.12/library/unittest.mock.html,Mock
+095,Boundary or procedure,A credential chain can choose a different identity across machines. Check the selected identity and scope.,https://learn.microsoft.com/en-us/azure/developer/python/sdk/authentication/credential-chains,DefaultAzureCredential
+095,Additional review,Classify whether replay is safe before retrying a write after an ambiguous failure.,https://www.rfc-editor.org/rfc/rfc9110.html,idempotent
+096,Example,Counter.update adds counts. An empty page leaves the existing counts intact.,https://docs.python.org/3.12/library/collections.html,update
+096,Boundary or procedure,A page can be empty while another page is available. Stop when the service omits or empties the next token.,https://google.aip.dev/158,next_page_token
+096,Additional review,Transient status alone cannot establish that repeating an operation is safe.,https://www.rfc-editor.org/rfc/rfc9110.html,idempotent
+097,Example,A tuple containing a store name and number separates identical item numbers across stores.,https://docs.python.org/3.12/library/stdtypes.html,hashable
+097,Boundary or procedure,Treat provider page tokens as opaque. Keep the query scope consistent between pages.,https://google.aip.dev/158,opaque
+098,Example,Decimal built from the text 1.5 converts to exactly 1500 milliseconds when multiplied by 1000.,https://docs.python.org/3.12/library/decimal.html,Decimal
+098,Boundary or procedure,Convert incoming values to one documented unit. Prefer seconds for exported duration metrics.,https://prometheus.io/docs/practices/naming/,base units
+099,Example,Constructing an enum from a valid value returns its member.,https://docs.python.org/3.12/library/enum.html,Enum
+099,Boundary or procedure,Stage secret replacement and validate adoption before retiring the old credential in routine rotation.,https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html,rotation
+100,Example,Only the expected timeout becomes missing data. A zero count stays a valid result.,https://docs.python.org/3.12/library/exceptions.html,TimeoutError
+100,Boundary or procedure,Report the observation scope alongside availability so missing suppliers remain visible.,https://sre.google/sre-book/service-level-objectives/,availability
+100,Additional review,Separate names preserve both the negative-cost validation and the aggregate cost check.,https://docs.python.org/3.12/reference/executionmodel.html,function definitions
+101,Example,Unsupported strings trigger the explicit ValueError before export.,https://docs.python.org/3.12/library/exceptions.html,ValueError
+101,Boundary or procedure,Check inputs against a finite set of approved values at the trusted boundary.,https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html,allowlist
+102,Example,Permission membership is checked against the selected role's set.,https://docs.python.org/3.12/library/stdtypes.html,membership
+102,Boundary or procedure,Validate audience for tokens intended for multiple relying parties before using their claims.,https://www.rfc-editor.org/rfc/rfc8725.html,audience
+103,Example,A field excluded from repr remains accessible as an attribute.,https://docs.python.org/3.12/library/dataclasses.html,repr
+103,Boundary or procedure,Base64 encoding provides no confidentiality. Restrict access and configure encryption at rest independently.,https://kubernetes.io/docs/concepts/configuration/secret/,base64
+104,Example,Starting enumerate at one provides human-readable row numbers.,https://docs.python.org/3.12/library/functions.html,enumerate
+104,Boundary or procedure,Keep unnecessary personal data out of logs. A record number can still identify someone through a lookup.,https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html,sensitive
+105,Example,The union of the two key views includes unexpected and missing package names.,https://docs.python.org/3.12/library/stdtypes.html,dictionary views
+105,Boundary or procedure,In hash-checking mode pin and hash dependencies as well as direct requirements.,https://pip.pypa.io/en/stable/topics/secure-installs/,hash-checking
+106,Example,repeat gives multiple timing samples. Keep the work per sample consistent.,https://docs.python.org/3.12/library/timeit.html,repeat
+106,Boundary or procedure,Profiler instrumentation changes timings. Benchmark proposed optimizations independently.,https://docs.python.org/3.12/library/profile.html,profiling
+106,Additional review,Pass an approved numeric process ID as an argument. The shell cannot treat an angle-bracket placeholder as literal input.,https://github.com/benfred/py-spy,--pid
+107,Example,The executor can process several messages while map yields in input order.,https://docs.python.org/3.12/library/concurrent.futures.html,ThreadPoolExecutor
+107,Boundary or procedure,In standard CPython 3.12 threads overlap waiting but do not generally speed up CPU-bound Python bytecode.,https://docs.python.org/3.12/library/threading.html,Global Interpreter Lock
+108,Example,Removing an absent order from a set raises KeyError. The sample assumes ordered events.,https://docs.python.org/3.12/library/stdtypes.html,remove
+108,Boundary or procedure,A trace groups related spans. Correlate operations using trace and span context across boundaries.,https://opentelemetry.io/docs/concepts/signals/traces/,span
+109,Example,An iterable side effect simulates a sequence of failures and successes.,https://docs.python.org/3.12/library/unittest.mock.html,side_effect
+109,Boundary or procedure,Cap retries across layers to keep a failing dependency from receiving amplified traffic.,https://sre.google/sre-book/addressing-cascading-failures/,retry budget
+110,Example,Subtract two counter readings to measure elapsed nanoseconds.,https://docs.python.org/3.12/library/time.html,perf_counter_ns
+110,Boundary or procedure,Report counts and durations without copying request bodies into logs.,https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html,sensitive
+111,Example,The injected lookup describes a function accepting a title and returning a count.,https://docs.python.org/3.12/library/typing.html,Callable
+111,Boundary or procedure,A spec limits mock attributes. Test the real adapter separately for compatible behavior.,https://docs.python.org/3.12/library/unittest.mock.html,spec
+112,Example,The hex form of a random UUID has 32 hexadecimal characters.,https://docs.python.org/3.12/library/uuid.html,uuid4
+112,Boundary or procedure,Validate required fields and types before persistence. A fresh UUID per attempt cannot deduplicate retries.,https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html,validation
+113,Example,The local seen mapping skips a repeated return ID within this run.,https://docs.python.org/3.12/library/stdtypes.html,membership
+113,Boundary or procedure,For effects outside Kafka coordinate destination writes and consumer progress or deduplicate replays at the destination.,https://kafka.apache.org/41/design/design/,exactly-once
+114,Example,The stop index is excluded so the next range starts at the first unapplied edit.,https://docs.python.org/3.12/library/functions.html,range
+114,Boundary or procedure,Persist progress consistently with effects. A crash between applying changes and recording progress can replay work.,https://kafka.apache.org/41/design/design/,offset
+115,Example,98 successes out of 100 observations gives 98 percent. No attempts leaves the rate undefined.,https://docs.python.org/3.12/library/collections.html,Counter
+115,Boundary or procedure,Evaluate error budget consumption over both short and long windows to reduce stale alerts.,https://sre.google/workbook/alerting-on-slos/,burn rate
+116,Example,The example restores a file before temporary directory cleanup.,https://docs.python.org/3.12/library/tempfile.html,TemporaryDirectory
+116,Boundary or procedure,Protect recovery copies and test access to required secrets as part of the restore.,https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html,backup
+117,Example,The model uses decimal units. One thousand photos at two MB each require two GB before overhead.,https://docs.python.org/3.12/library/decimal.html,Decimal
+117,Boundary or procedure,Include headroom and test overload behavior. A storage estimate alone cannot establish serving capacity.,https://sre.google/sre-book/addressing-cascading-failures/,capacity planning
+118,Example,Copying the local nested dictionary makes its current contents equal to the source.,https://docs.python.org/3.12/library/copy.html,deepcopy
+118,Boundary or procedure,Measure surviving capacity before diverting traffic. Equal sample contents do not demonstrate fencing or safe failover.,https://sre.google/sre-book/addressing-cascading-failures/,load
+119,Example,A simulated save failure prevents the proposed checkout from being returned as successful.,https://docs.python.org/3.12/library/unittest.mock.html,side_effect
+119,Boundary or procedure,Define the steady-state measure and bound the experiment's impact before injecting a fault.,https://principlesofchaos.org/,blast radius
+120,Example,A SQLite backup copies the source into a separate open destination connection.,https://docs.python.org/3.12/library/sqlite3.html,backup
+120,Boundary or procedure,Verify recovered rows and close both connections. This demonstration does not exercise a distributed recovery plan.,https://docs.python.org/3.12/library/sqlite3.html,close
+120,Additional review,The workflow template runs shell steps from the checked-out lab directory. The template has not been enabled.,https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,working-directory

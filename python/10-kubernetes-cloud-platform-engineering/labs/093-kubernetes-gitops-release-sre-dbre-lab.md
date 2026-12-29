@@ -2,7 +2,7 @@
 
 [Return to Chapter 093](../093-python-kubernetes-deployment-gitops-release-automation.md) · [Course directory](../../README.md)
 
-[Standalone project](093/README.md) · [Executable Python](093/release.py) · [33 automated tests](093/test_release.py)
+[Standalone project](093/README.md) · [Executable Python](093/release.py) · [34 automated tests](093/test_release.py)
 
 ## Mission
 
@@ -125,4 +125,4 @@ The release plan includes a SHA-256 digest and simulated approval checks. A miss
 
 **Pass:** ≥90/100, independent test execution, correct failure simulations and operator-reviewed release/rollback runbooks.
 
-**Local checks** · 33 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.
+**Local checks** · 34 offline tests passed on Linux with CPython 3.12.16. See the [validation record](../../STATUS.md) for scope. Hosted CI, external integrations and production acceptance remain unverified.

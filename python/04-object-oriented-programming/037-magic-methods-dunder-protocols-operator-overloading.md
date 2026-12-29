@@ -144,7 +144,7 @@ assert [item.value for item in series] == [100, 200]
 
 ## 5. Collection protocols
 
-`__len__` returns a nonnegative integer, `__iter__` returns an iterator, and `__getitem__` supports indexing or slicing. Immutable tuples provide defensive storage. Implement `__bool__` only when domain-specific truthiness is unambiguous; otherwise rely on `__len__`.
+`__len__` returns a nonnegative integer, `__iter__` returns an iterator, and `__getitem__` supports indexing or slicing. A tuple prevents replacement of its entries. A list stored inside a tuple can still change. Store immutable values or make appropriate copies when you need a stable snapshot. Implement `__bool__` only when domain-specific truthiness is unambiguous; otherwise rely on `__len__`.
 
 ## 6. Context manager lifecycle
 

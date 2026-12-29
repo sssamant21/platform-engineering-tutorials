@@ -15,7 +15,7 @@ def collect(provider: str, scope: str, max_records: int) -> dict:
         session=boto3.Session(region_name=scope)
         client=session.client("ec2",config=Config(
             connect_timeout=3,read_timeout=10,
-            retries={"mode":"standard","max_attempts":3}))
+            retries={"mode":"standard","total_max_attempts":3}))
         return bounded(aws_ec2(client,scope),max_records)
     if provider == "azure":
         from azure.identity import DefaultAzureCredential
