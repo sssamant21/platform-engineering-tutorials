@@ -1,5 +1,26 @@
 # Chapter 053 — Python Decorators, Closures and Operational Instrumentation
 
+## Reuse calculated values
+
+```python
+from functools import lru_cache
+
+@lru_cache(maxsize=4)
+def square(n):
+    return n * n
+
+square(3)
+print(square(3), square.cache_info().hits)
+```
+
+Expected output is `9 1`.
+
+The second call reuses the first result. Change one argument.
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/054-python-context-managers-resource-lifecycle-management.md)
+
+## Extended lesson
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours**
 
 ## Learning outcomes

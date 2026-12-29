@@ -1,33 +1,33 @@
 # Chapter 001 — Introduction to Python and Real-World Applications
 
 ## Learning objectives
-Explain what Python is, how the interpreter executes programs, why virtual environments matter, and where Python fits in SRE, DevOps, and platform engineering. Execute a basic Python program and interpret its output.
+Explain what Python is, how the interpreter executes programs, why virtual environments matter, and how to use Python to solve everyday problems. Execute a basic Python program and interpret its output.
 
 ## 1. What is Python?
 Python is a general-purpose, high-level programming language used for automation, web services, data processing, testing, and infrastructure tooling. It emphasizes readable code and has an extensive standard library.
 
 A Python source file (`.py`) is processed by the Python interpreter. CPython commonly compiles source into bytecode and executes that bytecode in its virtual machine; the details vary by Python implementation.
 
-## 2. Python in production engineering
-| Domain | Typical use case |
-|---|---|
-| SRE | Health checks, SLO calculations, incident evidence collection |
-| DevOps | CI/CD scripting, deployment validation, release automation |
-| Kubernetes | Inspect Pods, Deployments, events and rollout status via APIs |
-| Cloud | Inventory and policy checks with AWS, Azure and GCP SDKs |
-| Databases | Query diagnostics, maintenance reports and backup verification |
-| Observability | Process logs, metrics, traces and alert payloads |
+## 2. What can you build?
 
-Prefer supported APIs and SDKs over fragile command-output parsing. Use least-privilege credentials and avoid embedding secrets in source code.
+A reading log adds up pages, a quiz checks answers and a photo organizer groups files by date. Each program takes input, applies rules and returns a result.
 
-## 3. Your first program
-Create `hello.py`:
+Start with one line in `hello.py`.
+
+```python
+print("Hello, Python!")
+```
+
+Run `python hello.py`. The output is `Hello, Python!` without the quotes. Change the greeting and run it again. If you need an interpreter, follow the [setup guide](002-python-installation-vscode-git-virtual-environments.md).
+
+## 3. Add a timestamp
+Replace the contents of `hello.py`:
 
 ```python
 from datetime import datetime, timezone
 
 def main() -> None:
-    print("Hello, Python SRE!")
+    print("Hello, Python!")
     print(f"UTC time: {datetime.now(timezone.utc).isoformat()}")
 
 if __name__ == "__main__":
@@ -57,7 +57,7 @@ Python is well suited to automation, but scripts need explicit timeouts, safe re
 | IndentationError | Misaligned whitespace | Use consistent four-space indentation |
 
 ## 7. Exercises
-1. Change the greeting to identify your lab environment.
+1. Change the greeting to include your name.
 2. Print the Python interpreter version using `sys.version`.
 3. Explain the difference between source code and runtime output.
 4. Complete the [hands-on lab](labs/001-introduction-lab.md).
@@ -66,6 +66,6 @@ Python is well suited to automation, but scripts need explicit timeouts, safe re
 - Python 3 runs successfully.
 - The sample program prints the greeting and timezone-aware UTC timestamp.
 - The learner can explain imports, functions, entry points, and execution.
-- The lab's system information script passes the supplied checks.
+- Optional extension — the lab's system information script passes the supplied checks.
 
-**Next:** Chapter 002 — Python Installation, VS Code, Git and Virtual Environments.
+**Next** · [Set up Python](002-python-installation-vscode-git-virtual-environments.md) or [start with variables](003-python-syntax-variables-basic-data-types.md).

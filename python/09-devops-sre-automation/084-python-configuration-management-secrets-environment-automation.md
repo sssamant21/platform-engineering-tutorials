@@ -1,5 +1,11 @@
 # Chapter 084 — Python Configuration Management, Secrets and Environment Automation
 
+## Local exercise
+
+Read a language preference from a dictionary of environment settings. Fall back to English and report an invalid language without printing the entire dictionary.
+
+[Course directory](../README.md) · [Extended lab](labs/084-configuration-secrets-environment-automation-sre-dbre-lab.md)
+
 **Part 09 — DevOps, SRE and Automation | Chapter 084 of 120 | SRE/DBRE**
 
 ## Mission

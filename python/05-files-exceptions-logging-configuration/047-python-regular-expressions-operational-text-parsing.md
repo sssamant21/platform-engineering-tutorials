@@ -1,5 +1,20 @@
 # Chapter 047 — Python Regular Expressions and Operational Text Parsing
 
+## Extract references
+
+```python
+import re
+print(re.findall(r"BK-[0-9]{3}\b", "BK-012 BK-45 BK-1234"))
+```
+
+Expected output is `['BK-012']`.
+
+The boundary prevents a partial match on four digits. Try a trailing letter.
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/048-python-dates-times-time-zones-scheduling-fundamentals.md)
+
+## Extended lesson
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 
 ## Objectives

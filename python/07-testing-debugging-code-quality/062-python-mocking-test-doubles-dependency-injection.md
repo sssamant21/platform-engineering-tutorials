@@ -1,5 +1,22 @@
 # Chapter 062 — Python Mocking, Test Doubles and Dependency Injection
 
+## Replace an external call
+
+```python
+from unittest.mock import Mock
+lookup = Mock(return_value="available")
+print(lookup("Atlas"))
+lookup.assert_called_once_with("Atlas")
+```
+
+Expected output is `available`.
+
+Change the expected title to see a call assertion fail.
+
+[Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/063-python-test-fixtures-parameterization-coverage-engineering.md)
+
+## Extended lesson
+
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+ | 6–8 hours**
 
 ## Objectives

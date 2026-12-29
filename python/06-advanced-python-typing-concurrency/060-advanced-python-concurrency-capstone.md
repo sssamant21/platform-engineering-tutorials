@@ -1,5 +1,21 @@
 # Chapter 060 — Advanced Python Concurrency Capstone
 
+## Build a batch processor
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+with ThreadPoolExecutor(max_workers=2) as pool:
+    print(list(pool.map(str.strip, [" A ", " B "])))
+```
+
+Expected output is `['A', 'B']`.
+
+Add handling for a missing name and compare ordered results with a sequential baseline.
+
+[Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.md)
+
+## Extended lesson
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.11+ | 8–12 hours**
 
 ## Capstone mission

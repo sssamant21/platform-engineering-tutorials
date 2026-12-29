@@ -1,5 +1,20 @@
 # Chapter 026 — Virtual Environments, Dependency Management and Reproducible Builds
 
+## Identify the interpreter
+
+```python
+import sys
+print(bool(sys.executable))
+```
+
+Expected output is `True`.
+
+In a local CPython installation, inspect sys.executable before and after creating a virtual environment.
+
+[Course directory](../README.md) · [Next example](../03-functions-modules-packages/027-python-packaging-publishing-artifact-supply-chain-security.md)
+
+## Extended lesson
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
 
 ## Learning objectives

@@ -1,5 +1,23 @@
 # Chapter 056 — Python Multiprocessing and Process Pools
 
+## Map work across processes
+
+```python
+from concurrent.futures import ProcessPoolExecutor
+
+if __name__ == "__main__":
+    with ProcessPoolExecutor(max_workers=2) as pool:
+        print(list(pool.map(abs, [-2, 3])))
+```
+
+Expected output is `[2, 3]`.
+
+Save this as a script. Process startup can dominate small tasks. Compare ordinary map.
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/057-python-asyncio-asynchronous-io.md)
+
+## Extended lesson
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours**
 
 ## Learning objectives

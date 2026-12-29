@@ -1,5 +1,22 @@
 # Chapter 051 — Advanced Python Type Hints, Protocols and Static Analysis
 
+## Annotate a function
+
+```python
+def initials(names: list[str]) -> list[str]:
+    return [name[0] for name in names if name]
+
+print(initials(["Ada", "", "Bo"]))
+```
+
+Expected output is `['A', 'B']`.
+
+Annotations help tools check calls. Try passing a nonempty integer list and observe when it fails.
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/052-python-iterators-generators-streaming-data-pipelines.md)
+
+## Extended lesson
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 5–7 hours**
 
 ## Learning objectives

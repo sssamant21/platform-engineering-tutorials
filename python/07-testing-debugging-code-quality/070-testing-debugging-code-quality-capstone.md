@@ -1,5 +1,25 @@
 # Chapter 070 — Testing, Debugging and Code Quality Capstone
 
+## Build a regression suite
+
+```python
+def clean(text):
+    return " ".join(text.split())
+
+for raw, expected in [(" a  b ", "a b"), ("", "")]:
+    assert clean(raw) == expected
+    assert clean(clean(raw)) == expected
+print("passed")
+```
+
+Expected output is `passed`.
+
+Add a failing test for a new requirement, implement the change and rerun both original cases.
+
+[Course directory](../README.md) · [Next example](../08-apis-networking-databases/071-python-http-fundamentals-rest-apis-reliable-api-clients.md)
+
+## Extended lesson
+
 **Part 07 — Testing, Debugging and Code Quality | Final capstone | Python 3.11+ | 12–16 hours**
 
 ## Mission

@@ -1,5 +1,11 @@
 # Chapter 103 — Python Secrets Management, Encryption and Key Lifecycle Automation
 
+## Local exercise
+
+Use a placeholder token in a fake settings object. Verify that neither normal output nor an error message reveals the placeholder.
+
+[Course directory](../README.md) · [Extended lab](labs/103-secrets-encryption-key-lifecycle-sre-dbre-lab.md)
+
 **Part 11 — Production Security and Performance | Chapter 103/120 | Python 3.11+**
 
 [Complete hands-on lab](labs/103-secrets-encryption-key-lifecycle-sre-dbre-lab.md) · [Executable offline project](labs/103/README.md)

@@ -1,5 +1,11 @@
 # Chapter 102 — Python Identity, Authentication and Authorization for Production Systems
 
+## Local exercise
+
+Give authors and readers different permissions in a notebook app. Verify that a reader cannot edit and an unknown role receives no permissions.
+
+[Course directory](../README.md) · [Extended lab](labs/102-identity-authentication-authorization-sre-dbre-lab.md)
+
 **Part 11 — Production Security and Performance | Chapter 102/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/102-identity-authentication-authorization-sre-dbre-lab.md) · [Executable offline project](labs/102/README.md)

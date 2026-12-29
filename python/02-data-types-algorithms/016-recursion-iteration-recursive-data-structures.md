@@ -1,5 +1,24 @@
 # Chapter 016 — Recursion, Iteration and Recursive Data Structures
 
+## Sum nested lists
+
+```python
+def total(x):
+    if isinstance(x, list):
+        return sum(total(v) for v in x)
+    return x
+
+print(total([1, [2, 3]]))
+```
+
+Expected output is `6`.
+
+Numbers end the recursion. Test an empty list and explain why deeply nested inputs need care.
+
+[Course directory](../README.md) · [Next example](../02-data-types-algorithms/017-hashing-lookup-tables-deduplication.md)
+
+## Extended lesson
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes**
 
 ## Learning outcomes

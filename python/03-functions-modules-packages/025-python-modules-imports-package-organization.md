@@ -1,5 +1,20 @@
 # Chapter 025 — Python Modules, Imports and Package Organization
 
+## Use a module
+
+```python
+import statistics
+print(statistics.median([2, 8, 4]))
+```
+
+Expected output is `4`.
+
+The module supplies a namespace. Compare importing median directly.
+
+[Course directory](../README.md) · [Next example](../03-functions-modules-packages/026-virtual-environments-dependency-management-reproducible-builds.md)
+
+## Extended lesson
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
 
 ## Outcomes

@@ -1,5 +1,11 @@
 # Chapter 090 — Python DevOps/SRE Automation Production Capstone
 
+## Local exercise
+
+Build a dry-run organizer for a list of photos. Group by month, reject missing dates and prove that a second run plans no duplicate moves.
+
+[Course directory](../README.md) · [Extended lab](labs/090-devops-sre-automation-production-capstone-lab.md)
+
 **Part 09 — DevOps, SRE and Automation | Chapter 090 of 120 | Part 09 final capstone | Python 3.11+**
 
 [Executable lab](labs/090-devops-sre-automation-production-capstone-lab.md) · [Standalone source and tests](labs/090/README.md)

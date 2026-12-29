@@ -1,5 +1,11 @@
 # Chapter 115 — Enterprise Python Observability, SLOs, Incident Response and Reliability Operations
 
+## Local exercise
+
+Measure reservation success over 100 fake attempts. Report 98% for two failures and list only the failure categories.
+
+[Course directory](../README.md) · [Extended lab](labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.md)
+
 **Part 12 — Enterprise Capstone Projects | Chapter 115/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.md) · [Executable offline project](labs/115/README.md)

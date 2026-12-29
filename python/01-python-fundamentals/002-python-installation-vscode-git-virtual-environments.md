@@ -1,13 +1,13 @@
-# Chapter 002 — Python Installation, VS Code, Git and Virtual Environments
+# Chapter 002 — Installing Python and creating a virtual environment
 
 **Part 01 — Python Fundamentals | Level: Beginner | Lab: 45–75 minutes**
 
 ## Learning objectives
-Install and verify a supported Python 3 interpreter; distinguish interpreter, pip, and virtual environments; configure VS Code; initialize Git; create a reproducible local project; diagnose PATH, activation, and dependency problems.
+Install and verify a supported Python 3 interpreter; distinguish interpreter, pip, and virtual environments; optionally configure an editor and version control; create a reproducible local project; diagnose PATH, activation, and dependency problems.
 
-## Architecture
+## Project layout
 ```text
-Terminal / VS Code
+Terminal or editor
        |
        v
 Project directory -- .venv/ (local, untracked)
@@ -24,7 +24,7 @@ Project directory -- .venv/ (local, untracked)
 A virtual environment isolates Python packages for one project. It is not a security boundary, a container, or a replacement for an OS-level dependency manager.
 
 ## 1. Install Python
-Use an organization-approved supported Python 3 release. For this curriculum, examples target **Python 3.10+**; check package compatibility and security support before choosing a release.
+Use an organization-approved supported Python 3 release. This chapter uses Python 3.10+ syntax. Choose **Python 3.12** for the full route because later lessons require 3.11+; check package compatibility and security support before choosing a release.
 
 ### Windows 11 / PowerShell
 Download Python from https://www.python.org/downloads/ or use an approved Windows package manager. During installation, select the launcher and PATH integration when offered. Reopen PowerShell.
@@ -71,15 +71,15 @@ source .venv/bin/activate  # optional
 ```
 Prefer `python -m pip` with the intended interpreter to prevent installing into the wrong environment. Avoid `sudo pip install`.
 
-## 3. VS Code configuration
-Install Visual Studio Code and the official Python extension. Open the **project directory** in VS Code. Run **Python: Select Interpreter** from the command palette and choose `.venv`'s Python. In the integrated terminal, verify:
+## 3. Optional VS Code configuration
+Install Visual Studio Code and the official Python extension. Open the **project directory** in VS Code. Run **Python: Select Interpreter** from the command palette and choose `.venv`'s Python. Start Python in the integrated terminal, then enter the following at its interactive prompt.
 ```python
 import sys
 print(sys.executable)
 ```
 The interpreter path should point to your project's `.venv`. VS Code debugger and terminal can use different interpreters if configured separately; verify both.
 
-## 4. Git and project hygiene
+## 4. Optional Git setup
 ```bash
 git --version
 git init
@@ -142,8 +142,8 @@ Complete [Chapter 002 Lab](labs/002-python-development-environment-lab.md) and r
 ## Acceptance criteria
 1. Interpreter is Python 3.10+.
 2. `.venv` exists and `sys.executable` points into it.
-3. VS Code selects the project interpreter.
+3. If used, VS Code selects the project interpreter.
 4. Standard-library health check and unit test pass.
-5. Git ignores `.venv` and `.env`.
+5. If used, Git ignores `.venv` and `.env`.
 
-**Next:** Chapter 003 — Python Syntax, Variables and Basic Data Types.
+**Next** · [Variables and basic data types](003-python-syntax-variables-basic-data-types.md).

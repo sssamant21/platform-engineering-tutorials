@@ -1,5 +1,11 @@
 # Chapter 098 — Python Multi-Cloud Observability and Incident Automation
 
+## Local exercise
+
+Convert delivery times in seconds and milliseconds to a common unit. Show that 1.5 seconds and 1500 milliseconds give equal results.
+
+[Course directory](../README.md) · [Extended lab](labs/098-multi-cloud-observability-incident-sre-dbre-lab.md)
+
 **Part 10 | Chapter 098/120 | Python 3.11+**
 
 [Hands-on lab](labs/098-multi-cloud-observability-incident-sre-dbre-lab.md) · [Executable project](labs/098/README.md)

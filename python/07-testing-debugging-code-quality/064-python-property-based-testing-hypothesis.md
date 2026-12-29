@@ -1,5 +1,20 @@
 # Chapter 064 — Python Property-Based Testing and Hypothesis
 
+## Check a property
+
+```python
+samples = ["", " A ", "a b"]
+print(all(s.strip().strip() == s.strip() for s in samples))
+```
+
+Expected output is `True`.
+
+This checks idempotence for three samples. Extend it to generated Unicode strings.
+
+[Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/065-python-integration-testing-testcontainers.md)
+
+## Extended lesson
+
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+**
 
 ## Learning objectives

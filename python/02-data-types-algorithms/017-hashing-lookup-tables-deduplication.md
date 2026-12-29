@@ -1,5 +1,19 @@
 # Chapter 017 — Hashing, Lookup Tables and Deduplication
 
+## Remove repeats in order
+
+```python
+print(list(dict.fromkeys(["a", "b", "a"])))
+```
+
+Expected output is `['a', 'b']`.
+
+Dictionary keys are unique and preserve insertion order. Try a repeated tuple.
+
+[Course directory](../README.md) · [Next example](../02-data-types-algorithms/018-iterators-generators-lazy-data-processing.md)
+
+## Extended lesson
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes**
 
 ## Outcomes

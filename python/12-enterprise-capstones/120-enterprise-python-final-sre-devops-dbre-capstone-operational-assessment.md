@@ -1,5 +1,11 @@
 # Chapter 120 — Enterprise Python Final SRE/DevOps/DBRE Capstone, Operational Assessment and Curriculum Completion
 
+## Local exercise
+
+Demonstrate the complete library app. Borrow, return, replay a duplicate event and restore a backup. Compare final stock against the starting inventory.
+
+[Course directory](../README.md) · [Extended lab](labs/120-enterprise-final-platform-sre-dbre-assessment-lab.md)
+
 **Part 12 — Enterprise Capstone Projects | Chapter 120/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/120-enterprise-final-platform-sre-dbre-assessment-lab.md) · [Executable offline project and tests](labs/120/README.md)

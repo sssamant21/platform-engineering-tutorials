@@ -1,5 +1,26 @@
 # Chapter 013 — Tuples, NamedTuples, Dataclasses and Structured Records
 
+## Describe a book
+
+```python
+from dataclasses import dataclass
+
+@dataclass
+class Book:
+    title: str
+    pages: int
+
+print(Book("Atlas", 80).pages)
+```
+
+Expected output is `80`.
+
+A field name explains what the number means. Add an author.
+
+[Course directory](../README.md) · [Next example](../02-data-types-algorithms/014-stacks-queues-deques-operational-workflows.md)
+
+## Extended lesson
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes**
 
 ## Learning objectives

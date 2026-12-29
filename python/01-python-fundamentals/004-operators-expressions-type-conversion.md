@@ -1,9 +1,24 @@
 # Chapter 004 — Operators, Expressions and Type Conversion
 
+## Pack boxes
+
+```python
+items = int("23")
+print(items // 5, items % 5)
+```
+
+Expected output is `4 3`.
+
+The quotient counts full boxes and the remainder counts loose items. Try exactly 20 items.
+
+[Course directory](../README.md) · [Next example](../01-python-fundamentals/005-conditional-statements-decision-making.md)
+
+## Extended lesson
+
 **Part 01 — Python Fundamentals | Python 3.10+ | Level: Beginner**
 
 ## Learning objectives
-Apply arithmetic, comparison, logical, membership, identity, bitwise and assignment operators; understand precedence and short-circuit evaluation; convert strings to numbers safely; avoid floating-point pitfalls; and implement a read-only SRE capacity calculation.
+Apply arithmetic, comparison, logical, membership, identity, bitwise and assignment operators; understand precedence and short-circuit evaluation; convert strings to numbers safely; avoid floating-point pitfalls; and implement a capacity calculation.
 
 ## 1. Expressions and operators
 An expression evaluates to a value. Statements perform actions such as assignment and control flow.

@@ -1,5 +1,22 @@
 # Chapter 063 — Python Test Fixtures, Parameterization and Coverage Engineering
 
+## Check multiple inputs
+
+```python
+cases = [(" a ", "a"), ("", ""), ("b", "b")]
+for raw, expected in cases:
+    assert raw.strip() == expected
+print(len(cases))
+```
+
+Expected output is `3`.
+
+Add a tab-only string and give the case a descriptive name.
+
+[Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/064-python-property-based-testing-hypothesis.md)
+
+## Extended lesson
+
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+ | 6–8 hours**
 
 ## Learning objectives

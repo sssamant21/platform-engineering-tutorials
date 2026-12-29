@@ -1,5 +1,20 @@
 # Chapter 019 — Algorithmic Patterns: Two Pointers, Sliding Windows and Frequency Maps
 
+## Find the busiest two days
+
+```python
+counts = [2, 8, 5, 1]
+print(max(a + b for a, b in zip(counts, counts[1:])))
+```
+
+Expected output is `13`.
+
+Pairs overlap. Decide what to report if there are fewer than two days.
+
+[Course directory](../README.md) · [Next example](../02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.md)
+
+## Extended lesson
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 100–140 minutes**
 
 ## Learning objectives

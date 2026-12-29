@@ -1,5 +1,31 @@
 # Chapter 054 — Python Context Managers and Resource Lifecycle Management
 
+## Guarantee cleanup
+
+```python
+from contextlib import contextmanager
+
+@contextmanager
+def session(events):
+    try:
+        yield
+    finally:
+        events.append("closed")
+
+events = []
+with session(events):
+    events.append("opened")
+print(events)
+```
+
+Expected output is `['opened', 'closed']`.
+
+Raise and catch a ValueError around the block. Verify cleanup still runs.
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/055-python-threading-locks-concurrent-io.md)
+
+## Extended lesson
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours**
 
 ## Objectives

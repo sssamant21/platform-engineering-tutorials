@@ -1,5 +1,22 @@
 # Chapter 046 — Python Command-Line Arguments and argparse for Operations
 
+## Offer a switch
+
+```python
+import argparse
+p = argparse.ArgumentParser()
+p.add_argument("--reverse", action="store_true")
+print(sorted([2, 1, 3], reverse=p.parse_args(["--reverse"]).reverse))
+```
+
+Expected output is `[3, 2, 1]`.
+
+Pass an empty list to see the default ordering.
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/047-python-regular-expressions-operational-text-parsing.md)
+
+## Extended lesson
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 
 ## Learning outcomes

@@ -1,5 +1,11 @@
 # Chapter 104 — Python Security Auditing, Compliance Automation and Policy-as-Code
 
+## Local exercise
+
+Check a list of submissions for missing consent flags. Return record numbers only and distinguish missing from an explicit refusal.
+
+[Course directory](../README.md) · [Extended lab](labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.md)
+
 **Part 11 — Production Security and Performance | Chapter 104/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.md) · [Executable offline project](labs/104/README.md)

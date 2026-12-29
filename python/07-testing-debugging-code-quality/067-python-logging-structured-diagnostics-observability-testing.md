@@ -1,5 +1,22 @@
 # Chapter 067 — Python Logging, Structured Diagnostics and Observability Testing
 
+## Inspect diagnostics
+
+```python
+import logging, unittest
+with unittest.TestCase().assertLogs("reader", level="WARNING") as captured:
+    logging.getLogger("reader").warning("empty book")
+print(captured.records[0].getMessage())
+```
+
+Expected output is `empty book`.
+
+Check the severity as well as the message.
+
+[Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/068-python-static-analysis-linting-code-quality-automation.md)
+
+## Extended lesson
+
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+ | 8–10 hours**
 
 ## Learning objectives

@@ -1,5 +1,21 @@
 # Chapter 066 — Python Debugging, Profiling and Diagnostics
 
+## Measure a function
+
+```python
+from timeit import timeit
+elapsed = timeit(lambda: sum(range(100)), number=100)
+print(elapsed >= 0)
+```
+
+Expected output is `True`.
+
+Print the measured duration and repeat. Compare equal workloads across runs.
+
+[Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/067-python-logging-structured-diagnostics-observability-testing.md)
+
+## Extended lesson
+
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+ | 7–9 hours**
 
 ## Learning objectives

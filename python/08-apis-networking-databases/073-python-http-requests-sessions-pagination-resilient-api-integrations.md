@@ -1,5 +1,20 @@
 # Chapter 073 — Python HTTP Requests, Sessions, Pagination and Resilient API Integrations
 
+## Combine pages
+
+```python
+pages = [["A", "B"], ["C"]]
+print([item for page in pages for item in page])
+```
+
+Expected output is `['A', 'B', 'C']`.
+
+Simulate an empty middle page. Consider how a real client signals completion.
+
+[Course directory](../README.md) · [Next example](../08-apis-networking-databases/074-python-async-http-clients-concurrent-api-operations.md)
+
+## Extended lesson
+
 **Part 08 — APIs, Networking and Databases | Python 3.11+ | 10–14 hours**
 
 ## Outcomes

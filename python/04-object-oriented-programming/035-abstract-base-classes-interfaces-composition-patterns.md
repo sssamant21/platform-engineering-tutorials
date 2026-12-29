@@ -1,5 +1,23 @@
 # Chapter 035 — Abstract Base Classes, Interfaces and Composition Patterns
 
+## Compose a report
+
+```python
+class Report:
+    def __init__(self, formatter):
+        self.formatter = formatter
+
+print(Report(str.upper).formatter("draft"))
+```
+
+Expected output is `DRAFT`.
+
+Swap in str.title without changing Report.
+
+[Course directory](../README.md) · [Next example](../04-object-oriented-programming/036-dataclasses-properties-python-object-models.md)
+
+## Extended lesson
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Learning objectives

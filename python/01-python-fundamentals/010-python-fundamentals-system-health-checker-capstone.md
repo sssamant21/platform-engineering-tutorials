@@ -1,5 +1,24 @@
 # Chapter 010 — Python Fundamentals Capstone: System Health Checker
 
+## Build a reading report
+
+```python
+books = {"Poems": 20, "Atlas": 0, "Stories": 35}
+total = 0
+for title, pages in books.items():
+    if pages > 0:
+        total += pages
+print(f"Pages read = {total}")
+```
+
+Expected output is `Pages read = 55`.
+
+Add a count of books started. Expect 2 for this sample and 0 for an empty dictionary. Extend the program to flag negative counts.
+
+[Course directory](../README.md) · [Next example](../02-data-types-algorithms/011-advanced-list-operations-comprehensions.md)
+
+## Extended lesson
+
 **Part 01 — Python Fundamentals | Python 3.10+ | Capstone | 2–3 hours**
 
 ## Mission

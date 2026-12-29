@@ -1,5 +1,28 @@
 # Chapter 074 — Python Async HTTP Clients and Concurrent API Operations
 
+## Simulate two responses
+
+```python
+import asyncio
+
+async def fetch(page):
+    await asyncio.sleep(0)
+    return {"page": page}
+
+async def main():
+    print(await asyncio.gather(fetch(1), fetch(2)))
+
+asyncio.run(main())
+```
+
+Expected output is `[{'page': 1}, {'page': 2}]`.
+
+The fake client performs no HTTP calls. Add one failure and inspect what the caller receives.
+
+[Course directory](../README.md) · [Next example](../08-apis-networking-databases/075-python-socket-programming-dns-network-troubleshooting.md)
+
+## Extended lesson
+
 **Part 08 — APIs, Networking and Databases | Python 3.11+ | 10–14 hours**
 
 ## Outcomes

@@ -1,5 +1,29 @@
 # Chapter 036 — Dataclasses, Properties and Python Object Models
 
+## Compute a property
+
+```python
+from dataclasses import dataclass
+
+@dataclass
+class Square:
+    side: int
+
+    @property
+    def area(self):
+        return self.side ** 2
+
+print(Square(5).area)
+```
+
+Expected output is `25`.
+
+The property derives area on access. Change side after construction.
+
+[Course directory](../README.md) · [Next example](../04-object-oriented-programming/037-magic-methods-dunder-protocols-operator-overloading.md)
+
+## Extended lesson
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Learning outcomes

@@ -1,5 +1,20 @@
 # Chapter 075 — Python Socket Programming, DNS and Network Troubleshooting
 
+## Interpret an address
+
+```python
+from ipaddress import ip_address
+print(ip_address("127.0.0.1").is_loopback)
+```
+
+Expected output is `True`.
+
+Compare ::1. An address classification cannot tell you whether a service is listening.
+
+[Course directory](../README.md) · [Next example](../08-apis-networking-databases/076-python-database-connectivity-connection-pooling-fundamentals.md)
+
+## Extended lesson
+
 **Part 08 — APIs, Networking and Databases | Python 3.11+ | 10–14 hours**
 
 ## Objectives

@@ -1,5 +1,11 @@
 # Chapter 112 — Enterprise Python API Services, Contracts and Data Access Integration
 
+## Local exercise
+
+Define a reservation request using title and member ID. Reject a missing field and verify a valid request returns one reservation ID.
+
+[Course directory](../README.md) · [Extended lab](labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md)
+
 **Part 12 — Enterprise Capstone Projects | Chapter 112/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md) · [Offline executable project](labs/112/README.md)

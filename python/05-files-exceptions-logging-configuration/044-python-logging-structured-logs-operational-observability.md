@@ -1,5 +1,24 @@
 # Chapter 044 — Python Logging, Structured Logs and Operational Observability
 
+## Capture a log
+
+```python
+import io, logging
+buffer = io.StringIO()
+logger = logging.Logger("books")
+logger.addHandler(logging.StreamHandler(buffer))
+logger.warning("Missing page %d", 3)
+print(buffer.getvalue().strip())
+```
+
+Expected output is `Missing page 3`.
+
+Logging can target a stream. Change the minimum level to ERROR.
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/045-python-configuration-management-environment-variables.md)
+
+## Extended lesson
+
 **Part 05 | Python 3.10+ | SRE/DBRE | 4–6 hours**
 
 ## Objectives

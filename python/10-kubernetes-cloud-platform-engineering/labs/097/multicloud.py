@@ -24,8 +24,12 @@ class Resource:
         return (self.provider,self.scope,self.native_id.lower() if self.provider=="azure" else self.native_id)
     def validate(self):
         if self.provider not in PROVIDERS:raise GovernanceError("unsupported provider")
+        # Azure resource IDs can begin with a slash. Keep other fields strict.
+        native_id = self.native_id
+        if self.provider == "azure" and isinstance(native_id, str):
+            native_id = native_id.removeprefix("/")
         if any(not isinstance(x,str) or not NAME.fullmatch(x) for x in
-               (self.scope,self.native_id,self.kind,self.name,self.state,self.environment)):
+               (self.scope,native_id,self.kind,self.name,self.state,self.environment)):
             raise GovernanceError("invalid resource identity")
         if self.owner is not None and not isinstance(self.owner,str):raise GovernanceError("invalid owner")
         if self.cost_center is not None and not isinstance(self.cost_center,str):raise GovernanceError("invalid cost center")

@@ -1,5 +1,22 @@
 # Chapter 076 — Python Database Connectivity and Connection Pooling Fundamentals
 
+## Bind a parameter
+
+```python
+import sqlite3
+from contextlib import closing
+with closing(sqlite3.connect(":memory:")) as db:
+    print(db.execute("SELECT length(?)", ("O'Neil",)).fetchone()[0])
+```
+
+Expected output is `6`.
+
+The quote is part of the value. Try an empty string.
+
+[Course directory](../README.md) · [Next example](../08-apis-networking-databases/077-python-postgresql-transactions-isolation-reliable-database-operations.md)
+
+## Extended lesson
+
 **Part 08 — APIs, Networking and Databases | Python 3.11+ | SRE/DBRE operations**
 
 ## Learning objectives

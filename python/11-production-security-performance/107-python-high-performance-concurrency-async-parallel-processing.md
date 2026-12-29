@@ -1,5 +1,11 @@
 # Chapter 107 — Python High-Performance Concurrency, Async and Parallel Processing
 
+## Local exercise
+
+Process eight synthetic messages with two workers. Preserve input order in the result and compare it to a sequential run.
+
+[Course directory](../README.md) · [Extended lab](labs/107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.md)
+
 **Part 11 — Production Security and Performance | Chapter 107/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.md) · [Executable project](labs/107/README.md)

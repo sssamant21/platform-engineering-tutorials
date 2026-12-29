@@ -1,5 +1,22 @@
 # Chapter 029 — Python CLI Design, argparse and Operational User Experience
 
+## Parse arguments
+
+```python
+import argparse
+parser = argparse.ArgumentParser()
+parser.add_argument("--copies", type=int)
+print(parser.parse_args(["--copies", "3"]).copies)
+```
+
+Expected output is `3`.
+
+Supplying an argument list makes the parser testable. Try a nonnumeric value.
+
+[Course directory](../README.md) · [Next example](../03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.md)
+
+## Extended lesson
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
 
 ## Outcomes

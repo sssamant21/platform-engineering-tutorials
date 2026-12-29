@@ -1,5 +1,11 @@
 # Chapter 096 — Python Google Cloud Infrastructure and Operations Automation
 
+## Local exercise
+
+Group photo metadata by album. Use a fake paginated client and verify that an empty page with a next token does not end the scan.
+
+[Course directory](../README.md) · [Extended lab](labs/096-gcp-infrastructure-operations-sre-dbre-lab.md)
+
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 096/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/096-gcp-infrastructure-operations-sre-dbre-lab.md) · [Executable project](labs/096/README.md)

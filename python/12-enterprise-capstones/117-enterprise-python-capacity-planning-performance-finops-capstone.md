@@ -1,5 +1,11 @@
 # Chapter 117 — Enterprise Python Capacity Planning, Performance Engineering and FinOps Capstone
 
+## Local exercise
+
+Estimate monthly storage for 1000 photos of 2 MB each. Use decimal units and compare the result with twice as many photos.
+
+[Course directory](../README.md) · [Extended lab](labs/117-capacity-performance-finops-sre-dbre-lab.md)
+
 **Part 12 — Enterprise Capstone Projects | Chapter 117/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/117-capacity-performance-finops-sre-dbre-lab.md) · [Executable offline project](labs/117/README.md)

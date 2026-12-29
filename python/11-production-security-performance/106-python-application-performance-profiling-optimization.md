@@ -1,5 +1,11 @@
 # Chapter 106 — Python Application Performance Profiling and Optimization
 
+## Local exercise
+
+Time two ways of counting repeated words on the same input. Assert equal counts before comparing repeated timings.
+
+[Course directory](../README.md) · [Extended lab](labs/106-application-performance-profiling-optimization-sre-dbre-lab.md)
+
 **Part 11 — Production Security and Performance | Chapter 106/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/106-application-performance-profiling-optimization-sre-dbre-lab.md) · [Executable Python project](labs/106/README.md)

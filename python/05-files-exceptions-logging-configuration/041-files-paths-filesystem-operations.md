@@ -1,5 +1,21 @@
 # Chapter 041 — Files, Paths and Filesystem Operations
 
+## Rename a draft on paper
+
+```python
+from pathlib import Path
+path = Path("notes") / "draft.txt"
+print(path.with_suffix(".md").as_posix())
+```
+
+Expected output is `notes/draft.md`.
+
+The new path is a value. Check that the original path still ends in .txt.
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/042-file-formats-csv-json-structured-data-processing.md)
+
+## Extended lesson
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+**
 
 ## Outcomes

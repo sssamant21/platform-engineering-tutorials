@@ -1,5 +1,11 @@
 # Chapter 119 — Enterprise Python Production Readiness, Chaos Engineering and Reliability Acceptance Capstone
 
+## Local exercise
+
+Inject a storage failure into a mock checkout. Confirm that the original reservation survives and the error reaches the caller.
+
+[Course directory](../README.md) · [Extended lab](labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.md)
+
 **Part 12 — Enterprise Capstone Projects | Chapter 119/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.md) · [Executable offline project and tests](labs/119/README.md)

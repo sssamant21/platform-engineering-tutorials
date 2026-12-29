@@ -1,12 +1,27 @@
 # Chapter 008 — Lists, Tuples, Sets and Dictionaries
 
+## Count distinct choices
+
+```python
+votes = ["tea", "juice", "tea"]
+print(len(votes), len(set(votes)))
+```
+
+Expected output is `3 2`.
+
+The list preserves repeats. A set retains distinct values. Add "Tea" and compare.
+
+[Course directory](../README.md) · [Next example](../01-python-fundamentals/009-user-input-output-formatting.md)
+
+## Extended lesson
+
 **Part 01 — Python Fundamentals | Python 3.10+ | Study: 75–100 minutes**
 
 ## Learning objectives
-Choose the appropriate collection for an operational workload; understand mutability, iteration, membership, sorting, comprehensions, shallow copying, dictionary keys and sets; build a deterministic SRE inventory validator with tests.
+Choose the appropriate collection for a task; understand mutability, iteration, membership, sorting, comprehensions, shallow copying, dictionary keys and sets; build an inventory validator with tests.
 
 ## 1. Choosing a collection
-| Type | Ordered? | Mutable? | Duplicate elements? | Typical SRE use |
+| Type | Ordered? | Mutable? | Duplicate elements? | Example use |
 |---|---|---|---|---|
 | `list` | Yes | Yes | Yes | Ordered node inventory |
 | `tuple` | Yes | No | Yes | Fixed host/port pair |

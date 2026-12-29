@@ -1,5 +1,21 @@
 # Chapter 014 — Stacks, Queues and Deques for Operational Workflows
 
+## Serve a waiting list
+
+```python
+from collections import deque
+queue = deque(["Ana", "Bo"])
+print(queue.popleft())
+```
+
+Expected output is `Ana`.
+
+Compare pop() on a fresh queue to see last-in, first-out behavior.
+
+[Course directory](../README.md) · [Next example](../02-data-types-algorithms/015-sorting-searching-algorithmic-complexity.md)
+
+## Extended lesson
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 90 minutes**
 
 ## Objectives

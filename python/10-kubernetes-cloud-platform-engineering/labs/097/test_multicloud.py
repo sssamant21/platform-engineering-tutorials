@@ -7,6 +7,13 @@ class Tests(unittest.TestCase):
     def setUp(self):self.items=examples()
     def test_three_clouds(self):self.assertEqual({r.provider for r in self.items},{"aws","azure","gcp"})
     def test_valid(self):self.items[0].validate()
+    def test_leading_slash_is_specific_to_azure_ids(self):
+        azure = self.items[1]
+        self.assertEqual(azure.key()[2], azure.native_id.lower())
+        for field in ({"scope": "/bad"}, {"native_id": "/"}, {"native_id": "//bad"},
+                      {"provider": "aws"}, {"provider": "gcp"}):
+            with self.subTest(field=field), self.assertRaises(GovernanceError):
+                replace(azure, **field).validate()
     def test_invalid_provider(self):
         with self.assertRaises(GovernanceError):replace(self.items[0],provider="unknown").validate()
     def test_invalid_scope(self):

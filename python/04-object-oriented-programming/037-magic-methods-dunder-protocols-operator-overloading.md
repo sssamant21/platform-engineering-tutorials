@@ -1,5 +1,26 @@
 # Chapter 037 — Magic Methods, Dunder Protocols and Operator Overloading
 
+## Support len
+
+```python
+class Playlist:
+    def __init__(self, songs):
+        self.songs = songs
+
+    def __len__(self):
+        return len(self.songs)
+
+print(len(Playlist(["A", "B"])))
+```
+
+Expected output is `2`.
+
+Python calls __len__ for len. Try an empty playlist.
+
+[Course directory](../README.md) · [Next example](../04-object-oriented-programming/038-iterators-generators-lazy-object-oriented-pipelines.md)
+
+## Extended lesson
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Objectives

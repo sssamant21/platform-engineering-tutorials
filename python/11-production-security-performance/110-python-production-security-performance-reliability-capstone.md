@@ -1,5 +1,11 @@
 # Chapter 110 — Python Production Security, Performance and Reliability Capstone
 
+## Local exercise
+
+Build an offline text importer. Reject oversized input, omit private text from logs and measure processing time on two input sizes.
+
+[Course directory](../README.md) · [Extended lab](labs/110-production-security-performance-reliability-capstone-sre-dbre-lab.md)
+
 **Part 11 — Production Security and Performance | Chapter 110/120 | Python 3.11+**
 
 [Complete SRE/DBRE capstone lab](labs/110-production-security-performance-reliability-capstone-sre-dbre-lab.md) · [Executable project](labs/110/README.md)

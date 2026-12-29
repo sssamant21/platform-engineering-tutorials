@@ -1,5 +1,20 @@
 # Chapter 027 — Python Packaging, Publishing and Artifact Supply-Chain Security
 
+## Inspect a distribution
+
+```python
+from importlib.metadata import version
+print(bool(version("pip")))
+```
+
+Expected output is `True`.
+
+Run in a fresh virtual environment with pip installed. Compare this metadata with python -m pip --version.
+
+[Course directory](../README.md) · [Next example](../03-functions-modules-packages/028-python-project-configuration-environment-variables-secrets-hygiene.md)
+
+## Extended lesson
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
 
 ## Learning objectives

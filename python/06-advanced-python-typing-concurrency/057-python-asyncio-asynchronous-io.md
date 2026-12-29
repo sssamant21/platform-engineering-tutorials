@@ -1,5 +1,25 @@
 # Chapter 057 — Python AsyncIO and Asynchronous I/O
 
+## Await two results
+
+```python
+import asyncio
+
+async def main():
+    values = await asyncio.gather(asyncio.sleep(0.01, result="A"), asyncio.sleep(0, result="B"))
+    print(values)
+
+asyncio.run(main())
+```
+
+Expected output is `['A', 'B']`.
+
+gather returns results in argument order. Reverse the arguments.
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/058-python-asyncio-queues-backpressure-streaming-pipelines.md)
+
+## Extended lesson
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.11+ | 6–8 hours**
 
 ## Objectives

@@ -1,5 +1,21 @@
 # Chapter 042 — File Formats, CSV, JSON and Structured Data Processing
 
+## Read quoted fields
+
+```python
+import csv
+row = next(csv.reader(['"Lee, Ana",4']))
+print(row[0], int(row[1]) + 1)
+```
+
+Expected output is `Lee, Ana 5`.
+
+The comma inside quotes belongs to the name. Compare split(",").
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/043-python-exceptions-custom-errors-resilient-failure-handling.md)
+
+## Extended lesson
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+**
 
 ## Outcomes

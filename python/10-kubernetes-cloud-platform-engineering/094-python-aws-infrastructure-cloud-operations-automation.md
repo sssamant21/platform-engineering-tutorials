@@ -1,5 +1,11 @@
 # Chapter 094 — Python AWS Infrastructure and Cloud Operations Automation
 
+## Local exercise
+
+Model a paged library catalog as two lists and a next-page token. Stop on the final page and detect a repeated token.
+
+[Course directory](../README.md) · [Extended lab](labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.md)
+
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 094/120 | Python 3.11+**
 
 [Complete hands-on lab](labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.md) · [Executable project](labs/094/README.md)

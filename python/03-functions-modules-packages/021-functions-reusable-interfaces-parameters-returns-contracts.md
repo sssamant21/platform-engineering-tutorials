@@ -1,5 +1,22 @@
 # Chapter 021 — Functions as Reusable Interfaces: Parameters, Return Values and Contracts
 
+## Define a contract
+
+```python
+def area(width, height=1):
+    return width * height
+
+print(area(4, height=3))
+```
+
+Expected output is `12`.
+
+Omit height to use the default. Decide how to handle negative lengths.
+
+[Course directory](../README.md) · [Next example](../03-functions-modules-packages/022-function-scope-closures-higher-order-functions.md)
+
+## Extended lesson
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 90–120 minutes**
 
 ## Learning objectives

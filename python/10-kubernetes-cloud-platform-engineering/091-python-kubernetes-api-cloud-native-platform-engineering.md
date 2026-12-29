@@ -1,5 +1,11 @@
 # Chapter 091 — Python Kubernetes API and Cloud-Native Platform Engineering
 
+## Local exercise
+
+Read a local JSON list of courses with names and available seats. Return only courses with space and handle a missing seats field explicitly.
+
+[Course directory](../README.md) · [Extended lab](labs/091-kubernetes-api-cloud-native-sre-dbre-lab.md)
+
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 091/120 | Python 3.11+**
 
 [Hands-on lab](labs/091-kubernetes-api-cloud-native-sre-dbre-lab.md) · [Executable source and tests](labs/091/README.md)

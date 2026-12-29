@@ -1,5 +1,11 @@
 # Chapter 099 — Python Cloud Platform Security, Secrets and Compliance Automation
 
+## Local exercise
+
+Create a sharing policy for draft and published articles. Reject public access to a draft and test an unknown visibility setting.
+
+[Course directory](../README.md) · [Extended lab](labs/099-cloud-security-secrets-compliance-sre-dbre-lab.md)
+
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 099/120 | Python 3.11+**
 
 [Complete hands-on lab](labs/099-cloud-security-secrets-compliance-sre-dbre-lab.md) · [Executable project](labs/099/README.md)

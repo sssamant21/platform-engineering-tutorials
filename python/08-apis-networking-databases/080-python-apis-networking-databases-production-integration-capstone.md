@@ -1,5 +1,26 @@
 # Chapter 080 — Python APIs, Networking and Databases Production Integration Capstone
 
+## Import a catalog
+
+```python
+import json, sqlite3
+from contextlib import closing
+items = json.loads('[{"title":"Atlas"},{"title":"Poems"}]')
+with closing(sqlite3.connect(":memory:")) as db:
+    db.execute("CREATE TABLE books(title TEXT UNIQUE)")
+    with db:
+        db.executemany("INSERT INTO books VALUES (?)", [(b["title"],) for b in items])
+    print(db.execute("SELECT count(*) FROM books").fetchone()[0])
+```
+
+Expected output is `2`.
+
+Try a duplicate title. Catch IntegrityError outside the transaction and confirm the batch rolls back.
+
+[Course directory](../README.md) · [Choose a specialization](../README.md#part-9)
+
+## Extended lesson
+
 **Part 08 — APIs, Networking and Databases | Chapter 080 of 120 | SRE/DBRE Capstone**
 
 ## Mission

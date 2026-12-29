@@ -1,5 +1,30 @@
 # Chapter 040 — Object-Oriented SRE/DBRE Production Capstone
 
+## Model a shopping basket
+
+```python
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Item:
+    cents: int
+    quantity: int
+
+    def subtotal(self):
+        return self.cents * self.quantity
+
+basket = [Item(150, 2), Item(75, 1)]
+print(sum(i.subtotal() for i in basket))
+```
+
+Expected output is `375`.
+
+Use integer cents. Add validation for negative quantities and tests for an empty basket.
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.md)
+
+## Extended lesson
+
 **Part 04 final capstone | Python 3.10+ | Estimated 5–7 hours | Offline and read-only**
 
 ## Mission

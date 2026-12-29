@@ -1,5 +1,11 @@
 # Chapter 101 — Python Production Security Architecture and Secure Coding
 
+## Local exercise
+
+Accept only known export formats. Test csv, json, a blank value and an unsupported format before opening any file.
+
+[Course directory](../README.md) · [Extended lab](labs/101-production-security-secure-coding-sre-dbre-lab.md)
+
 **Part 11 — Production Security and Performance | Chapter 101 of 120 | Python 3.11+**
 
 [Executable lab](labs/101/README.md) · [Full SRE/DBRE lab](labs/101-production-security-secure-coding-sre-dbre-lab.md)

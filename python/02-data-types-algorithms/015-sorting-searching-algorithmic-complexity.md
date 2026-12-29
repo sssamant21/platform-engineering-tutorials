@@ -1,5 +1,19 @@
 # Chapter 015 — Sorting, Searching and Algorithmic Complexity
 
+## Sort by length
+
+```python
+print(sorted(["pear", "fig", "plum"], key=len))
+```
+
+Expected output is `['fig', 'pear', 'plum']`.
+
+Equal lengths retain their original order. Swap pear and plum.
+
+[Course directory](../README.md) · [Next example](../02-data-types-algorithms/016-recursion-iteration-recursive-data-structures.md)
+
+## Extended lesson
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes**
 
 ## Objectives

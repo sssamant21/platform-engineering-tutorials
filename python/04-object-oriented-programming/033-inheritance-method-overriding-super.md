@@ -1,5 +1,27 @@
 # Chapter 033 — Inheritance, Method Overriding and `super()`
 
+## Extend a message
+
+```python
+class Card:
+    def text(self):
+        return "Welcome"
+
+class PartyCard(Card):
+    def text(self):
+        return super().text() + "!"
+
+print(PartyCard().text())
+```
+
+Expected output is `Welcome!`.
+
+super() delegates to the next implementation. Change the base message.
+
+[Course directory](../README.md) · [Next example](../04-object-oriented-programming/034-polymorphism-duck-typing-protocol-based-design.md)
+
+## Extended lesson
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Objectives

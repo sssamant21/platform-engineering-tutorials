@@ -1,5 +1,22 @@
 # Chapter 034 — Polymorphism, Duck Typing and Protocol-Based Design
 
+## Use a shared behavior
+
+```python
+def size(value):
+    return len(value)
+
+print(size("cat"), size([1, 2]))
+```
+
+Expected output is `3 2`.
+
+Both objects support len. Try an integer and explain the exception.
+
+[Course directory](../README.md) · [Next example](../04-object-oriented-programming/035-abstract-base-classes-interfaces-composition-patterns.md)
+
+## Extended lesson
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Learning outcomes

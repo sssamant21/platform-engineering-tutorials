@@ -1,5 +1,11 @@
 # Chapter 087 — Python Infrastructure Monitoring, Metrics and Alert Automation
 
+## Local exercise
+
+Count late library returns per day. Trigger a notice at three returns and test counts of two, three and four.
+
+[Course directory](../README.md) · [Extended lab](labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.md)
+
 **Part 09 — DevOps, SRE and Automation | Chapter 087/120 | Python 3.11+**
 
 ## Learning objectives

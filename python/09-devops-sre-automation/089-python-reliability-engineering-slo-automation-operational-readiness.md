@@ -1,5 +1,11 @@
 # Chapter 089 — Python Reliability Engineering, SLO Automation and Operational Readiness
 
+## Local exercise
+
+Calculate the fraction of orders delivered on time. For 19 of 20 expect 95%. For zero orders report insufficient data.
+
+[Course directory](../README.md) · [Extended lab](labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md)
+
 **Part 09 — DevOps, SRE and Automation | Chapter 089/120 | Python 3.11+**
 
 [Hands-on lab](labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md) · [Executable Python project](labs/089/README.md)

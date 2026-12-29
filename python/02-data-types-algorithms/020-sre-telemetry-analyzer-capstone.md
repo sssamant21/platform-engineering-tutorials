@@ -1,5 +1,22 @@
 # Chapter 020 — Data Structures and Algorithms Capstone: SRE Telemetry Analyzer
 
+## Summarize a poll
+
+```python
+from collections import Counter
+votes = ["Red", " blue", "red"]
+counts = Counter(v.strip().casefold() for v in votes)
+print(counts.most_common(1))
+```
+
+Expected output is `[('red', 2)]`.
+
+Normalize before counting. Extend the report to show all tied winners and ignore blank votes.
+
+[Course directory](../README.md) · [Next example](../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.md)
+
+## Extended lesson
+
 **Part 02 — Data Types, Collections and Algorithms | Python 3.10+ | 2–3 hours**
 
 ## Capstone mission

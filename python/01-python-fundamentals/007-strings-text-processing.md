@@ -1,9 +1,24 @@
 # Chapter 007 — Strings and Text Processing
 
+## Clean a title
+
+```python
+title = "  the long walk  "
+print(title.strip().title())
+```
+
+Expected output is `The Long Walk`.
+
+Both methods return strings. Print the original using repr(title) to see the spaces.
+
+[Course directory](../README.md) · [Next example](../01-python-fundamentals/008-lists-tuples-sets-dictionaries.md)
+
+## Extended lesson
+
 **Part 01 — Python Fundamentals | Python 3.10+ | Estimated study: 60–90 minutes**
 
 ## Learning objectives
-Understand immutable Unicode strings; use indexing, slicing, searching, splitting, joining, stripping, formatting and encoding; write bounded regular expressions; and parse structured SRE logs without leaking sensitive information.
+Understand immutable Unicode strings; use indexing, slicing, searching, splitting, joining, stripping, formatting and encoding; write bounded regular expressions; and parse structured text without leaking sensitive information.
 
 ## 1. String fundamentals
 ```python

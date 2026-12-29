@@ -1,5 +1,20 @@
 # Chapter 069 — Python Security Testing and Dependency Auditing
 
+## Reject an unexpected value
+
+```python
+allowed = {"csv", "json"}
+print("html" in allowed)
+```
+
+Expected output is `False`.
+
+Turn this check into a test that rejects empty input and unsupported formats.
+
+[Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/070-testing-debugging-code-quality-capstone.md)
+
+## Extended lesson
+
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+ | 9–12 hours**
 
 ## Objectives

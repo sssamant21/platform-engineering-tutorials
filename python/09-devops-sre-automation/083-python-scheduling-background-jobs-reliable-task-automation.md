@@ -1,5 +1,11 @@
 # Chapter 083 — Python Scheduling, Background Jobs and Reliable Task Automation
 
+## Local exercise
+
+Schedule daily reminders from a supplied date. Calling the scheduler twice for the same date should produce one reminder per recipient.
+
+[Course directory](../README.md) · [Extended lab](labs/083-scheduling-background-jobs-reliable-task-automation-sre-dbre-lab.md)
+
 **Part 09 — DevOps, SRE and Automation | Chapter 083/120**
 
 ## Mission and learning outcomes

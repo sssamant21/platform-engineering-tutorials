@@ -1,7 +1,7 @@
 # Chapter 001 — Hands-on Lab: System Information CLI
 
 ## Goal
-Build a dependency-free, read-only Python command-line tool for SRE inventory. No elevated privileges or cloud credentials are required.
+Build a dependency-free, read-only Python command-line tool that describes your Python installation. No elevated privileges or cloud credentials are required.
 
 ## Prerequisites
 Python 3.10+ on Windows, macOS or Linux. Check with `python --version` (or `py -3 --version` on Windows).
@@ -11,7 +11,6 @@ Python 3.10+ on Windows, macOS or Linux. Check with `python --version` (or `py -
 import argparse
 import json
 import platform
-import sys
 from datetime import datetime, timezone
 
 

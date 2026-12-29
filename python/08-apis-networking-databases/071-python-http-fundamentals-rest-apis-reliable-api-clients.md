@@ -1,5 +1,20 @@
 # Chapter 071 — Python HTTP Fundamentals, REST APIs and Reliable API Clients
 
+## Encode a query
+
+```python
+from urllib.parse import urlencode
+print(urlencode({"title": "Art & Music"}))
+```
+
+Expected output is `title=Art+%26+Music`.
+
+The ampersand is data. Decode the string with parse_qs.
+
+[Course directory](../README.md) · [Next example](../08-apis-networking-databases/072-python-http-authentication-api-security-production-client-patterns.md)
+
+## Extended lesson
+
 **Part 08 — APIs, Networking and Databases | Python 3.11+ | 8–12 hours**
 
 ## Learning objectives

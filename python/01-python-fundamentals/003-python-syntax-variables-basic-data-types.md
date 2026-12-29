@@ -1,9 +1,25 @@
 # Chapter 003 — Python Syntax, Variables and Basic Data Types
 
+## Count pages
+
+```python
+pages = 12
+copies = 3
+print(pages * copies)
+```
+
+Expected output is `36`.
+
+The names refer to integers. Change 12 to "12" and predict why the result repeats text.
+
+[Course directory](../README.md) · [Next example](../01-python-fundamentals/004-operators-expressions-type-conversion.md)
+
+## Extended lesson
+
 **Part 01: Python Fundamentals | Difficulty: Beginner | Estimated lab: 60 minutes**
 
 ## Objectives
-By the end of this chapter you can write correctly indented Python, use comments and identifiers, distinguish mutable variables from object types, work with int/float/str/bool/None, perform safe conversions, and validate input in an SRE capacity-checking script.
+By the end of this chapter you can write correctly indented Python, use comments and identifiers, distinguish rebinding a name from mutating an object, work with int/float/str/bool/None, perform safe conversions, and validate input in a capacity calculator.
 
 ## 1. Python syntax and indentation
 Python uses indentation to define blocks, conventionally four spaces. It is case-sensitive. Comments start with `#`; docstrings document modules, classes, and functions.

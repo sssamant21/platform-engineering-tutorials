@@ -1,5 +1,26 @@
 # Chapter 059 — Advanced AsyncIO Synchronization and Resilient Concurrency
 
+## Limit concurrency
+
+```python
+import asyncio
+
+async def main():
+    slots = asyncio.Semaphore(1)
+    async with slots:
+        print(slots.locked())
+
+asyncio.run(main())
+```
+
+Expected output is `True`.
+
+One acquisition consumes the only slot. Repeat with two slots.
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/060-advanced-python-concurrency-capstone.md)
+
+## Extended lesson
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.11+ | 6–8 hours**
 
 ## Objectives

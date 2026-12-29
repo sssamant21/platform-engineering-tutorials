@@ -1,5 +1,28 @@
 # Chapter 058 — Python AsyncIO Queues, Backpressure and Streaming Pipelines
 
+## Bound a queue
+
+```python
+import asyncio
+
+async def main():
+    queue = asyncio.Queue(maxsize=1)
+    await queue.put("letter")
+    print(queue.full(), await queue.get())
+    queue.task_done()
+    await queue.join()
+
+asyncio.run(main())
+```
+
+Expected output is `True letter`.
+
+A second put would wait for space. Try put_nowait before get and handle QueueFull.
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/059-python-advanced-asyncio-synchronization-resilient-concurrency.md)
+
+## Extended lesson
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.11+ | 6–8 hours**
 
 ## Learning outcomes

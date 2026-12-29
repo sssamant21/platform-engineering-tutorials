@@ -1,5 +1,21 @@
 # Chapter 045 — Python Configuration Management and Environment Variables
 
+## Layer preferences
+
+```python
+from collections import ChainMap
+options = ChainMap({"font": 14}, {"font": 10, "theme": "dark"})
+print(options["font"], options["theme"])
+```
+
+Expected output is `14 dark`.
+
+The first matching setting wins. Reverse the mappings.
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/046-python-command-line-arguments-argparse-operations.md)
+
+## Extended lesson
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 
 ## Learning outcomes

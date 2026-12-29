@@ -1,5 +1,25 @@
 # Chapter 031 — Python Classes, Objects and Encapsulation
 
+## Track a score
+
+```python
+class Score:
+    def __init__(self):
+        self.points = 0
+
+a, b = Score(), Score()
+a.points += 1
+print(a.points, b.points)
+```
+
+Expected output is `1 0`.
+
+Each instance owns its score. Add a method that awards points.
+
+[Course directory](../README.md) · [Next example](../04-object-oriented-programming/032-instance-class-static-methods-object-lifecycle.md)
+
+## Extended lesson
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Learning objectives

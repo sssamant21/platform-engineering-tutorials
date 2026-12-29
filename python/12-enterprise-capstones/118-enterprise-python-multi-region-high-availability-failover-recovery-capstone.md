@@ -1,5 +1,11 @@
 # Chapter 118 — Enterprise Python Multi-Region High Availability, Failover and Recovery Capstone
 
+## Local exercise
+
+Simulate two branches with separate catalog copies. Reject a stale copy during a switch and accept it after synchronization.
+
+[Course directory](../README.md) · [Extended lab](labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.md)
+
 **Part 12 — Enterprise Capstone Projects | Chapter 118/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.md) · [Executable offline project](labs/118/README.md)

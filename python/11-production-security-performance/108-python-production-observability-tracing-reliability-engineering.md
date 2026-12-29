@@ -1,5 +1,11 @@
 # Chapter 108 — Python Production Observability, Tracing and Reliability Engineering
 
+## Local exercise
+
+Record start and finish events for a mock checkout. Match them by order ID and report a missing finish event.
+
+[Course directory](../README.md) · [Extended lab](labs/108-production-observability-tracing-reliability-sre-dbre-lab.md)
+
 **Part 11 — Production Security and Performance | Chapter 108/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/108-production-observability-tracing-reliability-sre-dbre-lab.md) · [Executable offline project](labs/108/README.md)

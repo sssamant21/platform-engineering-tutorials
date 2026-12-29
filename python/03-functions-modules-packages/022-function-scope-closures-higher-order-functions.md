@@ -1,5 +1,23 @@
 # Chapter 022 — Function Scope, Closures and Higher-Order Functions
 
+## Remember a setting
+
+```python
+def multiplier(factor):
+    return lambda x: x * factor
+
+double = multiplier(2)
+print(double(6))
+```
+
+Expected output is `12`.
+
+The returned function retains access to factor. Create a second function for tripling.
+
+[Course directory](../README.md) · [Next example](../03-functions-modules-packages/023-lambda-map-filter-reduce-functional-composition.md)
+
+## Extended lesson
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 90–120 minutes**
 
 ## Learning outcomes

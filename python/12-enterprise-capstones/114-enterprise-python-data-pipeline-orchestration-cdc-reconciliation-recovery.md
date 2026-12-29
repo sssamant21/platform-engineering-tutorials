@@ -1,5 +1,11 @@
 # Chapter 114 — Enterprise Python Data Pipeline Orchestration, CDC Reconciliation and Recovery
 
+## Local exercise
+
+Reconcile yesterday’s catalog with today’s edits. Stop halfway and resume from a checkpoint. Compare with an uninterrupted run.
+
+[Course directory](../README.md) · [Extended lab](labs/114-data-pipeline-orchestration-cdc-reconciliation-recovery-sre-dbre-lab.md)
+
 **Part 12 — Enterprise Capstone Projects | Chapter 114/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/114-data-pipeline-orchestration-cdc-reconciliation-recovery-sre-dbre-lab.md) · [Executable offline project](labs/114/README.md)

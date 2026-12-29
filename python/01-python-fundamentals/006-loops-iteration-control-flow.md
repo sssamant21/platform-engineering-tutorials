@@ -1,12 +1,29 @@
 # Chapter 006 — Loops, Iteration and Control Flow
 
+## Total reading time
+
+```python
+total = 0
+for minutes in [15, 10, 25]:
+    total += minutes
+print(total)
+```
+
+Expected output is `50`.
+
+The total survives each iteration. Predict the result for an empty list.
+
+[Course directory](../README.md) · [Next example](../01-python-fundamentals/007-strings-text-processing.md)
+
+## Extended lesson
+
 **Part 01 — Python Fundamentals | Python 3.10+ | Estimated time: 75–100 minutes**
 
 ## Learning objectives
-Use `for` and `while` loops, `range()`, `enumerate()`, `zip()`, `break`, `continue`, and loop `else`; distinguish iterables from iterators; avoid infinite loops; and implement bounded, testable SRE health checks.
+Use `for` and `while` loops, `range()`, `enumerate()`, `zip()`, `break`, `continue`, and loop `else`; distinguish iterables from iterators; avoid infinite loops; and implement bounded, testable checks across a collection.
 
-## 1. Why loops matter to SRE
-SRE tools often process many nodes, deployments, metrics or log entries. Loops enable consistent checks without duplicating code. Avoid unbounded retries and accidental API overload.
+## 1. Why use loops?
+A loop can process every book in a collection or every line in a file. Loops enable consistent checks without duplicating code. Avoid unbounded retries and accidental API overload.
 
 ## 2. The `for` loop
 ```python

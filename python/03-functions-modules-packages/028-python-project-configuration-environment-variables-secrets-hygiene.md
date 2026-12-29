@@ -1,5 +1,20 @@
 # Chapter 028 — Python Project Configuration, Environment Variables and Secrets Hygiene
 
+## Choose a default
+
+```python
+settings = {"language": "es"}
+print(settings.get("theme", "light"))
+```
+
+Expected output is `light`.
+
+Add a theme key. Compare a missing key with an explicit None.
+
+[Course directory](../README.md) · [Next example](../03-functions-modules-packages/029-python-cli-design-argparse-operational-user-experience.md)
+
+## Extended lesson
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
 
 ## Learning objectives

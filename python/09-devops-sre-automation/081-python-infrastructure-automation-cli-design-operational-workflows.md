@@ -1,5 +1,11 @@
 # Chapter 081 — Python Infrastructure Automation, CLI Design and Operational Workflows
 
+## Local exercise
+
+Plan a photo rename. Given ["a.jpg", "b.jpg"], return two proposed names without touching disk. Reject two files that would receive the same name.
+
+[Course directory](../README.md) · [Extended lab](labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.md)
+
 **Part 09 — DevOps, SRE and Automation | Python 3.11+ | SRE/DevOps/DBRE**
 
 ## Objectives

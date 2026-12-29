@@ -1,5 +1,11 @@
 # Chapter 111 — Enterprise Python SRE/DBRE Capstone Architecture and Project Foundations
 
+## Local exercise
+
+Design a community library app. Separate catalog storage from borrowing rules so a fake store can exercise the rules without disk access.
+
+[Course directory](../README.md) · [Extended lab](labs/111-enterprise-python-architecture-project-foundations-sre-dbre-lab.md)
+
 **Part 12 — Enterprise Capstone Projects | Chapter 111/120 | Python 3.11+**
 
 [Complete hands-on SRE/DBRE lab](labs/111-enterprise-python-architecture-project-foundations-sre-dbre-lab.md) · [Offline executable project](labs/111/README.md)

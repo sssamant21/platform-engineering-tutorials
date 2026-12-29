@@ -1,5 +1,20 @@
 # Chapter 048 — Python Dates, Times, Time Zones and Scheduling Fundamentals
 
+## Calculate a return date
+
+```python
+from datetime import date, timedelta
+print(date(2024, 2, 28) + timedelta(days=2))
+```
+
+Expected output is `2024-03-01`.
+
+Date arithmetic accounts for leap years. Compare 2025.
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/049-python-serialization-data-validation-configuration-integration.md)
+
+## Extended lesson
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 
 ## Learning objectives

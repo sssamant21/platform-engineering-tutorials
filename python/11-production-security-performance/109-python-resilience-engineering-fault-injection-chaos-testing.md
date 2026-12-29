@@ -1,5 +1,11 @@
 # Chapter 109 — Python Resilience Engineering, Fault Injection and Chaos Testing
 
+## Local exercise
+
+Make a fake reader fail twice then succeed. Bound attempts at three and verify that a permanent failure stops at the limit.
+
+[Course directory](../README.md) · [Extended lab](labs/109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.md)
+
 **Part 11 — Production Security and Performance | Chapter 109/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.md) · [Executable project](labs/109/README.md)

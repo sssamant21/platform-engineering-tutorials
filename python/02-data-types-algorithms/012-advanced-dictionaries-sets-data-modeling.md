@@ -1,5 +1,20 @@
 # Chapter 012 — Advanced Dictionaries, Sets and Data Modeling
 
+## Find shared interests
+
+```python
+likes = {"Ana": {"art", "sport"}, "Bo": {"art", "music"}}
+print(sorted(likes["Ana"] & likes["Bo"]))
+```
+
+Expected output is `['art']`.
+
+Intersection keeps common values. Try union and sort the result.
+
+[Course directory](../README.md) · [Next example](../02-data-types-algorithms/013-tuples-namedtuples-dataclasses-structured-records.md)
+
+## Extended lesson
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes**
 
 ## Learning objectives

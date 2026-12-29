@@ -1,5 +1,11 @@
 # Chapter 095 — Python Azure Infrastructure and Cloud Operations Automation
 
+## Local exercise
+
+Use a mock identity that can read a calendar but cannot edit it. Test both actions and deny an unknown action.
+
+[Course directory](../README.md) · [Extended lab](labs/095-azure-infrastructure-cloud-operations-sre-dbre-lab.md)
+
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 095 of 120 | Python 3.11+**
 
 [Hands-on lab](labs/095-azure-infrastructure-cloud-operations-sre-dbre-lab.md) · [Executable project](labs/095/README.md)

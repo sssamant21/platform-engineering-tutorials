@@ -1,5 +1,11 @@
 # Chapter 113 — Enterprise Python Event-Driven Workers, Kafka Integration and Reliable Data Pipelines
 
+## Local exercise
+
+Replay a list of book-return events. Use event IDs so a duplicated message only increases available stock once.
+
+[Course directory](../README.md) · [Extended lab](labs/113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.md)
+
 **Part 12 — Enterprise Capstone Projects | Chapter 113/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.md) · [Executable offline project](labs/113/README.md)

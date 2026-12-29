@@ -1,5 +1,31 @@
 # Chapter 024 — Decorators, functools and Reusable Operational Instrumentation
 
+## Decorate a greeting
+
+```python
+from functools import wraps
+
+def loud(fn):
+    @wraps(fn)
+    def wrapper():
+        return fn().upper()
+    return wrapper
+
+@loud
+def greet():
+    return "hello"
+
+print(greet(), greet.__name__)
+```
+
+Expected output is `HELLO greet`.
+
+The wrapper transforms the return value. Remove wraps and inspect the function name.
+
+[Course directory](../README.md) · [Next example](../03-functions-modules-packages/025-python-modules-imports-package-organization.md)
+
+## Extended lesson
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 120 minutes**
 
 ## Objectives

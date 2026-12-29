@@ -1,5 +1,21 @@
 # Chapter 009 — User Input, Output and Formatting
 
+## Format a receipt
+
+```python
+quantity = int("3")
+price = 2.5
+print(f"Total {quantity * price:.2f}")
+```
+
+Expected output is `Total 7.50`.
+
+Replace "3" with input("Quantity? ") and enter 3. What happens with an empty answer?
+
+[Course directory](../README.md) · [Next example](../01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.md)
+
+## Extended lesson
+
 **Part 01 — Python Fundamentals | Python 3.10+ | 75–100 minutes**
 
 ## Learning objectives

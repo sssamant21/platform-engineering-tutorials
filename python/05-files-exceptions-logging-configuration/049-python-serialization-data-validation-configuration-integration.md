@@ -1,5 +1,22 @@
 # Chapter 049 — Python Serialization, Data Validation and Configuration Integration
 
+## Check a record
+
+```python
+import json
+record = json.loads('{"pages": 12}')
+n = record.get("pages")
+print(type(n) is int and n >= 0)
+```
+
+Expected output is `True`.
+
+Try true in the JSON. A Boolean is an int subclass but is inappropriate here.
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.md)
+
+## Extended lesson
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours**
 
 ## Learning outcomes

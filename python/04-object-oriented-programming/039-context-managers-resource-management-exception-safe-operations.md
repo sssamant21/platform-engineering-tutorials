@@ -1,5 +1,22 @@
 # Chapter 039 — Context Managers, Resource Management and Exception-Safe Operations
 
+## Close a stream
+
+```python
+from io import StringIO
+with StringIO("note") as stream:
+    text = stream.read()
+print(text, stream.closed)
+```
+
+Expected output is `note True`.
+
+Leaving the block closes the stream. Try reading again outside it.
+
+[Course directory](../README.md) · [Next example](../04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.md)
+
+## Extended lesson
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Objectives

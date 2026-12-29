@@ -1,5 +1,11 @@
 # Chapter 100 — Python Cloud-Native Platform Engineering Production Capstone
 
+## Local exercise
+
+Combine two mock suppliers into a stock report. Mark it incomplete if one supplier fails and avoid treating missing items as sold out.
+
+[Course directory](../README.md) · [Extended lab](labs/100-cloud-native-platform-engineering-production-capstone-lab.md)
+
 **Part 10 final chapter | Chapter 100/120 | Python 3.11+**
 
 [Complete hands-on lab](labs/100-cloud-native-platform-engineering-production-capstone-lab.md) · [Executable capstone project](labs/100/README.md)

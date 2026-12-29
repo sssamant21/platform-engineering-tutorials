@@ -1,5 +1,25 @@
 # Chapter 079 — Python Database Migrations, Schema Evolution and Operational Automation
 
+## Evolve a schema
+
+```python
+import sqlite3
+from contextlib import closing
+with closing(sqlite3.connect(":memory:")) as db:
+    db.execute("CREATE TABLE books(title TEXT)")
+    db.execute("INSERT INTO books VALUES ('Atlas')")
+    db.execute("ALTER TABLE books ADD COLUMN copies INTEGER DEFAULT 1")
+    print(db.execute("SELECT copies FROM books").fetchone()[0])
+```
+
+Expected output is `1`.
+
+Check that the title survives. What happens if the migration runs twice?
+
+[Course directory](../README.md) · [Next example](../08-apis-networking-databases/080-python-apis-networking-databases-production-integration-capstone.md)
+
+## Extended lesson
+
 **Part 08 — APIs, Networking and Databases | Python 3.11+ | SQLAlchemy 2 | Alembic | PostgreSQL**
 
 ## Outcomes

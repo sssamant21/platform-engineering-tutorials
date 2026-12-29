@@ -1,5 +1,19 @@
 # Chapter 011 — Advanced List Operations and Comprehensions
 
+## Select even numbers
+
+```python
+print([n * n for n in range(6) if n % 2 == 0])
+```
+
+Expected output is `[0, 4, 16]`.
+
+The filter applies before squaring. Rewrite it as a loop.
+
+[Course directory](../README.md) · [Next example](../02-data-types-algorithms/012-advanced-dictionaries-sets-data-modeling.md)
+
+## Extended lesson
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes**
 
 ## Learning objectives

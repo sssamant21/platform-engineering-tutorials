@@ -1,5 +1,11 @@
 # Chapter 086 — Python Kubernetes and Container Automation
 
+## Local exercise
+
+Compare a desired number of print copies with a completed count. Request only the difference and return zero when the counts match.
+
+[Course directory](../README.md) · [Extended lab](labs/086-kubernetes-container-automation-sre-devops-dbre-lab.md)
+
 **Part 09 — DevOps, SRE and Automation | Chapter 086/120 | Python 3.11+**
 
 ## Outcomes

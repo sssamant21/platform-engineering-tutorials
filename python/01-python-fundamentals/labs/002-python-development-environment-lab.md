@@ -1,12 +1,14 @@
 # Chapter 002 — Hands-on Lab: Reproducible Python Development Environment
 
 ## Scenario
-As an SRE, create a portable, read-only health-check project that a teammate can reproduce without elevated privileges or external packages.
+Create a portable, read-only health-check project that a teammate can reproduce without elevated privileges or external packages.
 
 ## Prerequisites
-Python 3.10+, Git, VS Code with Python extension, terminal access and a writable local workspace. No cloud credentials required.
+Python 3.10+, a text editor, terminal access and a writable local workspace. No cloud credentials required.
 
 ## Step 1 — Create the environment
+If you already created `python-ch02` in the lesson, enter that folder and skip the directory and environment creation commands. Create the src and tests folders if missing.
+
 Windows PowerShell:
 ```powershell
 mkdir python-ch02
@@ -95,7 +97,7 @@ Linux/macOS:
 ```
 Expected: `python_ok: true`, `virtualenv_active: true`, and one passing unit test. Paths and versions depend on your machine.
 
-## Step 5 — Initialize Git safely
+## Step 5 — Optional Git setup
 Create `.gitignore`:
 ```gitignore
 .venv/
@@ -115,9 +117,9 @@ Confirm `.venv/` is ignored and not staged. Do not push this lab to a production
 
 ## Step 6 — Failure injection and recovery
 1. Run the script with the **system interpreter** instead of the venv interpreter. It should return nonzero when no other venv is active. Restore the correct interpreter.
-2. In VS Code, temporarily select the wrong interpreter. Observe `sys.executable` and restore `.venv`.
+2. If using VS Code, temporarily select the wrong interpreter. Observe `sys.executable` and restore `.venv`.
 3. Run an unknown flag, e.g. `--unknown`. Confirm argparse exits with a usage error.
-4. Verify `git check-ignore .venv` returns the ignored path.
+4. If using Git, verify `git check-ignore .venv` returns the ignored path.
 
 ## Troubleshooting
 - `ModuleNotFoundError`: verify test discovery and project layout.
@@ -128,11 +130,11 @@ Confirm `.venv/` is ignored and not staged. Do not push this lab to a production
 ## Acceptance checklist
 - [ ] Python 3.10+ confirmed
 - [ ] Virtual environment created
-- [ ] VS Code interpreter configured
+- [ ] Optional VS Code interpreter configured
 - [ ] JSON health check succeeds
 - [ ] Unit test passes
 - [ ] Bytecode compilation succeeds
-- [ ] Git ignores environment and secret files
+- [ ] Optional Git ignores environment and secret files
 - [ ] Failure scenarios reproduced and recovered
 
 ## Cleanup

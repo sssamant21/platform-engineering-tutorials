@@ -1,5 +1,11 @@
 # Chapter 093 — Python Kubernetes Deployment, GitOps and Release Automation
 
+## Local exercise
+
+Publish a new draft to a simulated two-version catalog. If the draft lacks a title, keep the previous version active.
+
+[Course directory](../README.md) · [Extended lab](labs/093-kubernetes-gitops-release-sre-dbre-lab.md)
+
 **Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 093/120 | Python 3.11+**
 
 [Hands-on lab](labs/093-kubernetes-gitops-release-sre-dbre-lab.md) · [Executable project](labs/093/README.md)

@@ -1,9 +1,27 @@
 # Chapter 005 — Conditional Statements and Decision Making
 
+## Choose a ticket
+
+```python
+age = 12
+if age < 12:
+    print("child")
+else:
+    print("standard")
+```
+
+Expected output is `standard`.
+
+At the boundary, 12 is excluded from the first branch. Which operator would include it?
+
+[Course directory](../README.md) · [Next example](../01-python-fundamentals/006-loops-iteration-control-flow.md)
+
+## Extended lesson
+
 **Part 01 — Python Fundamentals | Python 3.10+ | 60–90 minutes**
 
 ## Learning objectives
-Use `if`, `elif`, and `else` correctly; understand Boolean expressions, short-circuiting, nested decisions, guard clauses, conditional expressions and `match`; design deterministic SRE alert classification with tested thresholds and missing-data handling.
+Use `if`, `elif`, and `else` correctly; understand Boolean expressions, short-circuiting, nested decisions, guard clauses, conditional expressions and `match`; design a classification rule with tested thresholds and missing-data handling.
 
 ## 1. How Python chooses a branch
 An `if` statement evaluates its condition and runs an indented block only when that condition is truthy. `elif` checks another condition if earlier branches failed; `else` is the fallback.

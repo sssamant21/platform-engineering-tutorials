@@ -1,5 +1,11 @@
 # Chapter 085 — Python Cloud Infrastructure Automation with AWS, Azure and GCP
 
+## Local exercise
+
+Represent two book suppliers with different field names. Write adapters so both return the same title and quantity for equivalent input.
+
+[Course directory](../README.md) · [Extended lab](labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.md)
+
 **Part 09 — DevOps, SRE and Automation · Chapter 085/120 · Python 3.11+**
 
 ## Learning outcomes

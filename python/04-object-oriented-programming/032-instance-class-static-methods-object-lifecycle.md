@@ -1,5 +1,27 @@
 # Chapter 032 — Instance Methods, Class Methods, Static Methods and Object Lifecycle
 
+## Construct from text
+
+```python
+class Ticket:
+    def __init__(self, seat):
+        self.seat = seat
+
+    @classmethod
+    def parse(cls, text):
+        return cls(int(text))
+
+print(Ticket.parse("07").seat)
+```
+
+Expected output is `7`.
+
+The class method calls the receiving class. Try an invalid seat.
+
+[Course directory](../README.md) · [Next example](../04-object-oriented-programming/033-inheritance-method-overriding-super.md)
+
+## Extended lesson
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Objectives

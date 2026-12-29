@@ -1,5 +1,21 @@
 # Chapter 050 — Files, Exceptions, Logging and Configuration Production Capstone
 
+## Convert a reading list
+
+```python
+import csv, json
+rows = csv.DictReader(["book,pages", "Atlas,20", "Poems,15"])
+print(json.dumps({row["book"]: int(row["pages"]) for row in rows}))
+```
+
+Expected output is `{"Atlas": 20, "Poems": 15}`.
+
+Duplicate titles overwrite an earlier count. Detect duplicates and report the row before exporting.
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.md)
+
+## Extended lesson
+
 **Part 05 final capstone | Python 3.10+ | 8–12 hours**
 
 ## Mission and acceptance criteria

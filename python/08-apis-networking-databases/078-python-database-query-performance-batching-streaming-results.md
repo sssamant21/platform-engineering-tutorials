@@ -1,5 +1,23 @@
 # Chapter 078 — Python Database Query Performance, Batching and Streaming Results
 
+## Read a batch
+
+```python
+import sqlite3
+from contextlib import closing
+with closing(sqlite3.connect(":memory:")) as db:
+    rows = db.execute("SELECT 1 UNION ALL SELECT 2 ORDER BY 1")
+    print(rows.fetchmany(1), rows.fetchmany(1))
+```
+
+Expected output is `[(1,)] [(2,)]`.
+
+Call fetchmany again. Distinguish the end of results from a failed query.
+
+[Course directory](../README.md) · [Next example](../08-apis-networking-databases/079-python-database-migrations-schema-evolution-operational-automation.md)
+
+## Extended lesson
+
 **Part 08 — APIs, Networking and Databases | Python 3.11+ | PostgreSQL 15+ | psycopg 3**
 
 ## Outcomes

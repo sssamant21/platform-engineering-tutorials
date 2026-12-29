@@ -1,6 +1,19 @@
 # Python curriculum status
 
-Last updated: 2026-10-19
+## General Python route · December 29, 2026
+
+The [course directory](README.md) lists all 120 chapters and all 120 lab guides. The publication notes below describe the original engineering course.
+
+Local checks used CPython 3.12 on Linux.
+
+- Ran both Chapter 001 programs and compared the output of all 78 opening examples in Chapters 003–080 with their stated results.
+- Extracted the source and tests from the first ten lab guides into a fresh virtual environment. All 91 tests passed.
+- Ran unittest discovery separately in each of the 36 project directories for Chapters 085–120. All 1,432 tests passed after correcting Azure ID handling in Chapter 097.
+- Checked relative Markdown link destinations and compiled the Python files and fenced Python examples. Compilation alone does not verify behavior.
+
+The local exercises in Chapters 081–120 are independent practice prompts. The remaining embedded lab procedures, external services, platform-specific setup, live deployments and production acceptance still need separate verification.
+
+## Original publication record · October 19, 2026
 
 - Planned: **120 chapters**
 - Published: **120 chapters**

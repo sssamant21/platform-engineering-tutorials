@@ -1,5 +1,22 @@
 # Chapter 061 — Python Testing Foundations with unittest and pytest
 
+## Test a boundary
+
+```python
+import unittest
+case = unittest.TestCase()
+case.assertEqual("".split(), [])
+print("passed")
+```
+
+Expected output is `passed`.
+
+Make the expectation fail. Move the assertion into a test method.
+
+[Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/062-python-mocking-test-doubles-dependency-injection.md)
+
+## Extended lesson
+
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+ | 6–8 hours**
 
 ## Learning objectives

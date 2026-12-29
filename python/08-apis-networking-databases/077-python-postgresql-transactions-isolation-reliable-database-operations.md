@@ -1,5 +1,26 @@
 # Chapter 077 — Python PostgreSQL Transactions, Isolation and Reliable Database Operations
 
+## Undo a change
+
+```python
+import sqlite3
+from contextlib import closing
+with closing(sqlite3.connect(":memory:")) as db:
+    db.execute("CREATE TABLE scores(n INTEGER)")
+    db.execute("BEGIN")
+    db.execute("INSERT INTO scores VALUES (7)")
+    db.rollback()
+    print(db.execute("SELECT count(*) FROM scores").fetchone()[0])
+```
+
+Expected output is `0`.
+
+Compare commit. This illustrates rollback locally and leaves PostgreSQL isolation for the lab.
+
+[Course directory](../README.md) · [Next example](../08-apis-networking-databases/078-python-database-query-performance-batching-streaming-results.md)
+
+## Extended lesson
+
 **Part 08 — APIs, Networking and Databases | Python 3.11+ | psycopg 3 | SRE/DBRE**
 
 ## Objectives

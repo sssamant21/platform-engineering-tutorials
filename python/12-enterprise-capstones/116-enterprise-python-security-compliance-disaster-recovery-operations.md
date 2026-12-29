@@ -1,5 +1,11 @@
 # Chapter 116 — Enterprise Python Security, Compliance and Disaster Recovery Operations
 
+## Local exercise
+
+Back up a fictional catalog in a temporary directory. Restore into a new location and compare every record before declaring recovery.
+
+[Course directory](../README.md) · [Extended lab](labs/116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.md)
+
 **Part 12 — Enterprise Capstone Projects | Chapter 116/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.md) · [Executable offline project](labs/116/README.md)

@@ -1,5 +1,24 @@
 # Chapter 038 — Iterators, Generators and Lazy Object-Oriented Pipelines
 
+## Repeat an iteration
+
+```python
+class Countdown:
+    def __iter__(self):
+        yield from range(3, 0, -1)
+
+c = Countdown()
+print(list(c), list(c))
+```
+
+Expected output is `[3, 2, 1] [3, 2, 1]`.
+
+Each call creates a new generator. Compare reusing a single iterator.
+
+[Course directory](../README.md) · [Next example](../04-object-oriented-programming/039-context-managers-resource-management-exception-safe-operations.md)
+
+## Extended lesson
+
 **Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours**
 
 ## Learning outcomes

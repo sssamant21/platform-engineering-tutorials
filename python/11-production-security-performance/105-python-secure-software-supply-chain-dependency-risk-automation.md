@@ -1,5 +1,11 @@
 # Chapter 105 — Python Secure Software Supply Chain and Dependency Risk Automation
 
+## Local exercise
+
+Compare a list of package names and versions to a reviewed manifest. Flag an unexpected version and a missing entry without installing anything.
+
+[Course directory](../README.md) · [Extended lab](labs/105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.md)
+
 **Part 11 — Production Security and Performance | Chapter 105/120 | Python 3.11+**
 
 [Complete SRE/DBRE lab](labs/105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.md) · [Executable offline project](labs/105/README.md)

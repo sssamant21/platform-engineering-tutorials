@@ -1,5 +1,32 @@
 # Chapter 055 — Python Threading, Locks and Concurrent I/O
 
+## Share a counter
+
+```python
+from threading import Lock, Thread
+counts = [0]
+lock = Lock()
+
+def add():
+    with lock:
+        counts[0] += 1
+
+workers = [Thread(target=add) for _ in range(2)]
+for worker in workers:
+    worker.start()
+for worker in workers:
+    worker.join()
+print(counts[0])
+```
+
+Expected output is `2`.
+
+The lock protects the update. Explain why the main thread waits for both workers.
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/056-python-multiprocessing-process-pools.md)
+
+## Extended lesson
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours**
 
 ## Objectives

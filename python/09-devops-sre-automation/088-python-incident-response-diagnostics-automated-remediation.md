@@ -1,5 +1,11 @@
 # Chapter 088 — Python Incident Response, Diagnostics and Automated Remediation
 
+## Local exercise
+
+Given a failed document conversion, collect the file type and error category. Produce a suggested action while preserving the original file.
+
+[Course directory](../README.md) · [Extended lab](labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.md)
+
 **Part 09 — DevOps, SRE and Automation | Chapter 088 of 120 | Python 3.11+**
 
 ## Mission and learning objectives

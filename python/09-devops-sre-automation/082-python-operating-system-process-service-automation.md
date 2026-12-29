@@ -1,5 +1,11 @@
 # Chapter 082 — Python Operating System, Process and Service Automation
 
+## Local exercise
+
+Run the current interpreter with --version using subprocess.run and sys.executable. Capture the return code, set a timeout and check for a successful exit.
+
+[Course directory](../README.md) · [Extended lab](labs/082-os-process-service-automation-sre-devops-dbre-lab.md)
+
 **Part 09 — DevOps, SRE and Automation | Python 3.11+ | SRE/DevOps/DBRE**
 
 ## Outcomes

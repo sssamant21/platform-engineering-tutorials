@@ -1,5 +1,21 @@
 # Chapter 072 — Python HTTP Authentication, API Security and Production Client Patterns
 
+## Inspect request metadata
+
+```python
+from urllib.request import Request
+request = Request("https://example.org/books", headers={"Authorization": "Bearer demo"})
+print(request.has_header("Authorization"))
+```
+
+Expected output is `True`.
+
+This constructs a request locally. Header presence alone cannot establish identity. Remove the header and retest.
+
+[Course directory](../README.md) · [Next example](../08-apis-networking-databases/073-python-http-requests-sessions-pagination-resilient-api-integrations.md)
+
+## Extended lesson
+
 **Part 08 — APIs, Networking and Databases | Python 3.11+ | 10–14 hours**
 
 ## Goals

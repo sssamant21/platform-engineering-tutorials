@@ -1,5 +1,26 @@
 # Chapter 030 — Functions, Modules and Packaging Capstone: Production-Ready SRE CLI
 
+## Build a word counter
+
+```python
+import argparse
+
+def count(text):
+    return len(text.split())
+
+parser = argparse.ArgumentParser()
+parser.add_argument("text")
+print(count(parser.parse_args(["a short story"]).text))
+```
+
+Expected output is `3`.
+
+Move count to a module, add a test for blank text and use parse_args() for real input.
+
+[Course directory](../README.md) · [Next example](../04-object-oriented-programming/031-python-classes-objects-encapsulation.md)
+
+## Extended lesson
+
 **Part 03 — Functions, Modules and Packages (final capstone) | Python 3.10+ | 4–6 hours**
 
 ## Objectives and acceptance contract

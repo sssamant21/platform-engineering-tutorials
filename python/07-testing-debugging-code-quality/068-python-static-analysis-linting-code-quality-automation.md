@@ -1,5 +1,21 @@
 # Chapter 068 — Python Static Analysis, Linting and Code Quality Automation
 
+## Inspect syntax
+
+```python
+import ast
+tree = ast.parse("total = 1 + 2")
+print(type(tree.body[0]).__name__)
+```
+
+Expected output is `Assign`.
+
+Parsing checks syntax without executing the program. Try an undefined variable.
+
+[Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/069-python-security-testing-dependency-auditing.md)
+
+## Extended lesson
+
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+**
 
 ## Outcomes

@@ -1,5 +1,20 @@
 # Chapter 052 — Python Iterators, Generators and Streaming Data Pipelines
 
+## Read a prefix
+
+```python
+from itertools import islice, count
+print(list(islice(count(10), 3)))
+```
+
+Expected output is `[10, 11, 12]`.
+
+islice bounds consumption of an infinite stream. Increase only the slice length.
+
+[Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/053-python-decorators-closures-operational-instrumentation.md)
+
+## Extended lesson
+
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours**
 
 ## Learning objectives

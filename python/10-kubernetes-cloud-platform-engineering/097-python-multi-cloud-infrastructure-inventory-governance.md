@@ -1,5 +1,11 @@
 # Chapter 097 — Python Multi-Cloud Infrastructure Inventory and Governance
 
+## Local exercise
+
+Merge two bookstore catalogs that both use item 42. Preserve both records by keying each on the store and item number.
+
+[Course directory](../README.md) · [Extended lab](labs/097-multi-cloud-inventory-governance-sre-dbre-lab.md)
+
 **Part 10 | Chapter 097 of 120 | Python 3.11+**
 
 [Complete hands-on lab](labs/097-multi-cloud-inventory-governance-sre-dbre-lab.md) · [Executable project](labs/097/README.md)

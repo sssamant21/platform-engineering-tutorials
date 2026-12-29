@@ -1,5 +1,19 @@
 # Chapter 023 — Lambda Expressions, map, filter, reduce and Functional Composition
 
+## Transform names
+
+```python
+print(list(map(lambda name: name.strip(), [" Ada ", " Bo"])))
+```
+
+Expected output is `['Ada', 'Bo']`.
+
+map produces an iterator. Compare a list comprehension.
+
+[Course directory](../README.md) · [Next example](../03-functions-modules-packages/024-decorators-functools-reusable-operational-instrumentation.md)
+
+## Extended lesson
+
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 90–120 minutes**
 
 ## Learning objectives

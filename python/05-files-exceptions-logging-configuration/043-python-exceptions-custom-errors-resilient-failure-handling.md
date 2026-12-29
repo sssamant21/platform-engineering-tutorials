@@ -1,5 +1,22 @@
 # Chapter 043 — Python Exceptions, Custom Errors and Resilient Failure Handling
 
+## Handle an invalid count
+
+```python
+try:
+    count = int("many")
+except ValueError:
+    print("Enter a whole number")
+```
+
+Expected output is `Enter a whole number`.
+
+Catch the specific conversion error. Add an else branch for success.
+
+[Course directory](../README.md) · [Next example](../05-files-exceptions-logging-configuration/044-python-logging-structured-logs-operational-observability.md)
+
+## Extended lesson
+
 **Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 4–5 hours**
 
 ## Learning objectives

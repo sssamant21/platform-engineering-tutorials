@@ -1,5 +1,24 @@
 # Chapter 065 — Python Integration Testing and Testcontainers
 
+## Test a database round trip
+
+```python
+import sqlite3
+from contextlib import closing
+with closing(sqlite3.connect(":memory:")) as db:
+    db.execute("CREATE TABLE books(title TEXT)")
+    db.execute("INSERT INTO books VALUES (?)", ("Atlas",))
+    print(db.execute("SELECT title FROM books").fetchone()[0])
+```
+
+Expected output is `Atlas`.
+
+The driver and SQL engine work together. Explain which behaviors still need the target database.
+
+[Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/066-python-debugging-profiling-diagnostics.md)
+
+## Extended lesson
+
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+ | 8–10 hours**
 
 ## Objectives

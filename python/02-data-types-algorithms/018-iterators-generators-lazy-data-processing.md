@@ -1,5 +1,20 @@
 # Chapter 018 — Iterators, Generators and Lazy Data Processing
 
+## Consume a stream
+
+```python
+squares = (n * n for n in range(3))
+print(next(squares), list(squares))
+```
+
+Expected output is `0 [1, 4]`.
+
+The first item has already been consumed. Call list again.
+
+[Course directory](../README.md) · [Next example](../02-data-types-algorithms/019-two-pointers-sliding-windows-frequency-maps.md)
+
+## Extended lesson
+
 **Part 02 — Data Types and Algorithms | Python 3.10+ | Estimated 100–140 minutes**
 
 ## Learning outcomes

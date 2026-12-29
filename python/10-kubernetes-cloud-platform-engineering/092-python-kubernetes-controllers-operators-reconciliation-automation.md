@@ -1,5 +1,11 @@
 # Chapter 092 — Python Kubernetes Controllers, Operators and Reconciliation Automation
 
+## Local exercise
+
+Compare requested and current mailing lists. Return additions and removals, then apply the plan in memory and confirm the next plan is empty.
+
+[Course directory](../README.md) · [Extended lab](labs/092-kubernetes-controllers-operators-reconciliation-sre-dbre-lab.md)
+
 **Part 10 — Kubernetes, AWS, Azure and GCP · Chapter 092/120 · Python 3.11+**
 
 [Executable SRE/DBRE lab](labs/092-kubernetes-controllers-operators-reconciliation-sre-dbre-lab.md) · [Standalone project](labs/092/README.md)
