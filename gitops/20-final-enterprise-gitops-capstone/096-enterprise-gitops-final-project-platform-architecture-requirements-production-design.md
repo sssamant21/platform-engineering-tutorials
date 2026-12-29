@@ -128,12 +128,26 @@ import sys
 from pathlib import Path
 import yaml
 
+class FixtureLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key, _ in node.value:
+            if key.tag != "tag:yaml.org,2002:str" or key.value in seen:
+                raise ValueError("expected unique string keys without YAML merges")
+            seen.add(key.value)
+        return super().construct_mapping(node, deep=deep)
+
+
 
 def review(project, app, objects, revision):
     repo = "https://git.example.invalid/platform/enterprise-gitops.git"
     ns = "enterprise-gitops-lab"
     dest = {"namespace": ns, "server": "https://kubernetes.default.svc"}
     kinds = [{"group": "apps", "kind": "Deployment"}, {"group": "", "kind": "Service"}]
+    for control in (project, app):
+        if (set(control) != {"apiVersion", "kind", "metadata", "spec"}
+                or set(control["metadata"]) != {"name", "namespace"}):
+            raise ValueError("unexpected control fields, metadata or operation")
     boundary = project["spec"].copy()
     boundary.pop("description", None)
     if any(x["apiVersion"] != "argoproj.io/v1alpha1" for x in (project, app)):
@@ -172,12 +186,14 @@ def review(project, app, objects, revision):
 
 
 if __name__ == "__main__":
-    project, app = [yaml.safe_load(Path(f).read_text(encoding="utf-8"))
+    project, app = [yaml.load(Path(f).read_text(encoding="utf-8"), Loader=FixtureLoader)
                     for f in ("project.yaml", "application.yaml")]
-    docs = yaml.safe_load_all(Path("rendered.yaml").read_text(encoding="utf-8"))
+    docs = yaml.load_all(Path("rendered.yaml").read_text(encoding="utf-8"), Loader=FixtureLoader)
     review(project, app, (d for d in docs if d is not None), sys.argv[1])
     print("Selected release fields match")
 ```
+
+Use the loader on the original files. A parser that silently keeps the last occurrence can hide an earlier duplicate key. This fixture requires unique string keys at every level and excludes YAML merge keys. Apply the same rule to the rendered objects in Chapter 097.
 
 ## 7. Architecture decisions and tradeoffs
 
@@ -399,6 +415,10 @@ Final score / design signoff:
 The final project blueprint is ready when requirements are traceable to design choices and tests; infrastructure, delivery, secrets, observability and recovery have named owners; critical risks have mitigations; and the review package passes the acceptance gates.
 
 ### Primary references
+
+Review the authored manifests before submission. A top-level operation can request synchronization independently of the automatic sync setting. Reject it and unexpected metadata in this lab. Inspect pending operations and access rights separately on the live Application, which contains server-managed fields.
+
+- [Requesting synchronization through the Application API](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-kubectl/)
 
 - [Argo CD project controls](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
 - [AppProject specification](https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/)

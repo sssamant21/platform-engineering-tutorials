@@ -75,8 +75,11 @@ read -r server system_uid lab_uid argo_uid extra <<< "${inventory[0]}"
 k=(kubectl --kubeconfig=/run/dr/config --context=dr-staging --request-timeout=15s)
 [[ "$server" == https://?* ]] || exit 23
 "${k[@]}" config view --minify -o json |
-  jq -e --arg url "$server" --arg ctx "dr-staging" '
+  jq -se --arg url "$server" --arg ctx "dr-staging" 'if length != 1 then error("expected one response") else .[0] end |
     ."current-context" == $ctx and (.clusters | length) == 1 and
+    (.contexts | length) == 1 and .contexts[0].name == $ctx and
+    (.users | length) == 1 and (.users[0].name | type == "string" and length > 0) and
+    .contexts[0].context.user == .users[0].name and
     .contexts[0].context.cluster == .clusters[0].name and
     (.clusters[0].cluster | .server == $url and
       .["insecure-skip-tls-verify"] != true and
@@ -103,7 +106,7 @@ printf 'access=verified change=%s context=dr-staging namespace=gitops-dr-lab utc
   "$CHANGE_ID" "$stamp" > recovery-evidence/access.txt
 ```
 
-Run from a clean trusted working directory. Existing evidence directories cause a failure. Keep stderr and job logs restricted. Test wrong endpoint, recreated namespaces, denied access and a failed list after a positive authorization check. None may produce a success record.
+For both preflight and dry run use a named kubeconfig user and verify its actual identity separately. A successful list can be empty. Compare the required objects and their health with inventory before declaring readiness. Run from a clean trusted working directory. Existing evidence directories cause a failure. Keep stderr and job logs restricted. Test wrong endpoint, recreated namespaces, denied access and a failed list after a positive authorization check. None may produce a success record.
 
 ## 6. Example GitLab CI recovery gate
 
@@ -227,8 +230,11 @@ set -euo pipefail
 k=(kubectl --kubeconfig=/run/dr/dry-config --context=dr-staging --request-timeout=15s)
 [[ "${EXPECTED_SERVER:?}" == https://?* ]] || exit 1
 "${k[@]}" config view --minify -o json |
-  jq -e --arg url "${EXPECTED_SERVER:?}" --arg ctx "dr-staging" '
+  jq -se --arg url "${EXPECTED_SERVER:?}" --arg ctx "dr-staging" 'if length != 1 then error("expected one response") else .[0] end |
     ."current-context" == $ctx and (.clusters | length) == 1 and
+    (.contexts | length) == 1 and .contexts[0].name == $ctx and
+    (.users | length) == 1 and (.users[0].name | type == "string" and length > 0) and
+    .contexts[0].context.user == .users[0].name and
     .contexts[0].context.cluster == .clusters[0].name and
     (.clusters[0].cluster | .server == $url and
       .["insecure-skip-tls-verify"] != true and

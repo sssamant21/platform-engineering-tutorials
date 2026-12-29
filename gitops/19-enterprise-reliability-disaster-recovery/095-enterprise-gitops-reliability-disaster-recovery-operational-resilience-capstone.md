@@ -277,7 +277,7 @@ Use these as decision guides under the opening safety limits. Record incident ID
 
 **Acceptance:** 90/100 or above and **all** mandatory gates G0–G8. Any split-brain risk, unverified backup, unauthorized scope, missing recovery evidence or failed user transaction is an automatic fail regardless of score.
 
-Award the full row weight only for complete evidence, otherwise zero. Require measured duration and gap within the approved limits for G7. Missing evidence fails acceptance for this submission. Mark the underlying test as pending if it was never executed.
+Award the full row weight only for complete evidence, otherwise zero. Require measured duration and gap within the approved limits for G7. Round fractional seconds up and include the maximum documented clock error in each upper bound before scoring. If clock error is unknown, leave G7 unverified. For example, a 299-second gap with two seconds of possible error exceeds a 300-second limit. Missing evidence fails acceptance for this submission. Mark the underlying test as pending if it was never executed.
 
 ### Offline scoring exercise
 

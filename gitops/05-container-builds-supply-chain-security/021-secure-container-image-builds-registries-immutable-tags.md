@@ -299,6 +299,9 @@ Use a dotted, lowercase registry hostname and simple lowercase path components. 
 read -r -p "Training registry host[:port]/group/project: " repo
 registry=${repo%%/*}
 [[ "$repo" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[1-9][0-9]{0,4})?(/[a-z0-9]+([._-][a-z0-9]+)*)+$ ]] || exit 1
+if [[ "$registry" == *:* ]]; then
+  (( 10#${registry##*:} <= 65535 )) || exit 1
+fi
 tag="lab-${commit:0:12}-$(date -u +%Y%m%d%H%M%S)"
 ref="$repo:$tag"
 printf 'Commit %s, push target %s\n' "$commit" "$ref"
