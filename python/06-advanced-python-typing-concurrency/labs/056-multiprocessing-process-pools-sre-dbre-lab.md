@@ -125,7 +125,7 @@ def run(jobs: list[Job], *, workers: int = 2, timeout: float = 15.0,
         start_method: str = "spawn") -> dict[str, object]:
     if type(workers) is not int or not 1 <= workers <= MAX_WORKERS:
         raise PipelineError("workers must be 1..4")
-    if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 120:
+    if type(timeout) not in (int, float) or not 0 < timeout <= 120:
         raise PipelineError("timeout must be finite in (0,120]")
     if start_method not in ("spawn", "forkserver"):
         raise PipelineError("start method must be spawn or forkserver")
@@ -268,6 +268,7 @@ class ProcessTests(unittest.TestCase):
         with self.assertRaises(PipelineError): run([],workers=True)
     def test_run_timeout_zero(self):
         with self.assertRaises(PipelineError): run([],timeout=0)
+        with self.assertRaises(PipelineError): run([],timeout=10**400)
     def test_run_timeout_nan(self):
         with self.assertRaises(PipelineError): run([],timeout=float("nan"))
     def test_run_timeout_bool(self):

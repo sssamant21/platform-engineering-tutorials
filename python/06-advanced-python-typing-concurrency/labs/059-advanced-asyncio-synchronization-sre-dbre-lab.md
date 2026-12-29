@@ -99,7 +99,7 @@ async def poll(target: Target, gate: asyncio.Semaphore, metrics: Metrics,
                *, attempts: int = 3, backoff: float = 0.001) -> Reading:
     if type(attempts) is not int or not 1 <= attempts <= 4:
         raise TelemetryError("invalid attempt budget")
-    if type(backoff) not in (int, float) or not math.isfinite(backoff) or not 0 <= backoff <= 0.1:
+    if type(backoff) not in (int, float) or not 0 <= backoff <= 0.1:
         raise TelemetryError("invalid backoff")
     await metrics.add("started")
     # Limit each simulated I/O operation; never hold semaphore during backoff.
@@ -135,7 +135,7 @@ async def run(targets: list[Target], *, concurrency: int = 3,
               timeout: float = 2.0, attempts: int = 3) -> dict[str, object]:
     if type(concurrency) is not int or not 1 <= concurrency <= 8:
         raise TelemetryError("concurrency must be 1..8")
-    if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 30:
+    if type(timeout) not in (int, float) or not 0 < timeout <= 30:
         raise TelemetryError("timeout must be finite in (0,30]")
     if type(attempts) is not int or not 1 <= attempts <= 4:
         raise TelemetryError("attempts must be 1..4")
@@ -273,6 +273,7 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TelemetryError): await run([],concurrency=True)
     async def test_run_zero_timeout(self):
         with self.assertRaises(TelemetryError): await run([],timeout=0)
+        with self.assertRaises(TelemetryError): await run([],timeout=10**400)
     async def test_run_nan_timeout(self):
         with self.assertRaises(TelemetryError): await run([],timeout=float("nan"))
     async def test_run_bool_timeout(self):

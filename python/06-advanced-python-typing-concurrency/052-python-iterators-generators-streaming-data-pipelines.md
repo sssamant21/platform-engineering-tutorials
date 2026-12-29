@@ -11,9 +11,35 @@ Expected output is `[10, 11, 12]`.
 
 islice bounds consumption of an infinite stream. Increase only the slice length.
 
+## Consume a list one title at a time
+
+What happens to the first title after a preview? Trace the same generator through both calls.
+
+```python
+def titles(lines):
+    for line in lines:
+        if line.strip():
+            yield line.strip()
+
+books = titles([" Atlas ", "", "Poems"])
+print(next(books))
+print(list(books))
+```
+
+Expected output
+
+```text
+Atlas
+['Poems']
+```
+
+The generator pauses at `yield`. The next request resumes after that point. Add another `print(list(books))` to see what remains. Create a fresh generator to start again.
+
+[Python reference · itertools](https://docs.python.org/3.12/library/itertools.html) · [Reading club project](reading-lists/README.md)
+
 [Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/053-python-decorators-closures-operational-instrumentation.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours**
 

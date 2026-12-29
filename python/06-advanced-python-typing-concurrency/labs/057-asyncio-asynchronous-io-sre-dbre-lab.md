@@ -114,7 +114,7 @@ async def collect(targets: list[Target], *, concurrency: int = 3,
                   timeout: float = 2.0) -> list[Reading]:
     if type(concurrency) is not int or not 1 <= concurrency <= MAX_CONCURRENCY:
         raise TelemetryError("concurrency must be 1..16")
-    if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 30:
+    if type(timeout) not in (int, float) or not 0 < timeout <= 30:
         raise TelemetryError("timeout must be finite in (0,30]")
     if len(targets) > MAX_TASKS:
         raise TelemetryError("too many targets")
@@ -276,6 +276,7 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TelemetryError): await collect(fixtures(),concurrency=True)
     async def test_collect_zero_timeout(self):
         with self.assertRaises(TelemetryError): await collect(fixtures(),timeout=0)
+        with self.assertRaises(TelemetryError): await collect(fixtures(),timeout=10**400)
     async def test_collect_nan_timeout(self):
         with self.assertRaises(TelemetryError): await collect(fixtures(),timeout=float("nan"))
     async def test_collect_bool_timeout(self):

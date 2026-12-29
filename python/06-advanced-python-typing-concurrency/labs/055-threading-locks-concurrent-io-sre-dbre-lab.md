@@ -141,7 +141,7 @@ def run(targets: list[Target], *, workers: int = 3,
         sleeper: Callable[[float], None] = time.sleep) -> dict[str, object]:
     if type(workers) is not int or not 1 <= workers <= MAX_WORKERS:
         raise PollError("workers must be 1..8")
-    if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 30:
+    if type(timeout) not in (int, float) or not 0 < timeout <= 30:
         raise PollError("timeout must be finite in (0,30]")
     if len(targets) > MAX_TASKS:
         raise PollError("too many targets")
@@ -304,6 +304,7 @@ class ConcurrentTests(unittest.TestCase):
         with self.assertRaises(PollError): run(fixtures(),workers=True)
     def test_run_timeout_zero(self):
         with self.assertRaises(PollError): run(fixtures(),timeout=0)
+        with self.assertRaises(PollError): run(fixtures(),timeout=10**400)
     def test_run_timeout_nan(self):
         with self.assertRaises(PollError): run(fixtures(),timeout=float("nan"))
     def test_run_timeout_bool(self):

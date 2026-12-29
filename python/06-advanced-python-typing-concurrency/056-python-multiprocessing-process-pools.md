@@ -14,20 +14,49 @@ Expected output is `[2, 3]`.
 
 Save this as a script. Process startup can dominate small tasks. Compare ordinary map.
 
+## Compare two ways to count words
+
+Save this as a Python file and run it from a terminal. New processes need to import the worker function safely.
+
+```python
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
+
+def words(title):
+    return len(title.split())
+
+if __name__ == "__main__":
+    titles = ["Blue Hills", "Atlas"]
+    direct = list(map(words, titles))
+    with ProcessPoolExecutor(2, mp_context=get_context("spawn")) as pool:
+        parallel = list(pool.map(words, titles))
+    print(direct, parallel == direct)
+```
+
+Expected output
+
+```text
+[2, 1] True
+```
+
+The guard keeps an imported copy from starting another pool. The comparison checks correctness. A tiny word count rarely justifies starting processes. Try longer titles and check that the two versions still agree.
+
+[Python reference · concurrent.futures](https://docs.python.org/3.12/library/concurrent.futures.html) · [Reading club project](reading-lists/README.md)
+
 [Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/057-python-asyncio-asynchronous-io.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours**
 
 ## Learning objectives
-Understand processes versus threads, CPU-bound workloads, \`multiprocessing.Process\`, \`ProcessPoolExecutor\`, pickling and serialization boundaries, worker isolation, process startup methods, task budgets, futures, timeouts, worker failure recovery and safe SRE/DBRE reporting.
+Understand processes versus threads, CPU-bound workloads, `multiprocessing.Process`, `ProcessPoolExecutor`, pickling and serialization boundaries, worker isolation, process startup methods, task budgets, futures, timeouts, worker failure recovery and safe SRE/DBRE reporting.
 
 ## 1. Threads versus processes
 Threads share process memory and often suit I/O-bound work. Separate processes have independent Python interpreters and address spaces; CPU-bound Python code can use multiple cores, subject to platform scheduling, container CPU quotas and serialization overhead. More processes are not automatically faster. Measure workload size, startup overhead, memory pressure, interprocess transfer and queueing.
 
 ## 2. multiprocessing.Process
-\`\`\`python
+```python
 from multiprocessing import Process
 def cpu_task():
     print("synthetic CPU work")
@@ -38,11 +67,11 @@ if __name__ == "__main__":
     if process.is_alive():
         process.terminate()
         process.join()
-\`\`\`
-A process is not a thread. It does not automatically share mutable Python objects. \`terminate()\` is abrupt and may leave locks, queues and external state inconsistent; it is a last-resort safety measure, not a normal shutdown mechanism.
+```
+A process is not a thread. It does not automatically share mutable Python objects. `terminate()` is abrupt and may leave locks, queues and external state inconsistent; it is a last-resort safety measure, not a normal shutdown mechanism.
 
 ## 3. ProcessPoolExecutor
-\`\`\`python
+```python
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 
@@ -53,24 +82,24 @@ if __name__ == "__main__":
     with ProcessPoolExecutor(max_workers=2, mp_context=get_context("spawn")) as pool:
         futures = [pool.submit(square, x) for x in (2, 3, 4)]
         print([future.result() for future in futures])
-\`\`\`
+```
 
-Keep submitted worker functions defined at module top level so they can be imported and pickled. Protect process-pool entrypoints with \`if __name__ == "__main__":\`, especially on Windows and when using spawn. Interactive shells and notebooks may not provide an importable \`__main__\`; run the lab as normal files.
+Keep submitted worker functions defined at module top level so they can be imported and pickled. Protect process-pool entrypoints with `if __name__ == "__main__":`, especially on Windows and when using spawn. Interactive shells and notebooks may not provide an importable `__main__`; run the lab as normal files.
 
 ## 4. Serialization and isolation
 Pool tasks cross a serialization boundary. Arguments and return values must be picklable; lambdas, nested functions, open sockets, locks and live database connections are usually unsuitable. Never unpickle untrusted input. Prefer small immutable dataclasses or primitive data-transfer objects, validated before dispatch. Avoid copying large datasets into every task.
 
 ## 5. Start methods
-\`spawn\` starts a fresh interpreter and is supported on Windows and POSIX. \`forkserver\` is available on supported POSIX systems. \`fork\` can be unsafe when inheriting a multithreaded parent with locked resources; do not use it casually in SRE tools. Platform defaults vary by Python version. The lab explicitly allows spawn or forkserver when supported.
+`spawn` starts a fresh interpreter and is supported on Windows and POSIX. `forkserver` is available on supported POSIX systems. `fork` can be unsafe when inheriting a multithreaded parent with locked resources; do not use it casually in SRE tools. Platform defaults vary by Python version. The lab explicitly allows spawn or forkserver when supported.
 
 ## 6. CPU-bound workloads
 The lab uses repeated SHA-256 hashing to simulate CPU-heavy, deterministic telemetry fingerprinting. This is a teaching workload, **not** cryptographic signing or a benchmark proving process pools outperform threads. Workers classify synthetic PostgreSQL, Elasticsearch and Kafka metrics and return sanitized results.
 
 ## 7. Deadlines and process lifecycle
-\`future.result(timeout=seconds)\` limits the caller's wait, **not** the worker's execution. \`future.cancel()\` only cancels tasks that have not started. The \`with ProcessPoolExecutor(...)\` context waits for running tasks to finish, even after a timeout is raised. The lab uses bounded task iteration counts; production systems requiring a hard execution deadline must use process termination or an external supervisor with verified cleanup semantics. Python 3.14 adds \`terminate_workers()\` and \`kill_workers()\`; availability depends on interpreter version.
+`future.result(timeout=seconds)` limits the caller's wait, **not** the worker's execution. `future.cancel()` only cancels tasks that have not started. The `with ProcessPoolExecutor(...)` context waits for running tasks to finish, even after a timeout is raised. The lab uses bounded task iteration counts; production systems requiring a hard execution deadline must use process termination or an external supervisor with verified cleanup semantics. Python 3.14 adds `terminate_workers()` and `kill_workers()`; availability depends on interpreter version.
 
 ## 8. SRE/DBRE architecture
-\`\`\`text
+```text
 synthetic telemetry job fixtures
   -> strict schema and resource-budget validation
   -> bounded ProcessPoolExecutor (1..4 workers)
@@ -78,7 +107,7 @@ synthetic telemetry job fixtures
   -> pickled immutable JobResult objects
   -> monotonic batch deadline and failure propagation
   -> sorted deterministic JSON report (no worker PIDs or secrets)
-\`\`\`
+```
 
 | System | Metric | Warning | Critical |
 |---|---|---:|---:|

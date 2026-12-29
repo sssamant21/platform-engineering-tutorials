@@ -155,7 +155,7 @@ async def pipeline(raw: list[object], *, workers: int = 2,
         raise CapstoneError("workers must be 1..4")
     if type(queue_size) is not int or not 1 <= queue_size <= 16:
         raise CapstoneError("queue_size must be 1..16")
-    if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 60:
+    if type(timeout) not in (int, float) or not 0 < timeout <= 60:
         raise CapstoneError("timeout must be finite in (0,60]")
     if len(raw) > MAX_ITEMS:
         raise CapstoneError("too many telemetry events")
@@ -301,6 +301,7 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(CapstoneError): await pipeline([],queue_size=True)
     async def test_bad_timeout(self):
         with self.assertRaises(CapstoneError): await pipeline([],timeout=0)
+        with self.assertRaises(CapstoneError): await pipeline([],timeout=10**400)
     async def test_nan_timeout(self):
         with self.assertRaises(CapstoneError): await pipeline([],timeout=float("nan"))
     async def test_bool_timeout(self):

@@ -13,9 +13,41 @@ Expected output is `['A', 'B']`.
 
 Annotations help tools check calls. Try passing a nonempty integer list and observe when it fails.
 
+## Describe a reader by what it can do
+
+A reading club receives titles from different places. A protocol tells a type checker which method every source must provide.
+
+```python
+from typing import Protocol
+
+class Source(Protocol):
+    def titles(self) -> list[str]: ...
+
+class Shelf:
+    def titles(self) -> list[str]:
+        return ["Atlas", "Poems"]
+
+def count(source: Source) -> int:
+    return len(source.titles())
+
+print(count(Shelf()))
+```
+
+Expected output
+
+```text
+2
+```
+
+Shelf meets the protocol without inheriting from it. Rename its method to `books` and run a type checker. At runtime Python only discovers the missing method when `count` calls it.
+
+[Python reference · typing](https://docs.python.org/3.12/library/typing.html) · [Reading club project](reading-lists/README.md)
+
 [Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/052-python-iterators-generators-streaming-data-pipelines.md)
 
-## Extended lesson
+## Optional engineering extension
+
+For the examples below, copy `typed_ops.py` from the linked lab into the directory where you run the scripts.
 
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 5–7 hours**
 
@@ -66,6 +98,7 @@ A `TypedDict` provides static shape information; it does **not** validate a JSON
 
 ```python
 from typing import Iterable, Protocol
+from typed_ops import Event  # Save the lab module beside this script.
 class EventSource(Protocol):
     def read_events(self) -> Iterable["Event"]: ...
 ```

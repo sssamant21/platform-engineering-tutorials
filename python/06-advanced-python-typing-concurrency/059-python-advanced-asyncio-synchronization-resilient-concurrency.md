@@ -17,46 +17,85 @@ Expected output is `True`.
 
 One acquisition consumes the only slot. Repeat with two slots.
 
+## Release a slot after an error
+
+One scanner is available. A failed scan should leave it ready for the next book.
+
+```python
+import asyncio
+
+async def main():
+    scanner = asyncio.Semaphore(1)
+    try:
+        async with scanner:
+            print(scanner.locked())
+            raise ValueError("Unreadable label")
+    except ValueError as error:
+        print(error)
+    print(scanner.locked())
+
+asyncio.run(main())
+```
+
+Expected output
+
+```text
+True
+Unreadable label
+False
+```
+
+The context manager releases the permit as the exception leaves the block. Try two permits. `locked()` tells you whether another acquire would have to wait. It does not count active tasks.
+
+[Python reference · asyncio-sync](https://docs.python.org/3.12/library/asyncio-sync.html) · [Reading club project](reading-lists/README.md)
+
 [Course directory](../README.md) · [Next example](../06-advanced-python-typing-concurrency/060-advanced-python-concurrency-capstone.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 06 — Advanced Python, Typing and Concurrency | Python 3.11+ | 6–8 hours**
 
 ## Objectives
-Implement correct coordination with \`asyncio.Lock\`, \`Event\`, \`Condition\`, \`Semaphore\`, and \`Barrier\`; prevent coroutine races; apply bounded retries and deadlines; use \`TaskGroup\` to contain failures; and instrument an offline SRE/DBRE telemetry workflow.
+Implement correct coordination with `asyncio.Lock`, `Event`, `Condition`, `Semaphore`, and `Barrier`; prevent coroutine races; apply bounded retries and deadlines; use `TaskGroup` to contain failures; and instrument an offline SRE/DBRE telemetry workflow.
 
 ## 1. Concurrency is not automatically thread safety
-Coroutines usually switch at \`await\` points, but interleavings can still violate shared-state invariants. A read–await–write sequence can lose updates. Async synchronization primitives protect tasks on one event loop; they are **not** OS-thread synchronization primitives. Use \`threading.Lock\` when multiple threads share data.
+Coroutines usually switch at `await` points, but interleavings can still violate shared-state invariants. A read–await–write sequence can lose updates. Async synchronization primitives protect tasks on one event loop; they are **not** OS-thread synchronization primitives. Use `threading.Lock` when multiple threads share data.
 
 ## 2. Lock
-\`\`\`python
-lock = asyncio.Lock()
-async with lock:
-    counters["processed"] += 1
-\`\`\`
-Protect an invariant, not an entire network call. Never hold a lock across slow I/O. \`asyncio.Lock\` acquisition is documented as fair among waiting tasks, but do not build strict global scheduling guarantees around this.
+```python
+import asyncio
+
+async def main():
+    counters = {"processed": 0}
+    lock = asyncio.Lock()
+    async with lock:
+        counters["processed"] += 1
+    print(counters["processed"])
+
+asyncio.run(main())
+```
+Protect an invariant, not an entire network call. Never hold a lock across slow I/O. `asyncio.Lock` acquisition is documented as fair among waiting tasks, but do not build strict global scheduling guarantees around this.
 
 ## 3. Event
-\`asyncio.Event\` is a one-to-many readiness signal. \`set()\` wakes waiters and stays set until \`clear()\`. It is not a counting semaphore or durable message queue; consumers can miss transient state changes if a producer clears it prematurely.
+`asyncio.Event` is a one-to-many readiness signal. `set()` wakes waiters and stays set until `clear()`. It is not a counting semaphore or durable message queue; consumers can miss transient state changes if a producer clears it prematurely.
 
 ## 4. Condition
-\`asyncio.Condition\` combines a lock with notifications. Always wait using \`wait_for(predicate)\` while holding the condition; a notification alone does not prove that the desired state is true. The lab implements a versioned readiness condition and demonstrates waiting for a minimum version.
+`asyncio.Condition` combines a lock with notifications. Always wait using `wait_for(predicate)` while holding the condition; a notification alone does not prove that the desired state is true. The lab implements a versioned readiness condition and demonstrates waiting for a minimum version.
 
 ## 5. Semaphore
-A semaphore bounds active work. Use \`async with semaphore\` so permits are released even on exceptions. Avoid holding a permit during retry backoff; doing so wastes capacity and can cause starvation. A semaphore does not bound the number of queued tasks; cap submission separately.
+A semaphore bounds active work. Use `async with semaphore` so permits are released even on exceptions. Avoid holding a permit during retry backoff; doing so wastes capacity and can cause starvation. A semaphore does not bound the number of queued tasks; cap submission separately.
 
 ## 6. Barrier
-\`asyncio.Barrier(parties)\` coordinates a fixed number of tasks at a phase boundary. Every participant must reach the barrier, or peers may wait indefinitely. Wrap barriers in deadlines and handle cancellation/broken-barrier behavior. Prefer queues or events for open-ended producer–consumer systems.
+`asyncio.Barrier(parties)` coordinates a fixed number of tasks at a phase boundary. Every participant must reach the barrier, or peers may wait indefinitely. Wrap barriers in deadlines and handle cancellation/broken-barrier behavior. Prefer queues or events for open-ended producer–consumer systems.
 
 ## 7. Retry engineering
 Retries are safe only for idempotent operations or operations with deduplication guarantees. The lab retries **synthetic read-only** telemetry, limits attempts to 1–4, and applies small exponential backoff. In production, use jitter, a total deadline, per-attempt timeouts, rate limits and a circuit breaker where appropriate. Never automatically retry a database write whose outcome is unknown.
 
 ## 8. Structured concurrency and deadlines
-\`asyncio.TaskGroup\` owns child tasks and cancels siblings after a non-cancellation failure. Exceptions are collected in \`ExceptionGroup\`. \`asyncio.timeout\` enforces a cooperative deadline; blocking synchronous I/O and cancellation suppression can prevent prompt shutdown. Always preserve \`CancelledError\` and verify cleanup.
+`asyncio.TaskGroup` owns child tasks and cancels siblings after a non-cancellation failure. Exceptions are collected in `ExceptionGroup`. `asyncio.timeout` enforces a cooperative deadline; blocking synchronous I/O and cancellation suppression can prevent prompt shutdown. Always preserve `CancelledError` and verify cleanup.
 
 ## 9. Architecture
-\`\`\`text
+```text
 synthetic PostgreSQL / Elasticsearch / Kafka telemetry
   -> strict validation
   -> TaskGroup + overall timeout
@@ -65,7 +104,7 @@ synthetic PostgreSQL / Elasticsearch / Kafka telemetry
   -> Lock-protected counters
   -> deterministic sorted JSON report
   -> optional Event / Condition readiness and Barrier phase lab
-\`\`\`
+```
 
 | Engine | Metric | Warning | Critical |
 |---|---|---:|---:|

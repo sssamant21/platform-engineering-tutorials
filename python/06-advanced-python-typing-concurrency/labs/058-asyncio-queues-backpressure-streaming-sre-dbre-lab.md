@@ -118,9 +118,9 @@ async def pipeline(raw_events: list[object], *, workers: int = 3,
         raise PipelineError("workers must be 1..8")
     if type(queue_size) is not int or not 1 <= queue_size <= MAX_QUEUE:
         raise PipelineError("queue_size must be 1..32")
-    if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 30:
+    if type(timeout) not in (int, float) or not 0 < timeout <= 30:
         raise PipelineError("timeout must be finite in (0,30]")
-    if type(consumer_delay) not in (int, float) or not math.isfinite(consumer_delay) or not 0 <= consumer_delay <= 0.1:
+    if type(consumer_delay) not in (int, float) or not 0 <= consumer_delay <= 0.1:
         raise PipelineError("consumer_delay must be in [0,0.1]")
     if len(raw_events) > MAX_EVENTS:
         raise PipelineError("too many events")
@@ -244,6 +244,7 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(PipelineError): await pipeline([],queue_size=True)
     async def test_zero_timeout(self):
         with self.assertRaises(PipelineError): await pipeline([],timeout=0)
+        with self.assertRaises(PipelineError): await pipeline([],timeout=10**400)
     async def test_nan_timeout(self):
         with self.assertRaises(PipelineError): await pipeline([],timeout=float("nan"))
     async def test_bool_timeout(self):

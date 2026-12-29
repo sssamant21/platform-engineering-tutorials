@@ -123,6 +123,8 @@ Turn a CSV of current loans into a JSON report. Run the independent examples in 
 
 **Typing, iterators and concurrency**
 
+Use Python 3.11 or later for this part. Save each example in its own script. Compare a simple loop with worker pools in the [reading club project](06-advanced-python-typing-concurrency/reading-lists/README.md). The optional labs use synthetic data.
+
 | Chapter | Practice | Extended lab |
 |---|---|---|
 | [051 · Advanced Python Type Hints, Protocols and Static Analysis](06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.md) | Annotate a function | [Lab 051](06-advanced-python-typing-concurrency/labs/051-typed-sre-dbre-telemetry-analyzer-lab.md) |
@@ -134,7 +136,7 @@ Turn a CSV of current loans into a JSON report. Run the independent examples in 
 | [057 · AsyncIO and Asynchronous I/O](06-advanced-python-typing-concurrency/057-python-asyncio-asynchronous-io.md) | Await two results | [Lab 057](06-advanced-python-typing-concurrency/labs/057-asyncio-asynchronous-io-sre-dbre-lab.md) |
 | [058 · AsyncIO Queues, Backpressure and Streaming Pipelines](06-advanced-python-typing-concurrency/058-python-asyncio-queues-backpressure-streaming-pipelines.md) | Bound a queue | [Lab 058](06-advanced-python-typing-concurrency/labs/058-asyncio-queues-backpressure-streaming-sre-dbre-lab.md) |
 | [059 · Advanced AsyncIO Synchronization and Resilient Concurrency](06-advanced-python-typing-concurrency/059-python-advanced-asyncio-synchronization-resilient-concurrency.md) | Limit concurrency | [Lab 059](06-advanced-python-typing-concurrency/labs/059-advanced-asyncio-synchronization-sre-dbre-lab.md) |
-| [060 · Advanced Python Concurrency Capstone](06-advanced-python-typing-concurrency/060-advanced-python-concurrency-capstone.md) | Build a batch processor | [Lab 060](06-advanced-python-typing-concurrency/labs/060-advanced-python-concurrency-capstone-sre-dbre-lab.md) |
+| [060 · Concurrency project](06-advanced-python-typing-concurrency/060-advanced-python-concurrency-capstone.md) | Count titles across files | [Lab 060](06-advanced-python-typing-concurrency/labs/060-advanced-python-concurrency-capstone-sre-dbre-lab.md) |
 
 ## Part 7
 
