@@ -191,12 +191,26 @@ import sys
 from pathlib import Path
 import yaml
 
+class FixtureLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key, _ in node.value:
+            if key.tag != "tag:yaml.org,2002:str" or key.value in seen:
+                raise ValueError("expected unique string keys without YAML merges")
+            seen.add(key.value)
+        return super().construct_mapping(node, deep=deep)
+
+
 
 def review(project, app, objects, revision):
     repo = "https://git.example.invalid/platform/enterprise-gitops.git"
     ns = "enterprise-gitops-lab"
     dest = {"namespace": ns, "server": "https://kubernetes.default.svc"}
     kinds = [{"group": "apps", "kind": "Deployment"}, {"group": "", "kind": "Service"}]
+    for control in (project, app):
+        if (set(control) != {"apiVersion", "kind", "metadata", "spec"}
+                or set(control["metadata"]) != {"name", "namespace"}):
+            raise ValueError("unexpected control fields, metadata or operation")
     boundary = project["spec"].copy()
     boundary.pop("description", None)
     if any(x["apiVersion"] != "argoproj.io/v1alpha1" for x in (project, app)):
@@ -235,11 +249,12 @@ def review(project, app, objects, revision):
 
 
 if __name__ == "__main__":
-    project, app = [yaml.safe_load(Path(f).read_text(encoding="utf-8"))
+    project, app = [yaml.load(Path(f).read_text(encoding="utf-8"), Loader=FixtureLoader)
                     for f in ("project.yaml", "application.yaml")]
-    docs = yaml.safe_load_all(Path("rendered.yaml").read_text(encoding="utf-8"))
+    docs = yaml.load_all(Path("rendered.yaml").read_text(encoding="utf-8"), Loader=FixtureLoader)
     review(project, app, (d for d in docs if d is not None), sys.argv[1])
     print("Selected release fields match")</code></pre>
+<p>Use the loader on the original files. A parser that silently keeps the last occurrence can hide an earlier duplicate key. This fixture requires unique string keys at every level and excludes YAML merge keys. Apply the same rule to the rendered objects in Chapter 097.</p>
 <h2 id="7-architecture-decisions-and-tradeoffs">7. Architecture decisions and tradeoffs</h2>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -570,17 +585,19 @@ Final score / design signoff:</code></pre>
 <h2 id="14-definition-of-done-and-next-chapter">14. Definition of done and next chapter</h2>
 <p>The final project blueprint is ready when requirements are traceable to design choices and tests; infrastructure, delivery, secrets, observability and recovery have named owners; critical risks have mitigations; and the review package passes the acceptance gates.</p>
 <h3 id="primary-references">Primary references</h3>
+<p>Review the authored manifests before submission. A top-level operation can request synchronization independently of the automatic sync setting. Reject it and unexpected metadata in this lab. Inspect pending operations and access rights separately on the live Application, which contains server-managed fields.</p>
 <ul>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Argo CD project controls</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/">AppProject specification</a></li>
-<li><a href="https://docs.gitlab.com/user/project/codeowners/">GitLab Code Owners</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">Kubernetes RBAC risks</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">NetworkPolicy semantics</a></li>
-<li><a href="https://sre.google/workbook/implementing-slos/">Implementing SLOs</a></li>
-<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL backup and PITR</a></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-kubectl/">Requesting synchronization through the Application API</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Argo CD project controls</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/">AppProject specification</a></p></li>
+<li><p><a href="https://docs.gitlab.com/user/project/codeowners/">GitLab Code Owners</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">Kubernetes RBAC risks</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">NetworkPolicy semantics</a></p></li>
+<li><p><a href="https://sre.google/workbook/implementing-slos/">Implementing SLOs</a></p></li>
+<li><p><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL backup and PITR</a></p></li>
 </ul>
 <hr>
 <p><a href="../19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.html">← Previous · 095</a> · <a href="../index.html">GitOps index</a> · <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Next · 097 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7a592aa80910aaef5152d81fe0ac36c7a259638c/gitops/20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/61e18a7e0538ab3404093d93e9543804b1866524/gitops/20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md">Markdown source</a></footer></main></div></body></html>

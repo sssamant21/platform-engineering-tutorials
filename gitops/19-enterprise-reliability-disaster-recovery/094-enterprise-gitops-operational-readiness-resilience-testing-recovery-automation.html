@@ -120,8 +120,11 @@ read -r server system_uid lab_uid argo_uid extra &lt;&lt;&lt; "${inventory[0]}"
 k=(kubectl --kubeconfig=/run/dr/config --context=dr-staging --request-timeout=15s)
 [[ "$server" == https://?* ]] || exit 23
 "${k[@]}" config view --minify -o json |
-  jq -e --arg url "$server" --arg ctx "dr-staging" '
+  jq -se --arg url "$server" --arg ctx "dr-staging" 'if length != 1 then error("expected one response") else .[0] end |
     ."current-context" == $ctx and (.clusters | length) == 1 and
+    (.contexts | length) == 1 and .contexts[0].name == $ctx and
+    (.users | length) == 1 and (.users[0].name | type == "string" and length &gt; 0) and
+    .contexts[0].context.user == .users[0].name and
     .contexts[0].context.cluster == .clusters[0].name and
     (.clusters[0].cluster | .server == $url and
       .["insecure-skip-tls-verify"] != true and
@@ -146,7 +149,7 @@ stamp=$(date -u +%FT%TZ)
 mkdir recovery-evidence
 printf 'access=verified change=%s context=dr-staging namespace=gitops-dr-lab utc=%s execution=blocked\n' \
   "$CHANGE_ID" "$stamp" &gt; recovery-evidence/access.txt</code></pre>
-<p>Run from a clean trusted working directory. Existing evidence directories cause a failure. Keep stderr and job logs restricted. Test wrong endpoint, recreated namespaces, denied access and a failed list after a positive authorization check. None may produce a success record.</p>
+<p>For both preflight and dry run use a named kubeconfig user and verify its actual identity separately. A successful list can be empty. Compare the required objects and their health with inventory before declaring readiness. Run from a clean trusted working directory. Existing evidence directories cause a failure. Keep stderr and job logs restricted. Test wrong endpoint, recreated namespaces, denied access and a failed list after a positive authorization check. None may produce a success record.</p>
 <h2 id="6-example-gitlab-ci-recovery-gate">6. Example GitLab CI recovery gate</h2>
 <p>Use this as a dedicated pipeline. Replace the image placeholder with an approved digest for an image containing Bash, kubectl, jq and core utilities. Use an isolated protected runner with a fresh workspace. Restrict pipeline and manual job variable overrides, protect the default branch and configure the recovery-plan environment with authorized operators before use. Where environment protection is unavailable, enforce authorization separately before providing access. The validation job runs automatically on eligible pushes and needs its own restricted read-only identity.</p>
 <pre class="yaml" tabindex="0"><code>workflow:
@@ -230,8 +233,11 @@ dr_plan:
 k=(kubectl --kubeconfig=/run/dr/dry-config --context=dr-staging --request-timeout=15s)
 [[ "${EXPECTED_SERVER:?}" == https://?* ]] || exit 1
 "${k[@]}" config view --minify -o json |
-  jq -e --arg url "${EXPECTED_SERVER:?}" --arg ctx "dr-staging" '
+  jq -se --arg url "${EXPECTED_SERVER:?}" --arg ctx "dr-staging" 'if length != 1 then error("expected one response") else .[0] end |
     ."current-context" == $ctx and (.clusters | length) == 1 and
+    (.contexts | length) == 1 and .contexts[0].name == $ctx and
+    (.users | length) == 1 and (.users[0].name | type == "string" and length &gt; 0) and
+    .contexts[0].context.user == .users[0].name and
     .contexts[0].context.cluster == .clusters[0].name and
     (.clusters[0].cluster | .server == $url and
       .["insecure-skip-tls-verify"] != true and
@@ -584,4 +590,4 @@ Approval and next drill date:</code></pre>
 <p><a href="093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.html">← Previous · 093</a> · <a href="../index.html">GitOps index</a> · <a href="095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.html">Next · 095 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7a592aa80910aaef5152d81fe0ac36c7a259638c/gitops/19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/61e18a7e0538ab3404093d93e9543804b1866524/gitops/19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md">Markdown source</a></footer></main></div></body></html>

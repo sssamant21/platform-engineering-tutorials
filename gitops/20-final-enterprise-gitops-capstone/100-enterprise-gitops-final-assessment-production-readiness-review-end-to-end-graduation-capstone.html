@@ -480,7 +480,7 @@ assert assess(rows, gates, 0, True) == (100, "PASS")
 assert assess(rows, dict(gates, G8=False), 0, True) == (100, "BLOCKED")
 assert assess(rows, gates, 1, True) == (100, "BLOCKED")
 assert assess(rows, gates, 0, False) == (100, "AWAITING SIGNOFF")</code></pre>
-<p>For example, the <a href="099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">Chapter 099</a> timeline gives 19 minutes of interruption and a two-minute recovery gap against illustrative limits of 20 and five minutes. Replacing the checkpoint with 11:57 UTC moves the gap to seven minutes. G8 then fails even with perfect documentation. A successful offline calculation alone leaves the live gate unverified.</p>
+<p>For example, the <a href="099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">Chapter 099</a> timeline gives 19 minutes of interruption and a two-minute recovery gap against illustrative limits of 20 and five minutes. Replacing the checkpoint with 11:57 UTC moves the gap to seven minutes. G8 then fails even with perfect documentation. The fixture has exactly five minutes of observed stability. With one second of interval uncertainty it proves only 299 seconds. Keep G8 open until a longer verified interval meets the requirement and still fits the recovery objective. A successful offline calculation alone leaves the live gate unverified.</p>
 <h2 id="10-practical-oral-board-questions">10. Practical oral-board questions</h2>
 <ol type="1">
 <li>Why should CI build artifacts but Argo CD own the deployment reconciliation?</li>
@@ -583,4 +583,4 @@ Final approvers / remediation owners / dates:</code></pre>
 <p><a href="099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">← Previous · 099</a> · <a href="../index.html">GitOps index</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7a592aa80910aaef5152d81fe0ac36c7a259638c/gitops/20-final-enterprise-gitops-capstone/100-enterprise-gitops-final-assessment-production-readiness-review-end-to-end-graduation-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/61e18a7e0538ab3404093d93e9543804b1866524/gitops/20-final-enterprise-gitops-capstone/100-enterprise-gitops-final-assessment-production-readiness-review-end-to-end-graduation-capstone.md">Markdown source</a></footer></main></div></body></html>

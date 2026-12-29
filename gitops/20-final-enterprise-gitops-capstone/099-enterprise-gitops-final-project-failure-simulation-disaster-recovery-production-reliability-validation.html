@@ -127,6 +127,7 @@
 </ul>
 <h3 id="replay-the-chapter-095-incident-offline">Replay the Chapter 095 incident offline</h3>
 <p>Use whole UTC seconds in this fixture. The client loses service at noon. The old database can accept writes until the 12:04 fence. Replay advances the verified checkpoint from 11:57 to 12:02. A successful transaction at 12:14 starts a required five-minute period of healthy checks. Assume independent evidence confirms continuous health, a single writer and a reconciled ledger with no missing acknowledgements. A timestamp alone proves none of those conditions.</p>
+<p>Use zero uncertainty only for exact fixture times. For measured timestamps supply a conservative whole-second upper bound on the error of each time difference, including both clocks and rounding. Check event order independently. Unknown bounds or ambiguous ordering block acceptance. The function reports nominal times. Subtract the error bound from each observed separation to test order. Fencing must strictly precede promotion. The checkpoint and impact may coincide with fencing, and the first successful probe may coincide with promotion, only if the lower bounds remain nonnegative.</p>
 <pre class="python" tabindex="0"><code>from datetime import datetime, timezone
 import re
 
@@ -138,8 +139,8 @@ def utc(text):
     return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
 
-def assess(events, proof, rto=1200, rpo=300, stability=300):
-    if any(type(n) is not int or n &lt; 0 for n in (rto, rpo, stability)) or not stability:
+def assess(events, proof, rto=1200, rpo=300, stability=300, *, uncertainty=0):
+    if any(type(n) is not int or n &lt; 0 for n in (rto, rpo, stability, uncertainty)) or not stability:
         raise ValueError("invalid objectives")
     fields = ("impact", "checkpoint", "fence", "promotion", "first_ok", "stable")
     if type(events) is not dict or set(events) != set(fields):
@@ -156,8 +157,12 @@ def assess(events, proof, rto=1200, rpo=300, stability=300):
         and proof.keys() == {"fenced", "ledger", "transaction", "continuous_health"}
         and all(value is True for value in proof.values())
     )
-    passed = (complete and duration &lt;= rto and gap &lt;= rpo
-              and (stable - first).total_seconds() &gt;= stability)
+    passed = (complete and duration + uncertainty &lt;= rto and gap + uncertainty &lt;= rpo
+              and (fence - impact).total_seconds() &gt;= uncertainty
+              and gap &gt;= uncertainty
+              and (promotion - fence).total_seconds() &gt; uncertainty
+              and (first - promotion).total_seconds() &gt;= uncertainty
+              and (stable - first).total_seconds() &gt;= stability + uncertainty)
     return duration, gap, passed
 
 
@@ -186,22 +191,25 @@ check_site() {
   local actual
   [[ "$5" == https://?* ]] || return 1
   "${k[@]}" config view --minify -o json |
-    jq -e --arg url "$5" --arg ctx "$2" '
+    jq -se --arg url "$5" --arg ctx "$2" 'if length != 1 then error("expected one response") else .[0] end |
       ."current-context" == $ctx and (.clusters | length) == 1 and
+      (.contexts | length) == 1 and .contexts[0].name == $ctx and
+      (.users | length) == 1 and (.users[0].name | type == "string" and length &gt; 0) and
+      .contexts[0].context.user == .users[0].name and
       .contexts[0].context.cluster == .clusters[0].name and
       (.clusters[0].cluster | .server == $url and
         .["insecure-skip-tls-verify"] != true and
         .["tls-server-name"] == null and .["proxy-url"] == null)' &gt;/dev/null || return 1
-  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
-  [[ $actual == "$3" ]]
-  actual=$("${k[@]}" get namespace "$ns" -o jsonpath='{.metadata.uid}')
-  [[ $actual == "$4" ]]
+  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
+  [[ $actual == "$3" ]] || return 1
+  actual=$("${k[@]}" get namespace "$ns" -o jsonpath='{.metadata.uid}') || return 1
+  [[ $actual == "$4" ]] || return 1
 }
 check_site "$PRIMARY_CONFIG" capstone-primary "$PRIMARY_UID" "$PRIMARY_NS_UID" "$PRIMARY_SERVER"
 check_site "$DR_CONFIG" capstone-secondary "$DR_UID" "$DR_NS_UID" "$DR_SERVER"
 kubectl --kubeconfig "$PRIMARY_CONFIG" --context capstone-primary --request-timeout=15s \
   -n "$ns" get deployment/synthetic-api service/synthetic-api -o name</code></pre>
-<p>Run as a standalone Bash script after provisioning both namespaces. A missing secondary during a cold rebuild leaves the two-site check pending. Repeat after bootstrap and before any cutover. Names and UIDs check inventory only. Verify workload health, private client routes and signed release identity separately.</p>
+<p>Use named kubeconfig users and independently verify both principals. Run as a standalone Bash script after provisioning both namespaces. A missing secondary during a cold rebuild leaves the two-site check pending. Repeat after bootstrap and before any cutover. Names and UIDs check inventory only. Verify workload health, private client routes and signed release identity separately.</p>
 <h2 id="7-hands-on-resilience-labs-18">7. Hands-on resilience labs (18)</h2>
 <p>Record the hypothesis, UTC timeline, operator, observer, scope, stop threshold, rollback owner and redacted evidence. Label each outcome as tabletop, offline or live staging. Test one fault at a time. On a stop signal remove the fault, verify containment independently, preserve data and escalate. Never automatically reverse traffic or writer roles during cleanup.</p>
 <h3 id="lab-01--readiness-and-change-authorization">Lab 01 — Readiness and change authorization</h3>
@@ -564,4 +572,4 @@ Approvers / next drill:</code></pre>
 <p><a href="098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.html">← Previous · 098</a> · <a href="../index.html">GitOps index</a> · <a href="100-enterprise-gitops-final-assessment-production-readiness-review-end-to-end-graduation-capstone.html">Next · 100 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7a592aa80910aaef5152d81fe0ac36c7a259638c/gitops/20-final-enterprise-gitops-capstone/099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/61e18a7e0538ab3404093d93e9543804b1866524/gitops/20-final-enterprise-gitops-capstone/099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md">Markdown source</a></footer></main></div></body></html>

@@ -4,14 +4,181 @@
 <body><header><nav><a href="../index.html">Platform Engineering</a>
 <a href="index.html">GitOps</a><a href="../kubernetes/">Kubernetes</a>
 <a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#additional-checks-for-chapters-081090">Additional checks for Chapters 081–090</a><a href="#additional-checks-for-chapters-071080">Additional checks for Chapters 071–080</a><a href="#additional-checks-for-chapters-061070">Additional checks for Chapters 061–070</a><a href="#additional-checks-for-chapters-051060">Additional checks for Chapters 051–060</a><a href="#additional-checks-for-chapters-041050">Additional checks for Chapters 041–050</a><a href="#additional-checks-for-chapters-031040">Additional checks for Chapters 031–040</a><a href="#additional-checks-for-chapters-021030">Additional checks for Chapters 021–030</a><a href="#additional-checks-for-chapters-011020">Additional checks for Chapters 011–020</a><a href="#additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</a><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
+<div class="layout"><aside><b>On this page</b><a href="#release-audit-for-chapters-001100">Release audit for Chapters 001–100</a><a href="#additional-checks-for-chapters-091100">Additional checks for Chapters 091–100</a><a href="#additional-checks-for-chapters-081090">Additional checks for Chapters 081–090</a><a href="#additional-checks-for-chapters-071080">Additional checks for Chapters 071–080</a><a href="#additional-checks-for-chapters-061070">Additional checks for Chapters 061–070</a><a href="#additional-checks-for-chapters-051060">Additional checks for Chapters 051–060</a><a href="#additional-checks-for-chapters-041050">Additional checks for Chapters 041–050</a><a href="#additional-checks-for-chapters-031040">Additional checks for Chapters 031–040</a><a href="#additional-checks-for-chapters-021030">Additional checks for Chapters 021–030</a><a href="#additional-checks-for-chapters-011020">Additional checks for Chapters 011–020</a><a href="#additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</a><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
 <main><div class="kicker">GitOps · Enterprise learning path</div>
 <p class="notice">Use isolated labs. Live testing and independent approval remain open.
 <a href="READINESS.html">Review coverage</a></p>
 <div><h1 id="gitops-publication-readiness">GitOps publication readiness</h1>
-<p><strong>2026-12-28 · 100 chapters · 20 modules</strong></p>
+<p><strong>2026-12-29 · 100 chapters · 20 modules</strong></p>
 <p><strong>Status — published curriculum with reviewed citations.</strong> The original integration shipped in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/6">PR #6</a>. The <a href="#chapter-source-review">chapter source review</a> documents the corrections merged in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/7">PR #7</a>. Publication and live operational acceptance are separate decisions.</p>
 <p><a href="index.html">Curriculum</a> · <a href="VALIDATION.html">Chapter evidence</a> · <a href="references.csv">Reference inventory</a></p>
+<h2 id="release-audit-for-chapters-001100">Release audit for Chapters 001–100</h2>
+<p><strong>December 29, 2026.</strong> The review candidate includes <code>a92fce4</code> on top of <code>main</code> at <code>7a592aa</code>. The combined preview uses Pages export <code>db8d733</code>. All 20 supporting regression scripts passed after the fixture corrections. The source and Pages branches are separate. Rebuild with the merged revision before publishing. Older results below describe their individual snapshots.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Area</th>
+<th>Result and interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Curriculum</td>
+<td>All 100 chapter IDs appear once across 20 modules. The tracker, course index, headings and 298 chapter navigation links agree.</td>
+</tr>
+<tr class="even">
+<td>Examples</td>
+<td>The repository checker found 1,544 fenced blocks, including 602 Bash blocks, 119 Python blocks and 30 JSON blocks. Parsing and structural tests do not execute every command.</td>
+</tr>
+<tr class="odd">
+<td>Kubernetes</td>
+<td>Checked 163 native objects against Kubernetes 1.35 schemas and 84 custom objects against pinned schemas. Rendered six overlays and checked two resource relationships. Eight Kustomizations, one generated Gatekeeper constraint and one BackendConfig were outside direct schema coverage. One Deployment patch was checked through composition.</td>
+</tr>
+<tr class="even">
+<td>Delivery</td>
+<td>Chapter 021 now rejects registry ports above 65535. Its curl fixture writes the response body to the requested file and returns the status separately. The 14 build cases include a redirect, duplicate fields, oversized content and an out-of-range port. Chapter 029 tests seven rollout paths. A refused dry run must prevent a write attempt, while a resource version conflict must prevent a successful replacement.</td>
+</tr>
+<tr class="odd">
+<td>External references</td>
+<td>All 591 distinct chapter URLs matched the chapter inventory. Direct GETs reached 482 destinations including redirects. The other 109 AWS and Google Cloud pages returned 403 on that route and opened through a separate documentation reader. The three URL fragments resolved. All 16 file, sample and provider source records were also readable through GitHub. Reachability alone cannot establish technical correctness.</td>
+</tr>
+<tr class="even">
+<td>Publication</td>
+<td>The local preview contains 103 GitOps pages including the index, validation tracker and this report. It preserves the Kubernetes and OpenShift directories byte for byte. Recheck both against the latest Pages snapshot at deployment time.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Reproduction.</strong> Run <code>python gitops/check_gitops.py</code> and follow the build procedure in GITOPS-PAGES.md at the repository root. Run the chapter suites listed below in a disposable checkout without live credentials. Use the exact pinned CRD specs and exclude unrelated definitions with colliding kind names. The delivery suite uses synthetic registry and cluster responses and a local loopback server. Check these results separately from tests that use provider credentials.</p>
+<p><strong>Publication boundary.</strong> Suitable for educational release with the existing safety notices. Live GitLab protections, registry and signing services, cluster admission, reconciliation, cloud IAM, provider-backed plans, data restore, failover and independent assessment remain open. The Chapter 097 Terraform provider socket restriction is recorded below. Passing this audit grants no production change authority.</p>
+<h2 id="additional-checks-for-chapters-091100">Additional checks for Chapters 091–100</h2>
+<p><strong>2026-12-29 · <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/7a592aa80910aaef5152d81fe0ac36c7a259638c">Starting revision 7a592aa</a>.</strong> The ten chapters contain 152 numbered sections, 180 labs and 80 fenced examples. The reference inventory maps 87 chapter links to 50 distinct URLs. The table separates documented behavior from exercise criteria and lists the failure cases tested. Counts describe the review scope. Lab instructions requiring a real service remain open.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Claim and source</th>
+<th>Evidence and limits</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>091</td>
+<td>A <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">disruption budget</a> limits voluntary eviction. The <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/">Argo CD HA layout</a> needs separate nodes.</td>
+<td>Tested 2/1 and 1/1/1 zone counts, the 120 requests/s boundary and malformed zone names. Node count alone cannot prove zone distribution or throughput.</td>
+</tr>
+<tr class="even">
+<td>092</td>
+<td><a href="https://velero.io/docs/v1.17/resource-filtering/">Velero filtering</a> restricts the marker backup. <a href="https://www.postgresql.org/docs/current/app-pgdump.html">Logical export</a> and <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">WAL recovery</a> have different scope.</td>
+<td>Validated both manifests against Velero v1.17.0 schemas and repository pins. Simulated stale UIDs, warnings, collisions, marker and ledger mismatches. The 240-second gap assumes writes stopped at disruption.</td>
+</tr>
+<tr class="odd">
+<td>093</td>
+<td>A <a href="https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html">stop condition</a> limits an experiment. It cannot prove service recovery.</td>
+<td>A failed target switch clears the selected command. Tested missing, duplicate, reordered and unexpected acknowledgements. The prefix check requires a totally ordered ledger.</td>
+</tr>
+<tr class="even">
+<td>094</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">Server dry run</a> requires authorization. A <a href="https://docs.gitlab.com/ci/jobs/job_control/">manual job</a> can block a pipeline.</td>
+<td>Mocked denial, failed lists, mismatched context users, multiple responses and evidence collisions. Successful inventory access alone cannot establish health. The job produces a plan only.</td>
+</tr>
+<tr class="odd">
+<td>095</td>
+<td><a href="https://git-scm.com/docs/git-fsck">Git object integrity</a> and <a href="https://git-scm.com/docs/git-verify-commit">commit signatures</a> answer different questions.</td>
+<td>Exercised a real local mirror, trusted and untrusted SSH signatures, wrong tips and fingerprints. Checked all 512 row combinations. Include clock error when evaluating G7.</td>
+</tr>
+<tr class="even">
+<td>096</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/">Project permissions</a> and an <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-kubectl/">explicit operation</a> need separate review.</td>
+<td>Rejected operations, finalizers, extra sources, changed destination and Helm overrides. At 75% utilization the zone model moves from 24 to 27 replicas when peak demand increases from 1,200 to 1,201 requests/s.</td>
+</tr>
+<tr class="odd">
+<td>097</td>
+<td>Argo CD <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">renders Helm</a> and can <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/">skip annotated objects</a>.</td>
+<td>Helm 3.19.0 lint and rendering passed. Compared the Deployment with 098. Rejected zero replicas, paused rollout, hook and Pod annotations, empty budgets and changed ports or security settings.</td>
+</tr>
+<tr class="even">
+<td>098</td>
+<td>The <a href="https://sre.google/workbook/alerting-on-slos/">multiwindow alert</a> uses <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">rates</a> before summation.</td>
+<td>Prometheus tested healthy, both windows high, below threshold, zero volume, missing bad series and each window high alone. No page during telemetry loss still requires a separate absence alarm. Canary tests distinguish HOLD, STOP and REVIEW.</td>
+</tr>
+<tr class="odd">
+<td>099</td>
+<td><a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">Failover</a> requires preventing the old primary from acting as writer.</td>
+<td>Verified fence before promotion, 1,140 seconds of interruption, a 120-second gap and a failing 420-second gap. A one-second uncertainty reduces 300 observed healthy seconds to 299 guaranteed seconds.</td>
+</tr>
+<tr class="even">
+<td>100</td>
+<td><a href="https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide">Recovery objectives</a> inform the rubric. Scores and approval rules are course policy.</td>
+<td>Checked all 512 row combinations and invalid mandatory gate values. A perfect score still blocks on a failed gate or open critical finding. Signoff must cover the same evidence revision.</td>
+</tr>
+</tbody>
+</table>
+</div><h3 id="follow-up-checks-against-7e82954">Follow-up checks against 7e82954</h3>
+<p>The following results supplement the earlier run. All ten chapters passed the numbering and score-weight checks. The inventory covered 152 numbered sections and 180 labs. Syntax checks covered 37 Bash blocks, 11 Python blocks, 15 plain YAML documents and shell commands for seven CI jobs. These counts measure coverage of the examples. They do not establish that all lab procedures work on a cluster.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Decision checked</th>
+<th>Evidence from this pass</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>091</td>
+<td>Does placement survive any single zone loss?</td>
+<td>With one replica per zone, two survivors serve 120 requests/s under the fixture assumptions. A peak of 130 fails. The 2/1 layout fails on loss of its larger zone. <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/">Argo CD HA</a> requires distinct nodes. Check their zones independently.</td>
+</tr>
+<tr class="even">
+<td>092</td>
+<td>May the namespace restore proceed?</td>
+<td><a href="https://jqlang.org/manual/#alternative-operator">jq fallback</a> treats false as absent. Both Velero checks now accept omitted counters or numeric zero and reject false, null, a quoted zero and positive warnings. The simulated logical restore also rejected a ledger mismatch.</td>
+</tr>
+<tr class="odd">
+<td>093</td>
+<td>Is the recovered ledger a consistent prefix?</td>
+<td>Duplicate IDs, gaps, reordering, added entries and empty evidence failed. This checks order only. A valid prefix still needs amount and side-effect reconciliation.</td>
+</tr>
+<tr class="even">
+<td>094</td>
+<td>Does access imply recovery authority?</td>
+<td>Simulated denials, failed lists and identity mismatches stopped preflight. A <a href="https://docs.gitlab.com/ci/jobs/job_control/">blocking manual job</a> still needs independent environment protection.</td>
+</tr>
+<tr class="odd">
+<td>095</td>
+<td>Can strong documentation mask failed recovery?</td>
+<td>All 512 score combinations were checked. A local signed mirror test rejected the wrong tip and untrusted signer. Check completeness of other artifacts separately.</td>
+</tr>
+<tr class="even">
+<td>096</td>
+<td>Can duplicate keys hide a different target?</td>
+<td>The project, Application and render readers reject duplicate mapping keys before constructing dictionaries. The <a href="https://yaml.org/spec/1.2.2/#3211-nodes">YAML mapping model</a> requires uniqueness. The additional string-only and no-merge constraints are local fixture rules.</td>
+</tr>
+<tr class="odd">
+<td>097</td>
+<td>Do the security settings have the expected types?</td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#boolean-type-bool">Python Boolean values</a> compare equal to integers. Three numeric substitutions now fail. Both CLI checks accepted the synthetic manifest and rejected repeated replicas. The Terraform plan test used a stub.</td>
+</tr>
+<tr class="even">
+<td>098</td>
+<td>Can a stale or mismatched canary authorize review?</td>
+<td>The 120-second freshness boundary passed and 121 failed. A changed baseline, early window or duplicate JSON field stopped review. Low sample volume held an otherwise eligible window.</td>
+</tr>
+<tr class="odd">
+<td>099</td>
+<td>Does the timeline prove ordering under clock error?</td>
+<td>With 301 observed healthy seconds and one second of interval error, tied impact and fence, checkpoint and fence, or promotion and first success now each block acceptance. Fencing must strictly precede promotion. Independently verify the <a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">former writer is disabled</a>.</td>
+</tr>
+<tr class="even">
+<td>100</td>
+<td>Is passing the score enough?</td>
+<td>All 512 score combinations were checked. A failed gate or open critical finding blocks a perfect score. Missing signoff leaves an otherwise eligible submission awaiting approval.</td>
+</tr>
+</tbody>
+</table>
+</div><p>The follow-up ran the decision, release, mirror, plan, context and restore tests separately. It used fixed fixture substitutions for the CLI comparison. Helm, CRD and native schema validation, Prometheus rule execution, Terraform provider validation and live services were outside this rerun. The earlier tool results and limitations below remain separate. No production approval is implied.</p>
+<p><strong>Reproduction.</strong> In a trusted, isolated checkout with Helm and promtool on PATH run <code>python scripts/test_gitops_capstone.py /path/to/reviewed-crds</code>. Supply the matching definitions from <code>scripts/gitops-crds.json</code> using the pinned spec hashes to distinguish same-named Gateway resources. The suite runs lesson code. It checked 37 Bash blocks, 11 Python examples, 15 parsed YAML documents, seven CI jobs, four native objects and five custom objects. It also checked two rendered objects against Kubernetes 1.35 schemas and three rule expressions with promtool 2.42.0. The two Velero 1.17 checks were additional checks outside the pinned suite.</p>
+<p><strong>Terraform and live limits.</strong> Terraform 1.13.5 formatting and backend-disabled initialization succeeded with signed AWS provider 5.100.0 in a disposable directory. The <a href="https://github.com/hashicorp/terraform-provider-aws/blob/v5.100.0/website/docs/index.html.markdown">provider documentation</a> covers account restrictions. The host denied creation of the provider Unix socket during validation. Repeat validation on a supported runner with the reviewed lock file. No cloud plan or apply ran. GitLab enforcement, admission, Argo CD reconciliation, policy and routing behavior, paging, real database and volume restore, failure injection, cutover, failback and independent signoff require controlled staging evidence.</p>
 <h2 id="additional-checks-for-chapters-081090">Additional checks for Chapters 081–090</h2>
 <p><strong>2026-12-29 · <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/21ec8d0fc8219dbb286253b1e8d678d98148fb3e">Starting revision 21ec8d0</a>.</strong> The scope covers 538 numbered sections, 120 fenced blocks and 102 distinct reference URLs. The table records the claims and failure cases checked. Counts describe scope and cannot establish every statement or production outcome.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -1879,4 +2046,4 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <p>Review the exact revision before publishing updates. After deployment, verify routes on the live site. The chapter tracker retains the open runtime checks, including native tooling, cloud identity, admission, secret rotation, paging, rollback, restore, writer fencing and regional recovery. Documentation review does not certify those operations.</p>
 </div><footer><a href="index.html">All 100 chapters</a> ·
 <a href="VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7a592aa80910aaef5152d81fe0ac36c7a259638c/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/61e18a7e0538ab3404093d93e9543804b1866524/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>

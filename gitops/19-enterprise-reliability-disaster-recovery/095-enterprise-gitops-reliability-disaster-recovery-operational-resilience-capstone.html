@@ -385,7 +385,7 @@ printf 'Verified release tip %s\n' "$tip"</code></pre>
 </tbody>
 </table>
 </div><p><strong>Acceptance:</strong> 90/100 or above and <strong>all</strong> mandatory gates G0–G8. Any split-brain risk, unverified backup, unauthorized scope, missing recovery evidence or failed user transaction is an automatic fail regardless of score.</p>
-<p>Award the full row weight only for complete evidence, otherwise zero. Require measured duration and gap within the approved limits for G7. Missing evidence fails acceptance for this submission. Mark the underlying test as pending if it was never executed.</p>
+<p>Award the full row weight only for complete evidence, otherwise zero. Require measured duration and gap within the approved limits for G7. Round fractional seconds up and include the maximum documented clock error in each upper bound before scoring. If clock error is unknown, leave G7 unverified. For example, a 299-second gap with two seconds of possible error exceeds a 300-second limit. Missing evidence fails acceptance for this submission. Mark the underlying test as pending if it was never executed.</p>
 <h3 id="offline-scoring-exercise">Offline scoring exercise</h3>
 <p>Use Python 3. The nine row flags follow table order. Gate values must come from independent review of this exercise. Use integer seconds, rounding fractional elapsed time up. This checks the decision logic only and cannot authenticate evidence or authorize a change.</p>
 <pre class="python" tabindex="0"><code>def assess(rows, gates, duration, gap, rto, rpo):
@@ -461,4 +461,4 @@ Approvals / next drill:</code></pre>
 <p><a href="094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.html">← Previous · 094</a> · <a href="../index.html">GitOps index</a> · <a href="../20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.html">Next · 096 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7a592aa80910aaef5152d81fe0ac36c7a259638c/gitops/19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/61e18a7e0538ab3404093d93e9543804b1866524/gitops/19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md">Markdown source</a></footer></main></div></body></html>
