@@ -133,17 +133,17 @@ Expect the [Chapter 037](037-argocd-installation-namespaces-rbac-initial-configu
 
 ```bash
 lab_argo app list --project demo-platform -o name
-lab_argo app get demo-app-dev
-lab_argo app history demo-app-dev
-lab_argo app resources demo-app-dev
+lab_argo app get demo-app-dev --app-namespace argocd
+lab_argo app history demo-app-dev --app-namespace argocd
+lab_argo app resources demo-app-dev --app-namespace argocd
 ```
 
-Inspect the diff only in a private terminal with logging disabled and a trusted diff tool. The following example reserves exit code 42 for differences so that ordinary CLI errors remain distinct.
+Scope the CLI lookup to the namespace of the Application object (argocd). The workload namespace (demo-dev) is a separate destination. Inspect the diff only in a private terminal with logging disabled and a trusted diff tool. The following example reserves exit code 42 for differences so that ordinary CLI errors remain distinct.
 
 ```bash
 compare_dev() {
   local rc=0
-  lab_argo app diff demo-app-dev --diff-exit-code 42 || rc=$?
+  lab_argo app diff demo-app-dev --app-namespace argocd --diff-exit-code 42 || rc=$?
   case "$rc" in
     0) echo "No reported differences" ;;
     42) echo "Differences found. Review before any sync." ;;
@@ -233,7 +233,7 @@ For GitLab HTTPS, use a project deploy token with only `read_repository`, its as
 
 ## 12. Lab E — Inspect repository connectivity (read-only)
 
-For the Chapter 037 Dev operator, review Application conditions with `lab_argo app get demo-app-dev`. A repository administrator with separate read privileges can inspect the project-scoped connection below. Replace the example URL with the approved canonical clone URL including the GitLab `.git` suffix. Use the same URL in the Application, Project and repository configuration.
+For the Chapter 037 Dev operator, review Application conditions with `lab_argo app get demo-app-dev --app-namespace argocd`. A repository administrator with separate read privileges can inspect the project-scoped connection below. Replace the example URL with the approved canonical clone URL including the GitLab `.git` suffix. Use the same URL in the Application, Project and repository configuration.
 
 ```bash
 repo=https://gitlab.example.com/platform/demo-gitops.git
@@ -551,6 +551,8 @@ Final decision: PASS / NOT READY / NOT TESTED
 **Pass:** You can securely use Argo CD CLI/UI, inspect Applications and Projects, validate trusted GitLab repository connectivity, diagnose authentication/TLS/Helm rendering failures, and produce an SRE incident and evidence record.
 
 ## Official references
+
+- [Argo CD Application namespace selection](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_get/)
 
 - [Private repositories and trust](https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/)
 - [Declarative repository configuration](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/)

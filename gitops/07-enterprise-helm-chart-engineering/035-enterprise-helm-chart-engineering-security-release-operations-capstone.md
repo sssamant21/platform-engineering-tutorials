@@ -295,6 +295,7 @@ def check(env):
     labels = {"app.kubernetes.io/name": "demo-app", "app.kubernetes.io/instance": ns}
     require(dep["selector"] == {"matchLabels": labels} and svc["selector"] == labels, "selectors")
     require(pod["metadata"]["labels"] == labels, "Pod labels")
+    require(set(svc) == {"selector", "type", "ports"}, "unexpected Service settings")
     require(svc["type"] == "ClusterIP" and svc["ports"] == [
         dict(name="http", port=80, targetPort="http", protocol="TCP")], "Service port")
     require(dep["strategy"] == dict(type="RollingUpdate", rollingUpdate=dict(
@@ -345,7 +346,7 @@ def check(env):
     require(re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+(:[1-9][0-9]{0,4})?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}", image),
             "image format")
     if mode == "release":
-        require(image == approved and not image.startswith("registry.example.com/")
+        require(image == approved and image.split("/", 1)[0].split(":")[0] != "registry.example.com"
                 and not image.endswith("@sha256:" + "a"*64), "unapproved or placeholder image")
     return image
 
@@ -366,6 +367,8 @@ Run in the prepared Python environment.
 ```bash
 python tests/verify-render.py offline
 ```
+
+For this pre-admission fixture, reject extra Service fields such as externalIPs. Even a ClusterIP Service can accept traffic sent to external addresses routed to the nodes when the cluster supports it. Do not apply this exact field comparison to a live object with server defaults.
 
 Offline mode accepts the Chapter 031 synthetic digest. For the release candidate, supply the approved real image through the reviewed values files, render again and run `python tests/verify-render.py release` with `APPROVED_IMAGE` set independently from verified release evidence. This matrix represents a single candidate across all environments, even when live promotion is staggered.
 
@@ -747,6 +750,8 @@ Part 07 now covers:
 - **035:** Integrated enterprise Helm engineering and operations capstone.
 
 ## Official references
+
+- [Kubernetes Service types and external IPs](https://kubernetes.io/docs/concepts/services-networking/service/)
 
 - [Helm dependency build](https://helm.sh/docs/helm/helm_dependency_build/)
 - [Helm provenance](https://helm.sh/docs/topics/provenance/)

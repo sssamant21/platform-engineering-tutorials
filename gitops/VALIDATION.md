@@ -1,5 +1,9 @@
 # GitOps validation tracker
 
+## Additional verification · Chapters 031–040
+
+See the [December 29 Helm and Argo CD review](READINESS.md#additional-checks-for-chapters-031040) for updated rendering, package, Service exposure, local RBAC, sync and recovery tests. Production deployment and disaster recovery remain unverified.
+
 ## Additional verification · Chapters 021–030
 
 The [December 29 delivery checks](READINESS.md#additional-checks-for-chapters-021030) cover HTTP responses, scan reports, attestation content, release policy and conditional rollout failures. Live registry and cluster checks remain open.

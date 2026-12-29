@@ -168,7 +168,7 @@ Validate that helper names are globally unique enough to avoid collisions with o
 
 ## 8. Lab B — Package the chart
 
-First verify the chart version and dependencies:
+First verify the chart version and dependencies. Require an existing lock before building. Without one, dependency build can resolve dependencies like update. For this single-archive lab, compare the entire checksum line for the expected package. A successful check of a file listing some other archive would prove nothing about this package.
 
 ```bash
 set -eu
@@ -209,7 +209,7 @@ On Linux with GNU coreutils (on macOS use `shasum -a 256` instead) replace the c
 
 ```bash
 sha256sum dist/demo-app-0.1.0.tgz > dist/SHA256SUMS
-sha256sum -c dist/SHA256SUMS
+sha256sum dist/demo-app-0.1.0.tgz | cmp - dist/SHA256SUMS
 ```
 
 A local `.tgz` SHA-256 checksum is **not interchangeable** with an OCI registry manifest digest. Record each identifier with its artifact type.
@@ -272,7 +272,7 @@ Stay signed in through section 12. Use a disposable user profile. Avoid reusing 
 set -eu
 trap 'helm registry logout registry.example.com' EXIT
 mkdir pulled
-sha256sum -c dist/SHA256SUMS
+sha256sum dist/demo-app-0.1.0.tgz | cmp - dist/SHA256SUMS
 helm push dist/demo-app-0.1.0.tgz \
   oci://registry.example.com/platform/charts
 

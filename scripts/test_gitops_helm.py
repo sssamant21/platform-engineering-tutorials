@@ -27,7 +27,7 @@ def run(s, fail=False, **env):
         ["bash", "-euo", "pipefail", "-c", s],
         capture_output=True,
         text=True,
-        timeout=90,
+        timeout=300,
         env={**os.environ, **env},
     )
     if bool(p.returncode) != fail:
@@ -61,7 +61,10 @@ def charts():
         put(t / f, s)
     matrix(v[2:6])
     run(blocks(31)[1])
-    print("031 matrix")
+    for port in (65535, 65536):
+        run("helm template demo-dev charts/demo-app --set-string "
+            f"image.repository=registry.example.com:{port}/team/demo", fail=port > 65535)
+    print("031 matrix and registry ports")
     x = blocks(32, "yaml")
     put(c / "values.yaml", v[1] + x[0])
     matrix(x[1:5])
@@ -106,7 +109,13 @@ def charts():
     )
     run(blocks(33)[1])
     run(blocks(33)[3])
-    print("033 local library and package")
+    line = "sha256sum dist/demo-app-0.1.0.tgz | cmp - dist/SHA256SUMS"
+    if line not in next(s for s in blocks(33) if "mkdir pulled" in s):
+        raise ValueError("Missing package comparison")
+    run("sha256sum charts/demo-app/Chart.yaml > dist/SHA256SUMS")
+    run(line, fail=True)
+    run(blocks(33)[3])
+    print("033 local library, package and checksum binding")
     put("tests/render.sh", blocks(35)[3])
     put("tests/verify-render.py", blocks(35, "python")[0])
     run(blocks(35)[4])
@@ -200,6 +209,7 @@ def reject_files():
             True,
         ),
         ("Deployment", "spec.replicas", 4),
+        ("Service", "spec.externalIPs", ["192.0.2.1"]),
         ("Service", "spec.ports.0.targetPort", "wrong"),
         (
             "HorizontalPodAutoscaler",
@@ -225,7 +235,7 @@ def reject_files():
     run("python tests/verify-render.py offline", True)
     put(path, original)
     run("python tests/verify-render.py offline")
-    print("Nine candidate mutations rejected")
+    print("Ten candidate mutations rejected")
     project = Path("projects/demo-platform.yaml")
     app = Path("apps/demo-app-dev.yaml")
     for p, before, after in [
@@ -275,6 +285,7 @@ def sync_checks():
         ("spec.destination.namespace", "demo-prod"),
         ("spec.source.targetRevision", "dev"),
         ("spec.sources", [{}]),
+        ("spec.revisionHistoryLimit", 0),
         ("spec.syncPolicy", {"automated": {}}),
         ("operation", {}),
         ("status.sync.revision", "c" * 40),
@@ -324,7 +335,13 @@ def sync_checks():
             cursor[last] = "unexpected"
         put("fixture.json", json.dumps(fixture))
         run(stub + jq, bool(path), app="demo-app-dev", revision=sha)
-    print("18 synthetic sync conditions")
+    put("fixture.json", (json.dumps(app) + "\n") * 2)
+    run(stub + helper + "verify_target", True, app="demo-app-dev", repo=repo, revision=sha)
+    run(stub + jq, True, app="demo-app-dev", revision=sha)
+    for rc in (0, 42, 20):
+        compare = next(s for s in blocks(38) if "compare_dev()" in s)
+        run("lab_argo() { return " + str(rc) + "; }\n" + compare, fail=rc == 20)
+    print("21 synthetic sync conditions and three diff exits")
 
 
 def decisions():

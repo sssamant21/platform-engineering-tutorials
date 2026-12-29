@@ -95,7 +95,7 @@ RELEASE_NAME: {{ $.Release.Name | quote }}
 
 Do not use untrusted values as arbitrary template source with `tpl` unless your security design explicitly permits template execution. Treat chart inputs as code-adjacent.
 
-Use an explicit dotted registry host for this lab. Validate the actual port, repository and digest separately. Keep release names lowercase and letter-led. The generated Service name must fit 63 characters without truncation. An explicit fullnameOverride must be unique in the namespace.
+Use an explicit dotted registry host for this lab. The schema checks the spelling of an optional registry port. The Deployment template also rejects ports above 65535. Verify connectivity, repository ownership and the actual digest separately. Keep release names lowercase and letter-led. The generated Service name must fit 63 characters without truncation. An explicit fullnameOverride must be unique in the namespace.
 
 ## 5. Reusable helper templates
 
@@ -595,6 +595,10 @@ Add to the **top** of `charts/demo-app/templates/deployment.yaml`, before `apiVe
 {{- if and .Values.autoscaling.enabled (gt (int .Values.autoscaling.minReplicas) (int .Values.autoscaling.maxReplicas)) -}}
 {{- fail "autoscaling.minReplicas must be <= autoscaling.maxReplicas" -}}
 {{- end -}}
+{{- $registry := first (splitList "/" .Values.image.repository) -}}
+{{- if and (contains ":" $registry) (gt (atoi (last (splitList ":" $registry))) 65535) -}}
+{{- fail "registry port exceeds 65535" -}}
+{{- end -}}
 {{- if le (int .Values.deployment.progressDeadlineSeconds) (int .Values.deployment.minReadySeconds) -}}
 {{- fail "progressDeadlineSeconds must exceed minReadySeconds" -}}
 {{- end -}}
@@ -751,6 +755,7 @@ Run this block from the repository root. The baseline must succeed. Each invalid
   reject repository --set-string image.repository=team/demo-app
   reject "combined name exceeds" --set-string nameOverride="$(printf '%060d' 0 | tr 0 z)"
   reject "progressDeadlineSeconds must" --set deployment.progressDeadlineSeconds=5
+  reject "registry port exceeds 65535" --set-string image.repository=registry.example.com:65536/training/demo-app
   reject replicaCount -f tests/negative-values/invalid-replicas.yaml
   reject digest -f tests/negative-values/invalid-image.yaml
   reject networkPolicy -f tests/negative-values/invalid-network.yaml

@@ -198,7 +198,9 @@ read -r -p "Reviewed Git commit: " revision
 [[ "$revision" =~ ^[0-9a-f]{40}$ && "$repo" =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+\.git$ ]] || exit 1
 verify_target() {
   lab_argo app get "$app" --app-namespace argocd --refresh -o json |
-    jq -e --arg repo "$repo" --arg rev "$revision" '
+    jq -se --arg repo "$repo" --arg rev "$revision" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["destination","project","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == "demo-app-dev" and .metadata.namespace == "argocd" and
       .metadata.deletionTimestamp == null and
       ((.metadata.ownerReferences // []) | length) == 0 and
@@ -232,7 +234,7 @@ lab_argo app resources "$app" --app-namespace argocd
 review_diff
 ```
 
-This deliberately strict check stops on extra source or sync settings. Investigate any failure, including defaults added by your installation. A successful return permits review only. If no change is needed, skip the sync. Check image provenance, chart version, selectors, hooks, resource ownership and deletion candidates. Reject any unexpected namespace, Secret, RBAC, cluster-scoped or destructive change. A refreshed comparison does not lock the Application against concurrent edits.
+Require one Application response and reject unreviewed spec fields, including a custom revisionHistoryLimit or additional information fields. This deliberately strict check stops on extra source or sync settings. Investigate any failure, including defaults added by your installation. A successful return permits review only. If no change is needed, skip the sync. Check image provenance, chart version, selectors, hooks, resource ownership and deletion candidates. Reject any unexpected namespace, Secret, RBAC, cluster-scoped or destructive change. A refreshed comparison does not lock the Application against concurrent edits.
 
 ## 10. Lab D — Manual synchronization
 
@@ -245,11 +247,12 @@ review_diff || exit 1
 read -r -p "Type sync after reviewing this exact diff: " decision
 [[ "$decision" == sync ]] || exit 1
 verify_target || exit 1
-lab_argo app sync "$app" --app-namespace argocd --revision "$revision" --timeout 300
-lab_argo app wait "$app" --app-namespace argocd --operation --sync --health --timeout 300
+lab_argo app sync "$app" --app-namespace argocd --revision "$revision" --timeout 300 || exit 1
+lab_argo app wait "$app" --app-namespace argocd --operation --sync --health --timeout 300 || exit 1
 verify_target || exit 1
 lab_argo app get "$app" --app-namespace argocd -o json |
-  jq -e --arg rev "$revision" '
+  jq -se --arg rev "$revision" '
+    select(length == 1) | .[0] |
     .status.operationState.phase == "Succeeded" and
     .status.operationState.operation.sync.revision == $rev and
     .status.operationState.syncResult.revision == $rev and

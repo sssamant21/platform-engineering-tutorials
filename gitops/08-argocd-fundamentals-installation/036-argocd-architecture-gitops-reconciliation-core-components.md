@@ -104,6 +104,8 @@ Use distinct Projects or tightly scoped project rules as needed for application/
 
 ## 7. Example Argo CD Application (design only)
 
+An AppProject resource allowlist checks groups and kinds. The local test separately verifies the lab API versions, object names, Service settings and selectors. Use admission policy for field restrictions in the cluster.
+
 `apps/demo-app-dev.yaml` in the example GitOps repository. This example assumes a protected training branch. The schema examples target Argo CD v3.6.7. Check your installed CRDs before adapting them. Record the resolved Git revision. Pre-create the namespace and authorize the Project separately before any future deployment.
 
 ```yaml
@@ -236,15 +238,22 @@ for env in envs:
     if env in ("staging", "prod"):
         expected.update({"HorizontalPodAutoscaler", "PodDisruptionBudget"})
     by_kind = {o["kind"]: o for o in objects}
+    versions = dict(Service="v1", ServiceAccount="v1", ConfigMap="v1", Deployment="apps/v1",
+                    HorizontalPodAutoscaler="autoscaling/v2", PodDisruptionBudget="policy/v1")
     check(len(objects) == len(expected) and by_kind.keys() == expected, "inventory")
     for obj in objects:
         group = obj["apiVersion"].rpartition("/")[0]
+        expected_name = release + "-demo-app" + ("-config" if obj["kind"] == "ConfigMap" else "")
+        check(obj["apiVersion"] == versions[obj["kind"]] and obj["metadata"]["name"] == expected_name,
+              "unexpected API version or object name")
         check((group, obj["kind"]) in allowed and obj["metadata"]["namespace"] == ns,
               "resource outside baseline")
+    check(set(by_kind["Service"]["spec"]) == {"type", "selector", "ports"} and
+          by_kind["Service"]["spec"]["type"] == "ClusterIP", "unexpected Service exposure")
     dep = by_kind["Deployment"]
     labels = dep["spec"]["selector"]["matchLabels"]
     check(dep["metadata"]["name"] == release + "-demo-app" and
-          labels["app.kubernetes.io/instance"] == release and
+          labels == {"app.kubernetes.io/instance": release, "app.kubernetes.io/name": "demo-app"} and
           labels == by_kind["Service"]["spec"]["selector"] ==
           dep["spec"]["template"]["metadata"]["labels"], "selector drift")
     check(by_kind["ConfigMap"]["data"]["APP_ENV"] == env, "wrong overlay")
@@ -581,6 +590,8 @@ Open risks/owners:
 **Pass:** You can trace the full Argo CD reconciliation path, identify control-plane components and security boundaries, explain Helm ownership, and produce a read-only architecture and incident-response assessment.
 
 ## Official references
+
+- [Service exposure and selectors](https://kubernetes.io/docs/concepts/services-networking/service/)
 
 - [Application CRD v3.6.7](https://github.com/argoproj/argo-cd/blob/v3.6.7/manifests/crds/application-crd.yaml)
 - [AppProject CRD v3.6.7](https://github.com/argoproj/argo-cd/blob/v3.6.7/manifests/crds/appproject-crd.yaml)

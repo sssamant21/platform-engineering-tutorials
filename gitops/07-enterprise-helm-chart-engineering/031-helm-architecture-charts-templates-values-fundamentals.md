@@ -73,7 +73,7 @@ charts/demo-app/
 
 `Chart.yaml` describes the chart. `values.yaml` supplies defaults. Files in `templates/` render Kubernetes resources. Helper templates reduce duplication. A JSON schema validates expected value types and required fields.
 
-Use an explicit dotted registry host for this lab. Validate the actual port, repository and digest separately. Keep release names lowercase and letter-led. The generated Service name must fit 63 characters without truncation. An explicit fullnameOverride must be unique in the namespace.
+Use an explicit dotted registry host for this lab. The schema checks the spelling of an optional registry port. The Deployment template also rejects ports above 65535. Verify connectivity, repository ownership and the actual digest separately. Keep release names lowercase and letter-led. The generated Service name must fit 63 characters without truncation. An explicit fullnameOverride must be unique in the namespace.
 
 ## 5. Lab prerequisites
 
@@ -268,6 +268,10 @@ ConfigMaps are for **nonsecret** values. Never template real credentials into th
 `charts/demo-app/templates/deployment.yaml`:
 
 ```gotemplate
+{{- $registry := first (splitList "/" .Values.image.repository) -}}
+{{- if and (contains ":" $registry) (gt (atoi (last (splitList ":" $registry))) 65535) -}}
+{{- fail "registry port exceeds 65535" -}}
+{{- end -}}
 {{- if le (int .Values.deployment.progressDeadlineSeconds) (int .Values.deployment.minReadySeconds) -}}
 {{- fail "progressDeadlineSeconds must exceed minReadySeconds" -}}
 {{- end -}}
@@ -622,7 +626,7 @@ labhelm() {
   file=environments/dev/values.yaml
   read -r -p "Approved full repository@digest: " approved
   [[ "$approved" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
-  [[ "$approved" != registry.example.com/* && "$approved" != *@sha256:$(printf 'a%.0s' {1..64}) ]]
+  [[ "$approved" != registry.example.com/* && "$approved" != registry.example.com:* && "$approved" != *@sha256:$(printf 'a%.0s' {1..64}) ]]
   image=$(labhelm template demo-dev charts/demo-app -f "$file" \
     --show-only templates/deployment.yaml |
     kubectl --context="$ctx" -n demo-dev create --dry-run=client -f - \

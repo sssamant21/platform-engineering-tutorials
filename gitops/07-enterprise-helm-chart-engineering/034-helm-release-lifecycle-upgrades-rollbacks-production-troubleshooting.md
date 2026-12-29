@@ -174,13 +174,15 @@ For the authorized live path, run this required preflight before installation. T
 ```bash
 check_lab_image() {
   python - "$1" "${APPROVED_IMAGE:?approved reference required}" <<'PY'
-import sys, yaml
+import re, sys, yaml
 with open(sys.argv[1]) as stream:
     docs = [x for x in yaml.safe_load_all(stream) if x]
 deployment, = [x for x in docs if x["kind"] == "Deployment"]
 container, = deployment["spec"]["template"]["spec"]["containers"]
 image = container["image"]
-if image != sys.argv[2] or image.startswith("registry.example.com/") or image.endswith("@sha256:" + "a"*64):
+if (image != sys.argv[2] or not re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", image)
+        or image.split("/", 1)[0].split(":")[0] == "registry.example.com"
+        or image.endswith("@sha256:" + "a"*64)):
     raise SystemExit("Unexpected or synthetic image")
 PY
 }
@@ -262,11 +264,11 @@ The chart's ConfigMap checksum annotation should trigger a new Pod-template revi
 lab_kube port-forward --address 127.0.0.1 "service/$rel" 8080:80
 ```
 
-In a second terminal, run the second request only if the app exposes a nonsecret `/config` endpoint. This samples one selected Pod. Check each replica and the actual traffic path separately.
+In a second terminal, run the second request only if the app exposes a nonsecret `/config` endpoint. Require HTTP 200 and the expected JSON for each request. A redirect can produce a successful curl exit. For the Chapter 030 app, expect status ok and the Dev feature flag set to true after the upgrade. This samples one selected Pod. Check each replica and the actual traffic path separately.
 
 ```bash
-curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/healthz
-curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/config
+curl --noproxy '*' --fail --silent --show-error --max-time 5 --write-out '\nHTTP %{http_code}\n' http://127.0.0.1:8080/healthz
+curl --noproxy '*' --fail --silent --show-error --max-time 5 --write-out '\nHTTP %{http_code}\n' http://127.0.0.1:8080/config
 ```
 
 Stop port-forward with Ctrl+C. Record revision 2, rollout duration, ready replicas and configuration result.
@@ -606,6 +608,10 @@ Open risks and owners:
 **Pass:** You demonstrate an authorized standalone Helm release installation, upgrade, failure investigation, manual rollback, and documented automatic rollback behavior while maintaining clear Argo CD ownership boundaries.
 
 ## Official references
+
+- [Kubernetes image references](https://kubernetes.io/docs/concepts/containers/images/)
+
+- [curl response status](https://curl.se/docs/manpage.html)
 
 - [Inspect a historical release manifest](https://helm.sh/docs/helm/helm_get_manifest/)
 - [Helm 4 upgrade](https://helm.sh/docs/helm/helm_upgrade/)

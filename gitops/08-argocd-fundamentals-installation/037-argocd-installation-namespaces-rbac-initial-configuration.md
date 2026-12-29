@@ -228,7 +228,7 @@ data:
     g, platform-release-approvers, role:release-approver
 ```
 
-Test the file before proposing a managed configuration change. The v3.6.7 CLI initializes a Kubernetes client even with a local policy file. This Bash fixture supplies a loopback address and a literal dummy token without reading your kubeconfig. Never substitute a real token. Check both output and exit status because a CLI error can also return nonzero.
+Check cross-project and Test access for both groups. Test the file before proposing a managed configuration change. The v3.6.7 CLI initializes a Kubernetes client even with a local policy file. This Bash fixture supplies a loopback address and a literal dummy token without reading your kubeconfig. Never substitute a real token. Check both output and exit status because a CLI error can also return nonzero.
 
 ```bash
 set -eu
@@ -255,12 +255,16 @@ done
 check_access No unmapped-user get applications demo-platform/demo-app-dev
 check_access No "$dev" update projects demo-platform
 check_access No "$dev" sync applications demo-platform/demo-app-staging
-check_access No "$prod" sync applications other/demo-app-prod
+check_access No "$prod" sync applications other/demo-app-dev
 for group in "$dev" "$prod"; do
   for action in create update override delete; do
     check_access No "$group" "$action" applications demo-platform/demo-app-dev
     check_access No "$group" "$action" applications demo-platform/demo-app-prod
   done
+  check_access No "$group" get applications other/demo-app-dev
+  check_access No "$group" sync applications other/demo-app-prod
+  check_access No "$group" get applications demo-platform/demo-app-test
+  check_access No "$group" sync applications demo-platform/demo-app-test
   check_access No "$group" create repositories demo-platform/demo-gitops
   check_access No "$group" update projects demo-platform
 done

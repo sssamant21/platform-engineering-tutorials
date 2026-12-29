@@ -394,16 +394,23 @@ import sys, yaml
 from pathlib import Path
 def inspect(name):
     path = Path(sys.argv[1]) / (name + ".yaml")
-    docs = {o["kind"]: o for o in yaml.safe_load_all(path.read_text()) if o}
+    resources = [o for o in yaml.safe_load_all(path.read_text()) if o is not None]
+    docs = {o["kind"]: o for o in resources}
+    if len(resources) != 4 or set(docs) != {"Service", "Deployment", "ServiceAccount", "ConfigMap"}:
+        raise SystemExit("Unexpected Dev resource inventory")
+    if any(o["metadata"]["namespace"] != "demo-dev" for o in resources):
+        raise SystemExit("Unexpected namespace")
     pod = docs["Deployment"]["spec"]["template"]
+    container, = pod["spec"]["containers"]
     return (docs["ConfigMap"]["data"]["FEATURE_ENABLED"],
             pod["metadata"]["annotations"]["checksum/config"],
-            pod["spec"]["containers"][0]["image"])
+            container["image"])
 first, changed, restored = map(inspect, ("before", "changed", "recovered"))
 if (first[0] != "true" or changed[0] != "false" or first[1] == changed[1]
         or first[2] != changed[2] or first != restored):
     raise SystemExit("Unexpected configuration, checksum or image")
 PY
+  # Require a byte-for-byte return to the original render.
   cmp "$lab/before.yaml" "$lab/recovered.yaml"
   local_git log -3 --format='%h %s'
 )
