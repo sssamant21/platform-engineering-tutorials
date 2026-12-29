@@ -75,8 +75,12 @@ def local_instant(day, clock, zone_name, fold=None):
     candidates = []
     for f in (0, 1):
         aware = naive.replace(tzinfo=tz, fold=f)
-        instant = aware.astimezone(UTC)
-        if instant.astimezone(tz).replace(tzinfo=None) == naive:
+        try:
+            instant = aware.astimezone(UTC)
+            restored = instant.astimezone(tz).replace(tzinfo=None)
+        except OverflowError as exc:
+            raise TimeError("local instant outside supported range") from exc
+        if restored == naive:
             if instant not in candidates:
                 candidates.append(instant)
     if not candidates:
@@ -111,15 +115,16 @@ def window(day, start, end, zone_name, start_fold=None, end_fold=None):
 def next_daily(after, clock, zone_name, fold=None):
     current = parse_instant(after)
     tz = zone(zone_name)
-    local_day = current.astimezone(tz).date()
-    for offset in range(3):
-        day = (local_day + timedelta(days=offset)).isoformat()
+    try:
+        local_day = current.astimezone(tz).date()
+    except OverflowError as exc:
+        raise TimeError("instant outside local date range") from exc
+    for offset in (0, 1):
         try:
-            candidate = local_instant(day, clock, zone_name, fold)
-        except TimeError as exc:
-            if "nonexistent local time" in str(exc):
-                raise
-            raise
+            day = (local_day + timedelta(days=offset)).isoformat()
+        except OverflowError as exc:
+            raise TimeError("next occurrence outside date range") from exc
+        candidate = local_instant(day, clock, zone_name, fold)
         if candidate > current:
             return {"schema_version": 1, "dry_run": True, "zone": zone_name,
                     "next_utc": iso(candidate), "local_date": day, "local_time": clock}
@@ -146,7 +151,9 @@ def load_request(path):
     try:
         data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_pairs,
                           parse_constant=lambda _: (_ for _ in ()).throw(TimeError("nonfinite JSON")))
-    except (UnicodeError, json.JSONDecodeError) as exc:
+    except TimeError:
+        raise
+    except (ValueError, RecursionError) as exc:
         raise TimeError("invalid UTF-8 or JSON") from exc
     if not isinstance(data, dict):
         raise TimeError("expected JSON object")
@@ -223,6 +230,10 @@ class TimeTests(unittest.TestCase):
         with self.assertRaises(TimeError):
             local_instant("2024-11-03", "01:30", NY, 1.0)
     def test_utc_underflow(self):
+        with self.assertRaises(TimeError):
+            local_instant("0001-01-01", "00:00", "Asia/Tokyo")
+        with self.assertRaises(TimeError):
+            next_daily("9999-12-31T23:59:59Z", "00:00", "UTC")
         with self.assertRaises(TimeError):
             parse_instant("0001-01-01T00:00:00+01:00")
     def test_utc(self): self.assertEqual(iso(parse_instant("2026-10-17T12:00:00Z")),"2026-10-17T12:00:00Z")

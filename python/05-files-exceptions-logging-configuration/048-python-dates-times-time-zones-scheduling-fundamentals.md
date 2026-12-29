@@ -67,6 +67,8 @@ assert local.fold == 0
 
 A naive datetime does not uniquely identify an instant. Never silently interpret naive timestamps as local server time. Require RFC 3339-like ISO strings with `Z` or a numeric offset. Normalize to UTC before comparing or persisting.
 
+The exercise accepts whole seconds with uppercase `T` and either `Z` or a signed `HH:MM` offset. This is a subset of RFC 3339. Fractional seconds and leap seconds are outside the lab format. An offset identifies the difference from UTC at one instant. It cannot supply the future transition rules of a named zone.
+
 ## 3. ZoneInfo and deployment dependencies
 
 `zoneinfo.ZoneInfo` uses system IANA timezone data or the optional `tzdata` package. Windows and minimal containers may need `tzdata` installed. Keep timezone databases current, pin test fixtures and record the time zone explicitly.
@@ -80,6 +82,8 @@ A naive datetime does not uniquely identify an instant. Never silently interpret
 ## 5. Operational time windows
 
 Represent windows as `[start_utc, end_utc)` to avoid double-counting adjacent boundaries. Reject zero/negative durations and impose a maximum duration for the lab. Store the original IANA zone for operator display.
+
+Both endpoints in this lab use the same local date. A window crossing midnight needs a separate end date in an extended model. On November 1, 2026 in New York, 01:30 at fold 0 and 01:30 at fold 1 are one elapsed hour apart. Convert both to UTC before subtracting. With the same `tzinfo` object, direct subtraction ignores the fold distinction.
 
 ## 6. Schedule calculations
 

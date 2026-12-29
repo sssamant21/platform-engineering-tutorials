@@ -53,7 +53,7 @@ SRE/DBRE engineers often receive PostgreSQL slow-query logs, Elasticsearch searc
 
 | Construct | Meaning | Example |
 |---|---|---|
-| `^...` and `\Z` | Start/end anchors | Whole log record |
+| `\A` and `\Z` | Absolute start and end of the string | Whole log record |
 | `\d+` | One or more digits | Numeric field |
 | `[A-Za-z0-9_-]+` | Allowed identifier | Service name |
 | `(?P<name>...)` | Named capture | Extract field |
@@ -63,6 +63,8 @@ SRE/DBRE engineers often receive PostgreSQL slow-query logs, Elasticsearch searc
 | `re.compile` | Reuse a pattern | Hot-path parsing |
 
 Use raw string literals `r"\d+"` so Python string escaping does not interfere with regex syntax. `re.MULTILINE` changes anchor behavior; avoid enabling flags without a reason.
+
+In Python 3.12, `$` also matches just before a final newline. With `re.MULTILINE`, `^` and `$` can match internal line boundaries. For one field, use `fullmatch` after handling the intended line ending. The lab first checks the file size in bytes and then limits each decoded line to 512 characters excluding the line break. It keeps parsed records in memory for sorting.
 
 ## 3. Contract-first parsing
 

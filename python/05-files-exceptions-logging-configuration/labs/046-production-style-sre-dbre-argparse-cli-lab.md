@@ -105,19 +105,22 @@ def render(report,fmt):
     return output.getvalue()
 
 def build_parser():
-    parser=argparse.ArgumentParser(prog="sre-cli",description="Offline datastore inventory checks")
+    parser=argparse.ArgumentParser(prog="sre-cli",allow_abbrev=False,description="Offline datastore inventory checks")
     parser.add_argument("--inventory",required=True,type=Path)
     parser.add_argument("--format",choices=("json","csv"),default="json")
     sub=parser.add_subparsers(dest="command",required=True)
     sub.add_parser("validate")
     for command in ("check","plan"):
-        sub.add_parser(command).add_argument("--engine",choices=tuple(LIMITS))
+        sub.add_parser(command, allow_abbrev=False).add_argument("--engine",choices=tuple(LIMITS))
     return parser
 
 def run(argv=None,out=None,err=None):
     out=sys.stdout if out is None else out
     err=sys.stderr if err is None else err
-    args=build_parser().parse_args(argv)
+    parser=build_parser()
+    args=parser.parse_args(argv)
+    if args.format=="csv" and args.command!="check":
+        parser.error("CSV output is available only for check")
     try:
         rows=load_inventory(args.inventory)
         if args.command=="validate":
@@ -278,6 +281,10 @@ class CLITests(unittest.TestCase):
     def test_missing_subcommand(self):
         with self.assertRaises(SystemExit): build_parser().parse_args(["--inventory",str(self.path)])
     def test_invalid_engine_arg(self):
+        for command in ("validate", "plan"):
+            with self.subTest(command=command), self.assertRaises(SystemExit) as error:
+                self.invoke("--format", "csv", command)
+            self.assertEqual(error.exception.code, 2)
         with self.assertRaises(SystemExit): build_parser().parse_args(["--inventory",str(self.path),"check","--engine","unknown"])
     def test_no_password(self): self.assertNotIn("password",render(summarize(ROWS),"json"))
     def test_exit_codes(self): self.assertEqual((self.invoke("validate")[0],self.invoke("check")[0]),(0,2))
@@ -316,7 +323,7 @@ Expected: **healthy 1, warning 1, critical 2**. `validate` returns 0; `check` re
 5. Supply negative, boolean or string metric values.
 6. Supply invalid UTF-8 or a file exceeding 1 MiB.
 7. Point to a symlink inventory file.
-8. Compare JSON and CSV classification results.
+8. Compare JSON and CSV classification results for `check`. Try `--format csv plan` and expect a usage error with exit code 2. Plans require JSON to include the advice.
 9. Confirm warning-only versus critical exit codes.
 10. Confirm `plan` leaves the input file byte-for-byte unchanged.
 

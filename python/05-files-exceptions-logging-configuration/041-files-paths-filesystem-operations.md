@@ -75,6 +75,8 @@ with Path("fixture.json").open("r", encoding="utf-8") as handle:
 
 Do not read unbounded files into memory. The lab caps payloads at **1 MiB** and uses binary reading to enforce the byte limit.
 
+A text stream counts decoded characters, while a binary stream counts bytes. For a 1 MiB file limit, read at most 1,048,577 bytes and reject the extra byte before decoding. The lab applies this rule to both the source fixture and stored reports. A short JSON number such as `1e500` can decode to infinity even with `parse_constant` set. The lab also checks the decoded object with `allow_nan=False`.
+
 ## 3. Permissions and least privilege
 
 POSIX permissions distinguish owner, group and others. A new private report should normally use `0600` where supported. The lab creates a temporary file and calls `os.fchmod(fd, 0o600)` on POSIX. On Windows, file permissions are governed by ACLs; do not claim POSIX modes enforce confidentiality there. Restrict access to the parent directory and avoid writing secrets into reports.

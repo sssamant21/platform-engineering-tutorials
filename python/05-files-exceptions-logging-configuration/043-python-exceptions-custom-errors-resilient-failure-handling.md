@@ -77,7 +77,7 @@ An explicit hierarchy supports stable classification and actionable runbooks. Pr
 
 ## 2. try, except, else, finally
 
-`except` handles selected failures; `else` executes only when no exception was raised; `finally` executes on normal and exceptional exits. Prefer `with` for resource ownership. A `return` inside `finally` can accidentally suppress an exception—avoid it.
+`except` handles matching exceptions raised in the `try` suite. `else` runs only if control reaches the end of that suite without an exception, `return`, `break` or `continue`. An exception raised inside `else` bypasses the preceding handlers. `finally` runs when control leaves the statement, including during a return. Prefer `with` for resource ownership. A `return` inside `finally` can accidentally suppress an exception—avoid it.
 
 ## 3. Exception chaining
 
@@ -115,6 +115,8 @@ HTTP 429/503 and throttling may be retryable if the API contract permits. A time
 For retry number `n`, bounded exponential backoff is `min(max_delay, base_delay × 2^(n-1))`. Production systems should add randomized jitter, respect `Retry-After`, limit concurrency, and enforce **one overall deadline**. A retry count alone is not a time budget.
 
 The lab uses a **virtual clock** and deterministic backoff to make tests reproducible; it is not a real wall-clock timeout or cancellation mechanism.
+
+The initial call is attempt 1. With three attempts, the default policy can schedule at most two waits, 0.1 and 0.2 seconds. A delay that would reach the deadline exactly is rejected. The simulated clock advances only during those waits. The report records a failed outcome when retries run out, while the CLI still exits successfully for a valid batch.
 
 ## 6. Idempotency and safe retry design
 

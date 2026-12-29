@@ -74,6 +74,8 @@ The configuration object has exactly `schema_version`, `environment`, `max_event
 
 These are educational thresholds, **not production SLOs**. Validate metric/unit pairs before interpreting numeric values.
 
+Chapter 049 uses `normal` and `critical`. Chapter 050 adds a warning threshold and calls the lowest level `healthy`. The two exercises have different report contracts. In this lab the digest covers the compact UTF-8 encoding of the inner `report` only. Preserve array order when re-encoding. Sorting object keys does not sort lists.
+
 ## 5. Configuration integration
 A frozen `dataclass` represents validated configuration. The report exposes only `secret_configured`, not `secret_ref`; it never resolves or retrieves a real credential. A secret reference may reveal internal resource names, so do not log it.
 

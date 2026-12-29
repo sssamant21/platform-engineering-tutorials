@@ -98,6 +98,8 @@ def parse_file(path):
         raise ParseError("invalid UTF-8") from exc
     results = []
     for line_number, line in enumerate(text.splitlines(), 1):
+        if len(line) > MAX_LINE:
+            raise ParseError(f"line {line_number}: oversized record")
         if not line.strip():
             continue
         try:
@@ -172,7 +174,13 @@ class ParserTests(unittest.TestCase):
     def test_newline(self): self.assertEqual(parse_line(BASE+"\n")["service"],"pg-replica")
     def test_crlf(self): self.assertEqual(parse_line(BASE+"\r\n")["service"],"pg-replica")
     def test_nonstring(self): self.check_invalid(None)
-    def test_oversize_line(self): self.check_invalid("x"*(MAX_LINE+1))
+    def test_oversize_line(self):
+        self.check_invalid("x" * (MAX_LINE + 1))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.log"
+            path.write_text(" " * (MAX_LINE + 1), encoding="utf-8")
+            with self.assertRaises(ParseError):
+                parse_file(path)
     def test_prefix(self): self.check_invalid("prefix "+BASE)
     def test_suffix(self): self.check_invalid(BASE+" suffix")
     def test_unknown_engine(self): self.check_invalid(BASE.replace("postgresql","mysql"))

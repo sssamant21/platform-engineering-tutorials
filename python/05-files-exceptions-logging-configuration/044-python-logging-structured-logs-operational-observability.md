@@ -77,10 +77,10 @@ logger.warning("synthetic replication lag threshold exceeded")
 A stable allowlisted schema is easier to query than free-form messages. This chapter emits timestamp, level, logger, event, service, status, correlation_id and message. A JSON formatter ensures each event is one parseable line. Reject unknown event types and services instead of accepting arbitrary untrusted `extra` fields.
 
 ```json
-{"timestamp":"2026-10-17T12:00:00","level":"WARNING","logger":"sre_ch044","event":"probe_result","service":"postgresql","status":"warning","correlation_id":"incident_001","message":"synthetic lag exceeded threshold"}
+{"timestamp":"2026-10-17T12:00:00Z","level":"WARNING","logger":"sre_ch044","event":"probe_result","service":"postgresql","status":"warning","correlation_id":"incident_001","message":"synthetic lag exceeded threshold"}
 ```
 
-The example timestamp is illustrative. The lab uses the host's local timezone; production should emit explicit UTC timestamps with timezone offsets.
+The timestamp is illustrative. The formatter uses `time.gmtime` before writing the UTC marker `Z`. Adding `Z` to a local clock reading would mislabel the time.
 
 ## 3. Correlation IDs and context propagation
 Use `contextvars.ContextVar` to carry request identity across asynchronous task contexts. Validate IDs (length and characters) and always reset the token in `finally`. Do not use PHI, credentials or user secrets as correlation IDs. Trace IDs and span IDs remain separate distributed tracing concepts.
@@ -89,7 +89,7 @@ Use `contextvars.ContextVar` to carry request identity across asynchronous task 
 Prefer **never logging sensitive values**. The lab demonstrates basic redaction for assignments such as `password=...`, `token:...`, `secret=...` and `api_key=...`. Regex-based redaction is incomplete for encoded, nested or unusual secrets; it is not a production guarantee. Avoid raw SQL parameters, connection URLs, patient records, bearer tokens and unreviewed exception strings.
 
 ## 5. Rotation and retention
-`RotatingFileHandler(maxBytes=..., backupCount=...)` bounds individual file size and number of backups. It is not multiprocess-safe when multiple processes rotate the same file. Prefer stdout with centralized collection in containers. Enforce least-privilege filesystem permissions, disk alerts and retention policies.
+`RotatingFileHandler` uses `maxBytes` as a rollover threshold. A single large record can exceed it. Use positive `maxBytes` and `backupCount` values for size-based rotation. The lab keeps up to two backups plus the active file by default. It is not multiprocess-safe when multiple processes rotate the same file. Prefer stdout with centralized collection in containers. Enforce least-privilege filesystem permissions, disk alerts and retention policies.
 
 ## 6. Logs, metrics and traces
 Logs explain events; metrics quantify behavior and SLOs; traces connect operations across components. Use correlation IDs to link signals, but do not replace metrics and tracing with logs alone.

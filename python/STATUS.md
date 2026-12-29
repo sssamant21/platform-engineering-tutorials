@@ -53,9 +53,13 @@ Chapters 038 and 040 each processed 100,000 synthetic rows with 40,000 healthy, 
 
 ### Files, errors and configuration review · Chapters 041–050
 
-Ran all 29 lesson blocks, using the supplied fixtures for Chapters 041 and 042. All 20 introductory outputs matched. The loan report passed eight tests, including a leap day, duplicate IDs, quoted titles and invalid input. The ten lab suites passed 482 tests on CPython 3.12.16 on Linux. Chapter 048 adds three regression tests for invalid offset minutes, a floating-point fold and UTC conversion outside the supported date range.
+The [section register](quality/files.csv) covers 143 lesson sections, 91 lab sections and the overdue report project guide. References describe Python behavior, formats and operational guidance. File limits, alert thresholds and exit codes are choices made in these exercises.
 
-Ran 19 lab CLI commands with the documented directories and fixtures. Chapter 046 returned 1 for the warning-only selection and 2 for critical findings. Chapter 047 returned 2 for critical findings. Chapter 050 successfully wrote a report with one warning and two critical findings. These checks used local synthetic data. Windows, macOS and live integrations remain untested.
+On Linux with CPython 3.12.16, all 29 lesson blocks ran and all 20 introductory outputs matched. The ten labs passed 482 tests and the loan report passed eight. Mypy 2.5.0 with `--check-untyped-defs` passed on the 15 lab implementation and CLI files plus the loan report. This permits dynamic types and excludes tests.
+
+Ran the 19 documented lab CLI invocations plus 72 additional CLI checks covering invalid inputs, output formats, digest consistency and loan report behavior. Chapter 046 accepts CSV only for `check`. Chapters 046 and 047 use status 2 for critical results as well as parser usage errors. Chapter 050 successfully published a local report with one warning and two critical observations.
+
+Additional Linux checks covered the New York fall-back hour, duplicate keys, large numbers, malformed CSV and bounded JSON Lines reads. Simulated pre-replacement failures preserved earlier reports and left no pending files. Checked the capstone's retry causes, handler cleanup and input/output collisions. These are synthetic checks in private directories. Windows, macOS, live services, crash durability and hostile filesystem races remain unverified.
 
 ### Typing and concurrency review · Chapters 051–060
 

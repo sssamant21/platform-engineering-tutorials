@@ -61,7 +61,7 @@ with open("telemetry.csv", newline="", encoding="utf-8-sig") as source:
         print(row["service"], row["value"])
 ```
 
-For spreadsheet exports, formula injection is a risk: prefix dangerous cells beginning with `=`, `+`, `-`, `@` when the output is destined for Excel-like software, and document the chosen escaping policy. The lab outputs JSON only.
+A spreadsheet may interpret untrusted CSV cells as formulas. CSV quoting alone does not prevent this. For spreadsheet use, import untrusted columns explicitly as text and test the target application. This lab emits JSON.
 
 ## 3. JSON and JSONL
 
@@ -76,6 +76,8 @@ def unique_pairs(pairs):
         result[key] = value
     return result
 ```
+
+The telemetry format requires one object per nonblank line. Its reader requests at most 4,097 characters to detect a line longer than 4,096, including its line ending. CSV can contain newlines inside quoted fields. A CSV record number can therefore differ from the physical line number. The CSV example assumes a small, trusted file and imposes no overall file limit.
 
 ## 4. Schema contracts
 

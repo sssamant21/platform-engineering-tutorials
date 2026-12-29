@@ -34,6 +34,29 @@ MAX_BYTES = 1024 * 1024
 class StorageError(ValueError):
     pass
 
+def decode_report(data):
+    if len(data) > MAX_BYTES:
+        raise StorageError("report too large")
+
+    def unique(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise StorageError("duplicate JSON key")
+            obj[key] = value
+        return obj
+
+    try:
+        report = json.loads(data.decode("utf-8"), object_pairs_hook=unique)
+        # Also reject infinity produced by a valid exponent such as 1e500.
+        json.dumps(report, allow_nan=False)
+    except (ValueError, RecursionError) as exc:
+        raise StorageError("invalid JSON") from exc
+    if not isinstance(report, dict):
+        raise StorageError("report must be an object")
+    return report
+
+
 class ReportStore:
     def __init__(self, root):
         root = Path(root)
@@ -44,7 +67,7 @@ class ReportStore:
     def _path(self, name):
         if not isinstance(name, str) or not name or name in (".", ".."):
             raise StorageError("invalid filename")
-        if "/" in name or "\\" in name or Path(name).name != name or not name.endswith(".json"):
+        if "/" in name or "\\" in name or Path(name).name != name or Path(name).suffix != ".json":
             raise StorageError("only simple .json filenames allowed")
         path = self.root / name
         if path.is_symlink():
@@ -61,15 +84,7 @@ class ReportStore:
             if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
                 raise StorageError("not a regular file")
             data = handle.read(MAX_BYTES + 1)
-        if len(data) > MAX_BYTES:
-            raise StorageError("report too large")
-        try:
-            result = json.loads(data.decode("utf-8"), parse_constant=lambda _: (_ for _ in ()).throw(StorageError("invalid JSON number")))
-        except (UnicodeError, json.JSONDecodeError) as exc:
-            raise StorageError("invalid JSON") from exc
-        if not isinstance(result, dict):
-            raise StorageError("report must be an object")
-        return result
+        return decode_report(data)
 
     def write(self, name, report):
         target = self._path(name)
@@ -77,16 +92,16 @@ class ReportStore:
             raise StorageError("report must be an object")
         try:
             payload = (json.dumps(report, sort_keys=True, allow_nan=False, separators=(",", ":")) + "\n").encode("utf-8")
-        except (TypeError, ValueError, OverflowError) as exc:
+        except (TypeError, ValueError, OverflowError, RecursionError) as exc:
             raise StorageError("report not JSON serializable") from exc
         if len(payload) > MAX_BYTES:
             raise StorageError("report too large")
         tmp = None
         try:
             fd, tmp = tempfile.mkstemp(prefix=".pending-", suffix=".tmp", dir=self.root)
-            if os.name == "posix":
-                os.fchmod(fd, 0o600)
             with os.fdopen(fd, "wb") as handle:
+                if os.name == "posix":
+                    os.fchmod(handle.fileno(), 0o600)
                 handle.write(payload)
                 handle.flush()
                 os.fsync(handle.fileno())
@@ -117,7 +132,7 @@ class ReportStore:
 import argparse
 import json
 from pathlib import Path
-from safe_files import ReportStore, StorageError
+from safe_files import ReportStore, StorageError, MAX_BYTES, decode_report
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Sandbox-only atomic SRE JSON report store")
@@ -133,9 +148,10 @@ def main(argv=None):
     try:
         store = ReportStore(args.root)
         if args.command == "write":
-            if args.input.stat().st_size > 1024 * 1024:
-                raise StorageError("input too large")
-            value = json.loads(args.input.read_text(encoding="utf-8"))
+            if args.input.is_symlink() or not args.input.is_file():
+                raise StorageError("expected a regular input file")
+            with args.input.open("rb") as source:
+                value = decode_report(source.read(MAX_BYTES + 1))
             store.write(args.name, value)
             result = {"written": args.name}
         elif args.command == "read":
@@ -273,8 +289,10 @@ class StorageTests(unittest.TestCase):
         except OSError: self.skipTest("symlink permission unavailable")
         with self.assertRaises(StorageError): self.store.read("a.json")
     def test_invalid_json_number(self):
-        (self.root / "a.json").write_text('{"x":NaN}')
-        with self.assertRaises(StorageError): self.store.read("a.json")
+        for text in ('{"x":NaN}', '{"x":1e500}', '{"x":1,"x":2}'):
+            with self.subTest(text=text), self.assertRaises(StorageError):
+                (self.root / "a.json").write_text(text, encoding="utf-8")
+                self.store.read("a.json")
 
 if __name__ == "__main__":
     unittest.main()

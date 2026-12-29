@@ -23,7 +23,7 @@ ch043/
 ```python
 from dataclasses import dataclass
 from enum import Enum
-import math
+import sys
 
 class FailureKind(str, Enum):
     TRANSIENT="transient"
@@ -59,7 +59,7 @@ class RetryPolicy:
             raise ValueError("max_attempts must be 1..10")
         for name in ("base_delay","max_delay","deadline"):
             value=getattr(self,name)
-            if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<0:
+            if isinstance(value,bool) or not isinstance(value,(int,float)) or not 0 <= value <= sys.float_info.max:
                 raise ValueError(f"invalid {name}")
         if self.base_delay>self.max_delay or self.deadline<=0:
             raise ValueError("invalid retry budget")
@@ -151,13 +151,21 @@ from resilience import batch_report
 
 MAX_INPUT=1024*1024
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
 def run(path):
     path=Path(path)
     if path.stat().st_size>MAX_INPUT: raise ValueError("input too large")
     with path.open(encoding="utf-8") as handle:
         content=handle.read(MAX_INPUT+1)
     if len(content.encode("utf-8"))>MAX_INPUT: raise ValueError("input too large")
-    rows=json.loads(content,parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite JSON")))
+    rows=json.loads(content,object_pairs_hook=unique_fields,parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite JSON")))
     return batch_report(rows)
 
 def main(argv=None):
@@ -165,7 +173,7 @@ def main(argv=None):
     parser.add_argument("--input",type=Path,required=True)
     args=parser.parse_args(argv)
     try: result=run(args.input)
-    except (OSError,ValueError,TypeError,UnicodeError) as exc: parser.error(str(exc))
+    except (OSError,ValueError,TypeError,RecursionError) as exc: parser.error(str(exc))
     print(json.dumps(result,sort_keys=True,allow_nan=False))
     return 0
 
@@ -214,6 +222,7 @@ class ResilienceTests(unittest.TestCase):
     def test_negative_delay(self):
         with self.assertRaises(ValueError): self.p(base_delay=-1)
     def test_nan(self):
+        with self.assertRaises(ValueError): self.p(deadline=10**400)
         with self.assertRaises(ValueError): self.p(deadline=float("nan"))
     def test_zero_deadline(self):
         with self.assertRaises(ValueError): self.p(deadline=0)

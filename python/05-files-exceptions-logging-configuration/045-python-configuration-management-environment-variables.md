@@ -68,6 +68,8 @@ This order is an intentional application contract, not a universal rule. Documen
 
 Use `os.environ` with a specific allowlist, not a dump of all environment variables. Variables arrive as strings; convert explicitly. Reject `True` as an integer, negative values, out-of-range timeouts, invalid service names, and unexpected keys. Environment variables can be visible to processes and diagnostics; avoid using them as a general-purpose secret store.
 
+Only `None` means a file or override layer was omitted. An empty dictionary is a valid layer, while an empty list is an input error. The example checks each layer for unknown keys, then validates the winning values. A CLI override can therefore replace an invalid file value. The baseline is resolved with defaults and the baseline file alone.
+
 ## 4. Immutable configuration
 
 Use `@dataclass(frozen=True, slots=True)` to represent validated effective settings. Immutable objects prevent accidental in-process mutation but do not prevent external configuration changes or eliminate the need for rollout coordination.
