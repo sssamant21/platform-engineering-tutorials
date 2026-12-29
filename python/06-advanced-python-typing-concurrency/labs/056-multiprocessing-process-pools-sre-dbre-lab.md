@@ -15,7 +15,7 @@ ch056/
 ```python
 """Chapter 056 — bounded offline process-pool telemetry computation."""
 from __future__ import annotations
-from concurrent.futures import ProcessPoolExecutor, TimeoutError as FutureTimeout
+from concurrent.futures import ProcessPoolExecutor, wait
 from dataclasses import dataclass
 from multiprocessing import get_context, get_all_start_methods
 import argparse
@@ -71,7 +71,7 @@ def validate_job(raw: dict[str, object]) -> Job:
     if raw["metric"] != metric or raw["unit"] != unit:
         raise PipelineError("metric/unit mismatch")
     value = raw["value"]
-    if type(value) not in (int, float):
+    if (type(value) is not int and type(value) is not float):
         raise PipelineError("metric must be a number, not boolean")
     try:
         number = float(value)
@@ -86,10 +86,12 @@ def validate_job(raw: dict[str, object]) -> Job:
 
 def compute(job: Job) -> JobResult:
     """Top-level pickleable worker. No network, filesystem or database mutation."""
+    if job.engine not in POLICY:
+        raise PipelineError("worker invalid engine")
     metric, unit, warning, critical = POLICY[job.engine]
     if job.metric != metric or job.unit != unit:
         raise PipelineError("worker metric/unit mismatch")
-    if not math.isfinite(job.value) or job.value < 0:
+    if type(job.value) not in (int, float) or not 0 <= job.value <= sys.float_info.max:
         raise PipelineError("worker invalid value")
     if type(job.iterations) is not int or not 1 <= job.iterations <= MAX_ITERATIONS:
         raise PipelineError("worker invalid iteration budget")
@@ -149,10 +151,11 @@ def run(jobs: list[Job], *, workers: int = 2, timeout: float = 15.0,
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise PipelineError("batch deadline exceeded")
-                try:
-                    results.append(future.result(timeout=remaining))
-                except FutureTimeout as exc:
-                    raise PipelineError("batch deadline exceeded") from exc
+                done, _ = wait([future], timeout=remaining)
+                if not done:
+                    raise PipelineError("batch deadline exceeded")
+                # A worker's own TimeoutError must keep its original meaning.
+                results.append(future.result())
         except Exception:
             for future in futures:
                 future.cancel()
@@ -242,6 +245,9 @@ class ProcessTests(unittest.TestCase):
         with self.assertRaises(PipelineError):
             compute(Job("pg","postgresql","replication_lag","ms",1,1))
     def test_compute_worker_bad_value(self):
+        for bad in (True, 10**400):
+            with self.subTest(value=bad), self.assertRaises(PipelineError):
+                compute(Job("pg", "postgresql", "replication_lag", "seconds", bad, 1))
         with self.assertRaises(PipelineError):
             compute(Job("pg","postgresql","replication_lag","seconds",float("nan"),1))
     def test_compute_worker_bad_budget(self):
@@ -325,7 +331,7 @@ Run from actual Python files, not a notebook cell. Expected report: 3 events, 1 
 1. Execute the spawn-pool smoke test on your platform.
 2. Compare checksums computed directly versus through the pool.
 3. Increase iterations and measure CPU utilization and wall time.
-4. Reduce timeout to a very small value and observe that `Future.result` timeout does not kill workers.
+4. Reduce timeout to a very small value and observe that a timed-out wait does not kill workers.
 5. Inject a worker exception with an invalid metric or unit.
 6. Try a nested function as a worker to reproduce pickling errors in a separate training script.
 7. Omit the main guard in a disposable training script and inspect spawn startup failure.

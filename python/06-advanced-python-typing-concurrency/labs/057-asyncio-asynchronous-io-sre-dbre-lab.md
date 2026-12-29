@@ -25,7 +25,7 @@ import json
 import math
 import re
 import sys
-from typing import AsyncIterator
+from typing import AsyncIterator, Literal
 
 POLICY = {
     "postgresql": ("replication_lag", "seconds", 30, 120),
@@ -66,7 +66,7 @@ class AsyncResource:
         self.open = True
         return self
 
-    async def __aexit__(self, exc_type: object, exc: object, tb: object) -> bool:
+    async def __aexit__(self, exc_type: object, exc: object, tb: object) -> Literal[False]:
         self.open = False
         self.closed = True
         return False
@@ -95,7 +95,7 @@ def validate_target(raw: dict[str, object]) -> Target:
     if raw["metric"] != metric or raw["unit"] != unit:
         raise TelemetryError("metric/unit mismatch")
     value, delay = raw["value"], raw.get("delay", 0)
-    if type(value) not in (int, float) or type(delay) not in (int, float):
+    if (type(value) is not int and type(value) is not float) or (type(delay) is not int and type(delay) is not float):
         raise TelemetryError("numeric values required")
     try:
         number, seconds = float(value), float(delay)
@@ -123,7 +123,7 @@ async def collect(targets: list[Target], *, concurrency: int = 3,
     if len({(t.engine, t.service) for t in targets}) != len(targets):
         raise TelemetryError("duplicate target")
     gate = asyncio.Semaphore(concurrency)
-    # asyncio.timeout covers task creation, execution, cancellation and cleanup.
+    # Cancellation is cooperative. Cleanup may finish after the deadline.
     async with asyncio.timeout(timeout):
         async with asyncio.TaskGroup() as group:
             tasks = [group.create_task(collect_one(target, gate)) for target in targets]

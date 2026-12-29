@@ -112,7 +112,9 @@ def work():
 A stop event is advisory: the worker must check it. It cannot kill a thread blocked indefinitely in a socket call. Real adapters require connect/read timeouts, overall deadlines and a shutdown policy.
 
 ## 6. Whole-batch deadlines
-The lab computes a monotonic deadline and passes remaining time to `Future.result`. This is different from a per-task timeout. If a deadline is exceeded, pending futures are cancelled and the cooperative stop flag is set. The executor still waits for running tasks to finish. The lab's simulated delays are capped at 50 ms; production I/O adapters must independently enforce bounded waits.
+The lab computes one monotonic deadline and gives `wait([future], timeout=remaining)` only the remaining budget. An empty completed set signals a missed deadline. For a completed future, `result()` returns its value or raises the worker’s own exception. This preserves a driver’s `TimeoutError` as a separate failure. On error the caller sets the stop flag and requests cancellation of work that has yet to start. The executor still waits for running tasks to finish. The lab's simulated delays are capped at 50 ms; production I/O adapters must independently enforce bounded waits.
+
+The lab inspects futures in submission order. A slow first task can delay discovery of a later failure. Use `as_completed` when completion order matters. A pool limits running threads, while the separate 100-target check limits submissions.
 
 ## 7. Operational architecture
 ```text

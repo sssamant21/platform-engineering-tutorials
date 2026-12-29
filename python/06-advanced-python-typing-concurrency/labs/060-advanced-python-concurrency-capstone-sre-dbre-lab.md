@@ -17,6 +17,7 @@ ch060/
 from __future__ import annotations
 import argparse
 import asyncio
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
 import hashlib
@@ -103,7 +104,8 @@ def blocking_read(sample: Sample, metrics: ThreadMetrics) -> Sample:
 
 def cpu_assess(sample: Sample) -> Assessment:
     """Picklable, pure CPU worker; deterministic output across processes."""
-    if sample.engine not in POLICY or not math.isfinite(sample.value) or sample.value < 0:
+    if (sample.engine not in POLICY or type(sample.value) not in (int, float)
+            or not 0 <= sample.value <= sys.float_info.max):
         raise CapstoneError("invalid CPU worker input")
     _, _, warn, critical = POLICY[sample.engine]
     severity = "critical" if sample.value >= critical else "warning" if sample.value >= warn else "healthy"
@@ -151,7 +153,7 @@ def summarize(results: list[Assessment], metrics: ThreadMetrics, peak: int) -> d
         ],
     }
 
-async def pipeline(raw: list[object], *, workers: int = 2,
+async def pipeline(raw: Sequence[object], *, workers: int = 2,
                    queue_size: int = 2, timeout: float = 15.0) -> dict[str, object]:
     if type(workers) is not int or not 1 <= workers <= 4:
         raise CapstoneError("workers must be 1..4")
@@ -313,6 +315,11 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
     async def test_duplicate(self):
         with self.assertRaises(CapstoneError): await pipeline([PG,PG])
     async def test_invalid_input(self):
+        from unittest.mock import patch
+        with patch("capstone_ops.blocking_read", side_effect=CapstoneError("reader failed")):
+            with self.assertRaises(ExceptionGroup) as caught:
+                await pipeline(fixtures(), workers=1, queue_size=1)
+        self.assertIsInstance(caught.exception.exceptions[0], CapstoneError)
         with self.assertRaises(CapstoneError): await pipeline([{"bad":1}])
     async def test_end_to_end(self):
         r=await pipeline(fixtures())
@@ -369,7 +376,7 @@ Expected synthetic result: 3 readings; 0 healthy, 1 warning, 2 critical; thread_
 6. Submit duplicate engine/service pairs and verify rejection.
 7. Exceed the 40-event, 4-worker or 16-slot limits.
 8. Inject NaN, Infinity, booleans, negative values and invalid metric units.
-9. In a disposable copy, remove `task_done` and observe that `queue.join` cannot complete.
+9. In a disposable copy, skip one `task_done()`. Set a short pipeline timeout so the blocked join ends. Verify that the command fails without printing a report.
 10. In a disposable copy, force a CPU worker failure and inspect TaskGroup ExceptionGroup.
 11. Use a tiny timeout and observe the difference between cooperative cancellation and executor shutdown; avoid treating it as a hard kill.
 12. Record memory and CPU consumption under container limits and tune process count.

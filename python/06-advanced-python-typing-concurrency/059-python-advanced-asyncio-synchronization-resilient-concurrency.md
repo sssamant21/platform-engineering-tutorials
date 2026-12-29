@@ -88,6 +88,8 @@ A semaphore bounds active work. Use `async with semaphore` so permits are releas
 ## 6. Barrier
 `asyncio.Barrier(parties)` coordinates a fixed number of tasks at a phase boundary. Every participant must reach the barrier, or peers may wait indefinitely. Wrap barriers in deadlines and handle cancellation/broken-barrier behavior. Prefer queues or events for open-ended producer–consumer systems.
 
+Cancelling a task while an asyncio barrier is filling reduces the waiting count. It leaves the barrier usable and does not reduce the required number of parties. If the group can no longer assemble, `await barrier.abort()` wakes waiting peers with `BrokenBarrierError`. Give the whole exercise a deadline.
+
 ## 7. Retry engineering
 Retries are safe only for idempotent operations or operations with deduplication guarantees. The lab retries **synthetic read-only** telemetry, limits attempts to 1–4, and applies small exponential backoff. In production, use jitter, a total deadline, per-attempt timeouts, rate limits and a circuit breaker where appropriate. Never automatically retry a database write whose outcome is unknown.
 

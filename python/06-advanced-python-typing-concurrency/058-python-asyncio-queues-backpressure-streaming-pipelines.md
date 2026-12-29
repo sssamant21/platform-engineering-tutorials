@@ -72,8 +72,8 @@ import asyncio
 
 async def main():
     q = asyncio.Queue(maxsize=2)
-    await q.put("item")       # blocks when full
-    item = await q.get()      # blocks when empty
+    await q.put("item")       # suspends this task when full
+    item = await q.get()      # suspends this task when empty
     try:
         print(item)
     finally:
@@ -102,6 +102,8 @@ After producing all data, enqueue **one copy of a dedicated shutdown token per c
 ## 8. Async queue lifecycle and Python versions
 Python 3.13 introduced `Queue.shutdown()`, including immediate shutdown semantics; these APIs are not available in Python 3.11. This lab deliberately uses portable sentinels for Python 3.11+. For `shutdown(immediate=True)`, understand that it can release `join()` even if work was not completed, so it must not be treated as proof of successful processing.
 
+The lab records queue depth immediately after each data item is added. It excludes shutdown tokens. This sampled peak can change with scheduling. Compare counts and sorted results across runs, and check the peak against the configured capacity separately. The input and output lists also consume memory. The lab limits the input to 100 events.
+
 ## 9. SRE/DBRE architecture
 ```text
 synthetic PostgreSQL / Elasticsearch / Kafka readings
@@ -110,7 +112,7 @@ synthetic PostgreSQL / Elasticsearch / Kafka readings
    -> bounded asyncio.Queue (maxsize 1..32)
    -> 1..8 async consumers
    -> acknowledgement via task_done
-   -> queue.join + sentinel shutdown
+   -> enqueue one sentinel per worker, then await queue.join()
    -> TaskGroup + overall timeout
    -> deterministic sanitized JSON summary
 ```

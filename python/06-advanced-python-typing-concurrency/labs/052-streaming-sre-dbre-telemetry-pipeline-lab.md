@@ -64,7 +64,9 @@ def reject_constant(value: str) -> object:
 def parse_event(line: str) -> Event:
     try:
         raw = json.loads(line, object_pairs_hook=unique_pairs, parse_constant=reject_constant)
-    except json.JSONDecodeError as exc:
+    except StreamError:
+        raise
+    except (ValueError, RecursionError) as exc:
         raise StreamError("malformed JSON") from exc
     if not isinstance(raw, dict) or set(raw) != {"service", "engine", "metric", "value", "unit", "timestamp"}:
         raise StreamError("invalid schema")
@@ -106,7 +108,8 @@ def stream_lines(path: Path, max_events: int = MAX_EVENTS) -> Iterator[Event]:
         raise StreamError("expected regular non-symlink input")
     with path.open("rb") as handle:
         count = 0
-        for line_no, raw in enumerate(handle, 1):
+        lines = iter(lambda: handle.readline(MAX_LINE_BYTES + 1), b"")
+        for line_no, raw in enumerate(lines, 1):
             if len(raw) > MAX_LINE_BYTES:
                 raise StreamError(f"line {line_no}: too long")
             if not raw.strip():
@@ -119,9 +122,10 @@ def stream_lines(path: Path, max_events: int = MAX_EVENTS) -> Iterator[Event]:
             except UnicodeDecodeError as exc:
                 raise StreamError(f"line {line_no}: invalid UTF-8") from exc
             try:
-                yield parse_event(line)
+                event = parse_event(line)
             except StreamError as exc:
                 raise StreamError(f"line {line_no}: {exc}") from exc
+            yield event
 
 def batch(iterable: Iterable[T], size: int) -> Iterator[tuple[T, ...]]:
     if type(size) is not int or not 1 <= size <= 10000:
@@ -242,6 +246,19 @@ class StreamTests(unittest.TestCase):
         self.path.write_text(json.dumps(PG)+"\nBAD\n")
         with self.assertRaisesRegex(StreamError,"line 2"): list(stream_lines(self.path))
     def test_line_limit(self):
+        from io import BytesIO
+        from unittest.mock import patch
+        class ObservedStream(BytesIO):
+            def close(self):
+                if not self.closed:
+                    self.consumed = self.tell()
+                super().close()
+        source = ObservedStream(b"x" * 100000)
+        with patch.object(Path, "open", return_value=source):
+            with self.assertRaisesRegex(StreamError, "too long"):
+                list(stream_lines(self.path))
+        self.assertTrue(source.closed)
+        self.assertEqual(source.consumed, 4097)
         self.path.write_bytes(b"x"*4097+b"\n")
         with self.assertRaisesRegex(StreamError,"too long"): list(stream_lines(self.path))
     def test_utf8(self):

@@ -18,6 +18,7 @@ ch058/
 from __future__ import annotations
 import argparse
 import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass
 import json
 import math
@@ -73,7 +74,7 @@ def validate(raw: object) -> Event:
     severity = "critical" if number >= critical else "warning" if number >= warn else "healthy"
     return Event(service, engine, number, severity)
 
-async def producer(raw_events: list[object], queue: asyncio.Queue[object],
+async def producer(raw_events: Sequence[object], queue: asyncio.Queue[object],
                    counters: Counters) -> None:
     for raw in raw_events:
         event = validate(raw)
@@ -109,11 +110,11 @@ def summarize(events: list[Event], counters: Counters) -> dict[str, object]:
         "results": [
             {"service": event.service, "engine": event.engine,
              "severity": event.severity, "value": event.value}
-            for event in sorted(events, key=lambda e: (e.engine, e.service))
+            for event in sorted(events, key=lambda e: (e.engine, e.service, e.value))
         ],
     }
 
-async def pipeline(raw_events: list[object], *, workers: int = 3,
+async def pipeline(raw_events: Sequence[object], *, workers: int = 3,
                    queue_size: int = 4, timeout: float = 2.0,
                    consumer_delay: float = 0.0) -> dict[str, object]:
     if type(workers) is not int or not 1 <= workers <= MAX_WORKERS:
@@ -229,6 +230,10 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
         r=await pipeline(fixtures())
         self.assertEqual([x["engine"] for x in r["results"]],["elasticsearch","kafka","postgresql"])
     async def test_deterministic(self):
+        repeated = [PG, dict(PG, value=5)]
+        first = await pipeline(repeated, workers=1)
+        second = await pipeline(list(reversed(repeated)), workers=2)
+        self.assertEqual(first["results"], second["results"])
         a=await pipeline(fixtures(),workers=1)
         b=await pipeline(fixtures(),workers=8)
         self.assertEqual(a["results"],b["results"])
@@ -332,14 +337,14 @@ Expected synthetic output: 3 events, 0 healthy, 1 warning, 2 critical; queue pro
 ## 4. Failure injection and verification
 1. Set queue size to one, consumer count to one, and introduce 1 ms consumer delay; verify peak queue depth never exceeds one.
 2. Block the producer behind a full queue, then drain one item to release it.
-3. Omit `task_done` in a disposable training script and demonstrate that `join` hangs.
+3. In a disposable test, omit one `task_done()`. Use `await asyncio.wait_for(queue.join(), timeout=0.1)` and expect `TimeoutError`. Restore the missing acknowledgement and confirm that the next join completes.
 4. Double-call `task_done` in a disposable script and observe `ValueError`.
 5. Use an invalid queue payload and verify acknowledgement in `finally`.
 6. Inject a malformed event and verify `ExceptionGroup` propagates rather than producing a partial report.
 7. Force a 1 ms overall deadline against a 100 ms consumer delay.
 8. Cancel a blocked producer and confirm cancellation propagation.
 9. Compare output ordering with one and eight workers.
-10. Attempt to submit more than 100 events, 8 workers or queue size 32.
+10. Verify that 100 events, 8 workers and 32 queue slots are accepted. Then exceed one limit at a time with 101 events, 9 workers or 33 slots.
 11. Inject boolean, NaN, Infinity, negative and wrong-unit metrics.
 12. Confirm that no workers remain pending after normal graceful shutdown.
 

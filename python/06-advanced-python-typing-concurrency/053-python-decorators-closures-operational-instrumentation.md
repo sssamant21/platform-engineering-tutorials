@@ -149,19 +149,28 @@ Production adapters should additionally enforce network timeouts, overall deadli
 ## 7. Decorator ordering
 
 ```python
-from decorator_ops import Metrics, instrument, read_only_retry
+from decorator_ops import Metrics, TransientReadError, instrument, read_only_retry
 
 metrics = Metrics()
+outcomes = iter(["busy", "busy", "ok"])
+delays = []
+
 @instrument(metrics, "read")
-@read_only_retry(metrics, "read")
+@read_only_retry(metrics, "read", base_delay=0.01, sleep=delays.append)
 def read():
+    if next(outcomes) == "busy":
+        raise TransientReadError("try again")
     return "ok"
 
 assert read() == "ok"
 assert metrics.calls["read"] == 1
+assert metrics.attempts["read"] == 3
+assert delays == [0.01, 0.02]
 ```
 
 Decorators apply bottom-up. Here retry wraps the underlying function, while timing wraps the entire logical operation. Thus three attempts count as **one logical call** and **three attempts**. Reversing them records timing for each attempt instead.
+
+The list records the two proposed waits without sleeping. The outer timer measures the whole call, including any time actually spent waiting. This example retains one duration per call. For a long-running program, aggregate the measurements and bound the number of operation names.
 
 ## 8. SRE/DBRE architecture
 

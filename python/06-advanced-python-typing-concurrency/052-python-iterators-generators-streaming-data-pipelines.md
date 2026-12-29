@@ -91,7 +91,7 @@ Memory usage is approximately `O(batch_size + largest_line)` for the lab's strea
 
 Read NDJSON line-by-line, enforce a maximum byte length *before decoding*, validate UTF-8 and JSON schema, and stop at a bounded event count. A line-based file reader is simpler than loading an entire multi-gigabyte JSON array. The lab caps each line at 4096 bytes and total records at 100,000.
 
-**Important limitation:** `for line in binary_file` may allocate memory for an oversized line before the length check. For genuinely hostile unbounded files, use `readline(MAX_LINE_BYTES + 1)` with explicit overlong-line handling or a bounded framing parser. The lab is an educational read-only pipeline, not a hardened adversarial ingestion service.
+A plain loop over a binary file can allocate an entire oversized line before the check runs. The lab instead requests at most 4,097 bytes with `readline(MAX_LINE_BYTES + 1)`. Byte 4,097 triggers an error before decoding. The 4,096-byte allowance includes the line ending. Blank lines count toward line numbers but do not consume the event budget. The event limit alone cannot bound time spent reading blank lines.
 
 ## 6. File and generator lifecycle
 

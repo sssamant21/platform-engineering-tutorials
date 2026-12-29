@@ -300,6 +300,18 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
     async def test_no_secrets(self):
         self.assertNotIn("password",json.dumps(await run(fixtures())))
     async def test_barrier(self):
+        incomplete = asyncio.Barrier(2)
+        waiter = asyncio.create_task(incomplete.wait())
+        await asyncio.sleep(0)
+        self.assertEqual(incomplete.n_waiting, 1)
+        waiter.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await waiter
+        self.assertEqual(incomplete.n_waiting, 0)
+        self.assertFalse(incomplete.broken)
+        await incomplete.abort()
+        with self.assertRaises(asyncio.BrokenBarrierError):
+            await incomplete.wait()
         barrier=asyncio.Barrier(3)
         async def participant():
             await barrier.wait()
@@ -328,7 +340,7 @@ Expected synthetic results: three events, one warning, two critical, three start
 3. Wait for Event readiness and Condition version two.
 4. Time out a Condition predicate that never becomes true.
 5. Synchronize three Barrier participants.
-6. Reduce Barrier parties incorrectly in a disposable experiment and observe deadline behavior.
+6. Start one waiter on a two-party barrier. Cancel the waiter, await its cancellation and check that `n_waiting` returns to zero. Call `await barrier.abort()` and verify that the next `wait()` raises `BrokenBarrierError`.
 7. Inject one transient failure and verify a successful retry.
 8. Exhaust the retry budget and inspect TaskGroup ExceptionGroup.
 9. Set an overall deadline shorter than retry backoff.

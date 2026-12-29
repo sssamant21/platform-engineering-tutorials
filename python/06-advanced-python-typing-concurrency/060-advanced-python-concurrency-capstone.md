@@ -110,13 +110,15 @@ async producer -> bounded asyncio.Queue (1..16)
 - Reject duplicate engine/service pairs and more than 40 events.
 - Limit workers to 1–4 and queue size to 1–16.
 - Use deterministic result sorting independent of scheduling.
-- Keep worker functions pure and side-effect-free.
+- Keep CPU assessment pure. The thread adapter records reads and failures under a lock.
 - Publish no partial report on TaskGroup failure.
-- Report thread read/failure counts and peak queue depth.
+- Report thread read/failure counts and the peak depth sampled after data puts. Shutdown tokens are excluded. Compare sorted results and counts when testing repeatability.
 - Never include credentials, network endpoints or worker PIDs in reports.
 
 ## 4. Deadlines, cancellation and limitations
 `asyncio.timeout` cancels the current async scope cooperatively. It does **not** kill synchronous thread workers or process-pool workers. Executor context managers wait for running work at shutdown, potentially exceeding the apparent deadline. This capstone bounds input size and CPU iterations to limit normal work, but **does not provide a hard wall-clock execution guarantee**. Production systems requiring a hard kill need supervised subprocesses, driver-level I/O timeouts and tested termination/cleanup policies. Cancellation of `run_in_executor` futures does not stop already-running work.
+
+The timeout starts after input validation and executor construction. It covers the task group, including time spent awaiting executor results. Synchronous pool shutdown happens outside that scope and can block the event loop. This design is for a short standalone command. A service sharing its loop with other requests would need separate ownership of pool shutdown.
 
 ## 5. Observability and reliability
 Collect queue peak depth, accepted/processed event counts, thread I/O failures, task failures, end-to-end latency, per-stage duration, timeout rate, process worker restarts, memory RSS and CPU quota pressure. The sample reports a small safe subset; extend with Prometheus/OpenTelemetry in a real deployment. Synthetic warning/critical thresholds are for training, not production SLOs.

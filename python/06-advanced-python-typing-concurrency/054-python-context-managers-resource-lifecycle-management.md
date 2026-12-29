@@ -129,10 +129,14 @@ Use `stack.callback` for cleanup functions and `stack.pop_all()` only when inten
 
 For a real database, use a driver-specific connection/pool manager, explicitly scoped transactions, bounded timeouts, read-only credentials and tested rollback behavior. Never assume all drivers share sqlite3's context-manager semantics.
 
+The fixture commits its initial rows before it yields the connection. To test rollback, open a transaction with `with connection:`, insert a row and raise an exception. Check the row count while the connection is still open. After leaving the outer fixture, a new query should raise `sqlite3.ProgrammingError` because the connection is closed.
+
 ## 7. Safe filesystem reporting
 The lab bounds input to 64 KiB, validates strict JSON with duplicate-key and nonfinite-number rejection, validates metric units and values, and writes a sanitized JSON report through a temporary file and `os.replace`.
 
 Atomic replacement depends on filesystem semantics and does not guarantee cross-filesystem durability. The lab is intended for a trusted private output directory: path checks can race with hostile filesystem modifications. Hardened multiuser environments require platform-specific safe-open and directory ownership controls.
+
+Choose a separate input path and output directory. The lab refuses to replace an input that already occupies the report path. If setting the POSIX file mode or replacing the report fails, the error propagates and the temporary file is removed under normal filesystem conditions.
 
 ## 8. SRE/DBRE architecture
 ```text

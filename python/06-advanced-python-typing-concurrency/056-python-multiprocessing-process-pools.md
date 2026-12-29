@@ -67,6 +67,9 @@ if __name__ == "__main__":
     if process.is_alive():
         process.terminate()
         process.join()
+        raise TimeoutError("worker did not finish within five seconds")
+    if process.exitcode != 0:
+        raise RuntimeError(f"worker exited with code {process.exitcode}")
 ```
 A process is not a thread. It does not automatically share mutable Python objects. `terminate()` is abrupt and may leave locks, queues and external state inconsistent; it is a last-resort safety measure, not a normal shutdown mechanism.
 
@@ -92,11 +95,15 @@ Pool tasks cross a serialization boundary. Arguments and return values must be p
 ## 5. Start methods
 `spawn` starts a fresh interpreter and is supported on Windows and POSIX. `forkserver` is available on supported POSIX systems. `fork` can be unsafe when inheriting a multithreaded parent with locked resources; do not use it casually in SRE tools. Platform defaults vary by Python version. The lab explicitly allows spawn or forkserver when supported.
 
+Python 3.14 changed the default on supported POSIX platforms such as Linux to `forkserver`. Windows and macOS use `spawn` by default. The lab selects `spawn` explicitly. A listed start method can still fail if the environment denies a required operation, such as opening the local socket used by the fork server. Run the script as a file with the main guard in place.
+
 ## 6. CPU-bound workloads
 The lab uses repeated SHA-256 hashing to simulate CPU-heavy, deterministic telemetry fingerprinting. This is a teaching workload, **not** cryptographic signing or a benchmark proving process pools outperform threads. Workers classify synthetic PostgreSQL, Elasticsearch and Kafka metrics and return sanitized results.
 
 ## 7. Deadlines and process lifecycle
 `future.result(timeout=seconds)` limits the caller's wait, **not** the worker's execution. `future.cancel()` only cancels tasks that have not started. The `with ProcessPoolExecutor(...)` context waits for running tasks to finish, even after a timeout is raised. The lab uses bounded task iteration counts; production systems requiring a hard execution deadline must use process termination or an external supervisor with verified cleanup semantics. Python 3.14 adds `terminate_workers()` and `kill_workers()`; availability depends on interpreter version.
+
+The lab checks each submitted future against one shared deadline with `wait`. Calling `result()` after completion propagates the worker’s actual exception. A cancel request may fail once the executor marks a job running, even before your function starts executing. Leaving the pool context waits for outstanding work.
 
 ## 8. SRE/DBRE architecture
 ```text

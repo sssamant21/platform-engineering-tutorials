@@ -63,9 +63,15 @@ Additional Linux checks covered the New York fall-back hour, duplicate keys, lar
 
 ### Typing and concurrency review · Chapters 051–060
 
-Ran 47 lesson scripts separately, including 20 previously escaped Python blocks in Chapters 053–059. All 20 beginner outputs matched. Used lab modules for Chapters 051 and 053 and the supplied JSON fixture for Chapter 054. All 521 lab tests and nine lab CLI examples passed on CPython 3.12.16 on Linux. The six labs from 055 through 060 also check that an oversized integer timeout produces the expected validation error.
+The [section register](quality/concurrency.csv) covers 151 lesson sections, 72 lab sections and three reading club guide sections. Python documentation and typing specifications describe API behavior. The tutorial chooses the worker limits, deadlines, thresholds and runbook procedures.
 
-Chapter 051 passed strict mypy 2.5.0 and Pyright 1.1.414 checks on `typed_ops.py` targeting Python 3.10 after fixes to numeric narrowing, engine typing and JSON validation. The reading club program passed strict mypy and eight project tests, including equal results with one through four workers. This checks correctness on small files. Performance, other operating systems, other Python runtimes and live integrations remain unverified.
+On CPython 3.12.16 on Linux, all 47 lesson scripts ran and the 20 introductory outputs matched. All 521 lab tests, nine lab CLI examples and eight reading club tests passed. The project returned identical reports for one through four workers. Another 31 CLI checks covered batch sizes, invalid timeouts and malformed files.
+
+Mypy 2.5.0 passed on all ten implementation modules and the reading club program after correcting 11 diagnostics. Chapter 051 and the project used strict mode with Python 3.10 as the analysis target. Other lab modules used `--check-untyped-defs`. Pyright 1.1.414 also passed on `typed_ops.py` in strict mode. Both tools rejected a deliberately incompatible reader in a separate negative test.
+
+Chapter 052 processed 100,000 events in batches of 100 and rejected an extra record. Chapter 054 checked SQLite rollback separately from closure and preserved input and prior report bytes on simulated replacement failure. Spawned pool results matched direct computation. The 100-event queue and 40-event capstone produced stable sorted results for worker/queue settings 1/1, 3/2 and 4/16. Injected reader and CPU worker failures, cancellation, timeouts and missing acknowledgements were tested locally. No pending child tasks, active child processes or additional threads remained at the end of the combined cleanup check.
+
+The environment denied the local socket required by `forkserver`. Only `spawn` was verified for the explicit process-pool start methods. Windows, macOS, other Python runtimes, free-threaded execution, production throughput under CPU quotas and live services remain unverified.
 
 ### Testing and code quality review · Chapters 061–070
 
