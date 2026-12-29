@@ -83,11 +83,15 @@ Use clean Bash sessions with jq, trusted configuration and EXPECTED_SERVER set t
 ~~~bash
 set -euo pipefail
 : "${LAB_CONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_SYSTEM_UID:?}"
-k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$LAB_CONTEXT" --request-timeout=20s)
+unset k
+candidate=(kubectl --kubeconfig "$LAB_CONFIG" --context "$LAB_CONTEXT" --request-timeout=20s)
 [[ "${EXPECTED_SERVER:?}" == https://?* ]] || return 1
-"${k[@]}" config view --minify -o json |
-  jq -e --arg url "${EXPECTED_SERVER:?}" --arg ctx "$LAB_CONTEXT" '
+"${candidate[@]}" config view --minify -o json |
+  jq -se --arg url "${EXPECTED_SERVER:?}" --arg ctx "$LAB_CONTEXT" 'if length != 1 then error("expected one response") else .[0] end |
     ."current-context" == $ctx and (.clusters | length) == 1 and
+    (.contexts | length) == 1 and .contexts[0].name == $ctx and
+    (.users | length) == 1 and (.users[0].name | type == "string" and length > 0) and
+    .contexts[0].context.user == .users[0].name and
     .contexts[0].context.cluster == .clusters[0].name and
     (.clusters[0].cluster | .server == $url and
       .["insecure-skip-tls-verify"] != true and
@@ -97,12 +101,14 @@ check_ns() {
   actual=$("${k[@]}" get namespace "$1" -o jsonpath='{.metadata.uid}') || return 1
   [[ -n "$actual" && "$actual" == "$2" ]] || { echo "Unexpected namespace" >&2; return 1; }
 }
-check_ns kube-system "$EXPECTED_SYSTEM_UID" || return 1
+system_uid=$("${candidate[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
+[[ "$system_uid" == "$EXPECTED_SYSTEM_UID" ]] || return 1
+k=("${candidate[@]}")
 LAB_NS=gitops-dr-lab
 RESTORE_NS=gitops-dr-restored
 ~~~
 
-Run each shell example from the trusted directory. Stop on any failed check. Use individual read-only credentials for inventory. Restrict Backup and Restore creation to the approved lab administrator because the Velero controller can exercise broader permissions. Never use the same recovery credentials for production.
+Use a trusted kubeconfig with a named user bound to the selected context. The name checks configuration consistency only. Verify the authenticated principal separately. Run each shell example from the trusted directory. Stop on any failed check. Use individual read-only credentials for inventory. Restrict Backup and Restore creation to the approved lab administrator because the Velero controller can exercise broader permissions. Never use the same recovery credentials for production.
 
 ## 8. Hands-on labs — 18 evidence-driven exercises
 
@@ -218,7 +224,7 @@ items=$("${k[@]}" -n "$LAB_NS" get configmaps -l drill=lab092 -o name)
 "${k[@]}" -n velero create -f backup.yaml
 ~~~
 
-**Pass:** wait for terminal status using the reviewed controller timeout. Require Completed, no errors, reviewed warnings and an archive containing the expected marker. Check object-store accessibility from recovery. Creation only submits a request. This test excludes Secrets, volumes and workloads.
+**Pass:** wait for terminal status using the reviewed controller timeout. Require Completed, no errors, zero warnings for this fixture and an archive containing the expected marker. Check object-store accessibility from recovery. Creation only submits a request. This test excludes Secrets, volumes and workloads.
 
 ### Lab 08 — CSI snapshot readiness
 
@@ -295,7 +301,7 @@ source ./dr-context.sh || exit 1
 check_ns velero "${EXPECTED_VELERO_UID:?}"
 check_ns "$RESTORE_NS" "${EXPECTED_RESTORE_UID:?}"
 "${k[@]}" -n velero get backups.velero.io lab092 -o json |
-  jq -e --arg uid "${EXPECTED_BACKUP_UID:?}" '
+  jq -se --arg uid "${EXPECTED_BACKUP_UID:?}" 'if length != 1 then error("expected one response") else .[0] end |
     .metadata.uid == $uid and .metadata.deletionTimestamp == null and
     .spec.storageLocation == "default" and .status.phase == "Completed" and
     (.status.errors // 0) == 0 and (.status.warnings // 0) == 0' >/dev/null
@@ -311,7 +317,7 @@ source ./dr-context.sh || exit 1
 check_ns velero "${EXPECTED_VELERO_UID:?}"
 check_ns "$RESTORE_NS" "${EXPECTED_RESTORE_UID:?}"
 "${k[@]}" -n velero get restores.velero.io lab092-restore -o json |
-  jq -e --arg uid "${EXPECTED_RESTORE_OBJECT_UID:?}" '
+  jq -se --arg uid "${EXPECTED_RESTORE_OBJECT_UID:?}" 'if length != 1 then error("expected one response") else .[0] end |
     .metadata.uid == $uid and .metadata.deletionTimestamp == null and
     .spec.backupName == "lab092" and .status.phase == "Completed" and
     (.status.errors // 0) == 0 and (.status.warnings // 0) == 0' >/dev/null
@@ -319,7 +325,7 @@ value=$("${k[@]}" -n "$RESTORE_NS" get configmap dr-marker -o jsonpath='{.data.m
 [[ "$value" == lab092-v1 ]]
 ~~~
 
-**Pass:** verify item-level results, no errors, reviewed warnings, correct marker and unchanged source. This demonstrates namespace mapping only. It cannot establish cross-region data recovery.
+**Pass:** verify item-level results, no errors, zero warnings for this fixture, correct marker and unchanged source. This demonstrates namespace mapping only. It cannot establish cross-region data recovery.
 
 ### Lab 12 — Cold bootstrap
 

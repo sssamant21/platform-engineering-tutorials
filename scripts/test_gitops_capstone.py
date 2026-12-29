@@ -166,6 +166,23 @@ def helm():
         bad = deepcopy(app)
         bad["spec"]["source"][k] = v
         reject(review, project, bad, items, sha)
+    reject(review, project, dict(app, operation={"sync": {}}), items, sha)
+    bad = deepcopy(app)
+    bad["metadata"]["finalizers"] = ["resources-finalizer.argocd.argoproj.io"]
+    reject(review, project, bad, items, sha)
+    for change in ["replicas", "hook", "resources", "paused", "pod_annotation"]:
+        d = deepcopy(dep)
+        if change == "replicas":
+            d["spec"]["replicas"] = 0
+        elif change == "hook":
+            d["metadata"]["annotations"] = {"argocd.argoproj.io/hook": "Skip"}
+        elif change == "resources":
+            d["spec"]["template"]["spec"]["containers"][0]["resources"] = {}
+        elif change == "paused":
+            d["spec"]["paused"] = True
+        else:
+            d["spec"]["template"]["metadata"]["annotations"] = {"extra": "1"}
+        reject(verify, [d, svc], digest)
     for change in ["namespace", "probe", "privilege", "exposure", "init", "account"]:
         d, s = deepcopy((dep, svc))
         pod = d["spec"]["template"]["spec"]
@@ -198,7 +215,7 @@ def decisions():
         assert all(
             x == (2, 120, ok) for x in screen(dict(a=1, b=1, c=1), 2, 60, peak).values()
         )
-    for zone in [{None: 1, "a": 1}, {"a": True, "b": 1}, {"a": 1}]:
+    for zone in [{"a": 1, "a ": 1}, {None: 1, "a": 1}, {"a": True, "b": 1}, {"a": 1}]:
         reject(screen, zone, 2, 60, 100)
     f = lesson(92)["score_dr"]
     flags = dict(fenced=True, integrity=True, client_ok=True)
@@ -239,6 +256,13 @@ def decisions():
     for k in proof:
         assert not fn(events, dict(proof, **{k: 1}))[2]
     assert not fn(events, proof, stability=301)[2]
+    assert not fn(events, proof, uncertainty=1)[2]
+    later = dict(events, stable="2026-12-28T12:19:01Z")
+    assert fn(later, proof, uncertainty=1)[2]
+    assert not fn(later, proof, rpo=120, uncertainty=1)[2]
+    assert not fn(later, proof, rto=1141, uncertainty=1)[2]
+    reject(fn, events, proof, uncertainty=-1)
+    reject(fn, events, proof, uncertainty=True)
     assert fn(events, proof, rto=1140, rpo=120)[2]
     assert not fn(events, proof, rto=1139)[2] and not fn(events, proof, rpo=119)[2]
     for n in [95, 100]:
@@ -324,7 +348,42 @@ def release():
     if shutil.which("promtool"):
         put("rules.yaml", code(98, "yaml", 2))
         run("promtool check rules rules.yaml")
+        burn_cases()
     print("Canary boundaries, freshness, duplicate fields and CLI passed")
+
+
+def burn_cases():
+    # 120 half-minute steps. The last two fixtures breach only one window.
+    cases = []
+    for bad, good, fires in [
+        (0, 100, False), (2, 98, True), (1, 99, False),
+        (0, 0, False), (None, 100, False),
+        ("0+0x110 2+2x9", 98, False), ("0+2x110 220+0x9", 98, False),
+    ]:
+        series = []
+        for outcome, step in [("good", good), ("bad", bad)]:
+            if step is None:
+                continue
+            series.append({
+                "series": 'eligible_requests_total{service="synthetic-api",'
+                          'environment="staging",outcome="' + outcome + '"}',
+                "values": step if isinstance(step, str) else f"0+{step}x120",
+            })
+        alert = {
+            "exp_labels": dict(service="synthetic-api", environment="staging", severity="page"),
+            "exp_annotations": {"summary": "Staging synthetic API is consuming its error budget rapidly"},
+        }
+        cases.append({
+            "interval": "30s", "input_series": series,
+            "alert_rule_test": [{"eval_time": "60m", "alertname": "StagingFastBurn",
+                                 "exp_alerts": [alert] if fires else []}],
+        })
+    put("burn-tests.yml", yaml.safe_dump({
+        "rule_files": ["rules.yaml"], "evaluation_interval": "30s", "tests": cases,
+    }))
+    run("promtool test rules burn-tests.yml")
+    print("Seven burn alert scenarios passed")
+
 
 
 def mirror():
@@ -391,8 +450,9 @@ def contexts():
   if [[ "$2" == --context=* ]];then ctx="${2#--context=}";fi
   case "$*" in
   *"config view "*)
-   jq -n --arg ctx "$ctx" --arg host "${HOST:-$ctx}" --arg tls "${BAD_TLS:-false}" '{
-    "current-context":$ctx,contexts:[{context:{cluster:$ctx}}],
+   if [[ ${MULTIPLE:-no} == yes ]]; then echo '{}'; fi
+   jq -n --arg user "${BOUND_USER:-tester}" --arg ctx "$ctx" --arg host "${HOST:-$ctx}" --arg tls "${BAD_TLS:-false}" '{
+    "current-context":$ctx,contexts:[{name:$ctx,context:{cluster:$ctx,user:$user}}],users:[{name:"tester"}],
     clusters:[{name:$ctx,cluster:{server:("https://"+$host),"insecure-skip-tls-verify":($tls=="true")}}]}' ;;
   *"get namespace kube-system "*) echo "$ctx-system" ;;
   *"get namespace "*) echo "${UID_RESULT:-$ctx-ns}" ;;
@@ -445,13 +505,23 @@ def contexts():
     ]:
         for i in ids:
             run(stub + code(n, "bash", i), **env)
+        for bad in [dict(BOUND_USER="wrong"), dict(MULTIPLE="yes")]:
+            run(stub + code(n, "bash", ids[0]), True, **env, **bad)
         run(stub + code(n, "bash", ids[0]), True, **env, HOST="other")
         run(stub + code(n, "bash", ids[0]), True, **env, BAD_TLS="true")
+    run(stub + """
+source ./game-context.sh
+game_context management
+if BOUND_USER=other game_context workload; then exit 1; fi
+if declare -p k 2>/dev/null; then exit 1; fi
+""", **env)
     for n, i, ctx in [(94, 1, "dr-staging"), (97, 4, "capstone-lab")]:
         cmd = stub + code(n, "bash", i)
         dry = dict(EXPECTED_SERVER="https://" + ctx, EXPECTED_NS_UID=ctx + "-ns")
         run(cmd, **dry)
         run(cmd, True, **dry, UID_RESULT="other")
+        run(cmd, True, **dry, BOUND_USER="wrong")
+        run(cmd, True, **dry, MULTIPLE="yes")
         run(cmd, True, **dry, HOST="other")
     for i in [8, 9]:
         for change in [
@@ -477,6 +547,8 @@ def contexts():
         run(cmd, True, **e)
     put("inventory", line)
     for bad in [
+        dict(BOUND_USER="wrong"),
+        dict(MULTIPLE="yes"),
         dict(DENY="yes"),
         dict(FAIL_LIST="yes"),
         dict(HOST="other"),

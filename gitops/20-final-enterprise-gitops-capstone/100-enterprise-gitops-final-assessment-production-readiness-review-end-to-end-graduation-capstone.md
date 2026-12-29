@@ -294,7 +294,7 @@ assert assess(rows, gates, 1, True) == (100, "BLOCKED")
 assert assess(rows, gates, 0, False) == (100, "AWAITING SIGNOFF")
 ```
 
-For example, the [Chapter 099](099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md) timeline gives 19 minutes of interruption and a two-minute recovery gap against illustrative limits of 20 and five minutes. Replacing the checkpoint with 11:57 UTC moves the gap to seven minutes. G8 then fails even with perfect documentation. A successful offline calculation alone leaves the live gate unverified.
+For example, the [Chapter 099](099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md) timeline gives 19 minutes of interruption and a two-minute recovery gap against illustrative limits of 20 and five minutes. Replacing the checkpoint with 11:57 UTC moves the gap to seven minutes. G8 then fails even with perfect documentation. The fixture has exactly five minutes of observed stability. With one second of interval uncertainty it proves only 299 seconds. Keep G8 open until a longer verified interval meets the requirement and still fits the recovery objective. A successful offline calculation alone leaves the live gate unverified.
 
 ## 10. Practical oral-board questions
 

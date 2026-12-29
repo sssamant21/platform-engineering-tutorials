@@ -1,5 +1,9 @@
 # GitOps validation tracker
 
+## Additional verification · Chapters 091–100
+
+See the [December 29 resilience and capstone checks](READINESS.md#additional-checks-for-chapters-091100) for claim-level evidence, updated target checks, recovery time uncertainty, Helm and Prometheus results and the Terraform provider limitation. These results supplement the earlier chapter reviews. Live acceptance and independent approval remain open.
+
 ## Additional verification · Chapters 081–090
 
 See the [December 29 fleet and reliability checks](READINESS.md#additional-checks-for-chapters-081090) for promotion controls, incident context selection, time uncertainty, Collector configuration and Prometheus engine results. These supersede earlier pending offline checks for the same examples. Live exercises remain open.

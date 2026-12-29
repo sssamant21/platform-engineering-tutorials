@@ -134,6 +134,10 @@ def review(project, app, objects, revision):
     ns = "enterprise-gitops-lab"
     dest = {"namespace": ns, "server": "https://kubernetes.default.svc"}
     kinds = [{"group": "apps", "kind": "Deployment"}, {"group": "", "kind": "Service"}]
+    for control in (project, app):
+        if (set(control) != {"apiVersion", "kind", "metadata", "spec"}
+                or set(control["metadata"]) != {"name", "namespace"}):
+            raise ValueError("unexpected control fields, metadata or operation")
     boundary = project["spec"].copy()
     boundary.pop("description", None)
     if any(x["apiVersion"] != "argoproj.io/v1alpha1" for x in (project, app)):
@@ -399,6 +403,10 @@ Final score / design signoff:
 The final project blueprint is ready when requirements are traceable to design choices and tests; infrastructure, delivery, secrets, observability and recovery have named owners; critical risks have mitigations; and the review package passes the acceptance gates.
 
 ### Primary references
+
+Review the authored manifests before submission. A top-level operation can request synchronization independently of the automatic sync setting. Reject it and unexpected metadata in this lab. Inspect pending operations and access rights separately on the live Application, which contains server-managed fields.
+
+- [Requesting synchronization through the Application API](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-kubectl/)
 
 - [Argo CD project controls](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
 - [AppProject specification](https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/)

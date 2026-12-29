@@ -58,6 +58,8 @@ Check A1–A4 before each experiment. For the regional exercise verify A5 and A7
 
 Use whole UTC seconds in this fixture. The client loses service at noon. The old database can accept writes until the 12:04 fence. Replay advances the verified checkpoint from 11:57 to 12:02. A successful transaction at 12:14 starts a required five-minute period of healthy checks. Assume independent evidence confirms continuous health, a single writer and a reconciled ledger with no missing acknowledgements. A timestamp alone proves none of those conditions.
 
+Use zero uncertainty only for exact fixture times. For measured timestamps supply a conservative whole-second upper bound on the error of each time difference, including both clocks and rounding. Check event order independently. Unknown bounds or ambiguous ordering block acceptance. The function reports nominal times and applies the bound to the decision.
+
 ```python
 from datetime import datetime, timezone
 import re
@@ -70,8 +72,8 @@ def utc(text):
     return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
 
-def assess(events, proof, rto=1200, rpo=300, stability=300):
-    if any(type(n) is not int or n < 0 for n in (rto, rpo, stability)) or not stability:
+def assess(events, proof, rto=1200, rpo=300, stability=300, *, uncertainty=0):
+    if any(type(n) is not int or n < 0 for n in (rto, rpo, stability, uncertainty)) or not stability:
         raise ValueError("invalid objectives")
     fields = ("impact", "checkpoint", "fence", "promotion", "first_ok", "stable")
     if type(events) is not dict or set(events) != set(fields):
@@ -88,8 +90,9 @@ def assess(events, proof, rto=1200, rpo=300, stability=300):
         and proof.keys() == {"fenced", "ledger", "transaction", "continuous_health"}
         and all(value is True for value in proof.values())
     )
-    passed = (complete and duration <= rto and gap <= rpo
-              and (stable - first).total_seconds() >= stability)
+    passed = (complete and duration + uncertainty <= rto and gap + uncertainty <= rpo
+              and (promotion - fence).total_seconds() > uncertainty
+              and (stable - first).total_seconds() >= stability + uncertainty)
     return duration, gap, passed
 
 
@@ -124,16 +127,19 @@ check_site() {
   local actual
   [[ "$5" == https://?* ]] || return 1
   "${k[@]}" config view --minify -o json |
-    jq -e --arg url "$5" --arg ctx "$2" '
+    jq -se --arg url "$5" --arg ctx "$2" 'if length != 1 then error("expected one response") else .[0] end |
       ."current-context" == $ctx and (.clusters | length) == 1 and
+      (.contexts | length) == 1 and .contexts[0].name == $ctx and
+      (.users | length) == 1 and (.users[0].name | type == "string" and length > 0) and
+      .contexts[0].context.user == .users[0].name and
       .contexts[0].context.cluster == .clusters[0].name and
       (.clusters[0].cluster | .server == $url and
         .["insecure-skip-tls-verify"] != true and
         .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null || return 1
-  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
-  [[ $actual == "$3" ]]
-  actual=$("${k[@]}" get namespace "$ns" -o jsonpath='{.metadata.uid}')
-  [[ $actual == "$4" ]]
+  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
+  [[ $actual == "$3" ]] || return 1
+  actual=$("${k[@]}" get namespace "$ns" -o jsonpath='{.metadata.uid}') || return 1
+  [[ $actual == "$4" ]] || return 1
 }
 check_site "$PRIMARY_CONFIG" capstone-primary "$PRIMARY_UID" "$PRIMARY_NS_UID" "$PRIMARY_SERVER"
 check_site "$DR_CONFIG" capstone-secondary "$DR_UID" "$DR_NS_UID" "$DR_SERVER"
@@ -141,7 +147,7 @@ kubectl --kubeconfig "$PRIMARY_CONFIG" --context capstone-primary --request-time
   -n "$ns" get deployment/synthetic-api service/synthetic-api -o name
 ```
 
-Run as a standalone Bash script after provisioning both namespaces. A missing secondary during a cold rebuild leaves the two-site check pending. Repeat after bootstrap and before any cutover. Names and UIDs check inventory only. Verify workload health, private client routes and signed release identity separately.
+Use named kubeconfig users and independently verify both principals. Run as a standalone Bash script after provisioning both namespaces. A missing secondary during a cold rebuild leaves the two-site check pending. Repeat after bootstrap and before any cutover. Names and UIDs check inventory only. Verify workload health, private client routes and signed release identity separately.
 
 ## 7. Hands-on resilience labs (18)
 

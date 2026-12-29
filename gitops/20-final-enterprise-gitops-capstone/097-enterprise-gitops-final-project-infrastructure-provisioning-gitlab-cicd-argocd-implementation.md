@@ -211,7 +211,7 @@ spec:
     - {name: http, port: 80, targetPort: http}
 ```
 
-Save this focused render test as scripts/verify.py. It checks the two expected resources, image, selector and port contract. Use schema validation, admission and independent policy checks as additional gates.
+Save this focused render test as scripts/verify.py. It checks the two expected resources, replica count, resource budget, image, selector and port contract. The raw chart output must have no extra annotations. For example, a hook annotation can change when Argo CD creates a resource. These two lab replicas do not establish the capacity calculated in Chapter 096. Use schema validation, admission and independent policy checks as additional gates.
 
 ```python
 import re
@@ -231,7 +231,14 @@ def verify(docs, digest):
     items = {(x["apiVersion"], x["kind"]): x for x in docs}
     deploy = items["apps/v1", "Deployment"]["spec"]
     svc = items["v1", "Service"]["spec"]
+    require(set(deploy) == {"replicas", "selector", "template"}
+            and type(deploy["replicas"]) is int and deploy["replicas"] == 2,
+            "unexpected deployment settings")
+    require(set(deploy["template"]) == {"metadata", "spec"}
+            and set(deploy["template"]["metadata"]) == {"labels"}, "Pod metadata")
     for obj in docs:
+        require(set(obj) == {"apiVersion", "kind", "metadata", "spec"}
+                and set(obj["metadata"]) == {"name", "namespace"}, "object fields")
         meta = obj["metadata"]
         require(meta["namespace"] == "enterprise-gitops-lab"
                 and meta["name"] == "synthetic-api", "wrong target")
@@ -256,6 +263,8 @@ def verify(docs, digest):
         require(api[key] == {"httpGet": {"path": path, "port": "http"}}, "probe mismatch")
     require(api["image"] == "registry.example.invalid/lab/synthetic-api@" + digest,
             "unapproved image")
+    require(api["resources"] == {"requests": {"cpu": "100m", "memory": "128Mi"},
+                                 "limits": {"memory": "256Mi"}}, "resource budget")
     require(api["ports"] == [{"name": "http", "containerPort": 8080}]
             and svc["type"] == "ClusterIP"
             and svc["ports"] == [{"name": "http", "port": 80, "targetPort": "http"}],
@@ -433,8 +442,11 @@ set -euo pipefail
 k=(kubectl --kubeconfig=/run/lab/dry-config --context=capstone-lab --request-timeout=30s)
 [[ "${EXPECTED_SERVER:?}" == https://?* ]] || exit 1
 "${k[@]}" config view --minify -o json |
-  jq -e --arg url "${EXPECTED_SERVER:?}" --arg ctx "capstone-lab" '
+  jq -se --arg url "${EXPECTED_SERVER:?}" --arg ctx "capstone-lab" 'if length != 1 then error("expected one response") else .[0] end |
     ."current-context" == $ctx and (.clusters | length) == 1 and
+    (.contexts | length) == 1 and .contexts[0].name == $ctx and
+    (.users | length) == 1 and (.users[0].name | type == "string" and length > 0) and
+    .contexts[0].context.user == .users[0].name and
     .contexts[0].context.cluster == .clusters[0].name and
     (.clusters[0].cluster | .server == $url and
       .["insecure-skip-tls-verify"] != true and
@@ -587,6 +599,7 @@ The team has a version-pinned and peer-reviewed IaC plan, an auditable CI pipeli
 
 ### Primary references
 
+- [Argo CD resource hooks](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/)
 - [Inspect a kubeconfig locally](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/)
 - [Terraform validation](https://developer.hashicorp.com/terraform/cli/commands/validate)
 - [Terraform plans](https://developer.hashicorp.com/terraform/cli/commands/plan)

@@ -98,6 +98,7 @@ set -euo pipefail
 LAB_NS=gitops-chaos-lab
 LAB_DEPLOY=synthetic-api
 game_context() {
+  unset k
   local context expected actual endpoint
   : "${LAB_CONFIG:?}"
   case "$1" in
@@ -105,25 +106,29 @@ game_context() {
     workload) context=${LAB_CONTEXT:?}; endpoint=${LAB_SERVER:?}; expected=${LAB_UID:?} ;;
     *) return 2 ;;
   esac
-  k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$context" --request-timeout=20s)
+  local -a candidate=(kubectl --kubeconfig "$LAB_CONFIG" --context "$context" --request-timeout=20s)
   [[ "$endpoint" == https://?* ]] || return 1
-  "${k[@]}" config view --minify -o json |
-    jq -e --arg url "$endpoint" --arg ctx "$context" '
+  "${candidate[@]}" config view --minify -o json |
+    jq -se --arg url "$endpoint" --arg ctx "$context" 'if length != 1 then error("expected one response") else .[0] end |
       ."current-context" == $ctx and (.clusters | length) == 1 and
+      (.contexts | length) == 1 and .contexts[0].name == $ctx and
+      (.users | length) == 1 and (.users[0].name | type == "string" and length > 0) and
+      .contexts[0].context.user == .users[0].name and
       .contexts[0].context.cluster == .clusters[0].name and
       (.clusters[0].cluster | .server == $url and
         .["insecure-skip-tls-verify"] != true and
         .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null || return 1
-  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
+  actual=$("${candidate[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
   [[ "$actual" == "$expected" ]] || return 1
   if [[ "$1" == workload ]]; then
-    actual=$("${k[@]}" get namespace "$LAB_NS" -o jsonpath='{.metadata.uid}') || return 1
+    actual=$("${candidate[@]}" get namespace "$LAB_NS" -o jsonpath='{.metadata.uid}') || return 1
     [[ "$actual" == "${LAB_NS_UID:?}" ]] || return 1
   fi
+  k=("${candidate[@]}")
 }
 ~~~
 
-Run the helper calls as standalone statements under the script's fail-fast settings. Any missing input, denial or mismatch stops the exercise. For another region use its separately verified inventory in a fresh session. Check fault-tool versions, permissions and namespace isolation before use. These commands inspect state only.
+Use a named kubeconfig user. The helper clears any previous selection before checking the next target. Run the helper calls as standalone statements under the script's fail-fast settings. Any missing input, denial or mismatch stops the exercise. For another region use its separately verified inventory in a fresh session. Check fault-tool versions, permissions and namespace isolation before use. These commands inspect state only.
 
 ## 7. Hands-on labs (18)
 
