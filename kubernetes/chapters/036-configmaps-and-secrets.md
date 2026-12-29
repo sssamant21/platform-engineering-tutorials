@@ -78,9 +78,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -169,6 +174,7 @@ function Set-Ch036Dummy {
     if ($Action -eq 'replace') {
         $meta.resourceVersion = Invoke-Ch036Kubectl -n ch036 get secret demo-credentials -o jsonpath='{.metadata.resourceVersion}'
         $id = Invoke-Ch036Kubectl -n ch036 get secret demo-credentials -o jsonpath='{.metadata.uid}'
+        $meta.uid = $secretUid
         if (!$secretUid -or $id -ne $secretUid -or !$meta.resourceVersion) { throw 'Secret identity changed' }
     }
     $payload = @{
@@ -326,7 +332,7 @@ function Get-Ch036Comparison {
     Assert-Ch036Same $Pod
     $result = Invoke-Ch036Kubectl -n ch036 exec $Pod.Name -c app '--' sh -c $script
     Assert-Ch036Same $Pod
-    if ($result -notin 'equal','different') { throw 'Comparison failed' }
+    if (@($result).Count -ne 1 -or [string]$result -cnotin 'equal','different') { throw 'Comparison failed' }
     return $result
 }
 Invoke-Ch036Kubectl -n ch036 exec $first.Name -c app '--' cat /etc/lab-files/feature-flags.yaml
@@ -456,7 +462,11 @@ foreach ($attempt in 1..30) {
     $state = Invoke-Ch036Kubectl -n ch036 get pod broken-consumer -o json | ConvertFrom-Json
     $waiting = $state.status.containerStatuses | Where-Object name -eq app |
         ForEach-Object { $_.state.waiting }
-    if ($waiting.reason -eq 'CreateContainerConfigError' -and $waiting.message -match 'MISSING_KEY') {
+    if (!$broken.metadata.uid -or $state.metadata.uid -cne $broken.metadata.uid -or $state.metadata.deletionTimestamp) {
+        throw 'Broken consumer changed'
+    }
+    if ($waiting.reason -eq 'CreateContainerConfigError' -and $waiting.message -cmatch 'MISSING_KEY' -and
+        $waiting.message -cmatch 'app-settings') {
         $confirmed = $true
         break
     }

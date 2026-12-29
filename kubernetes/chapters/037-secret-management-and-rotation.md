@@ -72,9 +72,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -137,6 +142,7 @@ function Set-Ch037Secret {
         $verb = 'replace'
         $meta.resourceVersion = Invoke-Ch037Kubectl -n ch037 get secret app-credential -o jsonpath='{.metadata.resourceVersion}'
         $id = Invoke-Ch037Kubectl -n ch037 get secret app-credential -o jsonpath='{.metadata.uid}'
+        $meta.uid = $secretUid
         if (!$secretUid -or $id -ne $secretUid -or !$meta.resourceVersion) { throw 'Secret identity changed' }
     }
     if (!$tokens[$Version]) { throw 'Missing dummy input' }
@@ -313,8 +319,15 @@ function Test-Ch037Fleet {
     return ($ids | Sort-Object) -join ','
 }
 function Assert-Ch037Overlap {
+    # These controls must retain their original Pod and container identities.
     if ((Wait-Ch037Decision control-a 'AB A accepted') -ne $oldControl) { throw 'A control changed' }
     if ((Wait-Ch037Decision control-b 'AB B accepted') -ne $newControl) { throw 'B control changed' }
+}
+function Assert-Ch037Replaced($Previous, $Current) {
+    $beforeIds = @($Previous -split ',' | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique)
+    $afterIds = @($Current -split ',' | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique)
+    if ($beforeIds.Count -ne 2 -or $afterIds.Count -ne 2 -or
+        ($afterIds | Where-Object { $_ -in $beforeIds })) { throw 'Verify two replacement Pod UIDs' }
 }
 New-Ch037Control control-a
 $oldControl = Wait-Ch037Decision control-a 'A A accepted'
@@ -363,9 +376,7 @@ Invoke-Ch037Kubectl -n ch037 rollout restart deployment/credential-client
 Invoke-Ch037Kubectl -n ch037 rollout status deployment/credential-client --timeout=300s
 $newFleet = Test-Ch037Fleet 'AB B accepted'
 Assert-Ch037Overlap
-foreach ($identity in ($newFleet -split ',')) {
-    if (($oldFleet -split ',') -contains $identity) { throw 'Old client remains' }
-}
+Assert-Ch037Replaced $oldFleet $newFleet
 Invoke-Ch037Kubectl -n ch037 get pods -o wide
 ```
 
@@ -380,11 +391,13 @@ Set-Ch037Secret A
 Invoke-Ch037Kubectl -n ch037 rollout restart deployment/credential-client
 Invoke-Ch037Kubectl -n ch037 rollout status deployment/credential-client --timeout=300s
 $rollbackFleet = Test-Ch037Fleet 'AB A accepted'
+Assert-Ch037Replaced $newFleet $rollbackFleet
 Assert-Ch037Overlap
 Set-Ch037Secret B
 Invoke-Ch037Kubectl -n ch037 rollout restart deployment/credential-client
 Invoke-Ch037Kubectl -n ch037 rollout status deployment/credential-client --timeout=300s
 $newFleet = Test-Ch037Fleet 'AB B accepted'
+Assert-Ch037Replaced $rollbackFleet $newFleet
 Assert-Ch037Overlap
 ```
 
@@ -455,7 +468,7 @@ For each stage retain the policy label, version label, sanitized decision, Pod i
 
 Production environments commonly use cloud secret managers, Vault or Kubernetes secret-sync integrations. These have different trust models:
 
-- **External Secrets Operator (ESO):** reconciles external provider values into Kubernetes Secret objects. Access to the resulting Kubernetes Secret remains a security concern.
+- **External Secrets Operator (ESO):** reconciles external provider values into Kubernetes Secret objects. Access to the resulting Kubernetes Secret remains a security concern. Check the ExternalSecret refresh policy. CreatedOnce does not follow routine provider changes, OnChange follows changes to the ExternalSecret, and Periodic needs a positive refresh interval for repeated polling. Reconciliation alone cannot refresh a running process environment.
 - **Secrets Store CSI Driver:** can mount provider-backed secret material into Pods; optional syncing to Kubernetes Secret is configuration-dependent. Confirm that rotation is enabled and supported by the provider. Applications reading mounted files must reload changes. A process using a synced Secret through environment variables needs a new container to see new values.
 - **Workload identity:** maps Kubernetes workloads to short-lived cloud identity without embedding static cloud API keys. Examples include supported EKS/AKS provider integrations.
 - **Vault dynamic credentials:** may issue short-lived database credentials with lease and revocation semantics. Applications must handle renewal and connection rotation.

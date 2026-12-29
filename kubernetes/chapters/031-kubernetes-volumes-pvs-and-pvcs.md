@@ -90,9 +90,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -332,11 +337,11 @@ Invoke-Ch031Kubectl -n ch031 exec storage-writer -c app '--' sh -ec 'test ! -e /
 $before = Invoke-Ch031Kubectl -n ch031 exec storage-writer -c app '--' cat /data/persist.txt
 $current = Invoke-Ch031Kubectl -n ch031 get pod storage-writer -o json | ConvertFrom-Json
 if ($current.metadata.uid -ne $oldWriter -or $current.metadata.deletionTimestamp) { throw 'Writer changed' }
-if ($before -ne $token) { throw 'Initial read failed' }
+if (@($before).Count -ne 1 -or [string]$before -cne $token) { throw 'Initial read failed' }
 Invoke-Ch031Kubectl -n ch031 delete pod storage-writer --timeout=120s
 $newWriter = Start-Ch031Writer
 $after = Invoke-Ch031Kubectl -n ch031 exec storage-writer -c app '--' cat /data/persist.txt
-if ($newWriter -eq $oldWriter -or $after -ne $token) { throw 'Persistence check failed' }
+if ($newWriter -eq $oldWriter -or @($after).Count -ne 1 -or [string]$after -cne $token) { throw 'Persistence check failed' }
 Write-Host "Writer $oldWriter replaced by $newWriter on $node, marker=$after"
 ```
 
@@ -422,15 +427,17 @@ Invoke-Ch031Kubectl -n ch031 delete pvc data --timeout=120s
 Invoke-Ch031Kubectl wait '--for=jsonpath={.status.phase}=Released' pv/ch031-static-pv --timeout=120s
 function Assert-Ch031Released {
     $pv = Invoke-Ch031Kubectl get pv ch031-static-pv -o json | ConvertFrom-Json
-    if (!$pvUid -or $pv.metadata.uid -ne $pvUid -or $pv.status.phase -ne 'Released' -or
+    if (!$pvUid -or !$claimUid -or $pv.metadata.deletionTimestamp -or $pv.metadata.uid -ne $pvUid -or $pv.status.phase -ne 'Released' -or
         $pv.spec.claimRef.uid -ne $claimUid -or $pv.spec.persistentVolumeReclaimPolicy -ne 'Retain' -or
         $pv.spec.hostPath.path -ne '/tmp/ch031-pv-data') { throw 'Unexpected retained volume' }
 }
 Assert-Ch031Released
 $current = docker context show
 if ($LASTEXITCODE -ne 0 -or $current -ne $engine) { throw 'Docker context changed' }
+$verifiedNode = docker inspect --type container --format '{{.Id}}' $node
+if ($LASTEXITCODE -ne 0 -or !$originalControlPlane -or $verifiedNode -cne $originalControlPlane) { throw 'Check the original lab node' }
 $retained = docker exec $node cat /tmp/ch031-pv-data/persist.txt
-if ($LASTEXITCODE -ne 0 -or !$token -or $retained -ne $token) { throw 'Cannot verify retained data' }
+if ($LASTEXITCODE -ne 0 -or !$token -or @($retained).Count -ne 1 -or [string]$retained -cne $token) { throw 'Cannot verify retained data' }
 Write-Host "Released PV $pvUid retained marker $retained"
 ```
 
@@ -457,6 +464,11 @@ if (!$incident.metadata.uid -or $stuck.metadata.uid -ne $incident.metadata.uid -
 Require a scheduling condition or event identifying the missing `data` claim. Pending alone is insufficient. Capture the evidence before removing the incident Pod.
 
 ```powershell
+$victim = Invoke-Ch031Kubectl -n ch031 get pod storage-writer -o json | ConvertFrom-Json
+if (!$incident.metadata.uid -or $victim.metadata.uid -cne $incident.metadata.uid -or
+    $victim.metadata.deletionTimestamp -or $victim.spec.nodeName -or $victim.status.phase -ne 'Pending') {
+    throw 'Recheck the original blocked Pod before deletion'
+}
 Invoke-Ch031Kubectl -n ch031 delete pod storage-writer --timeout=120s
 Assert-Ch031Released
 ```

@@ -62,9 +62,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -307,13 +312,15 @@ function Test-Ch040Http {
     Get-Date -AsUTC -Format o
     'HTTP response matched lab'
 }
+$deploymentUid = Invoke-Ch040Kubectl -n ch040 get deployment capstone-app -o jsonpath='{.metadata.uid}'
+if (!$deploymentUid) { throw 'Missing original Deployment UID' }
 function Test-Ch040Recovery {
     Invoke-Ch040Kubectl -n ch040 rollout status deployment/capstone-app --timeout=180s
     $d = Invoke-Ch040Kubectl -n ch040 get deployment capstone-app -o json | ConvertFrom-Json
     $apps = @($d.spec.template.spec.containers | Where-Object name -eq app)
     if ($apps.Count -ne 1) { throw 'Expected one app container' }
     $container = $apps[0]
-    if ($d.metadata.deletionTimestamp -or !$d.metadata.generation -or
+    if ($d.metadata.uid -cne $deploymentUid -or $d.metadata.deletionTimestamp -or !$d.metadata.generation -or
         $d.status.observedGeneration -ne $d.metadata.generation -or
         $d.status.replicas -ne 2 -or $d.status.availableReplicas -ne 2 -or
         $d.spec.replicas -ne 2 -or $d.status.updatedReplicas -ne 2 -or
@@ -385,7 +392,7 @@ do {
         $uid = $pod.metadata.uid
         $events = Invoke-Ch040Kubectl -n ch040 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
         $failure = $events.items | Where-Object {
-            $_.reason -eq 'Failed' -and $_.message -cmatch 'REQUIRED_SETTING' -and
+            $_.involvedObject.uid -ceq $uid -and $_.reason -eq 'Failed' -and $_.message -cmatch 'REQUIRED_SETTING' -and
             $_.message -match 'ch040-settings'
         } | Select-Object -First 1
         if ($failure) {
@@ -421,6 +428,30 @@ Record the last deployed revision only after the recovery checks pass. As in Cha
 $history = Invoke-Ch040Helm history capstone -o json | ConvertFrom-Json
 $good = [int]$history[-1].revision
 if ($good -lt 1 -or $history[-1].status -ne 'deployed') { throw 'Review history' }
+function Assert-Ch040ImageFailure {
+    $d = Invoke-Ch040Kubectl -n ch040 get deployment capstone-app -o json | ConvertFrom-Json
+    $target = @($d.spec.template.spec.containers | Where-Object name -eq app)
+    if (!$deploymentUid -or $d.metadata.uid -cne $deploymentUid -or $d.metadata.deletionTimestamp -or
+        $target.Count -ne 1 -or $target[0].image -cne 'busybox:ch040-absent' -or
+        $target[0].imagePullPolicy -cne 'Never') { throw 'Unexpected rollout target' }
+    $sets = Invoke-Ch040Kubectl -n ch040 get replicasets -l app=capstone-app -o json | ConvertFrom-Json
+    $owners = @($sets.items | Where-Object {
+        !$_.metadata.deletionTimestamp -and ($_.metadata.ownerReferences | Where-Object {
+            $_.controller -and $_.kind -eq 'Deployment' -and $_.uid -ceq $deploymentUid
+        })
+    } | ForEach-Object { $_.metadata.uid })
+    $list = Invoke-Ch040Kubectl -n ch040 get pods -l app=capstone-app -o json | ConvertFrom-Json
+    foreach ($p in $list.items) {
+        $parent = @($p.metadata.ownerReferences | Where-Object { $_.controller -and $_.kind -eq 'ReplicaSet' })
+        $app = @($p.spec.containers | Where-Object name -eq app)
+        $state = @($p.status.containerStatuses | Where-Object name -eq app)
+        if (!$p.metadata.deletionTimestamp -and $p.spec.nodeName -and $parent.Count -eq 1 -and
+            $parent[0].uid -in $owners -and $app.Count -eq 1 -and $app[0].image -ceq 'busybox:ch040-absent' -and
+            $app[0].imagePullPolicy -ceq 'Never' -and $state.Count -eq 1 -and
+            $state[0].state.waiting.reason -ceq 'ErrImageNeverPull') { return }
+    }
+    throw 'No owned scheduled Pod proves the missing image failure. Inspect the actual cause.'
+}
 $failed = $false
 try {
     Invoke-Ch040Helm upgrade capstone $chart --reset-values --set-string image.tag=ch040-absent --set-string image.pullPolicy=Never --wait --timeout 90s
@@ -441,7 +472,11 @@ Confirm ErrImageNeverPull on the new Pod and a failed revision. A timeout alone 
 $history = Invoke-Ch040Helm history capstone -o json | ConvertFrom-Json
 $bad = [int]$history[-1].revision
 if ($bad -ne ($good + 1) -or $history[-1].status -ne 'failed') { throw 'Unexpected release history' }
+$saved = @($history | Where-Object { [int]$_.revision -eq $good })
+if ($saved.Count -ne 1 -or $saved[0].status -ne 'deployed') { throw 'Review the saved release revision' }
+Assert-Ch040ImageFailure
 Invoke-Ch040Helm rollback capstone $good --wait --timeout 3m
+
 Test-Ch040Recovery
 $history = Invoke-Ch040Helm history capstone -o json | ConvertFrom-Json
 if ([int]$history[-1].revision -ne ($bad + 1) -or $history[-1].status -ne 'deployed') { throw 'Verify rollback revision' }
@@ -532,7 +567,7 @@ function Wait-Ch040Result($pod, $expected) {
     do {
         $actual = Invoke-Ch040Kubectl -n ch040 exec $pod -c client '--' sh -c $check
         if ((Get-Ch040Identity $pod) -cne $id) { throw 'Client changed during probe' }
-        if ($actual -ceq $expected) {
+        if (@($actual).Count -eq 1 -and [string]$actual -ceq $expected) {
             Write-Output "$pod $actual"
             return
         }
@@ -577,6 +612,7 @@ The old Pod is now solely a negative control. In production, verify all active c
 Invoke-Ch040Kubectl -n ch040 patch configmap demo-authority --type=merge -p '{"data":{"policy":"B"}}'
 Wait-Ch040Result rotation-new 'B B accepted'
 Wait-Ch040Result rotation-old 'B A rejected'
+if ((Get-Ch040Identity rotation-old) -cne $rotationIds['rotation-old']) { throw 'Old client changed' }
 Invoke-Ch040Kubectl -n ch040 delete pod rotation-old --timeout=120s
 Test-Ch040Recovery
 ```
@@ -664,6 +700,8 @@ Proceed only when the entire cluster belongs to this exercise. Deletion removes 
 
 ```powershell
 Invoke-Ch040Helm list
+$checkUid = Invoke-Ch040Kubectl -n ch040 get deployment capstone-app -o jsonpath='{.metadata.uid}'
+if (!$deploymentUid -or $checkUid -cne $deploymentUid) { throw 'Check original Deployment before uninstall' }
 Invoke-Ch040Helm uninstall capstone --cascade foreground --wait --timeout 3m
 Invoke-Ch040Helm list
 Invoke-Ch040Kubectl -n ch040 get 'deployments,services,pods'

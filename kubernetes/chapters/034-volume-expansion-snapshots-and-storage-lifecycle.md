@@ -234,7 +234,7 @@ $token = [guid]::NewGuid().ToString()
 Invoke-Ch034Kubectl -n ch034 exec writer '--' sh -ec 'set -C; echo "$1" > /data/probe.txt; sync' writer $token
 function Test-Ch034Marker {
     $value = Invoke-Ch034Kubectl -n ch034 exec writer '--' cat /data/probe.txt
-    if (!$token -or $value -cne $token) { throw 'Marker mismatch' }
+    if (!$token -or @($value).Count -ne 1 -or [string]$value -cne $token) { throw 'Marker mismatch' }
     Invoke-Ch034Kubectl -n ch034 exec writer '--' df -Pk /data | Out-Host
 }
 Test-Ch034Marker
@@ -268,6 +268,12 @@ Assert-Ch034Writer
 $liveClass = Invoke-Ch034Kubectl get storageclass $sc -o json | ConvertFrom-Json
 $current = Invoke-Ch034Kubectl -n ch034 get pvc source-data -o json | ConvertFrom-Json
 $currentPv = Invoke-Ch034Kubectl get pv $pvName -o json | ConvertFrom-Json
+if (!$current.metadata.resourceVersion -or $current.metadata.uid -cne $claimUid -or
+    $current.spec.volumeName -cne $pvName -or $currentPv.metadata.uid -cne $pvUid -or
+    $currentPv.spec.claimRef.uid -cne $claimUid -or $current.metadata.deletionTimestamp -or
+    $currentPv.metadata.deletionTimestamp -or $liveClass.metadata.uid -cne $class.metadata.uid) {
+    throw 'Recheck the original claim, volume and class before expansion'
+}
 if ($liveClass.allowVolumeExpansion -ne $true -or $current.spec.resources.requests.storage -cne '1Gi' -or
     $current.status.capacity.storage -cne '1Gi' -or $currentPv.spec.capacity.storage -cne '1Gi') {
     throw 'Skip this fixed-size exercise for a different capacity or unsupported class'
@@ -275,6 +281,7 @@ if ($liveClass.allowVolumeExpansion -ne $true -or $current.spec.resources.reques
 Test-Ch034Marker
 $ops = @(
     @{op='test'; path='/metadata/uid'; value=$claimUid}
+    @{op='test'; path='/metadata/resourceVersion'; value=$current.metadata.resourceVersion}
     @{op='test'; path='/spec/resources/requests/storage'; value='1Gi'}
     @{op='replace'; path='/spec/resources/requests/storage'; value='2Gi'}
 )
@@ -285,10 +292,17 @@ Assert-Ch034Writer
 Invoke-Ch034Kubectl -n ch034 describe pvc source-data
 Invoke-Ch034Kubectl get pv $pvName -o wide
 Test-Ch034Marker
+$expanded = Invoke-Ch034Kubectl get pv $pvName -o json | ConvertFrom-Json
+if ($expanded.metadata.uid -cne $pvUid -or $expanded.spec.claimRef.uid -cne $claimUid -or
+    $expanded.metadata.deletionTimestamp -or $expanded.spec.capacity.storage -cne '2Gi') {
+    throw 'Verify actual PV capacity and identity before accepting the fixed-size test'
+}
 $afterBlocks = Get-Ch034Blocks
 if ($afterBlocks -le $beforeBlocks) { throw 'Filesystem growth not observed' }
 Write-Host "Total blocks grew from $beforeBlocks to $afterBlocks"
 ```
+
+A resourceVersion test can fail even on a status update. Re-read the claim and repeat the preflight before retrying. If the request already changed, inspect progress instead of resubmitting. A provider can round capacity. Record the actual quantities separately if they differ from this exact 2Gi exercise.
 
 Compare the requested size, PV capacity, PVC status, conditions and the total block count from both filesystem readings. Require growth and an unchanged marker. Filesystem overhead means usable space can be below nominal capacity. If the provider rounds capacity, inspect the actual quantities before classifying a timeout. The fixed wait checks exactly 2Gi.
 
@@ -361,6 +375,7 @@ $contentName = $snapshot.status.boundVolumeSnapshotContentName
 if (!$contentName) { throw 'Missing snapshot content binding' }
 $content = Invoke-Ch034Kubectl get volumesnapshotcontent $contentName -o json | ConvertFrom-Json
 $contentUid = $content.metadata.uid
+$snapshotHandle = $content.status.snapshotHandle
 $snapPolicy = $content.spec.deletionPolicy
 function Assert-Ch034Snapshot {
     Assert-Ch034Volume
@@ -373,6 +388,8 @@ function Assert-Ch034Snapshot {
         $s.spec.volumeSnapshotClassName -ne $snapClass -or $s.status.boundVolumeSnapshotContentName -ne $contentName -or
         $v.metadata.deletionTimestamp -or $v.metadata.uid -ne $contentUid -or
         $v.status.readyToUse -ne $true -or $v.status.error -or !$v.status.snapshotHandle -or
+        !$snapshotHandle -or $v.status.snapshotHandle -cne $snapshotHandle -or
+        $v.spec.volumeSnapshotClassName -cne $snapClass -or
         $ref.uid -ne $snapUid -or
         $ref.name -ne 'source-snapshot' -or $ref.namespace -ne 'ch034' -or
         $v.spec.driver -cne $driver -or $v.spec.source.volumeHandle -cne $handle -or
@@ -392,7 +409,7 @@ Assert-Ch034Snapshot
 $later = [guid]::NewGuid().ToString()
 Invoke-Ch034Kubectl -n ch034 exec writer '--' sh -ec 'set -C; echo "$1" > /data/later.txt; sync' writer $later
 $observed = Invoke-Ch034Kubectl -n ch034 exec writer '--' cat /data/later.txt
-if ($observed -cne $later) { throw 'Later source write failed' }
+if (@($observed).Count -ne 1 -or [string]$observed -cne $later) { throw 'Later source write failed' }
 ```
 
 ## 9. Lab 5 — Restore and verify the point in time
@@ -456,6 +473,10 @@ if ($beforeRestore | Where-Object { $_.spec.storageClassName -eq $sc -and $_.sta
     throw 'Inspect existing PVs before requesting a fresh restore'
 }
 $beforeRestoreIds = @($beforeRestore | ForEach-Object { $_.metadata.uid })
+Assert-Ch034Snapshot
+$liveSnapshot = Invoke-Ch034Kubectl -n ch034 get volumesnapshot source-snapshot -o json | ConvertFrom-Json
+if ($liveSnapshot.metadata.uid -cne $snapUid -or $liveSnapshot.status.restoreSize -cne $restoreSize -or
+    $liveSnapshot.metadata.deletionTimestamp -or $liveSnapshot.status.readyToUse -ne $true) { throw 'Snapshot changed' }
 $restored = Invoke-Ch034Kubectl create -f .\restore.yaml -o json | ConvertFrom-Json
 $restoreUid = $restored.metadata.uid
 $reader = Invoke-Ch034Kubectl create -f .\reader.yaml -o json | ConvertFrom-Json
@@ -480,6 +501,7 @@ function Assert-Ch034Restore {
         $v.metadata.uid -ne $rv.metadata.uid -or $v.spec.claimRef.uid -ne $restoreUid -or
         $v.spec.csi.driver -cne $driver -or $v.status.phase -ne 'Bound' -or !$v.spec.csi.volumeHandle -or
         $v.spec.csi.volumeHandle -ceq $handle -or $v.spec.csi.volumeHandle -cne $rv.spec.csi.volumeHandle -or
+        $restorePolicy -ne $class.reclaimPolicy -or
         $v.spec.persistentVolumeReclaimPolicy -ne $restorePolicy -or $restorePolicy -notin 'Delete','Retain') {
         throw 'Check restored volume and source mapping'
     }
@@ -493,12 +515,12 @@ if ($rp.metadata.deletionTimestamp -or !$readerUid -or $rp.metadata.uid -ne $rea
     $readerMount[0].name -ne 'data' -or $readerMount[0].readOnly -ne $true -or
     $readerVolume.Count -ne 1 -or $readerVolume[0].persistentVolumeClaim.claimName -ne 'restored-data') { throw 'Unexpected reader' }
 $copy = Invoke-Ch034Kubectl -n ch034 exec restore-reader '--' cat /data/probe.txt
-if (!$token -or $copy -cne $token) { throw 'Original marker did not restore' }
+if (!$token -or @($copy).Count -ne 1 -or [string]$copy -cne $token) { throw 'Original marker did not restore' }
 Invoke-Ch034Kubectl -n ch034 exec restore-reader '--' sh -ec 'test ! -e /data/later.txt'
 Assert-Ch034Writer
 Test-Ch034Marker
 $live = Invoke-Ch034Kubectl -n ch034 exec writer '--' cat /data/later.txt
-if (!$later -or $live -cne $later) { throw 'Missing later source marker' }
+if (!$later -or @($live).Count -ne 1 -or [string]$live -cne $later) { throw 'Missing later source marker' }
 ```
 
 | File | Source after capture | Restored filesystem |
@@ -626,7 +648,12 @@ if ($snapUid) {
     if ($snapPolicy -eq 'Delete') {
         Invoke-Ch034Kubectl wait --for=delete "volumesnapshotcontent/$contentName" --timeout=300s
     } else {
-        Invoke-Ch034Kubectl get volumesnapshotcontent $contentName -o wide
+        $kept = Invoke-Ch034Kubectl get volumesnapshotcontent $contentName -o json | ConvertFrom-Json
+        if ($kept.metadata.deletionTimestamp -or $kept.metadata.uid -cne $contentUid -or
+            $kept.spec.driver -cne $driver -or $kept.spec.deletionPolicy -cne 'Retain' -or
+            $kept.spec.volumeSnapshotRef.uid -cne $snapUid -or $kept.status.snapshotHandle -cne $snapshotHandle) {
+            throw 'Stop and reconcile retained snapshot content and backend identity'
+        }
     }
 }
 ```
