@@ -298,6 +298,11 @@ import os
 from pathlib import Path
 import tarfile
 
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
 out.mkdir(exist_ok=True)
 archive = out / "demo-app.tar.gz"
@@ -312,8 +317,8 @@ digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 (out / "SHA256SUMS").write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
 (out / "manifest.json").write_text(json.dumps({
     "application": "demo-app",
-    "commit": os.environ.get("CI_COMMIT_SHA", "local"),
-    "pipeline": os.environ.get("CI_PIPELINE_ID", "local"),
+    "commit": os.environ["CI_COMMIT_SHA"],
+    "pipeline": os.environ["CI_PIPELINE_ID"],
     "sha256": digest,
 }, indent=2) + "\n", encoding="utf-8")
 print("PASS: package created")
@@ -328,15 +333,30 @@ import json
 import os
 from pathlib import Path
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise SystemExit("Duplicate manifest field")
+    return fields
+
+
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
-manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"),
+                  object_pairs_hook=unique_fields)
 archive = out / "demo-app.tar.gz"
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+if type(manifest) is not dict or set(manifest) != {"application", "commit", "pipeline", "sha256"}:
+    raise SystemExit("Unexpected manifest shape")
 if manifest.get("application") != "demo-app":
     raise SystemExit("wrong application")
-if manifest.get("commit") != os.environ.get("CI_COMMIT_SHA", "local"):
+if manifest.get("commit") != os.environ["CI_COMMIT_SHA"]:
     raise SystemExit("wrong commit")
-if manifest.get("pipeline") != os.environ.get("CI_PIPELINE_ID", "local"):
+if manifest.get("pipeline") != os.environ["CI_PIPELINE_ID"]:
     raise SystemExit("wrong child pipeline")
 if digest != manifest.get("sha256"):
     raise SystemExit("archive checksum mismatch")
@@ -355,7 +375,9 @@ with tarfile.open(archive, "r:gz") as tar:
 print("PASS: artifact integrity verified")
 ```
 
-The child manifest uses the child pipeline ID, not its parent’s ID. Both local scripts use `local` for absent CI identifiers. Verification checks the commit, pipeline, checksum, exact archive member list and source bytes against the consumer checkout. A compromised packaging job could replace all three files together. Independent provenance verification is required before trusting a release.
+Reject duplicate JSON keys before comparing the manifest. The default Python decoder keeps the final value for a repeated key. Both jobs require nonblank commit and pipeline identifiers. Use the example exports only in the local subshell. In GitLab, retain the predefined values and prevent overrides. Matching metadata establishes consistency with the job environment, not publisher identity.
+
+The child manifest uses the child pipeline ID, not its parent’s ID. The local exercise supplies synthetic identifiers explicitly. Verification checks the commit, pipeline, checksum, exact archive member list and source bytes against the consumer checkout. A compromised packaging job could replace all three files together. Independent provenance verification is required before trusting a release.
 
 ### Step D — Parent pipeline
 
@@ -467,6 +489,7 @@ child_verify:
 ```bash
 (
 set -e
+export CI_COMMIT_SHA=local-checkout CI_PIPELINE_ID=local-run
 python -m compileall -q src tests scripts
 python scripts/policy.py
 python -B -m tests.test_calculator
@@ -667,6 +690,8 @@ Open issues and owners:
 
 ## Official references
 
+- [GitLab predefined variables](https://docs.gitlab.com/ci/variables/predefined_variables/)
+- [Python JSON decoding and repeated names](https://docs.python.org/3.12/library/json.html)
 - [Python archive member inspection](https://docs.python.org/3.12/library/tarfile.html)
 - [Python unittest results and skips](https://docs.python.org/3.12/library/unittest.html)
 - [CI/CD YAML syntax and trigger settings](https://docs.gitlab.com/ci/yaml/)

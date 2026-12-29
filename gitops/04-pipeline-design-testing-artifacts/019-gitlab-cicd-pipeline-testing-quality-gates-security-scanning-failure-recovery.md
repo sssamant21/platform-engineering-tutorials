@@ -322,6 +322,11 @@ import os
 from pathlib import Path
 import tarfile
 
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
 out.mkdir(exist_ok=True)
 archive = out / "demo-app.tar.gz"
@@ -336,8 +341,8 @@ sha = hashlib.sha256(archive.read_bytes()).hexdigest()
 (out / "SHA256SUMS").write_text(f"{sha}  {archive.name}\n", encoding="utf-8")
 (out / "manifest.json").write_text(json.dumps({
     "application": "demo-app",
-    "commit": os.getenv("CI_COMMIT_SHA", "local"),
-    "pipeline": os.getenv("CI_PIPELINE_ID", "local"),
+    "commit": os.environ["CI_COMMIT_SHA"],
+    "pipeline": os.environ["CI_PIPELINE_ID"],
     "sha256": sha,
 }, indent=2) + "\n", encoding="utf-8")
 print("PASS: package created")
@@ -352,14 +357,27 @@ import json
 import os
 from pathlib import Path
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise SystemExit("Duplicate manifest field")
+    return fields
+
+
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
 archive = out / "demo-app.tar.gz"
-manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"),
+                  object_pairs_hook=unique_fields)
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 expected = {
     "application": "demo-app",
-    "commit": os.getenv("CI_COMMIT_SHA", "local"),
-    "pipeline": os.getenv("CI_PIPELINE_ID", "local"),
+    "commit": os.environ["CI_COMMIT_SHA"],
+    "pipeline": os.environ["CI_PIPELINE_ID"],
     "sha256": digest,
 }
 if manifest != expected:
@@ -378,6 +396,8 @@ with tarfile.open(archive, "r:gz") as tar:
             raise SystemExit("Package differs from checkout")
 print("PASS: package integrity")
 ```
+
+Reject duplicate JSON keys before comparing the manifest. The default Python decoder keeps the final value for a repeated key. Both jobs require nonblank commit and pipeline identifiers. Use the example exports only in the local subshell. In GitLab, retain the predefined values and prevent overrides. Matching metadata establishes consistency with the job environment, not publisher identity.
 
 The verifier checks the expected regular files against the checkout without extracting them to disk. A matching checksum detects accidental changes. A compromised producer can replace the archive and its metadata together. Treat MR artifacts as untrusted and verify independently signed provenance before release.
 
@@ -482,6 +502,7 @@ The YAML anchor applies the same MR and default-branch push rules to the workflo
 ```bash
 (
 set -e
+export CI_COMMIT_SHA=local-checkout CI_PIPELINE_ID=local-run
 python -m compileall -q src tests scripts
 python scripts/policy_check.py
 python scripts/security_check.py
@@ -685,6 +706,8 @@ Open risks and owners:
 
 ## Official references
 
+- [GitLab predefined variables](https://docs.gitlab.com/ci/variables/predefined_variables/)
+- [Python JSON decoding and repeated names](https://docs.python.org/3.12/library/json.html)
 - [Python archive member inspection](https://docs.python.org/3.12/library/tarfile.html)
 - [GitLab CI/CD YAML reference](https://docs.gitlab.com/ci/yaml/)
 - [Unit test reports](https://docs.gitlab.com/ci/testing/unit_test_reports/)

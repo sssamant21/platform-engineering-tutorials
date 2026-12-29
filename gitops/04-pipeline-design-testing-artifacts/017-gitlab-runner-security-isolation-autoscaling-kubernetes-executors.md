@@ -388,7 +388,7 @@ if __name__ == "__main__":
     unittest.main()
 ```
 
-In `.gitlab-ci.yml`, replace `12345` with the registered runner ID. The checks compare the job-reported runner ID and require a nonzero numeric UID. Verify the actual manager and pod configuration separately.
+In `.gitlab-ci.yml`, replace `12345` with the registered runner ID. The checks compare the job-reported runner ID and require a nonzero numeric UID. These job-only variables are available when the job runs. Use the GitLab job record to corroborate the assignment. A nonzero build UID does not prove the helper and service containers run without privileges. Verify the actual manager and pod configuration separately.
 
 ```yaml
 workflow:
@@ -405,13 +405,13 @@ default:
     - ci-training-k8s
   before_script:
     - test "${CI_RUNNER_ID:-}" = "12345"
+    - test -n "${CI_JOB_ID:-}"
     - test "$(id -u)" -ne 0
 
 runner_info:
   stage: validate
   script:
     - python --version
-    - test -n "${CI_JOB_ID:-}"
 
 unit_tests:
   stage: test

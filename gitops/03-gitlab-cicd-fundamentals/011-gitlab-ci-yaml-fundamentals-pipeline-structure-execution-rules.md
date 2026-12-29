@@ -380,10 +380,12 @@ verify:
           if archive.getnames() != ["src/__init__.py", "src/calculator.py"]:
               raise SystemExit("Unexpected archive contents")
           for entry in archive.getmembers():
-              if not entry.isfile():
+              source = Path(entry.name)
+              if (not entry.isfile() or Path("src").is_symlink()
+                      or source.is_symlink() or not source.is_file()):
                   raise SystemExit("Expected regular files")
               data = archive.extractfile(entry)
-              if data is None or data.read() != Path(entry.name).read_bytes():
+              if data is None or data.read() != source.read_bytes():
                   raise SystemExit("Source mismatch")
       print("Archive matches checkout")
       PY
@@ -391,7 +393,7 @@ verify:
 
 The lab requires each named test to run successfully. The result check also rejects skipped cases and expected failures, which can otherwise leave a successful test command.
 
-Expect four jobs in sequence. The named tests fail if either required method disappears. The archive contains just the two source files. Verification checks their names, types and contents against a separate checkout. This does not establish release provenance. The latest successful artifacts on a ref may be retained beyond seven days. Pin a reviewed image digest for production.
+Expect four jobs in sequence. The named tests fail if either required method disappears. The archive contains just the two source files. Verification checks their names, types and contents against a separate checkout. The exercise rejects symlinks in the source directory or either source file. This does not establish release provenance. The latest successful artifacts on a ref may be retained beyond seven days. Pin a reviewed image digest for production.
 
 ### Step 3 — Validate with GitLab CI Lint
 

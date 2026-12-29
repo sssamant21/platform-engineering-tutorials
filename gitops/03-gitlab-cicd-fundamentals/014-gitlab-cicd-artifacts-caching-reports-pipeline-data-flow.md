@@ -323,6 +323,11 @@ import os
 from pathlib import Path
 import tarfile
 
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
 out.mkdir(exist_ok=True)
 archive = out / "demo-app.tar.gz"
@@ -356,6 +361,18 @@ import os
 from pathlib import Path
 import tarfile
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise SystemExit("Duplicate manifest field")
+    return fields
+
+
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
 archive = out / "demo-app.tar.gz"
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -367,19 +384,23 @@ expected = {
     "pipeline": os.environ["CI_PIPELINE_ID"],
     "sha256": digest,
 }
-if json.loads((out / "manifest.json").read_text(encoding="utf-8")) != expected:
+if json.loads((out / "manifest.json").read_text(encoding="utf-8"),
+                  object_pairs_hook=unique_fields) != expected:
     raise SystemExit("Manifest differs from this pipeline")
 with tarfile.open(archive, "r:gz") as tar:
     if tar.getnames() != ["src/__init__.py", "src/calculator.py"]:
         raise SystemExit("Unexpected source list")
     for member in tar.getmembers():
-        if not member.isfile():
+        source = Path(member.name)
+        if not member.isfile() or source.is_symlink() or not source.is_file():
             raise SystemExit("Expected a regular file")
         stream = tar.extractfile(member)
-        if stream is None or stream.read() != Path(member.name).read_bytes():
+        if stream is None or stream.read() != source.read_bytes():
             raise SystemExit("Packaged source differs from checkout")
 print("PASS: package, manifest and checkout agree")
 ```
+
+Reject duplicate JSON keys before comparing the manifest. The default Python decoder keeps the final value for a repeated key. Both jobs require nonblank commit and pipeline identifiers. Use the example exports only in the local subshell. In GitLab, retain the predefined values and prevent overrides. Matching metadata establishes consistency with the job environment, not publisher identity.
 
 ### Step D — Complete pipeline
 
@@ -600,6 +621,8 @@ For enterprise use, classify artifacts, enforce access, review retention, and au
 
 ## Official references
 
+- [GitLab predefined variables](https://docs.gitlab.com/ci/variables/predefined_variables/)
+- [Python JSON decoding and repeated names](https://docs.python.org/3.12/library/json.html)
 - [Job artifacts](https://docs.gitlab.com/ci/jobs/job_artifacts/)
 - [GitLab YAML reference](https://docs.gitlab.com/ci/yaml/)
 - [Report types](https://docs.gitlab.com/ci/yaml/artifacts_reports/)

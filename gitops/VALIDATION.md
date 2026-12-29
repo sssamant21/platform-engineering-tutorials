@@ -1,5 +1,9 @@
 # GitOps validation tracker
 
+## Additional verification · Chapters 011–020
+
+See the [CI verification results](READINESS.md#additional-checks-for-chapters-011020) for the December 29 follow-up. These results update the earlier manifest, artifact, variable and runner examples. Live controls remain open.
+
 ## Additional verification · Chapters 001–010
 
 The [additional checks](READINESS.md#additional-checks-for-chapters-001010) record the command-level regressions and pending live controls. Use the current chapter examples when earlier entries refer to superseded test commands.

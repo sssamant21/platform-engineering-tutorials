@@ -251,6 +251,11 @@ import os
 from pathlib import Path
 import tarfile
 
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
 out.mkdir(exist_ok=True)
 archive = out / "demo-app.tar.gz"
@@ -268,8 +273,8 @@ digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 (out / "manifest.json").write_text(
     json.dumps({
         "application": "demo-app",
-        "commit": os.getenv("CI_COMMIT_SHA", "local"),
-        "pipeline": os.getenv("CI_PIPELINE_ID", "local"),
+        "commit": os.environ["CI_COMMIT_SHA"],
+        "pipeline": os.environ["CI_PIPELINE_ID"],
         "sha256": digest,
     }, indent=2) + "\n",
     encoding="utf-8",
@@ -286,14 +291,27 @@ import json
 import os
 from pathlib import Path
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise SystemExit("Duplicate manifest field")
+    return fields
+
+
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
 archive = out / "demo-app.tar.gz"
-manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"),
+                  object_pairs_hook=unique_fields)
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 expected = {
     "application": "demo-app",
-    "commit": os.getenv("CI_COMMIT_SHA", "local"),
-    "pipeline": os.getenv("CI_PIPELINE_ID", "local"),
+    "commit": os.environ["CI_COMMIT_SHA"],
+    "pipeline": os.environ["CI_PIPELINE_ID"],
     "sha256": digest,
 }
 if manifest != expected:
@@ -313,7 +331,9 @@ with tarfile.open(archive, "r:gz") as tar:
 print("PASS: archive and manifest verified")
 ```
 
-The verifier compares the archive member list, file types and bytes with the child checkout. The manifest records the **child** pipeline ID. The parent shares its commit SHA but has a different pipeline ID. Local runs use `local` when those CI variables are absent. Checks survive `python -O`. A producer that can replace all three files can forge consistent metadata, so release trust still requires independent provenance verification.
+Reject duplicate JSON keys before comparing the manifest. The default Python decoder keeps the final value for a repeated key. Both jobs require nonblank commit and pipeline identifiers. Use the example exports only in the local subshell. In GitLab, retain the predefined values and prevent overrides. Matching metadata establishes consistency with the job environment, not publisher identity.
+
+The verifier compares the archive member list, file types and bytes with the child checkout. The manifest records the **child** pipeline ID. The parent shares its commit SHA but has a different pipeline ID. The local exercise supplies synthetic identifiers explicitly. Checks survive `python -O`. A producer that can replace all three files can forge consistent metadata, so release trust still requires independent provenance verification.
 
 ## 7. Reusable pipeline configuration
 
@@ -520,6 +540,7 @@ From the repository root:
 ```bash
 (
 set -e
+export CI_COMMIT_SHA=local-checkout CI_PIPELINE_ID=local-run
 python -m compileall -q src tests scripts
 python scripts/policy.py
 python scripts/security_sentinel.py
@@ -729,6 +750,8 @@ Record Part 04 as complete only after scoring the live lab and verifying every c
 
 ## Official references
 
+- [GitLab predefined variables](https://docs.gitlab.com/ci/variables/predefined_variables/)
+- [Python JSON decoding and repeated names](https://docs.python.org/3.12/library/json.html)
 - [Python archive member inspection](https://docs.python.org/3.12/library/tarfile.html)
 - [GitLab YAML reference](https://docs.gitlab.com/ci/yaml/)
 - [JUnit reports](https://docs.gitlab.com/ci/testing/unit_test_reports/)

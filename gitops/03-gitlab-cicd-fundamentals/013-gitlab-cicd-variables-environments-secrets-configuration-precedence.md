@@ -246,10 +246,17 @@ check_metadata:
   script:
     - test -n "${CI_PIPELINE_ID:-}"
     - test "${LAB_JOB_SCOPE:-}" = "global-default"
-    - grep -Fxq 'Synthetic configuration checks passed' reports/summary.txt
+    - |
+      python - <<'PY'
+      from pathlib import Path
+
+      summary = Path("reports/summary.txt").read_bytes()
+      if summary != b"Synthetic configuration checks passed\n":
+          raise SystemExit("Unexpected summary")
+      PY
 ```
 
-The eligible project override wins over both job and global YAML values. The region comes from the project. In contrast, `LAB_JOB_SCOPE` changes in just one job. The reporting job verifies the global default and reads the sanitized artifact. The report says validation is incomplete on ordinary check failures. Artifact upload can still fail if the runner stops. Pin a reviewed image digest in production.
+The eligible project override wins over both job and global YAML values. The region comes from the project. In contrast, `LAB_JOB_SCOPE` changes in just one job. The reporting job verifies the global default and requires exactly the single success line emitted by the producing Linux job. A report containing both failure and success lines must fail. The report says validation is incomplete on ordinary check failures. Artifact upload can still fail if the runner stops. Pin a reviewed image digest in production.
 
 ### Step D — Run the MR pipeline
 

@@ -206,7 +206,7 @@ if __name__ == "__main__":
 Disposable GitLab Runner architecture and lifecycle lab.
 ```
 
-In `.gitlab-ci.yml`, replace `12345` with the runner ID recorded in Step 1. Both jobs check the assignment. This is a diagnostic check. Match the job to the expected manager system ID in GitLab because several managers can share one runner ID. Job-controlled variables and scripts cannot enforce runner authorization.
+In `.gitlab-ci.yml`, replace `12345` with the runner ID recorded in Step 1. Both jobs check the assignment and require a nonempty job ID. These job-only variables cannot select a runner during workflow evaluation. This is a diagnostic check. Match the job to the expected manager system ID in GitLab because several managers can share one runner ID. Job-controlled variables and scripts cannot enforce runner authorization.
 
 ```yaml
 workflow:
@@ -225,6 +225,7 @@ default:
     - training-docker
   before_script:
     - test "${CI_RUNNER_ID:-}" = "12345"
+    - test -n "${CI_JOB_ID:-}"
 
 runner_environment:
   stage: validate
