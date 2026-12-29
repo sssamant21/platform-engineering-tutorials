@@ -272,6 +272,11 @@ import os
 from pathlib import Path
 import tarfile
 
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
 out.mkdir(exist_ok=True)
 archive = out / "demo-app.tar.gz"
@@ -289,8 +294,8 @@ digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 (out / "manifest.json").write_text(
     json.dumps({
         "application": "demo-app",
-        "commit": os.getenv("CI_COMMIT_SHA", "local"),
-        "pipeline": os.getenv("CI_PIPELINE_ID", "local"),
+        "commit": os.environ["CI_COMMIT_SHA"],
+        "pipeline": os.environ["CI_PIPELINE_ID"],
         "sha256": digest,
     }, indent=2) + "\n",
     encoding="utf-8",
@@ -303,14 +308,27 @@ import json
 import os
 from pathlib import Path
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise SystemExit("Duplicate manifest field")
+    return fields
+
+
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
 archive = out / "demo-app.tar.gz"
-manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"),
+                  object_pairs_hook=unique_fields)
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 expected = {
     "application": "demo-app",
-    "commit": os.getenv("CI_COMMIT_SHA", "local"),
-    "pipeline": os.getenv("CI_PIPELINE_ID", "local"),
+    "commit": os.environ["CI_COMMIT_SHA"],
+    "pipeline": os.environ["CI_PIPELINE_ID"],
     "sha256": digest,
 }
 if manifest != expected:
@@ -328,7 +346,8 @@ with tarfile.open(archive, "r:gz") as tar:
         if stream is None or stream.read() != source.read_bytes():
             raise SystemExit("Package differs from checkout")
 print("PASS: archive and manifest verified")</code></pre>
-<p>The verifier compares the archive member list, file types and bytes with the child checkout. The manifest records the <strong>child</strong> pipeline ID. The parent shares its commit SHA but has a different pipeline ID. Local runs use <code>local</code> when those CI variables are absent. Checks survive <code>python -O</code>. A producer that can replace all three files can forge consistent metadata, so release trust still requires independent provenance verification.</p>
+<p>Reject duplicate JSON keys before comparing the manifest. The default Python decoder keeps the final value for a repeated key. Both jobs require nonblank commit and pipeline identifiers. Use the example exports only in the local subshell. In GitLab, retain the predefined values and prevent overrides. Matching metadata establishes consistency with the job environment, not publisher identity.</p>
+<p>The verifier compares the archive member list, file types and bytes with the child checkout. The manifest records the <strong>child</strong> pipeline ID. The parent shares its commit SHA but has a different pipeline ID. The local exercise supplies synthetic identifiers explicitly. Checks survive <code>python -O</code>. A producer that can replace all three files can forge consistent metadata, so release trust still requires independent provenance verification.</p>
 <h2 id="7-reusable-pipeline-configuration">7. Reusable pipeline configuration</h2>
 <h3 id="cicommonyml"><code>ci/common.yml</code></h3>
 <pre class="yaml" tabindex="0"><code>.python_base:
@@ -502,6 +521,7 @@ No production deployment or credentials.</code></pre>
 <p>From the repository root:</p>
 <pre class="bash" tabindex="0"><code>(
 set -e
+export CI_COMMIT_SHA=local-checkout CI_PIPELINE_ID=local-run
 python -m compileall -q src tests scripts
 python scripts/policy.py
 python scripts/security_sentinel.py
@@ -837,6 +857,8 @@ Unresolved risks, owners and due dates:</code></pre>
 <p>Record Part 04 as complete only after scoring the live lab and verifying every critical control. Mark missing evidence as pending. Local tests alone cannot establish runner isolation, GitLab scheduling or downstream status propagation.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
+<li><a href="https://docs.gitlab.com/ci/variables/predefined_variables/">GitLab predefined variables</a></li>
+<li><a href="https://docs.python.org/3.12/library/json.html">Python JSON decoding and repeated names</a></li>
 <li><a href="https://docs.python.org/3.12/library/tarfile.html">Python archive member inspection</a></li>
 <li><a href="https://docs.gitlab.com/ci/yaml/">GitLab YAML reference</a></li>
 <li><a href="https://docs.gitlab.com/ci/testing/unit_test_reports/">JUnit reports</a></li>
@@ -857,4 +879,4 @@ Unresolved risks, owners and due dates:</code></pre>
 <p><a href="019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.html">← Previous · 019</a> · <a href="../index.html">GitOps index</a> · <a href="../05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.html">Next · 021 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/93100423174ffce8890ddb39766b43bce49a8fd5/gitops/04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1b3ef4480999ac103e1f3320877d9ff242dab2b5/gitops/04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md">Markdown source</a></footer></main></div></body></html>

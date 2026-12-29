@@ -4,7 +4,7 @@
 <body><header><nav><a href="../index.html">Platform Engineering</a>
 <a href="index.html">GitOps</a><a href="../kubernetes/">Kubernetes</a>
 <a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</a><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
+<div class="layout"><aside><b>On this page</b><a href="#additional-checks-for-chapters-011020">Additional checks for Chapters 011–020</a><a href="#additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</a><a href="#technical-support-for-refreshed-references">Technical support for refreshed references</a><a href="#live-reference-audit--2026-12-28">Live reference audit · 2026-12-28</a><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
 <main><div class="kicker">GitOps · Enterprise learning path</div>
 <p class="notice">Use isolated labs. Live testing and independent approval remain open.
 <a href="READINESS.html">Review coverage</a></p>
@@ -12,6 +12,51 @@
 <p><strong>2026-12-28 · 100 chapters · 20 modules</strong></p>
 <p><strong>Status — published curriculum with reviewed citations.</strong> The original integration shipped in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/6">PR #6</a>. The <a href="#chapter-source-review">chapter source review</a> documents the corrections merged in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/7">PR #7</a>. Publication and live operational acceptance are separate decisions.</p>
 <p><a href="index.html">Curriculum</a> · <a href="VALIDATION.html">Chapter evidence</a> · <a href="references.csv">Reference inventory</a></p>
+<h2 id="additional-checks-for-chapters-011020">Additional checks for Chapters 011–020</h2>
+<p><strong>2026-12-29 · <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/93100423174ffce8890ddb39766b43bce49a8fd5">Starting revision 9310042</a>.</strong> Rechecked selected claims and failure paths in the full lab configurations. The ten chapters contain 202 fenced examples, including 58 YAML, 40 Python and 62 Bash blocks. The following tests exercise selected examples. The GitLab server and runners were not used.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapters</th>
+<th>Source and correction</th>
+<th>Observed result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>011, 012, 014, 015, 018–020</td>
+<td>With <a href="https://docs.gitlab.com/ci/yaml/#needsartifacts">needs</a>, the consumer must request the correct producer artifacts. Compare regular checkout files with the archive members.</td>
+<td>Seven consumers failed in a fresh verification directory before transfer and passed after copying only declared artifact paths. All seven rejected a symlink with matching bytes and then a changed source file.</td>
+</tr>
+<tr class="even">
+<td>012, 014, 015, 018–020</td>
+<td>Python’s <a href="https://docs.python.org/3.12/library/json.html">JSON decoder</a> normally accepts repeated keys. Six original verifiers accepted a conflicting pipeline ID placed before the correct one. Require unique keys, the expected fields and nonblank <a href="https://docs.gitlab.com/ci/variables/predefined_variables/">job metadata</a>.</td>
+<td>Each revised example rejected duplicate commit and pipeline fields, an unexpected key, a different commit or pipeline and missing identity. Local exercises use explicit synthetic values. A matching manifest alone cannot prove authorship.</td>
+</tr>
+<tr class="odd">
+<td>013</td>
+<td><a href="https://docs.gitlab.com/ci/variables/">File variables</a> provide paths. A matching line is insufficient evidence of a clean summary.</td>
+<td>The exact one-line output passed. Contradictory and repeated summaries failed. Four missing or empty configuration inputs stopped the producer and the incomplete summary failed verification.</td>
+</tr>
+<tr class="even">
+<td>014, 015, 019, 020</td>
+<td><a href="https://docs.gitlab.com/ci/testing/unit_test_reports/">JUnit reports</a> display results. The test command controls the exit status.</td>
+<td>The four reporters emitted three clean cases in the baseline. Their XML recorded nonpassing cases on failure, removal, skip and expected failure.</td>
+</tr>
+<tr class="odd">
+<td>016, 017</td>
+<td>Check the runner and job IDs at execution. Separate <a href="https://docs.gitlab.com/ci/runners/new_creation_workflow/">runner registration</a> from manager identity and <a href="https://docs.gitlab.com/runner/executors/kubernetes/">Kubernetes executor permissions</a>.</td>
+<td>Both jobs’ setup examples rejected a wrong runner and an empty job ID. Simulated UID zero failed in 017. Parsed the embedded TOML, checked separate ServiceAccounts, disabled Kubernetes API token automount for job Pods and checked the example Role for wildcard entries.</td>
+</tr>
+<tr class="even">
+<td>018, 020</td>
+<td>Review <a href="https://docs.gitlab.com/ci/yaml/yaml_optimization/">template inheritance</a> and <a href="https://docs.gitlab.com/ci/pipelines/downstream_pipelines/">downstream status</a> separately. Child jobs must use the child pipeline ID.</td>
+<td>Both trigger definitions named the expected gates and selected mirror. Executed both child contracts locally. Neither status propagation nor retry scheduling was simulated by GitLab.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Reproduce locally.</strong> Run <code>python scripts/test_gitops_ci_examples.py</code> with assertions enabled in a trusted isolated Linux checkout with Python 3.12, Bash and the example checker dependencies. The script runs tutorial code. All ten groups passed, including five outcomes for each of nine unit jobs. The separate foundations suite passed 85 tests and all ten earlier required-check groups passed.</p>
+<p><strong>Remaining evidence.</strong> Run CI Lint with includes expanded, then verify MR, default-branch and child pipelines on the intended GitLab version. Observe job-token permissions, artifact expiry, cache separation, protected variables, actual runner selection and admission, advisory versus blocking jobs, retries and child failure propagation. These tests do not certify every product claim.</p>
 <h2 id="additional-checks-for-chapters-001010">Additional checks for Chapters 001–010</h2>
 <p>Reviewed the examples against <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/8ab68f80aa26689bedcbd006718a7d921aac9915">8ab68f8</a>. These results extend the earlier source review. The tests use temporary files, isolated local Git repositories, synthetic input and a simulated Kubernetes client.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -929,7 +974,7 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <li>Rechecked all 1,024 final gate combinations. The Chapter 099 timeline passed at a two-minute recovery gap and blocked graduation at seven minutes against a five-minute target.</li>
 </ul>
 <h2 id="reference-coverage">Reference coverage</h2>
-<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The additional 001–010 checks added seven citations including one new destination, bringing the current total to 1,516 citations and 584 distinct URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
+<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The additional 001–010 checks added seven citations including one new destination, bringing the total to 1,516 citations and 584 distinct URLs. The 011–020 pass added 11 citations to existing sources for a current total of 1,527 citations across 584 URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr class="header">
@@ -1486,4 +1531,4 @@ python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locat
 <p>Review the exact revision before publishing updates. After deployment, verify routes on the live site. The chapter tracker retains the open runtime checks, including native tooling, cloud identity, admission, secret rotation, paging, rollback, restore, writer fencing and regional recovery. Documentation review does not certify those operations.</p>
 </div><footer><a href="index.html">All 100 chapters</a> ·
 <a href="VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/93100423174ffce8890ddb39766b43bce49a8fd5/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1b3ef4480999ac103e1f3320877d9ff242dab2b5/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>

@@ -284,6 +284,11 @@ import os
 from pathlib import Path
 import tarfile
 
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
 out.mkdir(exist_ok=True)
 archive = out / "demo-app.tar.gz"
@@ -298,8 +303,8 @@ digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 (out / "SHA256SUMS").write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
 (out / "manifest.json").write_text(json.dumps({
     "application": "demo-app",
-    "commit": os.environ.get("CI_COMMIT_SHA", "local"),
-    "pipeline": os.environ.get("CI_PIPELINE_ID", "local"),
+    "commit": os.environ["CI_COMMIT_SHA"],
+    "pipeline": os.environ["CI_PIPELINE_ID"],
     "sha256": digest,
 }, indent=2) + "\n", encoding="utf-8")
 print("PASS: package created")</code></pre>
@@ -310,15 +315,30 @@ import json
 import os
 from pathlib import Path
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise SystemExit("Duplicate manifest field")
+    return fields
+
+
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
-manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"),
+                  object_pairs_hook=unique_fields)
 archive = out / "demo-app.tar.gz"
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+if type(manifest) is not dict or set(manifest) != {"application", "commit", "pipeline", "sha256"}:
+    raise SystemExit("Unexpected manifest shape")
 if manifest.get("application") != "demo-app":
     raise SystemExit("wrong application")
-if manifest.get("commit") != os.environ.get("CI_COMMIT_SHA", "local"):
+if manifest.get("commit") != os.environ["CI_COMMIT_SHA"]:
     raise SystemExit("wrong commit")
-if manifest.get("pipeline") != os.environ.get("CI_PIPELINE_ID", "local"):
+if manifest.get("pipeline") != os.environ["CI_PIPELINE_ID"]:
     raise SystemExit("wrong child pipeline")
 if digest != manifest.get("sha256"):
     raise SystemExit("archive checksum mismatch")
@@ -335,7 +355,8 @@ with tarfile.open(archive, "r:gz") as tar:
         if stream is None or stream.read() != source.read_bytes():
             raise SystemExit("Package differs from checkout")
 print("PASS: artifact integrity verified")</code></pre>
-<p>The child manifest uses the child pipeline ID, not its parent’s ID. Both local scripts use <code>local</code> for absent CI identifiers. Verification checks the commit, pipeline, checksum, exact archive member list and source bytes against the consumer checkout. A compromised packaging job could replace all three files together. Independent provenance verification is required before trusting a release.</p>
+<p>Reject duplicate JSON keys before comparing the manifest. The default Python decoder keeps the final value for a repeated key. Both jobs require nonblank commit and pipeline identifiers. Use the example exports only in the local subshell. In GitLab, retain the predefined values and prevent overrides. Matching metadata establishes consistency with the job environment, not publisher identity.</p>
+<p>The child manifest uses the child pipeline ID, not its parent’s ID. The local exercise supplies synthetic identifiers explicitly. Verification checks the commit, pipeline, checksum, exact archive member list and source bytes against the consumer checkout. A compromised packaging job could replace all three files together. Independent provenance verification is required before trusting a release.</p>
 <h3 id="step-d--parent-pipeline">Step D — Parent pipeline</h3>
 <p><code>.gitlab-ci.yml</code>:</p>
 <pre class="yaml" tabindex="0"><code>include:
@@ -430,6 +451,7 @@ child_verify:
 <h3 id="step-f--local-validation">Step F — Local validation</h3>
 <pre class="bash" tabindex="0"><code>(
 set -e
+export CI_COMMIT_SHA=local-checkout CI_PIPELINE_ID=local-run
 python -m compileall -q src tests scripts
 python scripts/policy.py
 python -B -m tests.test_calculator
@@ -615,6 +637,8 @@ Open issues and owners:</code></pre>
 <p><strong>Pass:</strong> A reusable, modular parent pipeline runs all mandatory gates, triggers a child pipeline, verifies child-produced artifacts and correctly reports downstream failures. Negative tests and security reviews are documented.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
+<li><a href="https://docs.gitlab.com/ci/variables/predefined_variables/">GitLab predefined variables</a></li>
+<li><a href="https://docs.python.org/3.12/library/json.html">Python JSON decoding and repeated names</a></li>
 <li><a href="https://docs.python.org/3.12/library/tarfile.html">Python archive member inspection</a></li>
 <li><a href="https://docs.python.org/3.12/library/unittest.html">Python unittest results and skips</a></li>
 <li><a href="https://docs.gitlab.com/ci/yaml/">CI/CD YAML syntax and trigger settings</a></li>
@@ -630,4 +654,4 @@ Open issues and owners:</code></pre>
 <p><a href="017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.html">← Previous · 017</a> · <a href="../index.html">GitOps index</a> · <a href="019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.html">Next · 019 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/93100423174ffce8890ddb39766b43bce49a8fd5/gitops/04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1b3ef4480999ac103e1f3320877d9ff242dab2b5/gitops/04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md">Markdown source</a></footer></main></div></body></html>

@@ -299,6 +299,11 @@ import os
 from pathlib import Path
 import tarfile
 
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
 out.mkdir(exist_ok=True)
 archive = out / "demo-app.tar.gz"
@@ -328,6 +333,18 @@ import os
 from pathlib import Path
 import tarfile
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise SystemExit("Duplicate manifest field")
+    return fields
+
+
+if any(not os.environ.get(key, "").strip() for key in ("CI_COMMIT_SHA", "CI_PIPELINE_ID")):
+    raise SystemExit("Missing commit or pipeline identity")
+if Path("src").is_symlink():
+    raise SystemExit("Use the regular source directory in this checkout")
+
 out = Path("dist")
 archive = out / "demo-app.tar.gz"
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -339,18 +356,21 @@ expected = {
     "pipeline": os.environ["CI_PIPELINE_ID"],
     "sha256": digest,
 }
-if json.loads((out / "manifest.json").read_text(encoding="utf-8")) != expected:
+if json.loads((out / "manifest.json").read_text(encoding="utf-8"),
+                  object_pairs_hook=unique_fields) != expected:
     raise SystemExit("Manifest differs from this pipeline")
 with tarfile.open(archive, "r:gz") as tar:
     if tar.getnames() != ["src/__init__.py", "src/calculator.py"]:
         raise SystemExit("Unexpected source list")
     for member in tar.getmembers():
-        if not member.isfile():
+        source = Path(member.name)
+        if not member.isfile() or source.is_symlink() or not source.is_file():
             raise SystemExit("Expected a regular file")
         stream = tar.extractfile(member)
-        if stream is None or stream.read() != Path(member.name).read_bytes():
+        if stream is None or stream.read() != source.read_bytes():
             raise SystemExit("Packaged source differs from checkout")
 print("PASS: package, manifest and checkout agree")</code></pre>
+<p>Reject duplicate JSON keys before comparing the manifest. The default Python decoder keeps the final value for a repeated key. Both jobs require nonblank commit and pipeline identifiers. Use the example exports only in the local subshell. In GitLab, retain the predefined values and prevent overrides. Matching metadata establishes consistency with the job environment, not publisher identity.</p>
 <h3 id="step-d--complete-pipeline">Step D — Complete pipeline</h3>
 <p><code>.gitlab-ci.yml</code>:</p>
 <pre class="yaml" tabindex="0"><code>workflow:
@@ -605,6 +625,8 @@ verify       passed</code></pre>
 <p><strong>Pass:</strong> You run a four-job MR pipeline, produce a genuine JUnit report, verify an archive via explicit artifact transfer, observe a failed test correctly reported, and demonstrate that caching is optional.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
+<li><a href="https://docs.gitlab.com/ci/variables/predefined_variables/">GitLab predefined variables</a></li>
+<li><a href="https://docs.python.org/3.12/library/json.html">Python JSON decoding and repeated names</a></li>
 <li><a href="https://docs.gitlab.com/ci/jobs/job_artifacts/">Job artifacts</a></li>
 <li><a href="https://docs.gitlab.com/ci/yaml/">GitLab YAML reference</a></li>
 <li><a href="https://docs.gitlab.com/ci/yaml/artifacts_reports/">Report types</a></li>
@@ -626,4 +648,4 @@ verify       passed</code></pre>
 <p><a href="013-gitlab-cicd-variables-environments-secrets-configuration-precedence.html">← Previous · 013</a> · <a href="../index.html">GitOps index</a> · <a href="015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.html">Next · 015 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/93100423174ffce8890ddb39766b43bce49a8fd5/gitops/03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1b3ef4480999ac103e1f3320877d9ff242dab2b5/gitops/03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md">Markdown source</a></footer></main></div></body></html>
