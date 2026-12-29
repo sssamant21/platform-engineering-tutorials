@@ -186,7 +186,7 @@ impersonation=$(gcloud config get-value auth/impersonate_service_account 2&gt;/d
 [[ -z "$impersonation" || "$impersonation" == "(unset)" ]]
 gc=(gcloud --account="$account" --project="$project")
 "${gc[@]}" projects describe "$project" --format=json |
-  jq -e --arg id "$project" --arg number "${APPROVED_PROJECT_NUMBER:?}" '
+  jq -se --arg id "$project" --arg number "${APPROVED_PROJECT_NUMBER:?}" 'if length != 1 then error("expected one JSON document") else .[0] end |
     .projectId == $id and (.projectNumber|tostring) == $number and
     .lifecycleState == "ACTIVE"' &gt;/dev/null
 umask 077
@@ -195,7 +195,7 @@ readonly work
 trap 'rm -f -- "$work/config" "$work/config.lock" "$work/info" &amp;&amp; rmdir -- "$work"' EXIT
 export KUBECONFIG="$work/config"
 "${gc[@]}" container clusters describe "$cluster" --region="$region" --format=json &gt; "$work/info"
-jq -e --arg p "$project" --arg r "$region" --arg c "$cluster" '
+jq -se --arg p "$project" --arg r "$region" --arg c "$cluster" 'if length != 1 then error("expected one JSON document") else .[0] end |
   .name == $c and .location == $r and .status == "RUNNING" and
   .workloadIdentityConfig.workloadPool == ($p + ".svc.id.goog") and
   .privateClusterConfig.enablePrivateNodes == true and
@@ -204,15 +204,17 @@ jq -e --arg p "$project" --arg r "$region" --arg c "$cluster" '
   (.masterAuth.clusterCaCertificate | strings | length &gt; 0)' "$work/info" &gt;/dev/null
 "${gc[@]}" container clusters get-credentials "$cluster" --region="$region" --internal-ip
 ctx="gke_${project}_${region}_${cluster}"
+# Trust only this freshly generated configuration. Inspect plugin arguments and environment separately.
 [[ $(kubectl config current-context) == "$ctx" ]]
 k=(kubectl --kubeconfig="$KUBECONFIG" --context="$ctx")
 "${k[@]}" config view --minify --raw -o json |
-  jq -e --arg ctx "$ctx" --slurpfile info "$work/info" '
+  jq -se --arg ctx "$ctx" --slurpfile info "$work/info" 'if length != 1 then error("expected one JSON document") else .[0] end |
     .clusters[0].cluster as $c |
     ."current-context" == $ctx and (.contexts|length) == 1 and
     .contexts[0].name == $ctx and (.clusters|length) == 1 and (.users|length) == 1 and
     .contexts[0].context.cluster == .clusters[0].name and
     .contexts[0].context.user == .users[0].name and
+    ($info | length) == 1 and $c["certificate-authority"] == null and
     $c["tls-server-name"] == null and $c["proxy-url"] == null and
     $c.server == ("https://" + $info[0].privateClusterConfig.privateEndpoint) and
     $c["certificate-authority-data"] == $info[0].masterAuth.clusterCaCertificate and
@@ -273,8 +275,10 @@ k=(kubectl --kubeconfig="$KUBECONFIG" --context="$ctx")
 <pre class="bash" tabindex="0"><code>set -eu -o pipefail
 umask 077
 set +x
+# Supply the physical directory path with no symlinks or trailing slash.
 [[ ${PRIVATE_PLAN_ROOT:?required} == /* ]] || exit 1
 root=$(cd -- "$PRIVATE_PLAN_ROOT" &amp;&amp; pwd -P)
+[[ "$root" == "$PRIVATE_PLAN_ROOT" &amp;&amp; "$root" != / ]] || exit 1
 repo=$(git rev-parse --show-toplevel)
 repo=$(cd -- "$repo" &amp;&amp; pwd -P)
 [[ "$root" != "$repo" &amp;&amp; "$root" != "$repo/"* ]] || exit 1
@@ -400,6 +404,12 @@ verify:
   image: registry.example.internal/ci/security-tools@sha256:REPLACE_WITH_64_HEX
   script:
     - test -s image.ref
+    - |
+      ref=$(cat image.ref)
+      digest=${ref##*@sha256:}
+      printf '%s\n' "$digest" | LC_ALL=C grep -Ex '[0-9a-f]{64}' &gt;/dev/null || exit 1
+      test "${#digest}" -eq 64 || exit 1
+      printf '%s@sha256:%s\n' "${APPROVED_REPOSITORY:?}" "$digest" | cmp - image.ref || exit 1
     - ./ci/verify-signatures.sh image.ref &gt; verified.ref
     - test -s verified.ref
     - ./ci/check-policy.sh verified.ref
@@ -412,7 +422,14 @@ promote:
   image: registry.example.internal/ci/gitlab-tools@sha256:REPLACE_WITH_64_HEX
   script:
     - test -s verified.ref
+    - |
+      ref=$(cat verified.ref)
+      digest=${ref##*@sha256:}
+      printf '%s\n' "$digest" | LC_ALL=C grep -Ex '[0-9a-f]{64}' &gt;/dev/null || exit 1
+      test "${#digest}" -eq 64 || exit 1
+      printf '%s@sha256:%s\n' "${APPROVED_REPOSITORY:?}" "$digest" | cmp - verified.ref || exit 1
     - ./ci/propose-protected-gitops-mr.sh verified.ref</code></pre>
+<p>Set APPROVED_REPOSITORY from a protected allowlist outside the build artifacts. Use the exact registry and repository path without a tag or digest. The verify and promote jobs require one lowercase SHA-256 digest followed by one newline.</p>
 <p>Images and scripts are placeholders, not supplied runnable components. Pin real tool digests. The builder must write one canonical allowlisted repository@sha256 digest to image.ref and generate the SBOM, scan, sign and produce any required attestation. Verify provenance against the expected source commit and signer before forwarding that unchanged file. The verifier writes only that exact reference to standard output on success. Promotion must recheck it against the source commit and trusted provenance and propose that exact reference. Reject missing, mutable or malformed references. Keep credentials out of artifacts. Restrict OIDC audience, project, ref and protected runner access independently of pipeline rules. Validate in GitLab CI Lint before use.</p>
 <h2 id="19-stateful-storage-and-recovery">19. Stateful storage and recovery</h2>
 <p>Persistent Disk CSI supplies supported block storage; Filestore CSI supplies appropriate shared NFS storage. A zonal disk cannot be assumed to move seamlessly across zones.</p>
@@ -987,8 +1004,11 @@ Cost report, cleanup and independent approval:</code></pre>
 </ul>
 <hr>
 <p><strong>Chapter 080 complete — Part 16: Google Kubernetes Engine complete (Chapters 076–080).</strong></p>
+<ul>
+<li><a href="https://jqlang.org/manual/">jq input handling and slurp mode</a></li>
+</ul>
 <hr>
 <p><a href="079-gke-security-workload-identity-federation-observability-upgrade-operations.html">← Previous · 079</a> · <a href="../index.html">GitOps index</a> · <a href="../17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.html">Next · 081 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f50be3ce04aca82908c43bd42e5885ec5b49a089/gitops/16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/21ec8d0fc8219dbb286253b1e8d678d98148fb3e/gitops/16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>

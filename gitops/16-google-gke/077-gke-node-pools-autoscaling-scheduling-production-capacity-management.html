@@ -78,13 +78,17 @@
 <pre class="bash" tabindex="0"><code>"${gc[@]}" container node-pools list --cluster="$cluster" --region="$region"
 "${k[@]}" get nodes -L topology.kubernetes.io/zone,cloud.google.com/gke-nodepool,workload_tier
 "${k[@]}" get nodes -l cloud.google.com/gke-nodepool=apps -o json |
-  jq -e '[.items[] | {zone:.metadata.labels["topology.kubernetes.io/zone"],
+  jq -se 'if length != 1 then error("expected one JSON document") else .[0] end | [.items[] | select(.metadata.deletionTimestamp == null) |
+    if .metadata.labels["cloud.google.com/gke-nodepool"] != "apps" or
+       (.metadata.labels["topology.kubernetes.io/zone"] | type != "string" or length == 0)
+    then error("unexpected pool or missing zone") else . end |
+    {zone:.metadata.labels["topology.kubernetes.io/zone"],
     ready:any(.status.conditions[]; .type=="Ready" and .status=="True"),
     cordoned:(.spec.unschedulable // false)}] |
     if length == 0 then error("no apps nodes") else
     group_by(.zone) | map({zone:.[0].zone, total:length,
     readyUncordoned:map(select(.ready and (.cordoned|not)))|length}) end'</code></pre>
-<p>Compare this snapshot with the three approved locations. A zone with zero nodes is absent from the grouping. Ready and uncordoned nodes may still be unsuitable for a specific Pod.</p>
+<p>The summary excludes deleting nodes and rejects missing zone labels. Compare this snapshot with the three approved locations. A zone with zero nodes is absent from the grouping. Ready and uncordoned nodes may still be unsuitable for a specific Pod.</p>
 <h2 id="5-system-and-user-pool-strategy">5. System and user pool strategy</h2>
 <p>Use reliable on-demand capacity for critical platform controllers (Argo CD, ingress, observability and security components) where supported. Separate application pools by resource profile, availability and lifecycle.</p>
 <p>The platform pool is an ordinary labeled pool. Enforce tenant placement through policy and verify managed add-ons still have a viable pool. Apply node affinity or taints only with matching scheduling rules. A tainted system pool with no tolerations for critical controllers can make the platform unavailable.</p>
@@ -793,8 +797,11 @@ GitLab/Argo CD revision and approver:</code></pre>
 </ul>
 <hr>
 <p><a href="./076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 076</a> · <a href="./078-gke-networking-ingress-gateway-api-persistent-storage-gitops.html">Chapter 078</a></p>
+<ul>
+<li><a href="https://jqlang.org/manual/">jq input handling and slurp mode</a></li>
+</ul>
 <hr>
 <p><a href="076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">← Previous · 076</a> · <a href="../index.html">GitOps index</a> · <a href="078-gke-networking-ingress-gateway-api-persistent-storage-gitops.html">Next · 078 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f50be3ce04aca82908c43bd42e5885ec5b49a089/gitops/16-google-gke/077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/21ec8d0fc8219dbb286253b1e8d678d98148fb3e/gitops/16-google-gke/077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md">Markdown source</a></footer></main></div></body></html>

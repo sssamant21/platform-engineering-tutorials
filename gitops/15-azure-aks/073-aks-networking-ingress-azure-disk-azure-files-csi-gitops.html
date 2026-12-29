@@ -493,6 +493,24 @@ spec:
     apiGroup: snapshot.storage.k8s.io
   resources:
     requests: {storage: 20Gi}</code></pre>
+<p>Before restoring, compare both sides of the binding. The check below assumes read access to the named cluster-scoped content and this lab’s exact 20Gi restore size. Have the storage owner inspect the source volume handle against the recorded ID. A different quantity representation requires manual review. Keep the snapshot and content identifiers private.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+target73 || exit 1
+snap=$(k71 -n demo-staging get volumesnapshot disk-checkpoint-73 -o json)
+content=$(jq -ser 'if length != 1 then error("expected one JSON document") else .[0] end |
+  select(.metadata.name == "disk-checkpoint-73" and .metadata.namespace == "demo-staging" and
+    .metadata.deletionTimestamp == null and .spec.source.persistentVolumeClaimName == "demo-data" and
+    .spec.volumeSnapshotClassName == "disk-retain-73" and .status.readyToUse == true and
+    .status.error == null and .status.restoreSize == "20Gi") |
+  .status.boundVolumeSnapshotContentName | strings | select(length &gt; 0)' &lt;&lt;&lt; "$snap")
+k71 get volumesnapshotcontent "$content" -o json |
+  jq -se --argjson s "$snap" 'if length != 1 then error("expected one JSON document") else .[0] end |
+    .metadata.name == $s.status.boundVolumeSnapshotContentName and .metadata.deletionTimestamp == null and
+    .spec.driver == "disk.csi.azure.com" and .spec.deletionPolicy == "Retain" and
+    .spec.volumeSnapshotClassName == $s.spec.volumeSnapshotClassName and
+    .status.readyToUse == true and .status.error == null and
+    (.spec.volumeSnapshotRef | .name == $s.metadata.name and .namespace == $s.metadata.namespace and
+      .uid == $s.metadata.uid and (.uid | type == "string" and length &gt; 0))' &gt;/dev/null</code></pre>
 <p>For this dataSource path, keep snapshot and new PVC together in the disposable namespace. Copy the section 18 Deployment as disk-restore-73. Set both its selector and Pod template app label to disk-restore-73, claimName to demo-restored-73 and volumeMounts[0].readOnly to true. Confirm a different disk ID and compare the saved checksum. For a new namespace or cluster use a tested backup import or supported snapshot transfer with destination key access. Test Azure Files recovery separately with its own supported backup path.</p>
 <p>Record interruption time, the last continuous verified transaction recovered and the time the restored service passes its agreed checks. Compare the recovered data age at interruption and outage duration to RPO and RTO. A successful snapshot alone establishes neither.</p>
 <h2 id="23-storage-gitops-ownership">23. Storage GitOps ownership</h2>
@@ -959,9 +977,10 @@ SLO, recovery time and approver:</code></pre>
 <li><p><a href="https://learn.microsoft.com/azure/aks/concepts-network-azure-cni-overlay">Overlay address planning</a></p></li>
 <li><p><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Kubernetes access modes</a></p></li>
 <li><p><a href="https://learn.microsoft.com/azure/aks/csi-storage-drivers">Azure Disk redundancy options</a></p></li>
+<li><p><a href="https://jqlang.org/manual/">jq input handling and slurp mode</a></p></li>
 </ul>
 <hr>
 <p><a href="072-aks-node-pools-autoscaling-scheduling-production-capacity-management.html">← Previous · 072</a> · <a href="../index.html">GitOps index</a> · <a href="074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.html">Next · 074 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f50be3ce04aca82908c43bd42e5885ec5b49a089/gitops/15-azure-aks/073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/21ec8d0fc8219dbb286253b1e8d678d98148fb3e/gitops/15-azure-aks/073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md">Markdown source</a></footer></main></div></body></html>

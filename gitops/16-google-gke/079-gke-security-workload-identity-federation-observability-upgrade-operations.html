@@ -152,7 +152,7 @@ require_denied get pods --subresource=log</code></pre>
 number=${APPROVED_PROJECT_NUMBER:?}
 pool="$project.svc.id.goog"
 "${gc[@]}" storage buckets describe "gs://$bucket" --raw --format=json |
-  jq -e --arg b "$bucket" --arg n "$number" '
+  jq -se --arg b "$bucket" --arg n "$number" 'if length != 1 then error("expected one JSON document") else .[0] end |
     .name == $b and (.projectNumber|tostring) == $n and
     .iamConfiguration.uniformBucketLevelAccess.enabled == true' &gt;/dev/null
 principal="principal://iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$pool/subject/ns/demo-staging/sa/reader-direct-79"
@@ -458,6 +458,7 @@ spec:
           for: 2m
           labels:
             severity: warning</code></pre>
+<p>The ratio must exceed 1% with at least 100 estimated requests in the sliding window for two continuous minutes. At exactly 1% it stays clear. The missing series test uses a ten-minute lookback followed by a two-minute hold. A new evaluator with no history can start the hold immediately.</p>
 <p>Managed Rules scope these expressions to the resource project, cluster and namespace. Reserve this metric name for the demo API. Ensure the application initializes its counters even during idle periods. Missing series differ from zero traffic. Check individual scrape failures separately. Configure the managed rule evaluator and alert delivery path and verify both firing and resolution.</p>
 <h2 id="24-gke-release-channels-and-upgrades">24. GKE release channels and upgrades</h2>
 <p>Choose a supported release channel and maintenance policy based on compatibility and operational needs. Review target Kubernetes versions, version skew, deprecated APIs, admission webhooks, CNI/CSI, Argo CD and workload identity.</p>
@@ -942,8 +943,12 @@ Approvers, owner and recovery evidence:</code></pre>
 </ul>
 <hr>
 <p><a href="./078-gke-networking-ingress-gateway-api-persistent-storage-gitops.html">Chapter 078</a> · <a href="./080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.html">Chapter 080</a></p>
+<ul>
+<li><a href="https://jqlang.org/manual/">jq input handling and slurp mode</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus absence and range functions</a></li>
+</ul>
 <hr>
 <p><a href="078-gke-networking-ingress-gateway-api-persistent-storage-gitops.html">← Previous · 078</a> · <a href="../index.html">GitOps index</a> · <a href="080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.html">Next · 080 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f50be3ce04aca82908c43bd42e5885ec5b49a089/gitops/16-google-gke/079-gke-security-workload-identity-federation-observability-upgrade-operations.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/21ec8d0fc8219dbb286253b1e8d678d98148fb3e/gitops/16-google-gke/079-gke-security-workload-identity-federation-observability-upgrade-operations.md">Markdown source</a></footer></main></div></body></html>

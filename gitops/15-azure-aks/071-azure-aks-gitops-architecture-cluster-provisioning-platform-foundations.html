@@ -143,6 +143,7 @@
 <li>Approved IP address ranges, Azure region, Kubernetes version and VM SKUs.</li>
 <li>Azure Policy, Log Analytics and cost budget design.</li>
 </ul>
+<p>Each jq check below requires exactly one JSON response. Stop on an empty or combined response. The CA check trusts only the embedded certificate data. Protect the generated file and verify the exec plugin, arguments and environment before use.</p>
 <p>Use a private Bash session with jq, tracing disabled and an isolated Azure CLI configuration. Populate the four APPROVED variables from the change record before login. This example uses a human Azure public cloud user and the exact account name reported by Azure CLI. Keep the session for later checks. CI uses a separate federated principal.</p>
 <pre class="bash" tabindex="0"><code>set -eu -o pipefail
 umask 077
@@ -156,7 +157,7 @@ az login --tenant "$tenant" --output none
 az account set --subscription "$sub"
 account71() {
   az account show --output json |
-    jq -e --arg sub "$sub" --arg tenant "$tenant" --arg who "$operator" '
+    jq -se --arg sub "$sub" --arg tenant "$tenant" --arg who "$operator" 'if length != 1 then error("expected one JSON document") else .[0] end |
       .id == $sub and .tenantId == $tenant and .state == "Enabled" and
       .environmentName == "AzureCloud" and .user.type == "user" and
       .user.name == $who' &gt;/dev/null
@@ -368,8 +369,10 @@ resource "azurerm_role_assignment" "subnet" {
 <pre class="bash" tabindex="0"><code>set -eu -o pipefail
 umask 077
 set +x
+# Supply the physical directory path with no symlinks or trailing slash.
 [[ ${PRIVATE_PLAN_ROOT:?required} == /* ]] || exit 1
 root=$(cd -- "$PRIVATE_PLAN_ROOT" &amp;&amp; pwd -P)
+[[ "$root" == "$PRIVATE_PLAN_ROOT" &amp;&amp; "$root" != / ]] || exit 1
 repo=$(git rev-parse --show-toplevel)
 repo=$(cd -- "$repo" &amp;&amp; pwd -P)
 [[ "$root" != "$repo" &amp;&amp; "$root" != "$repo/"* ]] || exit 1
@@ -392,7 +395,7 @@ rid="/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.ContainerService
 private71() {
   account71 || return 1
   az aks show --subscription "$sub" -g "$rg" -n "$cluster" -o json |
-    jq -er --arg id "$rid" --arg region "$region" '
+    jq -ser --arg id "$rid" --arg region "$region" 'if length != 1 then error("expected one JSON document") else .[0] end |
       select((.id | ascii_downcase) == ($id | ascii_downcase) and
         .location == $region and .provisioningState == "Succeeded" and
         .apiServerAccessProfile.enablePrivateCluster == true and
@@ -413,7 +416,7 @@ k71() {
   live=$(private71) || return 1
   [[ -n "$live" &amp;&amp; "$live" == "$host71" &amp;&amp; -s "$cfg71" ]] || return 1
   ca=$(kubectl --kubeconfig "$cfg71" config view --minify --raw -o json |
-    jq -er --arg name "$cluster" --arg url "https://$live" '
+    jq -ser --arg name "$cluster" --arg url "https://$live" 'if length != 1 then error("expected one JSON document") else .[0] end |
       select(."current-context" == $name and (.clusters | length) == 1 and
       (.contexts | length) == 1 and .contexts[0].name == $name and
       (.users | length) == 1 and .users[0].user.exec.command == "kubelogin" and
@@ -422,7 +425,7 @@ k71() {
       (.clusters[0].cluster |
         ((.server | ascii_downcase) == $url or (.server | ascii_downcase) == ($url + ":443")) and
         .["insecure-skip-tls-verify"] != true and
-        .["tls-server-name"] == null and .["proxy-url"] == null and
+        .["certificate-authority"] == null and .["tls-server-name"] == null and .["proxy-url"] == null and
         (.["certificate-authority-data"] | type == "string" and length &gt; 0))) |
       .clusters[0].cluster["certificate-authority-data"]' |
     base64 --decode | sha256sum) || return 1
@@ -1029,9 +1032,10 @@ Owner and reviewer:</code></pre>
 <li><p><a href="https://learn.microsoft.com/azure/aks/kubelogin-authentication">Kubelogin authentication</a></p></li>
 <li><p><a href="https://learn.microsoft.com/cli/azure/aks?view=azure-cli-latest">Azure CLI AKS reference</a></p></li>
 <li><p><a href="https://learn.microsoft.com/azure/aks/azure-cni-powered-by-cilium">Azure CNI powered by Cilium</a></p></li>
+<li><p><a href="https://jqlang.org/manual/">jq input handling and slurp mode</a></p></li>
 </ul>
 <hr>
 <p><a href="../14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.html">← Previous · 070</a> · <a href="../index.html">GitOps index</a> · <a href="072-aks-node-pools-autoscaling-scheduling-production-capacity-management.html">Next · 072 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f50be3ce04aca82908c43bd42e5885ec5b49a089/gitops/15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/21ec8d0fc8219dbb286253b1e8d678d98148fb3e/gitops/15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md">Markdown source</a></footer></main></div></body></html>
