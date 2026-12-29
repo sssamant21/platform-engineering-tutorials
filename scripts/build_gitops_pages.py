@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 from lxml import html
+from prepare_tutorial_layout import CSS, apply
 
 REPO = "https://github.com/sssamant21/platform-engineering-tutorials"
 TRACK = Path("gitops")
@@ -143,13 +144,14 @@ def main():
     out.mkdir()
     shutil.copyfile(TRACK / "references.csv", out / "references.csv")
     style = (base / "kubernetes/style.css").read_text(encoding="utf-8")
-    (out / "style.css").write_text(style + """
+    (out / "style.css").write_text(style.removesuffix(CSS) + """
 figure{margin:1rem 0}figure img{margin:1rem auto;height:auto}
 pre:focus,.scroll:focus{outline:3px solid #00766f;outline-offset:2px}
 blockquote{margin:1rem 0;padding:0 1rem;border-left:4px solid #087269}
 """, encoding="utf-8")
     for path in sorted(TRACK.rglob("*.md")):
         render(path, out, revision)
+    apply(site, gitops_only=True)
     landing = site / "index.html"
     page = landing.read_text(encoding="utf-8")
     section = """<section id="gitops"><h2>Enterprise GitOps</h2>
