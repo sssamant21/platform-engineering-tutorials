@@ -1,4 +1,4 @@
-# Chapter 029 — Python CLI Design, argparse and Operational User Experience
+# Chapter 029 — Command-line Interfaces with argparse
 
 ## Parse arguments
 
@@ -13,9 +13,45 @@ Expected output is `3`.
 
 Supplying an argument list makes the parser testable. Try a nonnumeric value.
 
-[Course directory](../README.md) · [Next example](../03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.md)
+## Parse a command without changing the terminal
 
-## Extended lesson
+A command-line interface (CLI) turns text typed after the program name into values. Save as `readclub/arguments.py`. The pages argument is required. The days option is optional.
+
+```python
+import argparse
+
+def make_parser():
+    parser = argparse.ArgumentParser(
+        prog="readclub", description="Calculate a daily reading goal",
+        allow_abbrev=False,
+    )
+    parser.add_argument("pages", type=int, help="pages remaining")
+    parser.add_argument("--days", type=int, help="number of reading days")
+    return parser
+```
+
+Save as `check_args.py` in the project root. Run `python check_args.py`.
+
+```python
+from readclub.arguments import make_parser
+
+parser = make_parser()
+first = parser.parse_args(["31"])
+second = parser.parse_args(["31", "--days", "5"])
+print(first.pages, first.days)
+print(second.pages, second.days)
+```
+
+```text
+31 None
+31 5
+```
+
+Passing a list lets you test several commands in one script. With no list, parse_args reads arguments from the running process. Try "five" in place of "5". The parser prints usage and exits with code 2. The integer 0 parses successfully. The settings function checks whether that integer is allowed.
+
+[Python reference](https://docs.python.org/3.12/library/argparse.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.md)
+
+## Optional engineering extension
 
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
 
@@ -110,4 +146,4 @@ Reject negative latency, booleans passed through APIs, NaN/infinity, invalid thr
 ## 12. Lab and acceptance
 [Chapter 029 — Operational SRE CLI Lab](labs/029-operational-sre-cli-argparse-lab.md) provides a complete single-file CLI, fixture, 30 unit tests, failure injection and operational guidance. It is entirely offline and read-only.
 
-**Next: Chapter 030 — Functions, Modules and Packaging Capstone: Production-Ready SRE CLI.**
+**Next: Chapter 030 — Project — A Reading Planner Command.**

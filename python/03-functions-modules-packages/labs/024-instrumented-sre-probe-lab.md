@@ -1,5 +1,9 @@
 # Chapter 024 — Hands-on Lab: Instrumented SRE Probe
 
+[Chapter 024](../024-decorators-functools-reusable-operational-instrumentation.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.
+
 **Python 3.10+ | Standard library only | Offline and read-only**
 
 ## Architecture
@@ -49,22 +53,24 @@ def retry(*, attempts=3, delay_seconds=0.0, sleeper=time.sleep):
 
 
 def timed(*, clock=time.perf_counter, record):
-    """Record one terminal duration and outcome, then propagate errors."""
+    """Preserve probe errors. Recorder errors propagate on successful calls."""
     if not callable(clock) or not callable(record):
         raise TypeError("clock and record must be callable")
     def decorate(fn):
         @wraps(fn)
         def wrapper(*args, **kwargs):
             start = clock()
-            outcome = "success"
             try:
-                return fn(*args, **kwargs)
+                result = fn(*args, **kwargs)
             except Exception:
-                outcome = "failure"
+                # A recorder failure must not hide the original probe error.
+                try:
+                    record(fn.__name__, "failure", clock() - start)
+                except Exception:
+                    pass  # A real client should report this separately.
                 raise
-            finally:
-                elapsed = clock() - start
-                record(fn.__name__, outcome, elapsed)
+            record(fn.__name__, "success", clock() - start)
+            return result
         return wrapper
     return decorate
 
@@ -81,7 +87,7 @@ class Metrics:
     def record(self, operation, outcome, seconds):
         if operation not in {"probe"} or outcome not in {"success", "failure"}:
             raise ValueError("unexpected metric labels")
-        if not isinstance(seconds, (int, float)) or not math.isfinite(seconds) or seconds < 0:
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not math.isfinite(seconds) or seconds < 0:
             raise ValueError("invalid duration")
         if len(self.durations) >= self.max_records:
             raise ValueError("metrics capacity exceeded")
@@ -144,6 +150,13 @@ from instrumentation import Metrics, TransientProbeError, make_probe, retry, tim
 
 
 class InstrumentationTests(unittest.TestCase):
+    def test_original_error_survives_recorder_failure(self):
+        def broken_recorder(*args):
+            raise ValueError("recorder failed")
+        probe = timed(record=broken_recorder)(make_probe(transient_failures=1))
+        with self.assertRaises(TransientProbeError):
+            probe()
+
     def test_success_first_attempt(self):
         self.assertEqual(retry()(make_probe(transient_failures=0))()["attempts"], 1)
 
@@ -296,7 +309,7 @@ python -m unittest -v test_instrumentation.py
 python -m py_compile instrumentation.py run_probe.py
 ```
 
-Expected default: `status=healthy`, `attempts=2`, metrics `success=1` and `failure=0`. Duration is measured at runtime and is not fixed. **26 unit tests** are included.
+Expected default: `status=healthy`, `attempts=2`, metrics `success=1` and `failure=0`. Duration is measured at runtime and is not fixed. **27 unit tests** are included.
 
 ## 5. Failure injection
 1. `python run_probe.py --transient-failures 4 --attempts 3` — terminal transient failure, nonzero exit.
@@ -317,7 +330,7 @@ Expected default: `status=healthy`, `attempts=2`, metrics `success=1` and `failu
 This educational wrapper has fixed delay, no exponential backoff/jitter, no total deadline, no concurrency synchronization, and no distributed metrics export. It must not be applied to production write operations without idempotency and reliability review. Add bounded exponential backoff, deadlines, cancellation, metrics backend and rate limiting before operational deployment.
 
 ## Acceptance
-- [ ] 26 unit tests pass locally.
+- [ ] 27 unit tests pass locally.
 - [ ] Function metadata preserved.
 - [ ] Only transient exception is retried.
 - [ ] Nontransient failures propagate.

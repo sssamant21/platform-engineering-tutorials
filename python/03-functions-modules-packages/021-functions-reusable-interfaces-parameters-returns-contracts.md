@@ -13,9 +13,34 @@ Expected output is `12`.
 
 Omit height to use the default. Decide how to handle negative lengths.
 
-[Course directory](../README.md) · [Next example](../03-functions-modules-packages/022-function-scope-closures-higher-order-functions.md)
+## Plan a week of reading
 
-## Extended lesson
+A function gives a calculation a name. The names in its definition are parameters. The values supplied when calling it are arguments. Keep the calculation separate from printing so another part of the program can reuse the result.
+
+```python
+def daily_goal(pages, *, days=7):
+    if type(pages) is not int or type(days) is not int:
+        raise TypeError("Use whole numbers")
+    if pages < 0 or days < 1:
+        raise ValueError("Check pages and days")
+    return (pages + days - 1) // days
+
+print(daily_goal(31))
+print(daily_goal(31, days=5))
+```
+
+```text
+5
+7
+```
+
+Reading four pages for seven days covers only 28 pages. The formula rounds the daily target up using integer arithmetic. The star requires you to name days. Try daily_goal(31, 5) to see why that matters. A call with zero pages returns zero. A call with zero days raises ValueError before division.
+
+The exact type checks deliberately reject True and False, which Python otherwise accepts as integers. The project uses plain whole numbers throughout.
+
+[Python reference](https://docs.python.org/3.12/tutorial/controlflow.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/022-function-scope-closures-higher-order-functions.md)
+
+## Optional engineering extension
 
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 90–120 minutes**
 
@@ -44,6 +69,7 @@ The function name describes intent, parameters carry inputs, and `return` produc
 ## 3. Parameters and arguments
 ```python
 def classify_latency(latency_ms: float, *, warning_ms: float, critical_ms: float) -> str:
+    # This short example assumes validated measurements and ordered thresholds.
     if latency_ms >= critical_ms:
         return "critical"
     if latency_ms >= warning_ms:
@@ -114,6 +140,7 @@ Use Python 3.10+ unions (`float | int`), typed dictionaries or dataclasses when 
 ## 9. Composition
 Small functions are easier to reason about:
 ```python
+# Run the classify_latency definition above first.
 def describe_latency(latency_ms: float, warning_ms: float, critical_ms: float) -> dict:
     return {
         "latency_ms": latency_ms,

@@ -10,9 +10,35 @@ Expected output is `['Ada', 'Bo']`.
 
 map produces an iterator. Compare a list comprehension.
 
-[Course directory](../README.md) · [Next example](../03-functions-modules-packages/024-decorators-functools-reusable-operational-instrumentation.md)
+## Clean titles before counting words
 
-## Extended lesson
+First remove surrounding spaces. Next drop blank titles. Finally count the words in each remaining title. A lambda is a small function written as a single expression.
+
+```python
+from functools import reduce
+
+titles = ["  The Long Walk ", " ", "Atlas"]
+clean = map(str.strip, titles)
+kept = filter(bool, clean)
+sizes = list(map(lambda title: len(title.split()), kept))
+print(sizes)
+print(reduce(lambda total, n: total + n, sizes, 0))
+print(sum(len(t.split()) for t in titles if t.strip()))
+```
+
+```text
+[3, 1]
+4
+4
+```
+
+The list consumes the two lazy iterators so you can inspect the intermediate result. The reduction starts at zero, adds three and then one. The last line expresses the same total with sum. Try an empty list. Both totals are zero because the reduction has a starting value.
+
+For a longer sequence of transformations, give individual steps names and test them separately.
+
+[Python reference](https://docs.python.org/3.12/howto/functional.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/024-decorators-functools-reusable-operational-instrumentation.md)
+
+## Optional engineering extension
 
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 90–120 minutes**
 
@@ -142,4 +168,4 @@ Complete [Chapter 023 — Functional SRE Telemetry Pipeline Lab](labs/023-functi
 - Produce deterministic, bounded-memory aggregation.
 - Run all lab tests locally before operational use.
 
-**Next: Chapter 024 — Decorators, functools and Reusable Operational Instrumentation.**
+**Next: Chapter 024 — Decorators and functools.**

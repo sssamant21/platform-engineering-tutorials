@@ -11,9 +11,47 @@ Expected output is `light`.
 
 Add a theme key. Compare a missing key with an explicit None.
 
-[Course directory](../README.md) · [Next example](../03-functions-modules-packages/029-python-cli-design-argparse-operational-user-experience.md)
+## Choose a default from an environment variable
 
-## Extended lesson
+Return to the project folder. Save as `readclub/settings.py`. A dictionary stands in for the environment during tests. The program will pass the real environment explicitly in Chapter 030.
+
+```python
+def get_days(options, override=None):
+    if override is not None:
+        if type(override) is not int:
+            raise TypeError("days must be an integer")
+        days = override
+    else:
+        try:
+            days = int(options.get("READCLUB_DAYS", "7"))
+        except ValueError as exc:
+            raise ValueError("READCLUB_DAYS must be a whole number") from exc
+    if days < 1:
+        raise ValueError("days must be positive")
+    return days
+```
+
+Save the following as `check_settings.py` beside the readclub folder. Run `python check_settings.py`.
+
+```python
+from readclub.settings import get_days
+
+print(get_days({}))
+print(get_days({"READCLUB_DAYS": "5"}))
+print(get_days({"READCLUB_DAYS": "5"}, override=3))
+```
+
+```text
+7
+5
+3
+```
+
+An explicit argument wins over the environment, which wins over the default. An override of zero must fail. Testing for None keeps zero distinct from an absent option. Try a blank environment value and then a valid override. Only the chosen value is parsed. Use strings for environment values and keep credentials out of these examples.
+
+[Python reference](https://docs.python.org/3.12/library/os.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/029-python-cli-design-argparse-operational-user-experience.md)
+
+## Optional engineering extension
 
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
 
@@ -109,6 +147,6 @@ Treat configuration as versioned operational policy. Record which **sources** pr
 7. On failure, roll back the reviewed file or environment deployment, not a credential value copied into logs.
 
 ## 11. Lab and acceptance
-[Chapter 028 — Layered SRE Configuration and Secrets Hygiene Lab](labs/028-layered-sre-configuration-secrets-hygiene-lab.md) provides executable code, synthetic JSON fixtures, 28 unit tests, failure injection and CLI validation. The lab never contacts a secret manager or real cluster.
+[Chapter 028 — Layered SRE Configuration and Secrets Hygiene Lab](labs/028-layered-sre-configuration-secrets-hygiene-lab.md) provides executable code, synthetic JSON fixtures, 31 unit tests, failure injection and CLI validation. The lab never contacts a secret manager or real cluster.
 
-**Next: Chapter 029 — Python CLI Design, argparse and Operational User Experience.**
+**Next: Chapter 029 — Command-line Interfaces with argparse.**

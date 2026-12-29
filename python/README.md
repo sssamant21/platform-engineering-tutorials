@@ -5,7 +5,7 @@ Learn Python by building small programs, predicting their output and testing cha
 ## Choose a route
 
 - **New to Python?** [Start your reading log](01-python-fundamentals/001-introduction-to-python.md) and [set up Python](01-python-fundamentals/002-python-installation-vscode-git-virtual-environments.md). Use any text editor. Chapters 003–009 introduce page counts, decisions, loops, text, collections and input. Finish with the [reading report and five practice cases](01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.md).
-- **General programming** · Follow the opening examples in Chapters 003–080. Save each one separately as `practice.py`, run `python practice.py` and compare the output. Use a local Python 3.12 environment with pip and SQLite support. Later exercises introduce testing, concurrency and databases. The examples use fictional data.
+- **General programming** · Follow the opening examples in Chapters 003–080. For standalone examples, save each one separately as `practice.py`, run `python practice.py` and compare the output. Keep the named project files together for Chapters 025–030. Use a local Python 3.12 environment with pip and SQLite support. Later exercises introduce testing, concurrency and databases. The examples use fictional data.
 - **Applied practice** · Each chapter links to an optional extended lab. Many use site reliability engineering (SRE), database reliability engineering (DBRE) or software delivery (DevOps) scenarios. A health check classifies a measurement, telemetry means recorded observations, and a threshold is a boundary for a decision.
 - **Specializations** · Chapters 081–120 start with local exercises. Pick a topic or build the library project in Part 12. The longer labs have separate prerequisites. Use isolated environments for any real service, paid resource or operation that changes data.
 
@@ -66,18 +66,20 @@ Use the reading club examples in order or run each one independently. Save one P
 
 **Functions, modules and packages**
 
+Chapters 021–024 introduce functions through reading-club exercises. In Chapters 025–030, keep the same project folder as you turn a daily reading goal into an installed command. You can also [run the completed planner](03-functions-modules-packages/reading-project/README.md) directly.
+
 | Chapter | Practice | Extended lab |
 |---|---|---|
-| [021 · Functions as Reusable Interfaces: Parameters, Return Values and Contracts](03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.md) | Define a contract | [Lab 021](03-functions-modules-packages/labs/021-sre-alert-classification-functions-lab.md) |
-| [022 · Function Scope, Closures and Higher-Order Functions](03-functions-modules-packages/022-function-scope-closures-higher-order-functions.md) | Remember a setting | [Lab 022](03-functions-modules-packages/labs/022-sre-policy-factory-callback-lab.md) |
-| [023 · Lambda Expressions, map, filter, reduce and Functional Composition](03-functions-modules-packages/023-lambda-map-filter-reduce-functional-composition.md) | Transform names | [Lab 023](03-functions-modules-packages/labs/023-functional-sre-telemetry-pipeline-lab.md) |
-| [024 · Decorators, functools and Reusable Operational Instrumentation](03-functions-modules-packages/024-decorators-functools-reusable-operational-instrumentation.md) | Decorate a greeting | [Lab 024](03-functions-modules-packages/labs/024-instrumented-sre-probe-lab.md) |
-| [025 · Modules, Imports and Package Organization](03-functions-modules-packages/025-python-modules-imports-package-organization.md) | Use a module | [Lab 025](03-functions-modules-packages/labs/025-packaged-sre-health-classifier-lab.md) |
-| [026 · Virtual Environments, Dependency Management and Reproducible Builds](03-functions-modules-packages/026-virtual-environments-dependency-management-reproducible-builds.md) | Identify the interpreter | [Lab 026](03-functions-modules-packages/labs/026-reproducible-sre-wheel-build-lab.md) |
-| [027 · Packaging, Publishing and Artifact Supply-Chain Security](03-functions-modules-packages/027-python-packaging-publishing-artifact-supply-chain-security.md) | Inspect a distribution | [Lab 027](03-functions-modules-packages/labs/027-sre-artifact-provenance-packaging-lab.md) |
-| [028 · Project Configuration, Environment Variables and Secrets Hygiene](03-functions-modules-packages/028-python-project-configuration-environment-variables-secrets-hygiene.md) | Choose a default | [Lab 028](03-functions-modules-packages/labs/028-layered-sre-configuration-secrets-hygiene-lab.md) |
-| [029 · CLI Design, argparse and Operational User Experience](03-functions-modules-packages/029-python-cli-design-argparse-operational-user-experience.md) | Parse arguments | [Lab 029](03-functions-modules-packages/labs/029-operational-sre-cli-argparse-lab.md) |
-| [030 · Functions and packaging project](03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.md) | Build a word counter | [Lab 030](03-functions-modules-packages/labs/030-production-ready-sre-cli-capstone-lab.md) |
+| [021 · Functions as Reusable Interfaces: Parameters, Return Values and Contracts](03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.md) | Plan a week of reading | [Lab 021](03-functions-modules-packages/labs/021-sre-alert-classification-functions-lab.md) |
+| [022 · Function Scope, Closures and Higher-Order Functions](03-functions-modules-packages/022-function-scope-closures-higher-order-functions.md) | Make a goal checker | [Lab 022](03-functions-modules-packages/labs/022-sre-policy-factory-callback-lab.md) |
+| [023 · Lambda Expressions, map, filter, reduce and Functional Composition](03-functions-modules-packages/023-lambda-map-filter-reduce-functional-composition.md) | Count words in titles | [Lab 023](03-functions-modules-packages/labs/023-functional-sre-telemetry-pipeline-lab.md) |
+| [024 · Decorators and functools](03-functions-modules-packages/024-decorators-functools-reusable-operational-instrumentation.md) | Decorate a summary | [Lab 024](03-functions-modules-packages/labs/024-instrumented-sre-probe-lab.md) |
+| [025 · Modules, Imports and Package Organization](03-functions-modules-packages/025-python-modules-imports-package-organization.md) | Create the readclub package | [Lab 025](03-functions-modules-packages/labs/025-packaged-sre-health-classifier-lab.md) |
+| [026 · Virtual Environments, Dependency Management and Reproducible Builds](03-functions-modules-packages/026-virtual-environments-dependency-management-reproducible-builds.md) | Check your environment | [Lab 026](03-functions-modules-packages/labs/026-reproducible-sre-wheel-build-lab.md) |
+| [027 · Packaging, Publishing and Artifact Supply-Chain Security](03-functions-modules-packages/027-python-packaging-publishing-artifact-supply-chain-security.md) | Build the first wheel | [Lab 027](03-functions-modules-packages/labs/027-sre-artifact-provenance-packaging-lab.md) |
+| [028 · Project Configuration, Environment Variables and Secrets Hygiene](03-functions-modules-packages/028-python-project-configuration-environment-variables-secrets-hygiene.md) | Set a default duration | [Lab 028](03-functions-modules-packages/labs/028-layered-sre-configuration-secrets-hygiene-lab.md) |
+| [029 · Command-line interfaces with argparse](03-functions-modules-packages/029-python-cli-design-argparse-operational-user-experience.md) | Parse a command | [Lab 029](03-functions-modules-packages/labs/029-operational-sre-cli-argparse-lab.md) |
+| [030 · Functions and packaging project](03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.md) | Install the reading planner | [Lab 030](03-functions-modules-packages/labs/030-production-ready-sre-cli-capstone-lab.md) |
 
 ## Part 4
 

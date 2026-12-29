@@ -23,6 +23,12 @@ Ran 72 lesson blocks independently, including ten reading club programs with che
 
 In 100 seeded rounds, compared sorted intersections, rolling sums, percentile ranks, tree traversal and per-service error windows against independent calculations or alternate implementations. Additional cases covered a 1,201-node chain in memory, a batch of 1,000 occurrences of one identity and five vote summaries. The deep tree check bypassed JSON decoding. Input decoding still has its own nesting and memory limits.
 
+### Functions, packages and CLI review · Chapters 021–030
+
+The [reading planner](03-functions-modules-packages/reading-project/README.md) is the completed general project. Checked 57 Python blocks in their intended contexts, including package modules and test files. All 289 tests from the ten extended labs and three reading planner tests passed. Checked 40 lab command invocations and 20 planner CLI cases, including failure exits and configuration precedence. The goal calculation satisfied the rounding rule for 15,531 combinations of pages and days.
+
+Built six wheels locally (the two planner versions plus labs 025, 026, 027 and 030). Installed them offline and ran commands outside the source folders, upgrading the planner from 0.1.0 to 0.2.0. Built and inspected the Chapter 027 source distribution and verified its local manifest. Build environments used preinstalled setuptools with build isolation disabled. Chapter 027 used uv in place of the build frontend shown in the lab. No external registry publication, independent provenance verification, online dependency resolution, Windows or macOS execution was performed.
+
 The local exercises in Chapters 081–120 are independent practice prompts. The remaining embedded lab procedures, external services, platform-specific setup, live deployments and production acceptance still need separate verification.
 
 ## Original publication record · October 19, 2026

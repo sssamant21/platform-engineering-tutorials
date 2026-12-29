@@ -1,4 +1,4 @@
-# Chapter 030 — Functions, Modules and Packaging Capstone: Production-Ready SRE CLI
+# Chapter 030 — Project — A Reading Planner Command
 
 ## Build a word counter
 
@@ -17,13 +17,97 @@ Expected output is `3`.
 
 Move count to a module, add a test for blank text and use parse_args() for real input.
 
-[Course directory](../README.md) · [Next example](../04-object-oriented-programming/031-python-classes-objects-encapsulation.md)
+## Project — Run your daily reading planner
 
-## Extended lesson
+Use the reading-project folder from Chapters 025–029 or [open the completed project](reading-project/README.md) to run the final version immediately. Check that readclub contains `__init__.py`, `goals.py`, `settings.py` and `arguments.py`. Replace `readclub/__main__.py` with the following code.
+
+```python
+import os
+from .arguments import make_parser
+from .goals import daily_goal
+from .settings import get_days
+
+def main(argv=None, environ=None):
+    parser = make_parser()
+    args = parser.parse_args(argv)
+    options = os.environ if environ is None else environ
+    try:
+        days = get_days(options, override=args.days)
+        goal = daily_goal(args.pages, days=days)
+    except ValueError as exc:
+        parser.error(str(exc))
+    print(f"Read {goal} pages per day for {days} days.")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+Run from the project root. For the first case, leave READCLUB_DAYS unset. With 31 pages and five days, 7 is the daily target. Stop when you finish the book. The last day may be shorter.
+
+| Command | Expected behavior | Exit |
+|---|---|---:|
+| `python -m readclub 31` | Read 5 pages per day for 7 days. | 0 |
+| `python -m readclub 31 --days 5` | Read 7 pages per day for 5 days. | 0 |
+| `python -m readclub --help` | Show usage and options | 0 |
+| `python -m readclub 31 --days 0` | Reject the duration | 2 |
+| `python -m readclub -1` | Reject the page count | 2 |
+| `python -m readclub five` | Reject nonnumeric input | 2 |
+
+Save `test_readclub.py` in the project root. Run `python -m unittest -v test_readclub`.
+
+```python
+from contextlib import redirect_stdout
+from io import StringIO
+import unittest
+from readclub.__main__ import main
+from readclub.goals import daily_goal
+
+class ReadingTests(unittest.TestCase):
+    def test_rounding(self):
+        self.assertEqual(daily_goal(30, days=5), 6)
+        self.assertEqual(daily_goal(31, days=5), 7)
+        self.assertEqual(daily_goal(0), 0)
+
+    def test_environment(self):
+        output = StringIO()
+        with redirect_stdout(output):
+            code = main(["31"], {"READCLUB_DAYS": "5"})
+        self.assertEqual(code, 0)
+        self.assertEqual(output.getvalue(), "Read 7 pages per day for 5 days.\n")
+
+    def test_invalid_duration(self):
+        with self.assertRaises(ValueError):
+            daily_goal(31, days=0)
+```
+
+### Install the finished command
+
+In the Chapter 027 pyproject.toml, change the version to 0.2.0. Append these lines at the end.
+
+```toml
+[project.scripts]
+readclub = "readclub.__main__:main"
+```
+
+```bash
+python -m pip wheel --no-deps --wheel-dir dist .
+python -m pip install --no-index --no-deps dist/reading_club_demo-0.2.0-py3-none-any.whl
+```
+
+Move outside the project and run `readclub 31 --days 5` in the activated environment. Without activation, use the full path to `.venv/bin/readclub` or `.venv\Scripts\readclub.exe`. Compare its output with `python -m readclub 31 --days 5`. Both should print the same goal. If you still see just 7, check the installed version and interpreter.
+
+The general project is complete when the tests pass, invalid requests produce no goal, and both installed entry points work outside the checkout.
+
+[Python reference](https://docs.python.org/3.12/library/__main__.html) · [Course directory](../README.md) · [Next example](../04-object-oriented-programming/031-python-classes-objects-encapsulation.md)
+
+## Optional engineering extension
 
 **Part 03 — Functions, Modules and Packages (final capstone) | Python 3.10+ | 4–6 hours**
 
 ## Objectives and acceptance contract
+
+The following optional project is separate from readclub. Its check and batch commands classify local examples only. The plan command always previews, even when a nonproduction configuration permits dry_run=false.
 
 Integrate the skills from Chapters 021–029: functions and contracts, closures and callbacks, functional composition, decorators and timing, modules/imports, isolated environments, wheel packaging, layered configuration, safe secret references, and operational CLI design.
 
@@ -40,7 +124,7 @@ operator / GitLab CI / scheduled job
         srekit.cli (argparse)
            |         |
            v         v
-    config.py      io.py  ──> synthetic JSON file
+    config.py      cli.py  ──> synthetic JSON file
            \         /
             v       v
        policy.py / models.py
@@ -54,13 +138,14 @@ operator / GitLab CI / scheduled job
 instrument.py: optional monotonic measurement decorator
 ```
 
-Dependency direction is inward: CLI and file adapters depend on pure domain logic, not vice versa. No module performs I/O at import time. Use dependency injection for file paths, environment mappings, and clock functions in future integrations.
+Dependency direction is inward: CLI and file adapters depend on pure domain logic, not vice versa. Importing the modules does not read configuration or start the CLI. Use dependency injection for file paths, environment mappings, and clock functions in future integrations.
 
 ## 1. Package structure
 
 ```text
 srekit-capstone/
 ├── pyproject.toml
+├── config.json
 ├── sample.json
 ├── src/srekit/
 │   ├── __init__.py
@@ -76,7 +161,7 @@ srekit-capstone/
     └── test_cli.py
 ```
 
-The `src/` layout prevents accidentally importing the source tree instead of the installed package.
+The `src/` layout reduces the chance of accidentally importing the source tree instead of the installed package.
 
 ## 2. Contracts
 
@@ -84,7 +169,7 @@ The `src/` layout prevents accidentally importing the source tree instead of the
 
 **Classification:** default warning latency 200 ms and critical latency 500 ms; warning error rate 2% and critical error rate 10%. Thresholds are inclusive. Overall severity is the maximum of latency and error severities.
 
-**Output:** JSON with `schema_version: 1`, sorted service results and aggregate counts. Structured output is safe for CI and does not contain secrets.
+**Output:** JSON with `schema_version: 1`, sorted service results and aggregate counts. Configuration output masks the secret reference. Service names are reproduced as supplied. Only use synthetic data.
 
 **Exit codes:**
 | Code | Meaning |

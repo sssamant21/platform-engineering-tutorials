@@ -1,5 +1,9 @@
 # Chapter 025 — Hands-on Lab: Package a Reusable SRE Health Classifier
 
+[Chapter 025](../025-python-modules-imports-package-organization.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.
+
 **Python 3.10+ | Offline synthetic input | No cloud or database access**
 
 ## Goal and structure
@@ -47,13 +51,13 @@ The setuptools version range is educational; production CI should pin an approve
 ```python
 """Strict validation of synthetic telemetry records."""
 from dataclasses import dataclass
-import math
+import sys
 
 
 def nonnegative(value: object, field: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"{field} must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError(f"{field} must be finite and nonnegative")
     return float(value)
 
@@ -87,11 +91,14 @@ class ServiceMetric:
 ## 3. `src/sre_probe_kit/policy.py`
 ```python
 """Pure SRE classification policy."""
-from .models import ServiceMetric
+from .models import ServiceMetric, nonnegative
 
 
 def classify(metric: ServiceMetric, *, warning_ms=200.0, critical_ms=500.0,
              warning_rate=0.02, critical_rate=0.10) -> dict:
+    for name, threshold in (("warning_ms", warning_ms), ("critical_ms", critical_ms),
+                            ("warning_rate", warning_rate), ("critical_rate", critical_rate)):
+        nonnegative(threshold, name)
     if not 0 < warning_ms < critical_ms:
         raise ValueError("latency thresholds must increase")
     if not 0 < warning_rate < critical_rate <= 1:
@@ -156,7 +163,7 @@ def main(argv=None) -> int:
         with args.input.open(encoding="utf-8") as source:
             records = json.load(source)
         report = build_report(records)
-    except (OSError, ValueError, TypeError, UnicodeError) as exc:
+    except (OSError, ValueError, TypeError, RecursionError, UnicodeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
     return 0

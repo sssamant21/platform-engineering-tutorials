@@ -11,9 +11,38 @@ Expected output is `True`.
 
 In a local CPython installation, inspect sys.executable before and after creating a virtual environment.
 
-[Course directory](../README.md) · [Next example](../03-functions-modules-packages/027-python-packaging-publishing-artifact-supply-chain-security.md)
+## Give the project its own interpreter
 
-## Extended lesson
+Open a terminal in reading-project, the folder containing readclub. Create the environment once. The two columns show equivalent commands. Choose one column.
+
+| Task | Windows PowerShell | macOS or Linux |
+|---|---|---|
+| Create | `py -3 -m venv .venv` | `python3 -m venv .venv` |
+| Check pip | `.\.venv\Scripts\python.exe -m pip --version` | `./.venv/bin/python -m pip --version` |
+| Run | `.\.venv\Scripts\python.exe -m readclub` | `./.venv/bin/python -m readclub` |
+
+Expect 7 as before. In Chapters 027–030, use the path in the last row wherever you see python, or activate this environment first. Activation changes shell command lookup. It is optional.
+
+Save as `check_env.py` beside the readclub folder and run it with the new interpreter.
+
+```python
+import sys
+from pathlib import Path
+
+print(sys.prefix != sys.base_prefix)
+print(Path(sys.prefix).resolve() == Path(".venv").resolve())
+```
+
+```text
+True
+True
+```
+
+The first check detects a virtual environment. The second checks that it is this project's environment when run from the project root. If only the first is true, check your working folder and interpreter path. Keep the environment out of version control. Recreate it from documented inputs on another computer.
+
+[Python reference](https://docs.python.org/3.12/library/venv.html) · [Building wheels](https://pip.pypa.io/en/stable/cli/pip_wheel/) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/027-python-packaging-publishing-artifact-supply-chain-security.md)
+
+## Optional engineering extension
 
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours**
 
@@ -80,7 +109,7 @@ Pip's requirements format is widely used but is not a universal, cross-platform 
 The accompanying lab intentionally uses **zero third-party runtime dependencies**. It demonstrates venv isolation, a local wheel build, an artifact manifest with SHA-256, and repeatable offline installation. This avoids relying on external package indexes during the exercise and distinguishes artifact integrity from publisher trust.
 
 ## 7. Build isolation and wheels
-A `pyproject.toml` build backend can install build dependencies into an isolated build environment. CI should use a controlled package index and pin/approve build tooling. A wheel is a distribution artifact; it is not a standalone executable or an isolation boundary. Build artifacts should be tested after installation into a fresh environment, not only from the source checkout.
+A build frontend such as pip normally sets up an isolated build environment, installs build requirements and invokes the backend declared in pyproject.toml. With --no-build-isolation you must supply the build tools yourself. CI should use a controlled package index and pin/approve build tooling. A wheel is a distribution artifact; it is not a standalone executable or an isolation boundary. Build artifacts should be tested after installation into a fresh environment, not only from the source checkout.
 
 ## 8. Security controls
 - Prefer organization-approved indexes and internal mirrors.

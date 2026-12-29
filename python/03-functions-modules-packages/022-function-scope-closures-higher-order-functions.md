@@ -14,9 +14,38 @@ Expected output is `12`.
 
 The returned function retains access to factor. Create a second function for tripling.
 
-[Course directory](../README.md) · [Next example](../03-functions-modules-packages/023-lambda-map-filter-reduce-functional-composition.md)
+## Make a reusable goal checker
 
-## Extended lesson
+A closure is a function that retains access to names from the surrounding function. Here each call to make_checker creates a separate target. A callback is a function another function receives and calls.
+
+```python
+def make_checker(target):
+    def reached(pages):
+        return pages >= target
+    return reached
+
+def count_days(page_counts, check):
+    return sum(1 for pages in page_counts if check(pages))
+
+regular = make_checker(10)
+stretch = make_checker(20)
+days = [8, 10, 22]
+print(count_days(days, regular))
+print(count_days(days, stretch))
+```
+
+```text
+2
+1
+```
+
+The line return reached hands back the function itself. Inside count_days, check(pages) calls it. The inner function reads target from its enclosing scope. It needs no global variable. Change 10 to 11 in the first call. Only the first result changes.
+
+A closure keeps access to a binding. If the enclosing code changes that binding, the inner function can see the change. Use nonlocal when the inner function must reassign an existing name in its enclosing function.
+
+[Python reference](https://docs.python.org/3.12/reference/executionmodel.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/023-lambda-map-filter-reduce-functional-composition.md)
+
+## Optional engineering extension
 
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 90–120 minutes**
 

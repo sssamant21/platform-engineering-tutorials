@@ -1,5 +1,9 @@
 # Chapter 030 — Hands-on Lab: Packaged Production-Oriented SRE CLI Capstone
 
+[Chapter 030](../030-functions-modules-packaging-production-ready-sre-cli-capstone.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.
+
 **Python 3.10+ | Offline synthetic telemetry | No infrastructure changes**
 
 ## Goal and project layout
@@ -52,13 +56,13 @@ The build backend version range is instructional. Production CI should pin an ap
 
 ```python
 from dataclasses import dataclass
-import math
+import sys
 
 
 def finite_nonnegative(value, name):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError(f"{name} must be finite and nonnegative")
     return float(value)
 
@@ -187,6 +191,15 @@ class Config:
         }
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def parse_bool(value):
     if value is True or value == "true":
         return True
@@ -200,8 +213,8 @@ def load_config(*, file_path=None, environ=None, overrides=None):
     if file_path is not None:
         try:
             raw = Path(file_path).read_text(encoding="utf-8")
-            data = json.loads(raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
-        except (OSError, UnicodeError, ValueError) as exc:
+            data = json.loads(raw, object_pairs_hook=unique_fields, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
+        except (OSError, UnicodeError, ValueError, RecursionError) as exc:
             raise ValueError("configuration file unreadable or invalid") from exc
         if not isinstance(data, dict) or set(data) - set(DEFAULTS):
             raise ValueError("unknown configuration field")
@@ -230,7 +243,7 @@ def load_config(*, file_path=None, environ=None, overrides=None):
         raise ValueError("timeout must be finite and in (0,60]")
     dry_run = parse_bool(merged["dry_run"])
     secret = merged["secret_ref"]
-    if not isinstance(secret, str) or not secret.startswith("vault://") or len(secret) < 9:
+    if not isinstance(secret, str) or not secret.startswith("vault://") or not secret[8:].strip():
         raise ValueError("invalid secret reference")
     if environment == "prod" and not dry_run:
         raise ValueError("production dry_run must be true")
@@ -267,7 +280,7 @@ import argparse
 import json
 import os
 from pathlib import Path
-from .config import load_config
+from .config import load_config, unique_fields
 from .models import Metric
 from .policy import classify
 from .report import build_report
@@ -334,8 +347,8 @@ def main(argv=None, environ=None):
         else:
             try:
                 raw = args.input.read_text(encoding="utf-8")
-                records = json.loads(raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
-            except (OSError, UnicodeError, ValueError):
+                records = json.loads(raw, object_pairs_hook=unique_fields, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
+            except (OSError, UnicodeError, ValueError, RecursionError):
                 parser.exit(5, "srekit: input file unreadable or invalid\n")
             result = build_report(records)
             code = 3 if result["warning_count"] or result["critical_count"] else 0

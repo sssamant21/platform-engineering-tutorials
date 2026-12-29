@@ -1,5 +1,9 @@
 # Chapter 023 — Hands-on Lab: Functional SRE Telemetry Pipeline
 
+[Chapter 023](../023-lambda-map-filter-reduce-functional-composition.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.
+
 **Python 3.10+ | Standard library only | Offline and read-only**
 
 ## Objective and architecture
@@ -30,7 +34,7 @@ import argparse
 from collections import Counter
 from functools import reduce
 import json
-import math
+import sys
 from pathlib import Path
 
 FIELDS = {"environment", "service", "severity", "latency_ms"}
@@ -40,15 +44,25 @@ SEVERITIES = ("critical", "warning", "info")
 def finite_nonnegative(value, field):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{field} must be numeric")
-    if not math.isfinite(value) or value < 0:
+    if not 0 <= value <= sys.float_info.max:
         raise ValueError(f"{field} must be finite and nonnegative")
     return value
+
+
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
 
 
 def parse_line(line, number):
     try:
         record = json.loads(
             line,
+            object_pairs_hook=unique_fields,
             parse_constant=lambda token: (_ for _ in ()).throw(ValueError("invalid JSON constant")),
         )
     except ValueError as exc:
@@ -68,7 +82,7 @@ def parse_line(line, number):
 
 
 def read_records(source, max_line_bytes=65536):
-    if isinstance(max_line_bytes, bool) or not isinstance(max_line_bytes, int) or max_line_bytes < 1:
+    if isinstance(max_line_bytes, bool) or not isinstance(max_line_bytes, int) or not 1 <= max_line_bytes < sys.maxsize:
         raise ValueError("max_line_bytes must be positive")
     number = 0
     while True:
@@ -160,7 +174,7 @@ def main():
                 slow_ms=args.slow_ms,
                 max_groups=args.max_groups,
             )
-    except (OSError, ValueError, TypeError, UnicodeError, OverflowError) as exc:
+    except (OSError, ValueError, TypeError, RecursionError, UnicodeError, OverflowError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
     return 0
@@ -193,6 +207,11 @@ def encoded(*rows):
 
 
 class PipelineTests(unittest.TestCase):
+    def test_repeated_json_key(self):
+        from functional_pipeline import parse_line
+        with self.assertRaisesRegex(ValueError, "duplicate JSON field"):
+            parse_line('{"service":"a","service":"b"}', 1)
+
     def test_parse(self):
         self.assertEqual(parse_line(json.dumps(event()), 1)["service"], "api")
     def test_invalid_json(self):
@@ -298,7 +317,7 @@ python -m unittest -v test_functional_pipeline.py
 python -m py_compile functional_pipeline.py
 ```
 
-Expected default output: **5 prod events**; `prod/api` has 3 events, 2 slow (350 and 750), maximum 750; `prod/db` has 2 events, 1 slow (900), maximum 900. The staging event is excluded from counts but still validated. **30 unit tests** are included.
+Expected default output: **5 prod events**; `prod/api` has 3 events, 2 slow (350 and 750), maximum 750; `prod/db` has 2 events, 1 slow (900), maximum 900. The staging event is excluded from counts but still validated. **31 unit tests** are included.
 
 ## 5. Failure injection
 1. Append malformed JSON: reject without outputting a report.
@@ -322,7 +341,7 @@ Expected default output: **5 prod events**; `prod/api` has 3 events, 2 slow (350
 This is an educational, read-only batch pipeline. It does not implement telemetry timestamps, freshness, deduplication, checkpointing, late arrivals, distributed state, alert routing, or SLO burn-rate policy. Do not interpret slow-event counts as approved incident thresholds.
 
 ## Acceptance checklist
-- [ ] 30 tests pass locally.
+- [ ] 31 tests pass locally.
 - [ ] JSONL processed incrementally.
 - [ ] All records validated before filtering.
 - [ ] Map, filter and reduce used intentionally.

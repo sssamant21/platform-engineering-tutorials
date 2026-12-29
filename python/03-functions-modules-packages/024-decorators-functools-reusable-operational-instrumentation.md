@@ -1,4 +1,4 @@
-# Chapter 024 — Decorators, functools and Reusable Operational Instrumentation
+# Chapter 024 — Decorators and functools
 
 ## Decorate a greeting
 
@@ -22,9 +22,42 @@ Expected output is `HELLO greet`.
 
 The wrapper transforms the return value. Remove wraps and inspect the function name.
 
-[Course directory](../README.md) · [Next example](../03-functions-modules-packages/025-python-modules-imports-package-organization.md)
+## Add a title without changing the calculation
 
-## Extended lesson
+A decorator receives a function and returns a replacement. This wrapper calls the original function once, then formats its result. The original calculation remains useful on its own.
+
+```python
+from functools import wraps
+
+def with_heading(function):
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+        result = function(*args, **kwargs)
+        return f"Pages read = {result}"
+    return wrapper
+
+@with_heading
+def total(pages, *, bonus=0):
+    return sum(pages) + bonus
+
+print(total([4, 6], bonus=2))
+print(total.__name__)
+print(total.__wrapped__([4, 6]))
+```
+
+```text
+Pages read = 12
+total
+10
+```
+
+The decorator runs when the function is defined. The wrapper runs on each call. The star collects positional arguments and the double star collects keyword arguments. The same syntax in the call forwards them. wraps keeps the original name and a reference to the original function.
+
+Notice the change from a number to text. Keep formatting at the display step if you need the number for another calculation.
+
+[Python reference](https://docs.python.org/3.12/library/functools.html) · [Course directory](../README.md) · [Next example](../03-functions-modules-packages/025-python-modules-imports-package-organization.md)
+
+## Optional engineering extension
 
 **Part 03 — Functions, Modules and Packages | Python 3.10+ | 120 minutes**
 
@@ -52,6 +85,8 @@ The decorator expression runs at **definition/import time**; the wrapper runs on
 
 ## 2. Parameterized decorator factories
 ```python
+from functools import wraps
+
 def label(name):
     def decorate(fn):
         @wraps(fn)
@@ -66,7 +101,9 @@ def label(name):
 Retry **only** classified transient failures, with finite attempts, exponential backoff, jitter and a deadline. Never automatically retry non-idempotent writes without a verified idempotency key and owner-approved policy. In the lab, retries are immediate by default using an injected sleeper, so tests never wait.
 
 ```python
+base_delay, max_delay, attempt = 0.5, 4.0, 3
 delay = min(max_delay, base_delay * (2 ** (attempt - 1)))
+assert delay == 2.0
 ```
 
 Bound both `max_attempts` and total elapsed time in real production clients. Jitter reduces synchronized retry storms. Avoid catching `BaseException`, `KeyboardInterrupt` or every `Exception`; catch only an approved transient exception type.
@@ -91,17 +128,33 @@ assert prod_slow(300)
 from functools import lru_cache
 @lru_cache(maxsize=128)
 def normalize_status(code: int) -> str:
-    return "server-error" if code >= 500 else "other"
+    return "server-error" if 500 <= code < 600 else "other"
 ```
 Cache only functions whose results are stable for their arguments. Do not cache mutable objects, live credentials, unbounded user identifiers, or time-sensitive health checks. Cache operations may execute more than once under concurrent first access, even though cache bookkeeping is synchronized. Review TTL/invalidation requirements; `lru_cache` has no TTL.
 
 ## 8. Decorator stacking
 ```python
+from functools import wraps
+
+def trace(name):
+    def decorate(fn):
+        @wraps(fn)
+        def wrapper():
+            print(name)
+            return fn()
+        return wrapper
+    return decorate
+
+outer, inner = trace("outer"), trace("inner")
+
 @outer
 @inner
-def operation(): ...
+def operation():
+    print("work")
+
+operation()
 ```
-is equivalent to `operation = outer(inner(operation))`. Calls enter `outer` first, then `inner`; returns unwind in reverse order. Retry outside timing measures all attempts; timing outside retry measures the overall retry sequence. Explicitly choose what the metric represents.
+The decorated definition is equivalent to `operation = outer(inner(operation))`. Calls enter `outer` first, then `inner`; returns unwind in reverse order. An outer retry wrapper calls the timer once per attempt. An outer timer measures the entire retry sequence, including waits. Explicitly choose what the metric represents.
 
 ## 9. Operational use cases
 - Read-only Elasticsearch query probes with bounded transient retries.

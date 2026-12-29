@@ -1,5 +1,9 @@
 # Chapter 026 — Hands-on Lab: Reproducible SRE Wheel Build and Integrity Checks
 
+[Chapter 026](../026-virtual-environments-dependency-management-reproducible-builds.md) · [Course directory](../../README.md)
+
+Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.
+
 **Python 3.10+ | Standard library runtime | Offline wheel installation**
 
 ## Goals
@@ -39,7 +43,7 @@ The build requirement range is for a learning lab; production builds should pin 
 ## 3. `src/sre_wheel_lab/policy.py`
 ```python
 """Pure latency classification; no external side effects."""
-import math
+import sys
 
 
 def classify_latency(value: object, *, warning_ms: float = 200.0,
@@ -48,7 +52,7 @@ def classify_latency(value: object, *, warning_ms: float = 200.0,
                             ("critical", critical_ms)):
         if isinstance(candidate, bool) or not isinstance(candidate, (int, float)):
             raise TypeError(f"{name} must be numeric")
-        if not math.isfinite(candidate):
+        if not -sys.float_info.max <= candidate <= sys.float_info.max:
             raise ValueError(f"{name} must be finite")
     if value < 0 or not 0 < warning_ms < critical_ms:
         raise ValueError("invalid latency or thresholds")
@@ -225,15 +229,16 @@ py -3 -m venv .venv-build
 Build-tool installation can require network access unless tools are already present or provisioned from an internal mirror. Only the **wheel installation** below is explicitly offline.
 
 ## 9. Hash verification and fresh offline installation
+Run the Bash block in a script or subshell because verification failure exits the shell. Pause after printing the digest. For a local consistency exercise, copy the recorded digest into `EXPECTED_SHA256` (Bash) or `$expected` (PowerShell). For release verification obtain this value independently. A local comparison only detects changes since recording.
+
 Identify the exact built wheel file in `dist/`. Do not use an unreviewed file from another directory.
 
 **Linux/macOS/WSL**
 ```bash
-WHEEL=$(find dist -maxdepth 1 -name 'sre_wheel_lab-0.1.0-*.whl' -print -quit)
-test -n "$WHEEL"
+WHEEL=dist/sre_wheel_lab-0.1.0-py3-none-any.whl
 ./.venv-build/bin/python scripts/check_artifact.py "$WHEEL"
 # Save the printed digest in a reviewed build manifest as EXPECTED_SHA256.
-./.venv-build/bin/python scripts/check_artifact.py "$WHEEL" --expected "$EXPECTED_SHA256"
+./.venv-build/bin/python scripts/check_artifact.py "$WHEEL" --expected "$EXPECTED_SHA256" || exit 1
 python3 -m venv .venv-smoke
 ./.venv-smoke/bin/python -m pip install --no-index --no-deps "$WHEEL"
 (cd /tmp && "$OLDPWD/.venv-smoke/bin/python" -m sre_wheel_lab --latency-ms 300)
@@ -241,15 +246,17 @@ python3 -m venv .venv-smoke
 
 **Windows PowerShell**
 ```powershell
-$wheel = (Get-ChildItem dist/sre_wheel_lab-0.1.0-*.whl | Select-Object -First 1).FullName
+$wheel = (Resolve-Path dist/sre_wheel_lab-0.1.0-py3-none-any.whl).Path
 .\.venv-build\Scripts\python.exe scripts/check_artifact.py $wheel
 # Set $expected from the approved manifest, not from an untrusted download:
 .\.venv-build\Scripts\python.exe scripts/check_artifact.py $wheel --expected $expected
+if ($LASTEXITCODE -ne 0) { throw "Wheel verification failed" }
 py -3 -m venv .venv-smoke
 .\.venv-smoke\Scripts\python.exe -m pip install --no-index --no-deps $wheel
+$smokePython = (Resolve-Path .\.venv-smoke\Scripts\python.exe).Path
 Push-Location $env:TEMP
-& (Join-Path $OLDPWD '.venv-smoke\Scripts\python.exe') -m sre_wheel_lab --latency-ms 300
-Pop-Location
+try { & $smokePython -m sre_wheel_lab --latency-ms 300 }
+finally { Pop-Location }
 ```
 
 Expected smoke output: `{"latency_ms": 300.0, "status": "warning"}`. **20 unit tests** are provided.
