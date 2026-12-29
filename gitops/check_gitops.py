@@ -11,6 +11,26 @@ from urllib.parse import unquote, urlsplit
 from lxml import html
 import yaml
 
+def check_yaml_keys(node, visited):
+    # Inspect the original mapping before PyYAML can overwrite a repeated key.
+    # Visit aliased nodes once and leave merge semantics to the YAML processor.
+    if node is None or id(node) in visited:
+        return
+    visited.add(id(node))
+    if isinstance(node, yaml.MappingNode):
+        keys = set()
+        for key, value in node.value:
+            if isinstance(key, yaml.ScalarNode):
+                identity = key.tag, key.value
+                if identity in keys:
+                    raise ValueError(f"Duplicate YAML key {key.value!r} at block line {key.start_mark.line + 1}")
+                keys.add(identity)
+            check_yaml_keys(value, visited)
+    elif isinstance(node, yaml.SequenceNode):
+        for item in node.value:
+            check_yaml_keys(item, visited)
+
+
 ROOT = Path(__file__).resolve().parent
 if not __debug__:
     raise RuntimeError("Run without -O so assertions remain enabled")
@@ -52,9 +72,9 @@ for path in [index, tracker, ROOT / "READINESS.md", *paths.values()]:
                 if path == paths[97] and code.startswith("{{- if"):
                     counts["helm_template_excluded"] += 1
                     continue
-                if path == paths[18] and "!reference" in code:
-                    list(yaml.compose_all(code, Loader=yaml.SafeLoader))
-                else:
+                for node in yaml.compose_all(code, Loader=yaml.SafeLoader):
+                    check_yaml_keys(node, set())
+                if not (path == paths[18] and "!reference" in code):
                     list(yaml.safe_load_all(code))
             else:
                 continue
@@ -63,6 +83,17 @@ for path in [index, tracker, ROOT / "READINESS.md", *paths.values()]:
             raise ValueError(f"{path.name}: {lang} block starting {code[:65]}") from exc
 
 for path, doc in documents.items():
+    ids = doc.xpath("//@id")
+    assert len(ids) == len(set(ids)), f"Duplicate anchor in {path}"
+    for anchor in doc.xpath("//a[@href]"):
+        target = urlsplit(anchor.get("href"))
+        if target.scheme or target.netloc:
+            continue
+        chapter = re.match(r"([0-9]{3})-", Path(unquote(target.path)).name)
+        label = re.search(r"\b(?:chapter|ch\.?)\s*([0-9]{3})\b", anchor.text_content(), re.I)
+        if chapter and label:
+            assert chapter[1] == label[1], (path, anchor.text_content(), target.path)
+            counts["chapter labels"] += 1
     for link in doc.xpath("//a/@href|//img/@src"):
         u = urlsplit(link)
         if u.scheme in ("http", "https"):
