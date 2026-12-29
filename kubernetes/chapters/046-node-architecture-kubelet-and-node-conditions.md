@@ -155,6 +155,7 @@ $first, $second | Format-List
 if ($first.LeaseUID -ne $second.LeaseUID) { throw 'Lease replaced. Rebaseline before comparing.' }
 $advance = ($second.RenewUTC - $first.RenewUTC).TotalSeconds
 "Renewal timestamp change in seconds = $advance"
+if ($advance -lt 0) { throw 'Renewal went backwards. Check clocks and worker identity before using this sample.' }
 ```
 
 | Observation | Interpretation |

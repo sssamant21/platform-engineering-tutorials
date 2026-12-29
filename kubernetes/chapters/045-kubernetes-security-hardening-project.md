@@ -43,9 +43,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -537,10 +542,14 @@ if ([regex]::Matches($template, 'APPROVED_REFERENCE').Count -ne 1 -or
     $approved -cnotmatch '^docker[.]io/library/python@sha256:[0-9a-f]{64}$') { throw 'Check template and reference' }
 $template.Replace('APPROVED_REFERENCE', $approved) | Set-Content .\ch045-policy.yaml -Encoding utf8 -ErrorAction Stop
 Invoke-Ch045Kubectl create --dry-run=server --validate=strict -f .\ch045-policy.yaml
-Invoke-Ch045Kubectl create -f .\ch045-policy.yaml
+$createdPolicy = Invoke-Ch045Kubectl create -f .\ch045-policy.yaml -o json | ConvertFrom-Json
 $limit = (Get-Date).AddSeconds(90)
 do {
     $policy = Invoke-Ch045Kubectl get $policyType $policyName -o json | ConvertFrom-Json
+    if (!$createdPolicy.metadata.uid -or $policy.metadata.uid -ne $createdPolicy.metadata.uid -or
+        $policy.metadata.deletionTimestamp -or $policy.metadata.generation -ne $createdPolicy.metadata.generation) {
+        throw 'Policy replaced, terminating or changed during type checking'
+    }
     $checked = $policy.status.observedGeneration -eq $policy.metadata.generation -and $null -ne $policy.status.typeChecking
     if ($checked) { break }
     Start-Sleep -Seconds 3

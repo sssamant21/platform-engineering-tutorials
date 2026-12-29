@@ -47,7 +47,7 @@ A securityContext expresses the requested settings. The Pod sets defaults for fi
 | `warn` | Returns warnings to the requesting client |
 | `audit` | Annotates audit events for policy violations |
 
-Use namespace labels under `pod-security.kubernetes.io/`. Each mode has an independent level and version. A version such as `v1.34` selects a policy revision. The special value `latest` can change after a control-plane upgrade. Test newer revisions before promoting them.
+Use namespace labels under `pod-security.kubernetes.io/`. Each mode has an independent level and version. A version such as `v1.34` selects a policy revision. The special value `latest` can change after a control-plane upgrade. Test newer revisions before promoting them. The Linux checks here assume a Linux Pod. Since v1.25 the Restricted checks for privilege escalation, seccomp and Linux capabilities depend on the Pod OS. A read-only root filesystem is an additional lab control beyond Restricted.
 
 Built-in PSA applies warn and audit to supported workload templates. It enforces the standard on the resulting Pods. Other admission policies can reject the Deployment itself. Tightening enforcement does not evict existing Pods. A replacement after a node failure can therefore expose a previously hidden incompatibility.
 
@@ -70,9 +70,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)

@@ -67,9 +67,14 @@ Run one block at a time and stop on unexpected errors.
 # Use a fresh PowerShell session. Close it after cleanup to drop the provider setting.
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use a local Docker context without environment overrides' }
 $env:KIND_EXPERIMENTAL_PROVIDER = 'docker'
-docker context inspect --format '{{.Endpoints.docker.Host}}'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the Docker endpoint' }
-# Confirm this endpoint belongs to your local Docker Desktop before proceeding.
+$labEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+if ($LASTEXITCODE -ne 0 -or !$labEndpoint -or $labEndpoint -notmatch '^(npipe:////[.]/pipe/|unix:///)') {
+     throw 'Check the local Docker Desktop pipe or Unix socket before creating lab resources'
+}
+$labEndpoint
+if ((Read-Host 'Verify the displayed endpoint belongs to your local Docker Desktop. Type LOCAL to continue') -cne 'LOCAL') {
+     throw 'Local engine not confirmed'
+}
 $engine = docker context show
 if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
 $existing = @(kind get clusters)
@@ -263,12 +268,20 @@ The kind worker hostname label normally equals its name. If the observer stays P
 ## 7. Lab 3 — Check budget convergence and drain scope
 
 ```powershell
+$budgetUid = Invoke-Ch047Kubectl -n ch047 get pdb maintenance-demo -o jsonpath='{.metadata.uid}'
+if (!$budgetUid) { throw 'Missing original PDB UID' }
 function Wait-Ch047Budget([int]$healthy, [int]$allowed) {
     $limit = (Get-Date).AddSeconds(180)
     do {
         $pdb = Invoke-Ch047Kubectl -n ch047 get pdb maintenance-demo -o json | ConvertFrom-Json
+        $labels = $pdb.spec.selector.matchLabels
+        if (!$budgetUid -or $pdb.metadata.uid -ne $budgetUid -or $pdb.metadata.deletionTimestamp -or
+            $labels.app -cne 'maintenance-demo' -or @($labels.psobject.Properties).Count -ne 1 -or
+            $pdb.spec.selector.matchExpressions -or $pdb.spec.unhealthyPodEvictionPolicy -eq 'AlwaysAllow') {
+            throw 'Budget identity, selector or eviction policy changed. Reassess before draining.'
+        }
         $s = $pdb.status
-        if ($pdb.spec.minAvailable -eq 2 -and $s.observedGeneration -eq $pdb.metadata.generation -and
+        if ((!$s.disruptedPods -or @($s.disruptedPods.psobject.Properties).Count -eq 0) -and $pdb.spec.minAvailable -eq 2 -and $s.observedGeneration -eq $pdb.metadata.generation -and
             $s.currentHealthy -eq $healthy -and $s.desiredHealthy -eq 2 -and
             $s.expectedPods -eq $healthy -and $s.disruptionsAllowed -eq $allowed) {
             $s | Select-Object expectedPods,currentHealthy,desiredHealthy,disruptionsAllowed
@@ -384,6 +397,11 @@ if (!$cordonedHere -or !(Get-Ch047Worker $node).spec.unschedulable -or
 $beforeDrain = @(Get-Ch047Targets)
 if (!$beforeDrain.Count -or (Compare-Object $original $beforeDrain)) { throw 'Review selected Pods' }
 Wait-Ch047Budget 3 1
+if (!(Get-Ch047Worker $node).spec.unschedulable -or (Get-Ch047Worker $other).spec.unschedulable) {
+    throw 'Worker state changed while waiting for the budget'
+}
+$finalTargets = @(Get-Ch047Targets)
+if (!$finalTargets.Count -or (Compare-Object $original $finalTargets)) { throw 'Drain targets changed' }
 Invoke-Ch047Kubectl drain $node --pod-selector=$selector --ignore-daemonsets --timeout=5m
 Invoke-Ch047Kubectl -n ch047 rollout status deployment/maintenance-demo --timeout=180s
 Wait-Ch047Budget 3 1
@@ -410,7 +428,9 @@ function Restore-Ch047Worker {
     if (!$cordonedHere) { throw 'This session did not cordon the worker' }
     $n = Get-Ch047Worker $node
     if (!$n.spec.unschedulable) { throw 'Unexpected scheduling state' }
-    $unexpected = @($n.spec.taints | Where-Object { $_.key -ne 'node.kubernetes.io/unschedulable' })
+    $unexpected = @($n.spec.taints | Where-Object {
+        $null -ne $_ -and ($_.key -cne 'node.kubernetes.io/unschedulable' -or $_.effect -cne 'NoSchedule')
+    })
     if ($unexpected.Count) { throw 'Inspect additional taints' }
     $one = Invoke-Ch047Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
     Start-Sleep -Seconds 30
@@ -428,7 +448,9 @@ function Restore-Ch047Worker {
     }
     Test-Ch047Http
     $latest = Get-Ch047Worker $node
-    $extra = @($latest.spec.taints | Where-Object { $_.key -ne 'node.kubernetes.io/unschedulable' })
+    $extra = @($latest.spec.taints | Where-Object {
+        $null -ne $_ -and ($_.key -cne 'node.kubernetes.io/unschedulable' -or $_.effect -cne 'NoSchedule')
+    })
     if (!$latest.spec.unschedulable -or $extra.Count) { throw 'Cordon or taints changed' }
     Invoke-Ch047Kubectl uncordon $node
     if ((Get-Ch047Worker $node).spec.unschedulable) { throw 'Uncordon not confirmed' }
