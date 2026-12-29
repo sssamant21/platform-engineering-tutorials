@@ -11,9 +11,33 @@ Expected output is `True`.
 
 This checks idempotence for three samples. Extend it to generated Unicode strings.
 
+## Generate examples for a rule
+
+The opening example checked three strings. Now ask Hypothesis to try many strings. Cleaning a title twice should give the same result as cleaning it once. This property is called idempotence.
+
+Save this block as `test_example.py`. Run `python -m pytest -q test_example.py` after the [one-time setup](reading-goal/README.md).
+
+```python
+from hypothesis import given, strategies as st
+
+def clean(title):
+    return " ".join(title.split())
+
+@given(st.text())
+def test_clean_twice(title):
+    assert clean(clean(title)) == clean(title)
+
+def test_known_title():
+    assert clean("  Blue   Hills ") == "Blue Hills"
+```
+
+Expect two tests to pass. Try returning an empty string for every title. The property still holds, but the second test catches the lost words. Generated examples complement specific expected answers.
+
+[Reference for this lesson](https://hypothesis.readthedocs.io/en/latest/quickstart.html) · [Reading goal project](reading-goal/README.md)
+
 [Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/065-python-integration-testing-testcontainers.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+**
 

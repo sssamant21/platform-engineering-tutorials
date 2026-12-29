@@ -12,9 +12,28 @@ Expected output is `Assign`.
 
 Parsing checks syntax without executing the program. Try an undefined variable.
 
+## Separate style, types and behavior
+
+A program can be formatted consistently, have valid types and still use the wrong comparison. Give each tool a question it can answer.
+
+Save this block as `test_example.py`. Run `python -m pytest -q test_example.py` after the [one-time setup](reading-goal/README.md).
+
+```python
+def reached(count: int, target: int) -> bool:
+    return count >= target
+
+
+def test_equal() -> None:
+    assert reached(2, 2)
+```
+
+Run `python -m pip install ruff mypy` in the practice environment. Try `ruff check test_example.py` for lint rules, `ruff format --check test_example.py` for formatting and `python -m mypy --strict test_example.py` for types. Change `>=` to `>`. The tools can still pass. Run pytest to catch the change in behavior.
+
+[Reference for this lesson](https://docs.astral.sh/ruff/formatter/) · [Reading goal project](reading-goal/README.md)
+
 [Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/069-python-security-testing-dependency-auditing.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+**
 
@@ -22,30 +41,30 @@ Parsing checks syntax without executing the program. Try an undefined variable.
 Build layered SRE/DBRE quality gates with Ruff lint/format, mypy strict typing, security linting, pre-commit hooks, runtime regression tests and trusted CI. Distinguish static guarantees from runtime validation.
 
 ## Architecture
-\`\`\`text
+```text
 developer -> pre-commit -> Ruff check + format --check
   -> mypy --strict -> unittest -> security/dependency scans
   -> trusted CI -> review/branch protection -> production change gate
-\`\`\`
+```
 
 ## Theory
-**Ruff:** Fast linting and formatting. Select \`E4,E7,E9,F,I,B,UP,SIM,S\` to cover syntax, imports, common bug patterns, modernization and security heuristics. \`ruff check --fix\` may edit files; review the diff. \`ruff format --check\` is non-mutating. Ruff security rules do not replace security testing or dependency auditing.
+**Ruff:** Fast linting and formatting. Select `E4,E7,E9,F,I,B,UP,SIM,S` to cover syntax, imports, common bug patterns, modernization and security heuristics. `ruff check --fix` may edit files; review the diff. `ruff format --check` is non-mutating. Ruff security rules do not replace security testing or dependency auditing.
 
-**mypy:** Static analysis checks annotated contracts. Use \`TypedDict\` for wire schemas, \`dataclass\` for immutable validated records, \`StrEnum\` for constrained values, \`Mapping\` for read-only policy data, and \`Final\` for constants. \`mypy --strict\` detects missing annotations and type mismatches but cannot prove external input safety. Reject booleans as metrics, NaN, Infinity, negative values, invalid units and unknown engines at runtime.
+**mypy:** Static analysis checks annotated contracts. Use `TypedDict` for wire schemas, `dataclass` for immutable validated records, `StrEnum` for constrained values, `Mapping` for read-only policy data, and `Final` for constants. `mypy --strict` detects missing annotations and type mismatches but cannot prove external input safety. Reject booleans as metrics, NaN, Infinity, negative values, invalid units and unknown engines at runtime.
 
-**Formatting:** Separate formatting from linting and testing. Run \`ruff format\` locally and \`ruff format --check\` in CI. Enable import sorting with Ruff's \`I\` rules.
+**Formatting:** Separate formatting from linting and testing. Run `ruff format` locally and `ruff format --check` in CI. Enable import sorting with Ruff's `I` rules.
 
 **Security lint:** Review unsafe subprocess calls, hardcoded credentials, dynamic evaluation, insecure deserialization and unsafe filesystem access. Pair heuristics with secrets scanning, SCA, threat modeling, safe parameterized SQL and runtime tests. Suppress narrowly with a reason, owner and expiration.
 
-**Pre-commit:** Pin reviewed hook versions (prefer immutable commit SHAs), install locally and run \`pre-commit run --all-files\`. Hooks can be skipped, so branch protection and CI must enforce policy independently.
+**Pre-commit:** Pin reviewed hook versions (prefer immutable commit SHAs), install locally and run `pre-commit run --all-files`. Hooks can be skipped, so branch protection and CI must enforce policy independently.
 
 **CI:** Split independent gates for actionable feedback; use restricted token permissions, approved dependencies, action SHA pins, no production credentials and isolated runners. Do not execute untrusted PR code with privileged secrets.
 
 ## SRE/DBRE scenarios
-1. PostgreSQL replication-lag collector accepts boolean \`True\`: static type annotation is insufficient; reject at runtime.
+1. PostgreSQL replication-lag collector accepts boolean `True`: static type annotation is insufficient; reject at runtime.
 2. Elasticsearch latency units change from milliseconds to seconds: schema and tests must reject drift.
 3. Kafka lag collector admits NaN: prevent corrupt alert calculations.
-4. A subprocess helper introduces \`shell=True\`: review security finding and remove dangerous behavior.
+4. A subprocess helper introduces `shell=True`: review security finding and remove dangerous behavior.
 5. A developer bypasses pre-commit: protected CI must fail closed.
 6. A library upgrade changes typing stubs: pin versions, review compatibility and rerun gates.
 7. Toolchain drift produces local/CI disagreement: align interpreter and lockfile.

@@ -49,6 +49,16 @@ Ran 47 lesson scripts separately, including 20 previously escaped Python blocks 
 
 Chapter 051 passed strict mypy 2.5.0 and Pyright 1.1.414 checks on `typed_ops.py` targeting Python 3.10 after fixes to numeric narrowing, engine typing and JSON validation. The reading club program passed strict mypy and eight project tests, including equal results with one through four workers. This checks correctness on small files. Performance, other operating systems, other Python runtimes and live integrations remain unverified.
 
+### Testing and code quality review · Chapters 061–070
+
+On CPython 3.12.16 on Linux, ran 25 Python lesson blocks separately and matched all ten introductory outputs. Ran 299 passing lab tests across ten directories. Five additional Chapter 065 integration tests skipped because Docker was unavailable. The SQLite file round trip passed. With container startup mocked, Psycopg parsed the corrected Testcontainers URL. Three simulated Redis failures verified client closure during setup and cleanup. Container startup, persistence, TTL and container teardown still need live verification.
+
+Checked 17 lab commands including invalid deadlines, debugger runs and profiling. Chapter 062 now passes the CLI deadline to the retry loop. Chapter 063 reached 100% of measured statements and branches with its supplied coverage configuration after adding an overflow test. Chapter 061 reported 93% combined coverage with branch measurement enabled.
+
+Ruff lint and format checks and strict mypy passed for the configured Chapter 068 and 070 targets. Bandit reported no medium or higher severity issues in the Chapter 069 and 070 application files. pip-audit reported no known vulnerabilities for the two lab requirement sets at review time. The ranges can resolve differently on later runs. Hosted CI, secrets scanning, pre-commit hooks, Windows and macOS were outside the executed checks.
+
+The reading goal project passed 11 tests. Changing the comparison from >= to > in a scratch copy caused only the equality case to fail among the three boundary examples. The working version covered all 18 measured statements and six branches in goal.py.
+
 The local exercises in Chapters 081–120 are independent practice prompts. The remaining embedded lab procedures, external services, platform-specific setup, live deployments and production acceptance still need separate verification.
 
 ## Original publication record · October 19, 2026

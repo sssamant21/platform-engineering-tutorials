@@ -231,4 +231,4 @@ On Windows use `py -3 -m venv .venv` and `.venv\Scripts\Activate.ps1`. Use pinne
 | Boundary and malformed-input fuzzing | 15 |
 | Runbooks and CI safety | 10 |
 
-Target 90/100, all safety tests passing. Test execution remains to be verified.
+Target 90/100, all safety tests passing. See [the validation record](../../STATUS.md) for the tested environment.

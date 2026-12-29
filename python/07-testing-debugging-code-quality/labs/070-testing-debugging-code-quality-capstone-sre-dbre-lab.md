@@ -3,42 +3,47 @@
 **Python 3.11+ | Synthetic PostgreSQL, Elasticsearch, Kafka | No live infrastructure**
 
 ## File layout
-\`\`\`text
+```text
 ch070/
   capstone.py
   test_capstone.py
   test_properties.py
   pyproject.toml
   requirements-dev.txt
-\`\`\`
+```
 
 ## 1. Complete application — capstone.py
-\`\`\`python
+```python
 """Deterministic SRE/DBRE telemetry quality capstone; offline only."""
+
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
-from enum import StrEnum
 import json
 import logging
 import math
 import re
 import time
-from typing import Callable, Final, Mapping, Protocol, TypedDict
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Final, Protocol, TextIO, TypedDict
 
 IDENTIFIER: Final = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 MAX_BATCH: Final = 100
+
 
 class Engine(StrEnum):
     POSTGRESQL = "postgresql"
     ELASTICSEARCH = "elasticsearch"
     KAFKA = "kafka"
 
+
 class Severity(StrEnum):
     HEALTHY = "healthy"
     WARNING = "warning"
     CRITICAL = "critical"
+
 
 POLICY: Final[Mapping[Engine, tuple[str, str, float, float]]] = {
     Engine.POSTGRESQL: ("replication_lag", "seconds", 30.0, 120.0),
@@ -46,8 +51,10 @@ POLICY: Final[Mapping[Engine, tuple[str, str, float, float]]] = {
     Engine.KAFKA: ("consumer_lag", "messages", 1000.0, 10000.0),
 }
 
+
 class ValidationError(ValueError):
     pass
+
 
 class InputRow(TypedDict):
     engine: str
@@ -56,16 +63,19 @@ class InputRow(TypedDict):
     unit: str
     value: float
 
+
 class Summary(TypedDict):
     dry_run: bool
     total: int
     counts: dict[str, int]
+
 
 @dataclass(frozen=True, slots=True)
 class Reading:
     engine: Engine
     service: str
     value: float
+
 
 def validate(raw: object) -> Reading:
     if not isinstance(raw, dict) or set(raw) != {"engine", "service", "metric", "unit", "value"}:
@@ -93,13 +103,17 @@ def validate(raw: object) -> Reading:
         raise ValidationError("invalid numeric value")
     return Reading(engine, service, number)
 
+
 def classify(reading: Reading) -> Severity:
     if reading.engine not in POLICY or not math.isfinite(reading.value) or reading.value < 0:
         raise ValidationError("invalid reading")
     _, _, warning, critical = POLICY[reading.engine]
-    return Severity.CRITICAL if reading.value >= critical else (
-        Severity.WARNING if reading.value >= warning else Severity.HEALTHY
+    return (
+        Severity.CRITICAL
+        if reading.value >= critical
+        else (Severity.WARNING if reading.value >= warning else Severity.HEALTHY)
     )
+
 
 def summarize(raw: object) -> Summary:
     if not isinstance(raw, list) or len(raw) > MAX_BATCH:
@@ -112,8 +126,10 @@ def summarize(raw: object) -> Summary:
         counts[classify(reading).value] += 1
     return {"dry_run": True, "total": len(readings), "counts": counts}
 
+
 class MetricsSink(Protocol):
     def record(self, engine: Engine, severity: Severity, duration_ns: int) -> None: ...
+
 
 class InMemoryMetrics:
     def __init__(self) -> None:
@@ -127,26 +143,32 @@ class InMemoryMetrics:
         self.counters[key] = self.counters.get(key, 0) + 1
         self.durations.append(duration_ns)
 
+
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         # Do not interpolate record.args or serialize arbitrary exception details.
         event = record.msg if isinstance(record.msg, str) else "unknown_event"
         if event not in ("batch_processed", "instrumentation_failed"):
             event = "unknown_event"
-        return json.dumps({
-            "timestamp": datetime.fromtimestamp(record.created, timezone.utc).isoformat(),
-            "level": record.levelname,
-            "event": event,
-            "correlation_id": getattr(record, "correlation_id", None),
-        }, sort_keys=True)
+        return json.dumps(
+            {
+                "timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(),
+                "level": record.levelname,
+                "event": event,
+                "correlation_id": getattr(record, "correlation_id", None),
+            },
+            sort_keys=True,
+        )
 
-def make_logger(stream: object) -> logging.Logger:
+
+def make_logger(stream: TextIO) -> logging.Logger:
     logger = logging.Logger("ch070.capstone", level=logging.INFO)
     logger.propagate = False
     handler = logging.StreamHandler(stream)
     handler.setFormatter(JsonFormatter())
     logger.addHandler(handler)
     return logger
+
 
 def run(
     rows: object,
@@ -175,29 +197,46 @@ def run(
         try:
             logger.warning("instrumentation_failed", extra={"correlation_id": correlation_id})
         except Exception:
-            pass
+            # A second sink failure must preserve the computed result.
+            return result
     return result
+
 
 def fixtures() -> list[InputRow]:
     return [
-        {"engine": "postgresql", "service": "pg-replica", "metric": "replication_lag", "unit": "seconds", "value": 45.0},
-        {"engine": "elasticsearch", "service": "es-search", "metric": "search_latency", "unit": "milliseconds", "value": 650.0},
+        {
+            "engine": "postgresql",
+            "service": "pg-replica",
+            "metric": "replication_lag",
+            "unit": "seconds",
+            "value": 45.0,
+        },
+        {
+            "engine": "elasticsearch",
+            "service": "es-search",
+            "metric": "search_latency",
+            "unit": "milliseconds",
+            "value": 650.0,
+        },
         {"engine": "kafka", "service": "kafka-worker", "metric": "consumer_lag", "unit": "messages", "value": 10000.0},
     ]
 
+
 def main() -> int:
     import sys
+
     logger = make_logger(sys.stderr)
     result = run(fixtures(), correlation_id="synthetic-capstone", logger=logger, metrics=InMemoryMetrics())
     print(json.dumps(result, sort_keys=True))
     return 0
 
+
 if __name__ == "__main__":
     raise SystemExit(main())
-\`\`\`
+```
 
 ## 2. Complete unittest suite — test_capstone.py
-\`\`\`python
+```python
 import io
 import json
 import math
@@ -205,12 +244,21 @@ import unittest
 from unittest.mock import Mock
 
 from capstone import (
-    Engine, InMemoryMetrics, Reading, Severity, ValidationError, classify,
-    fixtures, make_logger, run, summarize, validate,
+    Engine,
+    InMemoryMetrics,
+    Reading,
+    Severity,
+    ValidationError,
+    classify,
+    fixtures,
+    make_logger,
+    run,
+    summarize,
+    validate,
 )
 
-PG = {"engine": "postgresql", "service": "pg-replica",
-      "metric": "replication_lag", "unit": "seconds", "value": 45.0}
+PG = {"engine": "postgresql", "service": "pg-replica", "metric": "replication_lag", "unit": "seconds", "value": 45.0}
+
 
 class CapstoneTests(unittest.TestCase):
     def setUp(self):
@@ -219,8 +267,7 @@ class CapstoneTests(unittest.TestCase):
         self.metrics = InMemoryMetrics()
 
     def test_summary(self):
-        self.assertEqual(summarize(fixtures())["counts"],
-                         {"healthy": 0, "warning": 1, "critical": 2})
+        self.assertEqual(summarize(fixtures())["counts"], {"healthy": 0, "warning": 1, "critical": 2})
 
     def test_empty(self):
         self.assertEqual(summarize([])["total"], 0)
@@ -267,15 +314,25 @@ class CapstoneTests(unittest.TestCase):
         self.assertEqual(classify(Reading(Engine.POSTGRESQL, "node", 120)), Severity.CRITICAL)
 
     def test_metrics(self):
-        result = run(fixtures(), correlation_id="request-1", logger=self.logger,
-                     metrics=self.metrics, clock_ns=iter((100, 125)).__next__)
+        result = run(
+            fixtures(),
+            correlation_id="request-1",
+            logger=self.logger,
+            metrics=self.metrics,
+            clock_ns=iter((100, 125)).__next__,
+        )
         self.assertEqual(result["total"], 3)
         self.assertEqual(len(self.metrics.durations), 3)
         self.assertEqual(self.metrics.durations, [25, 25, 25])
 
     def test_logging(self):
-        run(fixtures(), correlation_id="request-1", logger=self.logger,
-            metrics=self.metrics, clock_ns=iter((100, 125)).__next__)
+        run(
+            fixtures(),
+            correlation_id="request-1",
+            logger=self.logger,
+            metrics=self.metrics,
+            clock_ns=iter((100, 125)).__next__,
+        )
         entry = json.loads(self.stream.getvalue().splitlines()[0])
         self.assertEqual(entry["event"], "batch_processed")
         self.assertEqual(entry["correlation_id"], "request-1")
@@ -284,11 +341,23 @@ class CapstoneTests(unittest.TestCase):
     def test_sink_failure(self):
         sink = Mock()
         sink.record.side_effect = RuntimeError("password=SECRET")
-        result = run(fixtures(), correlation_id="request-1", logger=self.logger,
-                     metrics=sink, clock_ns=iter((100, 125)).__next__)
+        result = run(
+            fixtures(), correlation_id="request-1", logger=self.logger, metrics=sink, clock_ns=iter((100, 125)).__next__
+        )
         self.assertEqual(result["total"], 3)
         self.assertNotIn("SECRET", self.stream.getvalue())
         self.assertIn("instrumentation_failed", self.stream.getvalue())
+
+    def test_both_sinks_fail(self):
+        from unittest.mock import Mock
+
+        logger = Mock()
+        logger.warning.side_effect = OSError("offline")
+        metrics = Mock()
+        metrics.record.side_effect = OSError("offline")
+        result = run(fixtures(), correlation_id="request-1", logger=logger, metrics=metrics)
+        self.assertEqual(result, summarize(fixtures()))
+        logger.warning.assert_called_once()
 
     def test_bad_correlation(self):
         with self.assertRaises(ValidationError):
@@ -301,19 +370,28 @@ class CapstoneTests(unittest.TestCase):
     def test_no_secret_in_result(self):
         self.assertNotIn("password", json.dumps(summarize(fixtures())))
 
+
 if __name__ == "__main__":
     unittest.main()
-\`\`\`
+```
 
 ## 3. Pytest and Hypothesis properties — test_properties.py
-\`\`\`python
+```python
 from unittest.mock import Mock
 
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from capstone import (
-    Engine, Reading, Severity, ValidationError, classify, fixtures, summarize, validate,
+    Engine,
+    Reading,
+    Severity,
+    ValidationError,
+    classify,
+    fixtures,
+    summarize,
+    validate,
 )
 
 ENGINES = (
@@ -322,37 +400,53 @@ ENGINES = (
     ("kafka", "consumer_lag", "messages"),
 )
 
+
 @pytest.fixture
 def synthetic_batch():
     return fixtures()
+
 
 @pytest.mark.parametrize("engine,metric,unit", ENGINES)
 def test_valid_engine_schema(engine, metric, unit):
     row = {"engine": engine, "service": "node", "metric": metric, "unit": unit, "value": 1.0}
     assert validate(row).value == 1.0
 
+
 @pytest.mark.parametrize("value", [True, -1, float("nan"), float("inf"), "1"])
 def test_invalid_values(value):
     with pytest.raises(ValidationError):
         validate({**fixtures()[0], "value": value})
 
+
 def test_mock_sink_failure(synthetic_batch):
-    from capstone import make_logger, run
     import io
+
+    from capstone import make_logger, run
+
     sink = Mock()
     sink.record.side_effect = RuntimeError("synthetic failure")
-    assert run(synthetic_batch, correlation_id="test", logger=make_logger(io.StringIO()),
-               metrics=sink, clock_ns=iter((0, 5)).__next__)["total"] == 3
+    assert (
+        run(
+            synthetic_batch,
+            correlation_id="test",
+            logger=make_logger(io.StringIO()),
+            metrics=sink,
+            clock_ns=iter((0, 5)).__next__,
+        )["total"]
+        == 3
+    )
+
 
 @settings(max_examples=100, deadline=None)
-@given(st.lists(st.floats(min_value=0, max_value=100000, allow_nan=False, allow_infinity=False),
-                min_size=0, max_size=50))
+@given(
+    st.lists(st.floats(min_value=0, max_value=100000, allow_nan=False, allow_infinity=False), min_size=0, max_size=50)
+)
 def test_property_count_conservation(values):
     # Unique identifiers avoid duplicate-source rejection.
-    rows = [{**fixtures()[0], "service": f"node{i}", "value": value}
-            for i, value in enumerate(values)]
+    rows = [{**fixtures()[0], "service": f"node{i}", "value": value} for i, value in enumerate(values)]
     result = summarize(rows)
     assert sum(result["counts"].values()) == result["total"] == len(rows)
+
 
 @settings(max_examples=100, deadline=None)
 @given(st.floats(min_value=0, max_value=100000, allow_nan=False, allow_infinity=False))
@@ -362,16 +456,16 @@ def test_property_monotonic_severity(value):
     order = {Severity.HEALTHY: 0, Severity.WARNING: 1, Severity.CRITICAL: 2}
     assert order[after] >= order[before]
 
+
 @settings(max_examples=100, deadline=None)
 @given(st.lists(st.integers(min_value=0, max_value=100000), min_size=0, max_size=30))
 def test_property_order_independence(values):
-    rows = [{**fixtures()[0], "service": f"node{i}", "value": float(value)}
-            for i, value in enumerate(values)]
+    rows = [{**fixtures()[0], "service": f"node{i}", "value": float(value)} for i, value in enumerate(values)]
     assert summarize(rows) == summarize(list(reversed(rows)))
-\`\`\`
+```
 
 ## 4. Tooling configuration — pyproject.toml
-\`\`\`toml
+```toml
 [tool.ruff]
 target-version = "py311"
 line-length = 120
@@ -387,21 +481,21 @@ ignore = ["S101"]
 python_version = "3.11"
 strict = true
 files = ["capstone.py"]
-\`\`\`
+```
 
 ## 5. requirements-dev.txt
-\`\`\`text
+```text
 pytest>=8,<10
 hypothesis>=6,<7
 ruff>=0.13,<0.15
 mypy>=1.15,<2
 bandit>=1.8,<2
 pip-audit>=2.8,<3
-\`\`\`
+```
 These are illustrative ranges, not a tested lockfile. Production CI must pin reviewed versions and hashes.
 
 ## 6. Local execution
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements-dev.txt
@@ -415,19 +509,19 @@ python -m mypy --strict capstone.py
 bandit -r capstone.py -ll
 python -m pip_audit -r requirements-dev.txt
 python capstone.py
-\`\`\`
-Windows PowerShell: use \`py -3\` and \`.venv\\Scripts\\Activate.ps1\`. Review formatter changes before committing.
+```
+Windows PowerShell: use `py -3` and `.venv\Scripts\Activate.ps1`. Review formatter changes before committing.
 
 ## 7. Debugging and profiling
-\`\`\`bash
+```bash
 python -m pdb capstone.py
 python -m cProfile -s cumulative capstone.py
 python -c "import tracemalloc,capstone; tracemalloc.start(); capstone.summarize(capstone.fixtures()); print(tracemalloc.get_traced_memory()); tracemalloc.stop()"
-\`\`\`
-For a bounded synthetic hang test, run a separate local \`faulthandler.dump_traceback_later\` exercise as described in Chapter 066. Do not attach interactive debuggers or publish raw traceback dumps from production. \`tracemalloc\` does not measure total RSS.
+```
+For a bounded synthetic hang test, run a separate local `faulthandler.dump_traceback_later` exercise as described in Chapter 066. Do not attach interactive debuggers or publish raw traceback dumps from production. `tracemalloc` does not measure total RSS.
 
 ## 8. CI quality/security gate template
-\`\`\`yaml
+```yaml
 name: chapter-070-capstone
 on: workflow_dispatch
 jobs:
@@ -462,7 +556,7 @@ jobs:
         run: bandit -r capstone.py -ll
       - name: Dependency audit
         run: python -m pip_audit -r requirements-dev.txt
-\`\`\`
+```
 **Fail-closed template:** source is currently embedded in Markdown. Extract files, pin reviewed action SHAs and dependencies, add approved secrets scanning, and validate the workflow on a trusted runner before enabling it. Do not claim this template has executed.
 
 ## 9. Enterprise incident simulations
@@ -479,7 +573,7 @@ jobs:
 11. Use tracemalloc and compare with process RSS.
 12. Break a type contract and verify mypy detects it.
 13. Introduce an unused import and verify Ruff detects it.
-14. Introduce a throwaway \`shell=True\` snippet and verify Bandit triage.
+14. Introduce a throwaway `shell=True` snippet and verify Bandit triage.
 15. Simulate pip-audit advisory outage; ensure release blocks, then restore and rerun.
 
 ## 10. Production runbooks

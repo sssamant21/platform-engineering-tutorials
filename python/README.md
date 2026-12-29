@@ -142,6 +142,8 @@ Use Python 3.11 or later for this part. Save each example in its own script. Com
 
 **Testing and debugging**
 
+Begin with the short examples. Use the [reading goal project](07-testing-debugging-code-quality/reading-goal/README.md) for setup and eleven tests. Save each worked example separately. The optional engineering labs use their own directories and dependencies. The introductory SQLite exercise runs without Docker.
+
 | Chapter | Practice | Extended lab |
 |---|---|---|
 | [061 · Testing Foundations with unittest and pytest](07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.md) | Test a boundary | [Lab 061](07-testing-debugging-code-quality/labs/061-testing-foundations-unittest-pytest-sre-dbre-lab.md) |
@@ -153,7 +155,7 @@ Use Python 3.11 or later for this part. Save each example in its own script. Com
 | [067 · Logging, Structured Diagnostics and Observability Testing](07-testing-debugging-code-quality/067-python-logging-structured-diagnostics-observability-testing.md) | Inspect diagnostics | [Lab 067](07-testing-debugging-code-quality/labs/067-structured-logging-observability-sre-dbre-lab.md) |
 | [068 · Static Analysis, Linting and Code Quality Automation](07-testing-debugging-code-quality/068-python-static-analysis-linting-code-quality-automation.md) | Inspect syntax | [Lab 068](07-testing-debugging-code-quality/labs/068-static-analysis-linting-code-quality-sre-dbre-lab.md) |
 | [069 · Security Testing and Dependency Auditing](07-testing-debugging-code-quality/069-python-security-testing-dependency-auditing.md) | Reject an unexpected value | [Lab 069](07-testing-debugging-code-quality/labs/069-security-testing-dependency-auditing-sre-dbre-lab.md) |
-| [070 · Testing, Debugging and Code Quality Capstone](07-testing-debugging-code-quality/070-testing-debugging-code-quality-capstone.md) | Build a regression suite | [Lab 070](07-testing-debugging-code-quality/labs/070-testing-debugging-code-quality-capstone-sre-dbre-lab.md) |
+| [070 · Testing project](07-testing-debugging-code-quality/070-testing-debugging-code-quality-capstone.md) | Catch a reading goal bug | [Lab 070](07-testing-debugging-code-quality/labs/070-testing-debugging-code-quality-capstone-sre-dbre-lab.md) |
 
 ## Part 8
 

@@ -3,16 +3,16 @@
 **Python 3.11+ | Offline synthetic PostgreSQL, Elasticsearch and Kafka telemetry | No live services**
 
 ## 1. Architecture and files
-\`\`\`text
+```text
 ch069/
   secure_ops.py
   test_secure_ops.py
   requirements-security.txt
-\`\`\`
+```
 Threats: untrusted ticket/telemetry fields, shell injection, leaked subprocess output, compromised dependencies and CI secrets. This lab runs only Python's interpreter with a fixed synthetic command.
 
 ## 2. Complete application — secure_ops.py
-\`\`\`python
+```python
 from __future__ import annotations
 from dataclasses import dataclass
 import json
@@ -106,10 +106,10 @@ def fixtures() -> list[dict[str, object]]:
 
 if __name__ == "__main__":
     print(json.dumps(analyze(fixtures()),sort_keys=True))
-\`\`\`
+```
 
 ## 3. Complete tests — test_secure_ops.py
-\`\`\`python
+```python
 import json
 import math
 import subprocess
@@ -182,17 +182,17 @@ class SecurityTests(unittest.TestCase):
         self.assertNotIn("password",json.dumps(analyze(fixtures())))
 
 if __name__=="__main__": unittest.main()
-\`\`\`
+```
 
 ## 4. Security tooling
-\`\`\`text
+```text
 # requirements-security.txt
 bandit>=1.8,<2
 pip-audit>=2.8,<3
-\`\`\`
+```
 Illustrative ranges, not a locked dependency set. Pin reviewed versions and hashes for enterprise CI.
 
-\`\`\`bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements-security.txt
@@ -200,11 +200,11 @@ python -m unittest -v test_secure_ops.py
 python secure_ops.py
 bandit -r secure_ops.py -ll
 python -m pip_audit -r requirements-security.txt
-\`\`\`
-Optional reviewed secrets scan: \`gitleaks git --redact --exit-code 1 .\` on a disposable or approved repository checkout. Validate flags against the pinned scanner version.
+```
+Optional reviewed secrets scan: `gitleaks git --redact --exit-code 1 .` on a disposable or approved repository checkout. Validate flags against the pinned scanner version.
 
 ## 5. CI quality/security gate (template)
-\`\`\`yaml
+```yaml
 name: chapter-069-security
 on: workflow_dispatch
 jobs:
@@ -231,19 +231,19 @@ jobs:
         run: bandit -r secure_ops.py -ll
       - name: Dependency audit
         run: python -m pip_audit -r requirements-security.txt
-\`\`\`
+```
 Not an active workflow. Extract source blocks, pin reviewed action SHAs, use approved dependency mirrors, add a dedicated secrets-scanning job and enforce branch protection before enabling.
 
 ## 6. Incident simulations
 1. Inject shell metacharacters into service identifiers.
 2. Attempt unallowlisted commands; verify runner never executes.
-3. Verify \`shell=False\` and argv lists.
+3. Verify `shell=False` and argv lists.
 4. Inject subprocess timeout and sanitized error.
 5. Inject stderr containing a synthetic token and verify redaction.
 6. Simulate missing executable and large stdout.
 7. Inject NaN, Infinity, negative and boolean telemetry.
 8. Simulate duplicate sources and oversized batches.
-9. Add \`shell=True\` in a disposable throwaway file and run Bandit.
+9. Add `shell=True` in a disposable throwaway file and run Bandit.
 10. Test secrets detection with **fake** canary values in a disposable repo.
 11. Simulate a critical dependency advisory and document a remediation.
 12. Simulate advisory network outage; fail closed rather than mark clean.

@@ -13,9 +13,32 @@ Expected output is `3`.
 
 Add a tab-only string and give the case a descriptive name.
 
+## Give each test a fresh list
+
+A fixture is a function that supplies a test with data or resources. pytest matches the parameter name `books` to the fixture below.
+
+Save this block as `test_example.py`. Run `python -m pytest -q test_example.py` after the [one-time setup](reading-goal/README.md).
+
+```python
+import pytest
+
+@pytest.fixture
+def books():
+    return ["Atlas"]
+
+@pytest.mark.parametrize("extra, expected", [([], False), (["Poems"], True)])
+def test_goal(books, extra, expected):
+    books.extend(extra)
+    assert (len(books) >= 2) is expected
+```
+
+Expect two passes. Each case starts with a new list because the default fixture scope is one test invocation. Add a third case for three books. Run the project’s coverage command to see which decisions your tests exercise.
+
+[Reference for this lesson](https://docs.pytest.org/en/stable/how-to/parametrize.html) · [Reading goal project](reading-goal/README.md)
+
 [Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/064-python-property-based-testing-hypothesis.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+ | 6–8 hours**
 
@@ -25,7 +48,7 @@ Engineer isolated pytest fixtures, choose fixture scopes, use yield-based teardo
 ## 1. Fixture lifecycle and scope
 A pytest fixture is a dependency injected into tests by name. The supported scopes are function, class, module, package and session. **Function** scope is the safest default for mutable state. Module and session scope can reduce setup cost but risk cross-test pollution. Shared scoped fixtures should return immutable data or defensive copies.
 
-\`\`\`python
+```python
 import pytest
 
 @pytest.fixture
@@ -34,34 +57,34 @@ def sample():
 
 def test_sample(sample):
     assert sample["value"] == 45
-\`\`\`
+```
 
 ## 2. Yield fixtures and cleanup
-\`yield\` fixtures run setup before yielding and teardown afterward, including after test failures. Prefer \`try/finally\` inside complex fixtures and register cleanup immediately after acquiring each resource. Teardown code **after** a yield will not execute if setup fails before reaching the yield. For database integration tests, create disposable resources and explicitly roll back or delete them.
+`yield` fixtures run setup before yielding and teardown afterward, including after test failures. Prefer `try/finally` inside complex fixtures and register cleanup immediately after acquiring each resource. Teardown code **after** a yield will not execute if setup fails before reaching the yield. For database integration tests, create disposable resources and explicitly roll back or delete them.
 
 ## 3. tmp_path and filesystem safety
-\`tmp_path\` supplies a unique \`pathlib.Path\` for each test. Use it instead of fixed shared filenames, which can cause parallel CI collisions and accidental deletion. Never direct test cleanup at production paths. The lab reads bounded local JSON fixtures and rejects malformed/nonfinite data.
+`tmp_path` supplies a unique `pathlib.Path` for each test. Use it instead of fixed shared filenames, which can cause parallel CI collisions and accidental deletion. Never direct test cleanup at production paths. The lab reads bounded local JSON fixtures and rejects malformed/nonfinite data.
 
 ## 4. monkeypatch
-The built-in \`monkeypatch\` fixture temporarily changes environment variables, module attributes, dictionaries and current directories, restoring state at teardown. Patch the dependency's lookup site. Avoid patching global builtins or pytest internals, which can destabilize the runner.
+The built-in `monkeypatch` fixture temporarily changes environment variables, module attributes, dictionaries and current directories, restoring state at teardown. Patch the dependency's lookup site. Avoid patching global builtins or pytest internals, which can destabilize the runner.
 
 ## 5. Parameterization
-\`@pytest.mark.parametrize\` expands boundary tables into separate test cases. Cover healthy/warning/critical boundaries for PostgreSQL replication lag, Elasticsearch search latency and Kafka consumer lag. Test invalid units, booleans, NaN, Infinity, negative numbers, duplicates and oversized inputs. Prefer descriptive \`ids\` for large matrices.
+`@pytest.mark.parametrize` expands boundary tables into separate test cases. Cover healthy/warning/critical boundaries for PostgreSQL replication lag, Elasticsearch search latency and Kafka consumer lag. Test invalid units, booleans, NaN, Infinity, negative numbers, duplicates and oversized inputs. Prefer descriptive `ids` for large matrices.
 
 ## 6. coverage.py and pytest-cov
-\`coverage.py\` instruments executed lines and branches. Branch coverage measures whether distinct control-flow paths ran, such as both the valid and rejected input cases.
+`coverage.py` instruments executed lines and branches. Branch coverage measures whether distinct control-flow paths ran, such as both the valid and rejected input cases.
 
-\`\`\`bash
+```bash
 python -m pip install pytest pytest-cov coverage
 python -m pytest -q --cov=telemetry_quality --cov-branch --cov-report=term-missing --cov-report=xml --cov-fail-under=90
 python -m coverage report -m
-\`\`\`
+```
 
-\`--cov-fail-under=90\` enforces an overall percentage threshold for the measured scope; it does **not** prove that every safety-critical branch was exercised. Avoid claiming a passing coverage score without executing the suite.
+`--cov-fail-under=90` enforces an overall percentage threshold for the measured scope; it does **not** prove that every safety-critical branch was exercised. Avoid claiming a passing coverage score without executing the suite.
 
 ## 7. Coverage configuration
-A small optional \`.coveragerc\` file:
-\`\`\`ini
+A small optional `.coveragerc` file:
+```ini
 [run]
 branch = True
 source = telemetry_quality
@@ -71,7 +94,7 @@ show_missing = True
 fail_under = 90
 exclude_also =
     if __name__ == .__main__.:
-\`\`\`
+```
 
 Do not exclude complex validation or exception branches just to raise coverage. Document intentional exclusions and review them in code review.
 
@@ -79,14 +102,14 @@ Do not exclude complex validation or exception branches just to raise coverage. 
 Recommended gates: syntax, formatting/linting, pytest collection, deterministic unit tests, branch coverage, isolated integration tests, dependency scanning and manual approval for production-affecting actions. Pin development dependencies and keep test fixtures synthetic. Coverage should be measured in the same interpreter/environment used by CI. A low or flaky result blocks promotion; do not rerun until green without root-cause analysis.
 
 ## 9. SRE/DBRE architecture
-\`\`\`text
+```text
 synthetic PostgreSQL / Elasticsearch / Kafka JSON fixtures
        -> tmp_path and monkeypatch isolation
        -> strict validation and alert classification
        -> parameterized pytest safety cases
        -> coverage.py branch measurement
        -> CI quality threshold and sanitized report
-\`\`\`
+```
 
 | Engine | Metric | Warning | Critical |
 |---|---|---:|---:|

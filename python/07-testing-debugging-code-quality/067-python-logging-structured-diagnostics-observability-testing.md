@@ -13,9 +13,32 @@ Expected output is `empty book`.
 
 Check the severity as well as the message.
 
+## Test a useful log message
+
+A warning should explain an empty list without including the reader’s name or titles. Capture the record and check its level and wording.
+
+Save this block as `test_example.py`. Run `python -m pytest -q test_example.py` after the [one-time setup](reading-goal/README.md).
+
+```python
+import logging
+
+def check(books):
+    if not books:
+        logging.getLogger("club").warning("No titles")
+
+def test_empty_list(caplog):
+    with caplog.at_level(logging.WARNING, logger="club"):
+        check([])
+    assert ("club", logging.WARNING, "No titles") in caplog.record_tuples
+```
+
+Expect one pass. Replace the empty list with a title. The warning disappears. Write a separate test for that case using `assert not caplog.records` in an isolated test. Avoid matching timestamps or console colors.
+
+[Reference for this lesson](https://docs.pytest.org/en/stable/how-to/logging.html) · [Reading goal project](reading-goal/README.md)
+
 [Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/068-python-static-analysis-linting-code-quality-automation.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+ | 8–10 hours**
 
@@ -26,25 +49,25 @@ Design secure structured JSON logs, logging handlers and propagation policies; c
 Logs are discrete events; metrics are aggregated measurements and alert inputs; traces represent a request's operation sequence and duration. They complement each other: a critical Kafka consumer-lag alert should link to a request correlation ID, an error log, and a trace when available. This chapter implements **local test doubles**, not an OpenTelemetry exporter or production telemetry backend.
 
 ## 2. Structured JSON logging
-Python's \`logging\` provides loggers, levels, filters, formatters and handlers. Use a single JSON object per line, consistent event names, UTC timestamps, stable severity and a small set of validated fields. Emit event codes rather than arbitrary exception text or untrusted payloads. The lab deliberately does **not** call \`record.getMessage()\`, because interpolated arguments can leak secrets.
+Python's `logging` provides loggers, levels, filters, formatters and handlers. Use a single JSON object per line, consistent event names, UTC timestamps, stable severity and a small set of validated fields. Emit event codes rather than arbitrary exception text or untrusted payloads. The lab deliberately does **not** call `record.getMessage()`, because interpolated arguments can leak secrets.
 
 ### Logger propagation and handlers
-A named logger normally propagates to its ancestors. Adding handlers to both the child and root can duplicate events. The lab creates a fresh non-propagating logger with one \`StreamHandler\`. In production, configure handlers centrally, prevent double emission, and use a \`QueueHandler\`/\`QueueListener\` for high-volume or latency-sensitive logging. Never share mutable handler state across tests.
+A named logger normally propagates to its ancestors. Adding handlers to both the child and root can duplicate events. The lab creates a fresh non-propagating logger with one `StreamHandler`. In production, configure handlers centrally, prevent double emission, and use a `QueueHandler`/`QueueListener` for high-volume or latency-sensitive logging. Never share mutable handler state across tests.
 
 ## 3. Redaction and data minimization
 Do not log credentials, bearer tokens, cookies, SQL bind values, customer payloads or arbitrary exception messages. A key-name scrubber is defense-in-depth, **not** a complete secret detector. The safe approach is an allowlist of fields and event codes. Avoid logging raw request headers or free text; verify redaction with known canary secrets. Limit record sizes and retain logs only according to approved policies.
 
 ## 4. Correlation IDs and context propagation
-\`contextvars.ContextVar\` supports request-scoped state across asynchronous tasks. Use \`set()\` tokens and \`reset()\` in \`finally\` to prevent context leaks. Context propagates to tasks created with \`asyncio.create_task\`, but **does not automatically propagate to arbitrary executor threads**: use \`contextvars.copy_context().run\` explicitly. Trace IDs are 32 lowercase hex digits and span IDs 16 lowercase hex digits in the synthetic lab; these values are validated, not generated from production traces.
+`contextvars.ContextVar` supports request-scoped state across asynchronous tasks. Use `set()` tokens and `reset()` in `finally` to prevent context leaks. Context propagates to tasks created with `asyncio.create_task`, but **does not automatically propagate to arbitrary executor threads**: use `contextvars.copy_context().run` explicitly. Trace IDs are 32 lowercase hex digits and span IDs 16 lowercase hex digits in the synthetic lab; these values are validated, not generated from production traces.
 
 ## 5. Metrics engineering
-The lab's in-memory \`Metrics\` records event counts and processing duration in nanoseconds. Production metrics should use counters, histograms and bounded label sets. Never label metrics with request IDs, user IDs or unbounded paths: this causes time-series cardinality explosions. Define stable units, exemplars where supported, recording rules and SLO-aligned alert thresholds.
+The lab's in-memory `Metrics` records event counts and processing duration in nanoseconds. Production metrics should use counters, histograms and bounded label sets. Never label metrics with request IDs, user IDs or unbounded paths: this causes time-series cardinality explosions. Define stable units, exemplars where supported, recording rules and SLO-aligned alert thresholds.
 
 ## 6. Trace and span testing
-A trace identifies a request; a span represents an operation. Tests should check trace/span identity, parent-child semantics when modeled, status and nonnegative duration. The lab emits a single synthetic \`telemetry.process\` span per request with a deterministic injected clock. This is not a full distributed tracing implementation. Production instrumentation should use an approved OpenTelemetry SDK and secure exporters, including sampling and collector backpressure controls.
+A trace identifies a request; a span represents an operation. Tests should check trace/span identity, parent-child semantics when modeled, status and nonnegative duration. The lab emits a single synthetic `telemetry.process` span per request with a deterministic injected clock. This is not a full distributed tracing implementation. Production instrumentation should use an approved OpenTelemetry SDK and secure exporters, including sampling and collector backpressure controls.
 
 ## 7. SRE/DBRE architecture
-\`\`\`text
+```text
 synthetic PostgreSQL / Elasticsearch / Kafka readings
    -> strict validation -> severity classification
    -> JSON log (UTC, event code, correlation/trace/span IDs)
@@ -52,7 +75,7 @@ synthetic PostgreSQL / Elasticsearch / Kafka readings
    -> synthetic trace sink
    -> deterministic unittest acceptance gates
    -> incident simulations + runbooks
-\`\`\`
+```
 
 | Engine | Metric | Warning | Critical |
 |---|---|---:|---:|
@@ -68,8 +91,8 @@ Logging must not block critical operations indefinitely; design queue bounds, dr
 | Symptom | Root cause | Remediation |
 |---|---|---|
 | Duplicate logs | Multiple handlers/propagation | Centralize handler, disable duplicate propagation |
-| Missing correlation | Context not propagated to thread | Use \`copy_context()\` or explicit injection |
-| Leaked context | Missing token reset | Reset in \`finally\` |
+| Missing correlation | Context not propagated to thread | Use `copy_context()` or explicit injection |
+| Leaked context | Missing token reset | Reset in `finally` |
 | Sensitive value in logs | Free-text interpolation | Event allowlist, redaction tests, rotate exposed secrets |
 | High metric cost | Unbounded labels | Restrict to engine and severity |
 | Trace duration negative | Wall-clock measurement | Use monotonic clock |

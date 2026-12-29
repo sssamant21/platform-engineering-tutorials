@@ -12,35 +12,59 @@ Expected output is `True`.
 
 Print the measured duration and repeat. Compare equal workloads across runs.
 
+## Count calls before comparing speed
+
+Suppose the count is too high. Inspect the blank line first. After the result is correct, use a profiler to see how often the helper runs.
+
+Save this block as `test_example.py`.
+
+```python
+import cProfile
+import pstats
+
+def has_title(line):
+    return bool(line.strip())
+
+lines = ["Atlas", "  ", "Poems"]
+profile = cProfile.Profile()
+count = profile.runcall(lambda: sum(has_title(line) for line in lines))
+assert count == 2
+pstats.Stats(profile).sort_stats("cumulative").print_stats("has_title")
+```
+
+Run `python test_example.py`. Look for three calls to `has_title` even though only two titles count. Timings vary. Use `python -m pdb test_example.py`, enter `b 5` (the return line in this script), then `c` and `p line`. Repeat `c` and `p line` to see the spaces. Enter `q` to quit. Debuggers reveal values. Profilers help locate work.
+
+[Reference for this lesson](https://docs.python.org/3.12/library/profile.html) · [Reading goal project](reading-goal/README.md)
+
 [Course directory](../README.md) · [Next example](../07-testing-debugging-code-quality/067-python-logging-structured-diagnostics-observability-testing.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 07 — Testing, Debugging and Code Quality | Python 3.11+ | 7–9 hours**
 
 ## Learning objectives
-Diagnose SRE/DBRE Python incidents with \`pdb\`, \`breakpoint()\`, \`traceback\`, \`faulthandler\`, \`cProfile\`, \`pstats\` and \`tracemalloc\`; distinguish CPU from I/O bottlenecks; capture safe evidence; test diagnostic paths; and build incident runbooks.
+Diagnose SRE/DBRE Python incidents with `pdb`, `breakpoint()`, `traceback`, `faulthandler`, `cProfile`, `pstats` and `tracemalloc`; distinguish CPU from I/O bottlenecks; capture safe evidence; test diagnostic paths; and build incident runbooks.
 
 ## 1. Debugging discipline
 Start with a reproducible symptom, expected behavior, a synthetic fixture and an incident timeline. Record interpreter version, resource limits, process model and configuration *without collecting credentials*. Form a hypothesis, collect the smallest useful evidence, make one change and rerun regression tests. Avoid live production debugging when it can pause critical services.
 
 ## 2. pdb and breakpoint()
-\`python -m pdb script.py\` starts interactive debugging. Commands: \`l\` list, \`n\` next, \`s\` step, \`c\` continue, \`p expression\` print, \`bt\` stack and \`q\` quit. \`breakpoint()\` invokes the configured debugger (normally pdb). It is safe in a disposable local lab but can block a production worker or reveal secrets; never leave unconditional breakpoints in deployed code. Set \`PYTHONBREAKPOINT=0\` to disable built-in breakpoint calls in controlled environments.
+`python -m pdb script.py` starts interactive debugging. Commands: `l` list, `n` next, `s` step, `c` continue, `p expression` print, `bt` stack and `q` quit. `breakpoint()` invokes the configured debugger (normally pdb). It is safe in a disposable local lab but can block a production worker or reveal secrets; never leave unconditional breakpoints in deployed code. Set `PYTHONBREAKPOINT=0` to disable built-in breakpoint calls in controlled environments.
 
 ## 3. traceback and exception diagnostics
-\`traceback.format_exception\` captures exception type, message and frames. Frames and exception messages can expose file paths, SQL, query parameters, tokens or customer data. Capture raw traces only in restricted local debugging or approved incident storage. User-facing reports should emit sanitized error categories and correlation IDs instead.
+`traceback.format_exception` captures exception type, message and frames. Frames and exception messages can expose file paths, SQL, query parameters, tokens or customer data. Capture raw traces only in restricted local debugging or approved incident storage. User-facing reports should emit sanitized error categories and correlation IDs instead.
 
 ## 4. faulthandler
-\`faulthandler.enable()\` enables traceback dumps for fatal Python faults. \`faulthandler.dump_traceback(file=...)\` captures thread stacks, and \`dump_traceback_later(timeout, repeat=False)\` can help diagnose hangs. Keep the target file open for the entire scheduled dump lifetime; call \`cancel_dump_traceback_later()\` in cleanup. Faulthandler output is low-level and may reveal paths, so store it in a protected location. It is not a substitute for OS crash dumps or native profilers.
+`faulthandler.enable()` enables traceback dumps for fatal Python faults. `faulthandler.dump_traceback(file=...)` captures thread stacks, and `dump_traceback_later(timeout, repeat=False)` can help diagnose hangs. Keep the target file open for the entire scheduled dump lifetime; call `cancel_dump_traceback_later()` in cleanup. Faulthandler output is low-level and may reveal paths, so store it in a protected location. It is not a substitute for OS crash dumps or native profilers.
 
 ## 5. cProfile and pstats
-\`cProfile.Profile\` captures function-call statistics. Use \`pstats.Stats(profile).sort_stats("cumulative")\` for call chains or \`sort_stats("tottime")\` for time spent in each function itself. Profiling has overhead and can distort small workloads; measure a representative baseline and compare multiple runs. Call counts and profile paths may be sensitive.
+`cProfile.Profile` captures function-call statistics. Use `pstats.Stats(profile).sort_stats("cumulative")` for call chains or `sort_stats("tottime")` for time spent in each function itself. Profiling has overhead and can distort small workloads; measure a representative baseline and compare multiple runs. Call counts and profile paths may be sensitive.
 
 ## 6. tracemalloc and memory diagnostics
-\`tracemalloc.start()\` tracks Python allocations; \`get_traced_memory()\` returns current and peak traced bytes. Snapshot diffs can identify allocation growth. \`tracemalloc\` does not represent total RSS, native extension allocations, mmap usage or all allocator fragmentation. Compare with OS/cgroup RSS metrics, GC activity and workload size. Ensure tracing is stopped only if your code started it.
+`tracemalloc.start()` tracks Python allocations; `get_traced_memory()` returns current and peak traced bytes. Snapshot diffs can identify allocation growth. `tracemalloc` does not represent total RSS, native extension allocations, mmap usage or all allocator fragmentation. Compare with OS/cgroup RSS metrics, GC activity and workload size. Ensure tracing is stopped only if your code started it.
 
 ## 7. Diagnostic architecture
-\`\`\`text
+```text
 synthetic PostgreSQL / Elasticsearch / Kafka telemetry
   -> strict input validation
   -> deterministic classifier
@@ -49,7 +73,7 @@ synthetic PostgreSQL / Elasticsearch / Kafka telemetry
   -> tracemalloc Python allocation measurements
   -> optional local pdb / traceback / faulthandler
   -> incident runbooks and regression tests
-\`\`\`
+```
 
 | Engine | Metric | Warning | Critical |
 |---|---|---:|---:|

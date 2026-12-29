@@ -188,11 +188,13 @@ if __name__=="__main__": unittest.main()
 
 ```
 
+Use `driver=None` to get a plain PostgreSQL URL for Psycopg. Run these tests serially because they share a table. The disposable database uses a random password and the Redis fixture closes the client even when cleanup fails.
+
 ## 3. Disposable-container integration tests: test_integration.py
 ```python
 """Real disposable PostgreSQL/Redis integration tests. Requires Docker and opt-in."""
 import os
-import time
+import secrets
 import uuid
 import pytest
 
@@ -209,7 +211,8 @@ def require_opt_in():
 def pg_container(require_opt_in):
     from testcontainers.postgres import PostgresContainer
     # Training tags; pin image digests in an enterprise-controlled registry.
-    with PostgresContainer("postgres:16-alpine") as container:
+    with PostgresContainer("postgres:16-alpine", username="reader", dbname="practice",
+                           password=secrets.token_hex(16), driver=None) as container:
         yield container
 
 @pytest.fixture(scope="session")
@@ -222,7 +225,7 @@ def redis_container(require_opt_in):
 def postgres(pg_container):
     import psycopg
     # Each test uses its own DB transaction and truncates only disposable table.
-    with psycopg.connect(pg_container.get_connection_url()) as conn:
+    with psycopg.connect(pg_container.get_connection_url(), connect_timeout=5) as conn:
         with conn.cursor() as cursor:
             cursor.execute("CREATE TABLE IF NOT EXISTS telemetry_events ("
                            "event_id TEXT PRIMARY KEY, source TEXT NOT NULL,"
@@ -240,13 +243,17 @@ def redis(redis_container):
                               port=int(redis_container.get_exposed_port(6379)),
                               decode_responses=True, socket_connect_timeout=3,
                               socket_timeout=3)
-    client.ping()
-    prefix=f"ch065:{uuid.uuid4().hex}:"
-    yield client,prefix
-    # Only delete keys owned by this test; never FLUSHDB.
-    for key in client.scan_iter(match=prefix+"*", count=100):
-        client.delete(key)
-    client.close()
+    try:
+        client.ping()
+        prefix = f"ch065:{uuid.uuid4().hex}:"
+        try:
+            yield client, prefix
+        finally:
+            # Only remove keys from this test.
+            for key in client.scan_iter(match=prefix+"*", count=100):
+                client.delete(key)
+    finally:
+        client.close()
 
 @pytest.fixture
 def service(postgres,redis):
@@ -312,7 +319,7 @@ markers =
 ## 5. requirements-dev.txt
 ```text
 pytest>=8,<10
-testcontainers[postgres,redis]>=4,<5
+testcontainers[postgres,redis]>=4.13.3,<5
 psycopg[binary]>=3,<4
 redis>=5,<7
 ```

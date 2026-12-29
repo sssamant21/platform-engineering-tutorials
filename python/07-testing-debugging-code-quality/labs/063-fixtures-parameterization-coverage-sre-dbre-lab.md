@@ -167,6 +167,13 @@ def environment(monkeypatch):
     monkeypatch.setenv("CH063_TEST_MODE", "synthetic")
     yield "synthetic"
 
+def test_numeric_overflow(pg_record):
+    # An integer can be too large to convert to a floating-point number.
+    pg_record["value"] = 10**400
+    with pytest.raises(ops.TelemetryError, match="invalid numeric value") as error:
+        ops.parse(pg_record)
+    assert isinstance(error.value.__cause__, OverflowError)
+
 def test_session_scope(policy_names):
     assert policy_names == ("elasticsearch","kafka","postgresql")
 

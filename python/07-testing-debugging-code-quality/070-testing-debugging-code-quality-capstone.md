@@ -16,9 +16,30 @@ Expected output is `passed`.
 
 Add a failing test for a new requirement, implement the change and rerun both original cases.
 
+## Turn a bug report into a permanent test
+
+A reader sees a celebration after entering one title and a blank line. Reduce the problem to the smallest input that demonstrates it.
+
+Save this block as `test_example.py`. Run `python -m pytest -q test_example.py` after the [one-time setup](reading-goal/README.md).
+
+```python
+def count_titles(lines):
+    return sum(1 for line in lines if line.strip())
+
+def test_blank_line_does_not_count():
+    assert count_titles(["Atlas", "  "]) == 1
+
+def test_two_real_titles():
+    assert count_titles(["Atlas", "Poems"]) == 2
+```
+
+Expect two passes. Replace the function body with `return len(lines)`. Only the first case fails. Restore the filter, then [try the reading goal project](reading-goal/README.md) to reproduce a second bug, check the boundary and measure coverage.
+
+[Reference for this lesson](https://coverage.readthedocs.io/en/latest/branch.html) · [Reading goal project](reading-goal/README.md)
+
 [Course directory](../README.md) · [Next example](../08-apis-networking-databases/071-python-http-fundamentals-rest-apis-reliable-api-clients.md)
 
-## Extended lesson
+## Optional engineering extension
 
 **Part 07 — Testing, Debugging and Code Quality | Final capstone | Python 3.11+ | 12–16 hours**
 
@@ -27,15 +48,15 @@ Deliver an auditable, failure-resistant SRE/DBRE telemetry validator and its pro
 
 ## Learning outcomes
 - Build a deterministic Python service with typed immutable models and strict validation.
-- Combine \`unittest\`, \`pytest\`, mocks, fixtures, parameterization and Hypothesis properties.
+- Combine `unittest`, `pytest`, mocks, fixtures, parameterization and Hypothesis properties.
 - Use dependency injection for telemetry sinks and test doubles; isolate failures without real cloud resources.
-- Profile with \`cProfile\`, \`pstats\`, \`tracemalloc\`; debug locally with \`pdb\`, \`breakpoint()\`, \`traceback\`, \`faulthandler\`.
+- Profile with `cProfile`, `pstats`, `tracemalloc`; debug locally with `pdb`, `breakpoint()`, `traceback`, `faulthandler`.
 - Emit structured JSON logs with correlation IDs and redacted/allowlisted fields.
 - Validate Ruff, mypy, Bandit, pip-audit, secrets scanning and CI controls.
 - Perform incident simulations and document safe remediation, rollback and audit evidence.
 
 ## System design
-\`\`\`text
+```text
 synthetic SRE/DBRE telemetry
      |
      v
@@ -60,7 +81,7 @@ Ruff + mypy + Bandit + pip-audit + secret scan
      |
      v
 trusted CI gate -> release review -> rollback plan
-\`\`\`
+```
 
 ## Acceptance requirements
 | ID | Control | Evidence |
@@ -80,13 +101,13 @@ trusted CI gate -> release review -> rollback plan
 Unit tests run without third-party services. Pytest tests add fixtures, parametrization and mock injection. Hypothesis generates valid/invalid telemetry and checks invariants: total equals sum of severity counts, output is independent of input order, threshold classification is monotonic, and rejected batches never produce a success summary. Hypothesis shrinking reduces a counterexample to a minimal failing case. Keep examples reproducible by preserving failing seeds and settings in incident evidence.
 
 ## 2. Integration testing
-The capstone's integration boundary is a real in-process \`logging.StreamHandler\` and a JSON-lines sink with real serialization. External PostgreSQL/Redis container integration is intentionally **optional**, because this capstone validates a synthetic service rather than connecting to production systems. For real driver integration, execute Chapter 065's explicitly opt-in disposable Testcontainers lab on a trusted Docker runner. Do not misrepresent mocked integrations as real PostgreSQL or Redis tests.
+The capstone's integration boundary is a real in-process `logging.StreamHandler` and a JSON-lines sink with real serialization. External PostgreSQL/Redis container integration is intentionally **optional**, because this capstone validates a synthetic service rather than connecting to production systems. For real driver integration, execute Chapter 065's explicitly opt-in disposable Testcontainers lab on a trusted Docker runner. Do not misrepresent mocked integrations as real PostgreSQL or Redis tests.
 
 ## 3. Mocking and dependency injection
 Inject a metric sink, logger and monotonic clock. Mock failures in the logger/sink and assert the defined policy: processing returns the computed summary, while observability failures are recorded as local diagnostics and do not silently corrupt results. Production implementations must surface instrumentation-drop counters or a protected fallback logger.
 
 ## 4. Debugging and profiling
-Use \`python -m pdb\` and temporary \`breakpoint()\` only on a disposable local process. \`traceback\` and \`faulthandler\` can expose paths and sensitive data; store dumps securely. Use \`cProfile\` and \`pstats\` for CPU function-call analysis; use \`tracemalloc\` for Python allocation tracking, not total RSS. Compare against OS/cgroup memory and workload baselines.
+Use `python -m pdb` and temporary `breakpoint()` only on a disposable local process. `traceback` and `faulthandler` can expose paths and sensitive data; store dumps securely. Use `cProfile` and `pstats` for CPU function-call analysis; use `tracemalloc` for Python allocation tracking, not total RSS. Compare against OS/cgroup memory and workload baselines.
 
 ## 5. Structured observability
 Use event codes rather than untrusted messages, UTC timestamps, validated correlation IDs, fixed metric label dimensions (engine and severity) and monotonic durations. Avoid request IDs as metric labels. The lab uses an in-memory counter sink, not a production Prometheus/OpenTelemetry exporter.
