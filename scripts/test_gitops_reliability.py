@@ -141,6 +141,8 @@ def placement():
     for a in [apps[:1], apps * 2, [apps[0], apps[0]]]:
         reject(check, a, approved, rev)
     for key, val in [
+        ("operation", {"sync": {"prune": True}}),
+        ("metadata.annotations", {"argocd.argoproj.io/refresh": "hard"}),
         ("kind", "ApplicationSet"),
         ("spec.syncPolicy", {}),
         ("spec.sources", []),
@@ -156,6 +158,21 @@ def placement():
             target = target[k]
         target[last] = val
         reject(check, bad, approved, rev)
+    for endpoint in (
+        "https://bad..host",
+        "https://-bad",
+        "https://256.1.2.3",
+        "https://a:65536",
+        "https://a:0",
+        urls["eks-staging"] + ":443",
+    ):
+        changed = deepcopy(apps)
+        mapping = dict(approved)
+        mapping["aks-staging"] = endpoint
+        for app in changed:
+            if app["metadata"]["name"] == "demo-aks-staging":
+                app["spec"]["destination"]["server"] = endpoint
+        reject(check, changed, mapping, rev)
     ready = lesson(82)["wave_ready"]
     rev = "1" * 40
     digest = "sha256:" + "a" * 64
@@ -186,6 +203,9 @@ def placement():
         return ready(expected, rev, digest, 760, rs)
 
     assert gate(rows)
+    assert not gate([rows[0], None])
+    assert not gate([rows[0], {k: v for k, v in rows[1].items() if k != "budget_ok"}])
+    assert not gate([rows[0], dict(rows[1], status="failed")])
     for rs in [[], rows[:1], rows * 2, [rows[0]] * 2]:
         assert not gate(rs)
     for change in [
@@ -237,13 +257,22 @@ def canary():
     for data in [fresh, code(87, "json"), '{"complete":true,' + fresh[1:], "{}", ""]:
         put("canary.json", data)
         run(cmd, data != fresh, **env)
+    put("canary.json", fresh)
+    for suffix in ["", " ", "\n\n", "\r\n", "\nother\n"]:
+        put("release/demo-api.digest", row["digest"] + suffix)
+        run(cmd, True, **env)
+    put("release/demo-api.digest", row["digest"] + "\n")
     Path("canary.json").unlink()
     run(cmd, True, **env)
     print("Canary validator and isolated CLI passed")
 
 
 def drills():
-    score = lesson(84)["score_dr"]
+    raw = lesson(84)["score_dr"]
+
+    def score(*args, **kw):
+        return raw(*args, clock_error=0, **kw)
+
     flags = dict(
         history_complete=True,
         checksum_ok=True,
@@ -262,7 +291,16 @@ def drills():
             assert not score(0, 1, 2, 3, 4, **{**flags, key: val})[2]
     for t in [(0, 1, 3, 2, 4), (0, 1, 2, 2, 4), (2, 1, 2, 3, 4), (False, 1, 2, 3, 4)]:
         reject(score, *t, **flags)
-    streak = lesson(89)["first_streak"]
+    assert raw(102, 1000, 1100, 1200, 4598, clock_error=1, **flags)[2]
+    assert not raw(101, 1000, 1100, 1200, 4598, clock_error=1, **flags)[2]
+    assert not raw(102, 1000, 1100, 1200, 4599, clock_error=1, **flags)[2]
+    for skew in (1, False, None, -1, 1.5):
+        reject(raw, 102, 1000, 1100, 1102, 4500, clock_error=skew, **flags)
+    probe = lesson(89)["first_streak"]
+
+    def streak(plan, samples, phase):
+        return probe(plan, samples, phase, observed_until=len(samples) * 10)
+
     plan = obj(89, 0)["experiment"]
 
     def probes(xs):
@@ -280,6 +318,10 @@ def drills():
             reject(streak, plan, s, phase)
         reject(streak, dict(plan, probe_interval_seconds=0), probes(seq), phase)
     reject(streak, plan, probes([500] * 6 + [501]), "recover")
+    for horizon in [120, 61, 50, True]:
+        reject(probe, plan, probes([500] * 6), "recover", observed_until=horizon)
+    reject(probe, plan, probes([501] * 31), "detect", observed_until=310)
+    assert probe(plan, probes([500] * 12), "recover", observed_until=120) == 60
     print("Fencing, DR timing and incident probe checks passed")
 
 
@@ -294,6 +336,9 @@ def monitor():
         assert svc["spec"]["ports"][0]["targetPort"] == 9090
     for n, i in [(84, 1), (86, 2), (90, 2)]:
         c = obj(n, i)
+        if shutil.which("otelcol"):
+            put("traces.yaml", code(n, "yaml", i))
+            run("otelcol validate --config=traces.yaml")
         pipe = c["service"]["pipelines"]["traces"]
         assert pipe["processors"] == ["memory_limiter", "batch"]
         for k, components in pipe.items():
@@ -375,7 +420,9 @@ def monitor():
             == plan["synthetic_requests_per_minute"]
         )
     for case in t["alert_rule_test"]:
-        j = 2 * int(case["eval_time"][:-1])
+        minute, seconds = case["eval_time"].split("m")
+        assert seconds in ("", "30s")
+        j = 2 * int(minute) + int(bool(seconds))
 
         def burning(minutes):
             i = j - 2 * minutes + 1
@@ -446,6 +493,20 @@ def identity():
     for count in (0, 2):
         put("list.json", json.dumps(dict(associations=[association] * count)))
         run(cmd, True, **env)
+    for key in ("namespace", "serviceAccount", "clusterName"):
+        put(
+            "list.json",
+            json.dumps(dict(associations=[dict(association, **{key: "other"})])),
+        )
+        run(cmd, True, **env)
+    for file, data in [
+        ("list.json", dict(associations=[association])),
+        ("association.json", dict(association=association)),
+    ]:
+        for text in ("", json.dumps(data) * 2):
+            put(file, text)
+            run(cmd, True, **env)
+        put(file, json.dumps(data))
     print("Identity and association fixtures passed")
 
 
@@ -491,7 +552,12 @@ def contexts():
  kubectl(){
   local selected="$4"
   if [[ "$*" == *" config view "* ]];then
-    command kubectl --kubeconfig lab.json --context "$selected" config view --minify -o json
+    case "${FIXTURE:-real}" in
+      empty) return 0 ;;
+      double) cat view view ;;
+      malformed) cat view ;;
+      real) command kubectl --kubeconfig lab.json --context "$selected" config view --minify -o json ;;
+    esac
   elif [[ "$*" == *" get namespace "* ]];then
     echo "$selected-${UID_SUFFIX:-id}"
   else
@@ -531,6 +597,22 @@ def contexts():
         put("operations", "")
         run(cmd, True, **e, UID_SUFFIX="other")
         assert not Path("operations").read_text()
+        if n != 90:
+            cfg = json.loads(
+                run(
+                    f"kubectl --kubeconfig lab.json --context {target} config view --minify -o json"
+                )
+            )
+            put("view", json.dumps(cfg))
+            for bad in ["empty", "double"]:
+                run(cmd, True, **e, FIXTURE=bad)
+                assert not Path("operations").read_text()
+            for key in ["users", "contexts"]:
+                altered = deepcopy(cfg)
+                altered[key] *= 2
+                put("view", json.dumps(altered))
+                run(cmd, True, **e, FIXTURE="malformed")
+                assert not Path("operations").read_text()
         for k, v in [
             ("server", "https://wrong.test"),
             ("insecure-skip-tls-verify", True),
@@ -545,6 +627,15 @@ def contexts():
             assert not Path("operations").read_text()
     put("lab.json", json.dumps(config))
     run(stub + code(88, "bash") + "select_plane unknown", True, **env)
+    run(
+        stub + code(88, "bash") + """
+select_plane management
+WORKLOAD_UID=other
+if select_plane workload; then exit 1; fi
+if declare -p k 2>/dev/null; then exit 1; fi
+""",
+        **env,
+    )
     tf = 'terraform(){ echo "$*"; }\n' + code(85, "bash", 1)
     steps = run(tf).splitlines()
     assert len(steps) == 7

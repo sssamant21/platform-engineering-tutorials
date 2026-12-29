@@ -88,23 +88,28 @@ Replace ACCOUNT_ID and register the cluster issuer as an IAM OIDC provider. For 
 
 EKS Pod Identity uses supported Pod Identity associations and agent components to deliver credentials for associated Pods. It has different prerequisites and trust configuration from IRSA.
 
+Use [jq slurp mode](https://jqlang.org/manual/) to reject empty or combined responses. The minified kubeconfig must contain one context linked to one named user and one cluster. This checks local references only. Verify the authenticated principal separately.
+
 ~~~bash
 set -euo pipefail
 : "${AWS_REGION:?}" "${EXPECTED_ACCOUNT:?}" "${EXPECTED_CLUSTER_ARN:?}"
 set +x
 : "${EXPECTED_CALLER_ARN:?}" "${EXPECTED_ROLE_ARN:?}"
 aws sts get-caller-identity --region "$AWS_REGION" --output json |
-  jq -e --arg id "$EXPECTED_ACCOUNT" --arg caller "$EXPECTED_CALLER_ARN" '
+  jq -se --arg id "$EXPECTED_ACCOUNT" --arg caller "$EXPECTED_CALLER_ARN" 'if length != 1 then error("expected one response") else .[0] end |
     .Account == $id and .Arn == $caller' >/dev/null
 cluster=$(aws eks describe-cluster --name eks-staging --region "$AWS_REGION" \
   --query cluster.arn --output text)
 [[ "$cluster" == "$EXPECTED_CLUSTER_ARN" ]]
 association=$(aws eks list-pod-identity-associations --cluster-name eks-staging \
   --region "$AWS_REGION" --namespace demo-staging --service-account demo-reader --output json |
-  jq -er '.associations | select(length == 1) | .[0].associationId | strings | select(length > 0)')
+  jq -ser 'if length != 1 then error("expected one response") else .[0] end | .associations |
+    select(type == "array" and length == 1) | .[0] |
+    select(.clusterName == "eks-staging" and .namespace == "demo-staging" and
+      .serviceAccount == "demo-reader") | .associationId | strings | select(length > 0)')
 aws eks describe-pod-identity-association --cluster-name eks-staging \
   --association-id "$association" --region "$AWS_REGION" --output json |
-  jq -e --arg id "$association" --arg role "$EXPECTED_ROLE_ARN" '
+  jq -se --arg id "$association" --arg role "$EXPECTED_ROLE_ARN" 'if length != 1 then error("expected one response") else .[0] end |
     .association | .associationId == $id and .clusterName == "eks-staging" and
     .namespace == "demo-staging" and .serviceAccount == "demo-reader" and
     .roleArn == $role and .targetRoleArn == null' >/dev/null
@@ -385,8 +390,11 @@ k=(kubectl --kubeconfig "$KUBECONFIG" --context "$LAB_CONTEXT")
 : "${EXPECTED_SERVER:?}"
 [[ "$EXPECTED_SERVER" == https://* ]]
 "${k[@]}" config view --minify -o json |
-  jq -e --arg server "$EXPECTED_SERVER" --arg context "$LAB_CONTEXT" '
+  jq -se --arg server "$EXPECTED_SERVER" --arg context "$LAB_CONTEXT" 'if length != 1 then error("expected one response") else .[0] end |
     ."current-context" == $context and (.clusters | length) == 1 and
+    (.contexts | length) == 1 and .contexts[0].name == $context and
+    (.users | length) == 1 and (.users[0].name | type == "string" and length > 0) and
+    .contexts[0].context.user == .users[0].name and
     .contexts[0].context.cluster == .clusters[0].name and
     (.clusters[0].cluster | .server == $server and
       .["insecure-skip-tls-verify"] != true and

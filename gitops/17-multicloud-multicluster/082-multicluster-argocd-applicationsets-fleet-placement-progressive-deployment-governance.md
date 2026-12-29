@@ -352,9 +352,16 @@ def wave_ready(expected, revision, digest, now, rows):
             or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
             or type(now) is not int or now < 0):
         return False
+    fields = {"name", "server", "revision", "digest", "sync", "health", "operation",
+              "signature_ok", "complete", "dependencies_ok", "budget_ok",
+              "synced_at", "start", "end", "total", "errors"}
+    if not isinstance(rows, list):
+        return False
     remaining = dict(expected)
     window = None
     for row in rows:
+        if not isinstance(row, dict) or set(row) != fields or not isinstance(row["name"], str):
+            return False
         name = row["name"]
         if name not in remaining or row["server"] != remaining.pop(name):
             return False
@@ -380,6 +387,8 @@ def wave_ready(expected, revision, digest, now, rows):
             return False
     return not remaining
 ~~~
+
+Pass a list of exact records. Reject duplicate fields when decoding the original report, before converting it to dictionaries. The independent target map must already have passed identity and endpoint validation. An extra field such as a conflicting status now fails the schema check.
 
 Allow advancement only on an explicit True result plus independent approval. Exceptions, stale observations and unavailable evidence block promotion. A passing canary cannot establish the health of wave-2.
 

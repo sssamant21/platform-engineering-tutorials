@@ -235,6 +235,8 @@ Choose thresholds based on SLO guidance and service traffic; require both long- 
 
 ## 15. Four burn-rate alerts
 
+Use [rule unit tests](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/) for each tier. Include an exact threshold, a missing window and two elevated windows from different clusters. A range can yield a rate before a full window of data has accumulated. Confirm coverage independently before using it as release evidence.
+
 Save as burn.yml and load alongside ratios.yml. Each comparison uses the burn multiplier times 0.001. Equality does not trigger a strict greater-than test. Both windows must match for the same cluster, service and environment. Use a separate lab instance or retire overlapping [Chapter 084](../17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) rules through review to prevent duplicate pages.
 
 ~~~yaml
@@ -356,7 +358,7 @@ slo_gate:
 
 Define verify in stages, replace the image placeholder and protect both jobs and the validator from unreviewed edits. Require the promotion job to depend on slo_gate with a nonoptional needs entry and the same inclusion rules. Do not allow skipped pipelines to authorize deployment. Restrict pipeline variable overrides. Use an independent release approval and recheck freshness before sync.
 
-Commit the single expected sha256 digest in release/demo-api.digest alongside the reviewed deployment change. Check it against the rendered image in review. Limit the producer artifact to canary.json so extraction cannot overwrite the checked-out validator or digest. Use the same digest type throughout, comparing the signed index to its verified platform manifest separately. Save the following as ci/check_canary.py. This example runs in the GitOps repository where CI_COMMIT_SHA identifies the candidate GitOps commit. The producer must verify the running digest against the reviewed manifest and compute the Boolean checks for the same release. This ten-minute synthetic gate follows [Chapter 082](../17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md). Its 1% threshold is separate from the 30-day request objective.
+Commit the single expected lowercase sha256 digest with exactly one LF terminator in release/demo-api.digest alongside the reviewed deployment change. Check it against the rendered image in review. Limit the producer artifact to canary.json so extraction cannot overwrite the checked-out validator or digest. Use the same digest type throughout, comparing the signed index to its verified platform manifest separately. Save the following as ci/check_canary.py. This example runs in the GitOps repository where CI_COMMIT_SHA identifies the candidate GitOps commit. The producer must verify the running digest against the reviewed manifest and compute the Boolean checks for the same release. This ten-minute synthetic gate follows [Chapter 082](../17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md). Its 1% threshold is separate from the 30-day request objective.
 
 ~~~python
 import json
@@ -404,9 +406,12 @@ def ready(row, now, pipeline, revision, digest):
 if __name__ == "__main__":
     report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"),
                         object_pairs_hook=unique)
+    raw = Path("release/demo-api.digest").read_bytes()
+    if not re.fullmatch(rb"sha256:[0-9a-f]{64}\n", raw):
+        raise SystemExit("Invalid reviewed digest file")
     if not ready(report, int(time.time()), os.environ["CI_PIPELINE_ID"],
                  os.environ["CI_COMMIT_SHA"],
-                 Path("release/demo-api.digest").read_text(encoding="ascii").strip()):
+                 raw[:-1].decode("ascii")):
         raise SystemExit("Canary evidence rejected")
 ~~~
 

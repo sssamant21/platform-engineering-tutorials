@@ -138,6 +138,8 @@ Use a trusted, single-file kubeconfig. Verify the active cloud principal, accoun
 
 Use jq and supply EXPECTED_SERVER from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.
 
+Use [jq slurp mode](https://jqlang.org/manual/) to reject empty or combined responses. The minified kubeconfig must contain one context linked to one named user and one cluster. This checks local references only. Verify the authenticated principal separately.
+
 ~~~bash
 set -euo pipefail
 : "${KUBECONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_SERVER:?}" "${SYSTEM_UID:?}" "${PLANE:?}"
@@ -145,8 +147,11 @@ set -euo pipefail
 k=(kubectl --kubeconfig "$KUBECONFIG" --context "$LAB_CONTEXT")
 [[ "$EXPECTED_SERVER" == https://* ]]
 "${k[@]}" config view --minify -o json |
-  jq -e --arg server "$EXPECTED_SERVER" --arg context "$LAB_CONTEXT" '
+  jq -se --arg server "$EXPECTED_SERVER" --arg context "$LAB_CONTEXT" 'if length != 1 then error("expected one response") else .[0] end |
     ."current-context" == $context and (.clusters | length) == 1 and
+    (.contexts | length) == 1 and .contexts[0].name == $context and
+    (.users | length) == 1 and (.users[0].name | type == "string" and length > 0) and
+    .contexts[0].context.user == .users[0].name and
     .contexts[0].context.cluster == .clusters[0].name and
     (.clusters[0].cluster | .server == $server and
       .["insecure-skip-tls-verify"] != true and

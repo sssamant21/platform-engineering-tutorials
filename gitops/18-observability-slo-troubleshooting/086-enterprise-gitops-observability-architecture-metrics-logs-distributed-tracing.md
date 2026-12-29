@@ -98,6 +98,8 @@ Run this read-only Bash script against the approved management cluster. Supply a
 
 Use jq and supply EXPECTED_SERVER from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.
 
+Use [jq slurp mode](https://jqlang.org/manual/) to reject empty or combined responses. The minified kubeconfig must contain one context linked to one named user and one cluster. This checks local references only. Verify the authenticated principal separately.
+
 ~~~bash
 set -euo pipefail
 : "${KUBECONFIG:?}" "${MGMT_CONTEXT:?}" "${EXPECTED_UID:?}"
@@ -105,8 +107,11 @@ k=(kubectl --kubeconfig "$KUBECONFIG" --context "$MGMT_CONTEXT" --request-timeou
 : "${EXPECTED_SERVER:?}"
 [[ "$EXPECTED_SERVER" == https://* ]]
 "${k[@]}" config view --minify -o json |
-  jq -e --arg server "$EXPECTED_SERVER" --arg context "$MGMT_CONTEXT" '
+  jq -se --arg server "$EXPECTED_SERVER" --arg context "$MGMT_CONTEXT" 'if length != 1 then error("expected one response") else .[0] end |
     ."current-context" == $context and (.clusters | length) == 1 and
+    (.contexts | length) == 1 and .contexts[0].name == $context and
+    (.users | length) == 1 and (.users[0].name | type == "string" and length > 0) and
+    .contexts[0].context.user == .users[0].name and
     .contexts[0].context.cluster == .clusters[0].name and
     (.clusters[0].cluster | .server == $server and
       .["insecure-skip-tls-verify"] != true and
@@ -226,6 +231,8 @@ service:
 ~~~
 
 Run this as a traces-only sidecar in a trusted test Pod. The local SDK sends plaintext OTLP/gRPC to 127.0.0.1:4317. There is no HTTP receiver here. Other Pods cannot use this loopback endpoint. A shared gateway needs its own reachable listener, client authentication, TLS and ingress controls.
+
+For the core Collector 0.167.0, save the block as traces.yaml and run `otelcol validate --config=traces.yaml`. The receiver and exporter have different trust boundaries. Test a rejected client certificate at the gateway and monitor dropped spans during an outage before rollout.
 
 Use a pinned distribution with the otlp_grpc exporter. Some releases use otlp instead. Verify component names with the installed build and validate the file with its validate command before starting. Replace the gateway hostname and mount the CA, client certificate and private key read-only. Require the gateway to verify client identity and check that the server certificate covers the hostname. A successful config check cannot establish connectivity or trust.
 

@@ -260,6 +260,7 @@ Compare exact identities before applying a selector change and again before sync
 This offline Python check takes a list of generated Application objects and an independently approved mapping from registration IDs to servers. Use a trusted render of the proposed revision. The example deliberately requires short DNS labels so normalization cannot merge distinct names.
 
 ~~~python
+from ipaddress import IPv4Address
 import re
 
 def check_targets(apps, approved, revision):
@@ -267,20 +268,34 @@ def check_targets(apps, approved, revision):
         raise ValueError("Empty approval or duplicate server")
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("Expected a reviewed commit ID")
+    endpoints = set()
     expected = {}
     for cluster, server in approved.items():
         if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?", cluster):
             raise ValueError("Invalid registration ID")
-        if not re.fullmatch(r"https://[a-z0-9.-]+(?::[0-9]+)?", server):
+        match = re.fullmatch(r"https://([a-z0-9.-]+)(?::([1-9][0-9]{0,4}))?", server)
+        if not match:
             raise ValueError("Expected an approved HTTPS endpoint")
+        host, port = match.groups()
+        port = int(port or 443)
+        if re.fullmatch(r"[0-9.]+", host):
+            IPv4Address(host)
+        elif len(host) > 253 or any(
+            not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+            for label in host.split(".")
+        ):
+            raise ValueError("Invalid DNS endpoint")
+        if port > 65535 or (host, port) in endpoints:
+            raise ValueError("Invalid port or repeated endpoint")
+        endpoints.add((host, port))
         expected["demo-" + cluster] = server
     for app in apps:
-        if (app.get("apiVersion") != "argoproj.io/v1alpha1"
+        if (set(app) != {"apiVersion", "kind", "metadata", "spec"}
+                or set(app["metadata"]) != {"name", "namespace"}
+                or app.get("apiVersion") != "argoproj.io/v1alpha1"
                 or app.get("kind") != "Application"
                 or set(app["spec"]) != {"project", "source", "destination"}):
             raise ValueError("Unexpected resource or Application spec fields")
-        if app["metadata"].get("finalizers"):
-            raise ValueError("Unexpected deletion finalizer")
         meta, spec = app["metadata"], app["spec"]
         name = meta["name"]
         if meta["namespace"] != "argocd" or name not in expected:
@@ -295,6 +310,8 @@ def check_targets(apps, approved, revision):
     if expected:
         raise ValueError("Missing target")
 ~~~
+
+An Application can request a [sync through its top-level operation field](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-kubectl/). Reject that field even when automated sync is absent. This exact template allows only name and namespace in metadata. The check validates [IPv4 literals](https://docs.python.org/3/library/ipaddress.html) and treats implicit and explicit HTTPS port 443 as one endpoint. Compare actual cluster IDs independently to catch DNS aliases.
 
 Treat any exception as a failed check. Use the demo repository URL above or update both the check and manifests together. Run on proposed Application objects before API defaulting, with type metadata and exactly the three spec keys shown in the template. This lab accepts lowercase DNS or IPv4 endpoints with an optional port. Validate actual addresses against the inventory separately. Check raw registration IDs before normalization. Rendered names cannot reveal every original spelling. This narrow check assumes a trusted inventory and renderer. It does not validate Kubernetes schemas, cloud identity, admission, permissions or live health.
 

@@ -348,9 +348,11 @@ groups:
           summary: 'Missing outcome data on {{ $labels.cluster_id }}'
 ~~~
 
+A cluster can still report two outcome rates if only one of several replicas remains visible. Compare the scrape target inventory with ready endpoints and investigate missing replicas before accepting the SLO. Keep the expected inventory independent of application scrapes.
+
 Provide demo_slo_expected independently from inventory. The warning checks for two distinct outcome rates. Partial replica loss, flat counters and loss of the inventory source need independent target, traffic and freshness checks. Missing data must block release even before a ticket fires. Pair sparse traffic with client probes and agree on volume policy before enabling paging.
 
-Run `promtool check rules capstone.yml` and `promtool test rules tests.yml`. Save the following as tests.yml. In the first test EKS has 2% failures, AKS has 1% and GKE has no outcome counters. The second test models Section 21 with 50 requests per scrape, a five-minute fault starting after minute 60 and five healthy minutes after removal. At minute 70 the short window clears while the long window is still elevated. This verifies expected labels in a test engine. It cannot verify human acknowledgement.
+Run `promtool check rules capstone.yml` and `promtool test rules tests.yml`. Save the following as tests.yml. In the first test EKS has 2% failures, AKS has 1% and GKE has no outcome counters. The second test models Section 21 with 50 requests per scrape, a five-minute fault starting after minute 60 and five healthy minutes after removal. The fixture first crosses both thresholds at 64m30s. Nine half-minute increments give 90 failures. Even using 6,000 eligible requests, that is 1.5%. Check the actual [range boundaries](https://prometheus.io/docs/prometheus/latest/querying/basics/) and scrape times when reproducing the calculation. At minute 70 the short window clears while the long window is still elevated. This verifies expected labels in a test engine. It cannot verify human acknowledgement.
 
 ~~~yaml
 rule_files: [capstone.yml]
@@ -393,6 +395,11 @@ tests:
       - eval_time: 64m
         alertname: DemoApiFastBurn
         exp_alerts: []
+      - eval_time: 64m30s
+        alertname: DemoApiFastBurn
+        exp_alerts:
+          - exp_labels: {cluster_id: eks-staging, environment: staging, service_name: demo-api, severity: page, team: platform-sre}
+            exp_annotations: {summary: 'Fast burn on eks-staging'}
       - eval_time: 65m
         alertname: DemoApiFastBurn
         exp_alerts:

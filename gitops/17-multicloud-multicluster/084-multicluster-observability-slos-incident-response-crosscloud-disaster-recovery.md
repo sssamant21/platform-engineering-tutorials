@@ -367,18 +367,25 @@ Score the same stopped-write case with the Chapter 085 limits. Supply trusted UT
 
 ~~~python
 def score_dr(point, disruption, fenced, promoted, recovered, *,
-             history_complete, checksum_ok, old_writer_blocked, clients_ok):
+             history_complete, checksum_ok, old_writer_blocked, clients_ok,
+             clock_error):
     times = (point, disruption, fenced, promoted, recovered)
     if any(type(t) is not int or t < 0 for t in times) or tuple(sorted(times)) != times:
         raise ValueError("Invalid stopped-write timeline")
-    if fenced == promoted:
+    if type(clock_error) is not int or clock_error < 0:
+        raise ValueError("Supply a nonnegative timestamp error bound in seconds")
+    margin = 2 * clock_error
+    if promoted - fenced <= margin:
         raise ValueError("Need finer timestamps to establish fence order")
     gap, outage = disruption - point, recovered - disruption
     evidence = (history_complete, checksum_ok, old_writer_blocked, clients_ok)
-    return gap, outage, gap <= 900 and outage <= 3600 and all(x is True for x in evidence)
+    return gap, outage, (gap + margin <= 900 and outage + margin <= 3600
+                         and all(x is True for x in evidence))
 ~~~
 
-For the example above use seconds since midnight added to the same UTC date, with fencing at 10:20 and promotion at 10:40. Expect (720, 3120, True) only when all four checks pass. An exception leaves the drill unscored. Apply separate objectives for other services.
+Supply clock_error as the maximum absolute error of each timestamp in whole seconds, rounding up and including timestamp resolution. Two independent clocks can disagree by twice that bound. The returned durations are observed values. The decision uses worst-case upper bounds for both objectives and requires nonoverlapping fencing and promotion times. Treat unknown clock error as unscored. Confirm causal order separately from the ledger.
+
+For the example above use clock_error=0 for exact synthetic timestamps and seconds since midnight added to the same UTC date, with fencing at 10:20 and promotion at 10:40. Expect (720, 3120, True) only when all four checks pass. An exception leaves the drill unscored. Apply separate objectives for other services.
 
 A snapshot may be crash-consistent rather than application-consistent. Use database-native backups, WAL/binlog/oplog or approved replication as appropriate.
 

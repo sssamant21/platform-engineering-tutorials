@@ -57,9 +57,13 @@ Adapt severity to organization policy; do not infer severity solely from an Argo
 
 ## 5. Evidence preservation
 
+The helper clears any prior selection and exposes the command array only after the endpoint and namespace UID agree. Stop on any failed selection.
+
 Save the following as incident-context.sh in a trusted working directory. Run each later Bash block as a separate script there. Use a trusted single-file LAB_CONFIG and independently reviewed context and kube-system namespace UID pairs for each plane. Set WORKLOAD_CONTEXT and WORKLOAD_UID for the demo, RUNNER_CONTEXT and RUNNER_UID for CI, and MGMT_CONTEXT and MGMT_UID for Argo CD. If two roles share a cluster, inventory that explicitly. Verify credentials, provider resource ID, TLS trust and account before use. The operator needs read access to the namespace UID. Stop on mismatch or missing access.
 
 Use jq and supply WORKLOAD_SERVER, RUNNER_SERVER or MGMT_SERVER for the selected plane from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.
+
+Use [jq slurp mode](https://jqlang.org/manual/) to reject empty or combined responses. The minified kubeconfig must contain one context linked to one named user and one cluster. This checks local references only. Verify the authenticated principal separately.
 
 ~~~bash
 set -euo pipefail
@@ -73,17 +77,21 @@ select_plane() {
     management) context=${MGMT_CONTEXT:?}; endpoint=${MGMT_SERVER:?}; expected=${MGMT_UID:?} ;;
     *) return 2 ;;
   esac
-  k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$context" --request-timeout=20s)
+  local -a candidate=(kubectl --kubeconfig "$LAB_CONFIG" --context "$context" --request-timeout=20s)
   [[ "$endpoint" == https://* ]] || return 1
-  "${k[@]}" config view --minify -o json |
-    jq -e --arg server "$endpoint" --arg context "$context" '
+  "${candidate[@]}" config view --minify -o json |
+    jq -se --arg server "$endpoint" --arg context "$context" 'if length != 1 then error("expected one response") else .[0] end |
       ."current-context" == $context and (.clusters | length) == 1 and
+      (.contexts | length) == 1 and .contexts[0].name == $context and
+      (.users | length) == 1 and (.users[0].name | type == "string" and length > 0) and
+      .contexts[0].context.user == .users[0].name and
       .contexts[0].context.cluster == .clusters[0].name and
       (.clusters[0].cluster | .server == $server and
         .["insecure-skip-tls-verify"] != true and
         .["tls-server-name"] == null and .["proxy-url"] == null)' >/dev/null || return 1
-  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
+  actual=$("${candidate[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
   [[ "$actual" == "$expected" ]] || { echo "Cluster identity mismatch" >&2; return 1; }
+  k=("${candidate[@]}")
 }
 ~~~
 

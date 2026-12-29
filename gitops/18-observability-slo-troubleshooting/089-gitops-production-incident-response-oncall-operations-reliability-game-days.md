@@ -127,6 +127,8 @@ Run the following Bash script from a trusted operator session. Supply a single-f
 
 Use jq and supply EXPECTED_SERVER from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.
 
+Use [jq slurp mode](https://jqlang.org/manual/) to reject empty or combined responses. The minified kubeconfig must contain one context linked to one named user and one cluster. This checks local references only. Verify the authenticated principal separately.
+
 ~~~bash
 set -euo pipefail
 : "${LAB_CONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_NS_UID:?}"
@@ -134,8 +136,11 @@ k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$LAB_CONTEXT" --request-timeout
 : "${EXPECTED_SERVER:?}"
 [[ "$EXPECTED_SERVER" == https://* ]]
 "${k[@]}" config view --minify -o json |
-  jq -e --arg server "$EXPECTED_SERVER" --arg context "$LAB_CONTEXT" '
+  jq -se --arg server "$EXPECTED_SERVER" --arg context "$LAB_CONTEXT" 'if length != 1 then error("expected one response") else .[0] end |
     ."current-context" == $context and (.clusters | length) == 1 and
+    (.contexts | length) == 1 and .contexts[0].name == $context and
+    (.users | length) == 1 and (.users[0].name | type == "string" and length > 0) and
+    .contexts[0].context.user == .users[0].name and
     .contexts[0].context.cluster == .clusters[0].name and
     (.clusters[0].cluster | .server == $server and
       .["insecure-skip-tls-verify"] != true and
@@ -253,7 +258,7 @@ Configure the staging harness to stop automatically at 300 seconds at the latest
 The following offline Python check scores a complete synthetic probe sequence. Times are integer seconds relative to the phase start. The first sample is due after one interval. Feed it the experiment mapping from the YAML and the appropriate pre- or post-removal samples. The test harness must independently check target identity, monitor abort conditions and record actual notification and removal times.
 
 ~~~python
-def first_streak(plan, samples, phase):
+def first_streak(plan, samples, phase, *, observed_until):
     if phase not in ("detect", "recover"):
         raise ValueError("Unknown phase")
     detect = phase == "detect"
@@ -265,6 +270,11 @@ def first_streak(plan, samples, phase):
         raise ValueError("Invalid timing or threshold")
     if needed * interval > limit or (detect and limit > plan["max_duration_seconds"]):
         raise ValueError("Invalid deadline")
+    if (type(observed_until) is not int or observed_until < interval
+            or observed_until % interval or len(samples) != observed_until // interval):
+        raise ValueError("Incomplete scheduled probe sequence")
+    if detect and observed_until > plan["max_duration_seconds"]:
+        raise ValueError("Fault observation exceeds the allowed duration")
     count = 0
     first = None
     for i, (elapsed, success, latency) in enumerate(samples, 1):
@@ -280,7 +290,7 @@ def first_streak(plan, samples, phase):
     return first if first is not None and first <= limit else None
 ~~~
 
-Three successful 750 ms samples at 10, 20 and 30 seconds qualify at 30 seconds. Six successful 500 ms samples after removal qualify at 60 seconds. Treat exceptions or None as insufficient evidence. The function returns the first qualifying time and rejects a later recovery regression in the supplied samples. It cannot detect a truncated tail without the harness observation deadline. Reject a recovery claim if later probes regress, the stream stops unexpectedly or independent checks fail. A slow successful response need not trigger an availability burn alert. Lab L tests that separately.
+Three successful 750 ms samples at 10, 20 and 30 seconds qualify at 30 seconds. Six successful 500 ms samples after removal qualify at 60 seconds. Treat exceptions or None as insufficient evidence. The function returns the first qualifying time and rejects a later recovery regression in the supplied samples. Pass observed_until as the independently recorded last scheduled probe offset for that phase. Use 30 and 60 respectively for the two short examples. A planned 120-second recovery observation requires all 12 samples, even if the first six pass. Never infer the expected end from the received samples. Reject a recovery claim if later probes regress, the stream stops unexpectedly or independent checks fail. A slow successful response need not trigger an availability burn alert. Lab L tests that separately.
 
 ## 21. Game-day maturity ladder
 

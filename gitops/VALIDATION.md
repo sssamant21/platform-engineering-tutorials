@@ -1,5 +1,9 @@
 # GitOps validation tracker
 
+## Additional verification · Chapters 081–090
+
+See the [December 29 fleet and reliability checks](READINESS.md#additional-checks-for-chapters-081090) for promotion controls, incident context selection, time uncertainty, Collector configuration and Prometheus engine results. These supersede earlier pending offline checks for the same examples. Live exercises remain open.
+
 ## Additional verification · Chapters 071–080
 
 See the [December 29 AKS and GKE checks](READINESS.md#additional-checks-for-chapters-071080) for the snapshot, identity, routing, promotion, alert and recovery results. Terraform provider validation and live cloud acceptance remain open.
