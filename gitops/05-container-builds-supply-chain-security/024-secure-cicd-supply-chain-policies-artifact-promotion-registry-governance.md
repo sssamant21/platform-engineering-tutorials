@@ -252,6 +252,8 @@ def evaluate(record, environment, policy):
     config = policy.get(environment)
     if not isinstance(config, dict):
         return ["missing environment configuration"]
+    if set(config) != {"max_scan_age_hours", "required_roles"}:
+        return ["unexpected or missing policy field"]
     limit = config.get("max_scan_age_hours")
     roles = config.get("required_roles")
     if (type(limit) is not int or limit <= 0 or
@@ -261,6 +263,13 @@ def evaluate(record, environment, policy):
         return ["invalid policy configuration"]
     if not isinstance(record, dict):
         return ["release evidence must be an object"]
+    fields = {
+        "release_id", "image", "source_commit", "scan_age_hours",
+        "critical_findings", "high_findings", "approved_exceptions",
+        "environment", "approvals", "promoted_digest", "validated_digests", *REQUIRED_FLAGS,
+    }
+    if set(record) != fields:
+        return ["unexpected or missing release field"]
     if record.get("environment") != environment:
         errors.append("target environment mismatch")
     release = record.get("release_id")
@@ -343,6 +352,8 @@ def main():
 if __name__ == "__main__":
     main()
 ```
+
+This exercise uses a closed evidence format. Reject missing and unexpected release fields, including contradictory approval flags. Validate the policy fields for every stage evaluated. Review schema changes together with the consumer before adding fields. These checks do not authenticate the people or systems supplying the evidence.
 
 **Important limitations:** This script checks structural consistency only. It does not query GitLab approvals, a registry, a scanner, Sigstore or Argo CD. The example assumes SHA-1 Git object IDs. Role labels do not prove that two distinct authorized people approved. The prior validations and `scan_age_hours` are self-reported. Keep the policy and evaluator outside contributor control and bind each approval to the release ID, commit, repository, digest, target and policy version. Re-evaluate if any of them changes. A production policy must calculate freshness from signed or trusted timestamps and verify all evidence against authoritative APIs.
 

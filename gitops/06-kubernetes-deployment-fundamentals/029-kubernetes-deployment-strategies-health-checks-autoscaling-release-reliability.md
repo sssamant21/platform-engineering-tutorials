@@ -288,7 +288,7 @@ for i in range(count):
             server_errors += 1
         payload = result.read(4097)
         if (result.status != 200 or len(payload) > 4096
-                or json.loads(payload) != {"status": "ok"}):
+                or json.loads(payload, object_pairs_hook=list) != [("status", "ok")]):
             raise ValueError("unexpected health response")
         success_ms.append(1000 * (time.monotonic() - start))
     except (OSError, ValueError, http.client.HTTPException):
@@ -316,10 +316,11 @@ Keep the original manifest unchanged. Use a reviewed second digest, inspect the 
 ```bash
 change_image() (
   set -e
-  valid_ref "$1"
-  valid_ref "$2"
-  [[ "$1" != "$2" && "${1%@*}" == "${2%@*}" ]]
-  live=$(lab get deployment demo-app -o json)
+  [[ $# -eq 2 ]] || exit 1
+  valid_ref "$1" || exit 1
+  valid_ref "$2" || exit 1
+  [[ "$1" != "$2" && "${1%@*}" == "${2%@*}" ]] || exit 1
+  live=$(lab get deployment demo-app -o json) || exit 1
   patch=$(jq -ce --arg old "$1" --arg new "$2" '
     select(.metadata.resourceVersion | type == "string" and length > 0)
     | select(.spec.template.spec.containers[0].name == "demo-app")
@@ -327,20 +328,20 @@ change_image() (
     | [{op:"test", path:"/metadata/resourceVersion", value:.metadata.resourceVersion},
        {op:"test", path:"/spec/template/spec/containers/0/image", value:$old},
        {op:"replace", path:"/spec/template/spec/containers/0/image", value:$new}]
-  ' <<< "$live")
-  lab patch deployment demo-app --type=json -p "$patch" --dry-run=server
-  lab patch deployment demo-app --type=json -p "$patch"
-  lab rollout status deployment/demo-app --timeout=240s
-  observed=$(lab get deployment demo-app -o jsonpath='{.spec.template.spec.containers[0].image}')
-  [[ "$observed" == "$2" ]]
-  lab rollout history deployment/demo-app
+  ' <<< "$live") || exit 1
+  lab patch deployment demo-app --type=json -p "$patch" --dry-run=server || exit 1
+  lab patch deployment demo-app --type=json -p "$patch" || exit 1
+  lab rollout status deployment/demo-app --timeout=240s || exit 1
+  observed=$(lab get deployment demo-app -o jsonpath='{.spec.template.spec.containers[0].image}') || exit 1
+  [[ "$observed" == "$2" ]] || exit 1
+  lab rollout history deployment/demo-app || exit 1
   lab get replicasets,pods -l app.kubernetes.io/name=demo-app -o wide
 )
 read -r -p "Approved second repository@digest: " candidate
 change_image "$original" "$candidate"
 ```
 
-Run the function directly as shown. Bash can disable errexit inside functions used as conditions. The JSON Patch tests the resource version and original image in the same API request as the replacement. Even a status update can cause a conflict. On failure, inspect the live object and approvals afresh. Never retry with the preconditions removed.
+Run the function directly as shown. Because Bash can ignore errexit when a function is tested as a condition, each gate through rollout history explicitly stops on failure. A failed server dry run must never be followed by a write. The JSON Patch tests the resource version and original image in the same API request as the replacement. Even a status update can cause a conflict. On failure, inspect the live object and approvals afresh. Never retry with the preconditions removed.
 
 Observe old and new replicas in another verified shell using `lab get pods -l app.kubernetes.io/name=demo-app --watch`. Stop the watch with Ctrl+C. By default rollout status follows the latest revision, so verify the resulting image and revision against your intended change. Record timing, availability, traffic errors and latency.
 
@@ -681,6 +682,8 @@ Open risks and owners:
 **Pass:** The operator demonstrates a safe rolling update, validates probes and Service readiness, inspects autoscaling and disruption policy, and recovers from a broken release through the approved desired-state workflow.
 
 ## References
+
+- [Python JSON decoding and repeated names](https://docs.python.org/3.12/library/json.html)
 
 - [Conditional updates with JSON Patch](https://kubernetes.io/docs/reference/using-api/api-concepts/)
 - [Deployment strategies](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)

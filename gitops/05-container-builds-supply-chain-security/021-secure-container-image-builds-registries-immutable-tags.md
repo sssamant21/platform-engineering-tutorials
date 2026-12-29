@@ -230,7 +230,7 @@ logged_in=0
 cleanup() {
   if [[ -n "$cid" ]]; then docker stop "$cid" >/dev/null || true; fi
   if [[ "$logged_in" == 1 ]]; then docker logout "$registry" || true; fi
-  rm -f "$work/push.log" "$work/inspect.txt"
+  rm -f "$work/health.json" "$work/push.log" "$work/inspect.txt"
   rmdir "$work" || true
 }
 trap cleanup EXIT
@@ -264,9 +264,20 @@ ok = (cfg.get("ReadonlyRootfs") is True and "ALL" in (cfg.get("CapDrop") or [])
       and any(x in ("no-new-privileges", "no-new-privileges=true") for x in opts))
 sys.exit(0 if ok else 1)'
 docker exec "$cid" python -c 'import os, sys; sys.exit((os.getuid(), os.getgid()) != (65532, 65532))'
-curl --noproxy '*' --retry 8 --retry-connrefused --retry-delay 1 \
-  --max-time 3 --fail --silent --show-error http://127.0.0.1:8080/healthz |
-  python -c 'import json, sys; data=json.load(sys.stdin); print(json.dumps(data)); sys.exit(data != {"status":"ok"})'
+status=$(curl --noproxy '*' --retry 8 --retry-connrefused --retry-delay 1 \
+  --max-time 3 --fail --silent --show-error --max-filesize 4096 \
+  --output "$work/health.json" --write-out '%{http_code}' http://127.0.0.1:8080/healthz)
+[[ "$status" == 200 ]] || exit 1
+python - "$work/health.json" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+if len(raw) > 4096 or json.loads(raw, object_pairs_hook=list) != [("status", "ok")]:
+    raise SystemExit("Unexpected health response")
+print(json.dumps({"status": "ok"}))
+PYTHON
 docker logs "$cid"
 docker stop "$cid"
 cid=""
@@ -278,7 +289,7 @@ Expected response:
 {"status": "ok"}
 ```
 
-The read-only filesystem works for this simple app; more complex applications may require an explicitly mounted writable temporary directory. If the port is already occupied, choose another local host port.
+Require HTTP 200. The curl fail option alone can accept redirects. The body must contain exactly one status field. The read-only filesystem works for this simple app; more complex applications may require an explicitly mounted writable temporary directory. If the port is already occupied, choose another local host port.
 
 ### Step 7 — Tag for a disposable registry
 
@@ -593,6 +604,10 @@ Open risks and owners:
 **Pass:** You build and run a non-root image, publish it to an authorized disposable registry, retrieve and pull by its real digest, demonstrate the operational risks of mutable tags, and document trusted publishing and GitOps promotion boundaries.
 
 ## Official references
+
+- [curl response codes and output options](https://curl.se/docs/manpage.html)
+
+- [Python JSON decoding and repeated names](https://docs.python.org/3.12/library/json.html)
 
 - [Docker image references and default registry](https://docs.docker.com/reference/cli/docker/image/tag/)
 - [Python test outcomes and skips](https://docs.python.org/3.12/library/unittest.html)

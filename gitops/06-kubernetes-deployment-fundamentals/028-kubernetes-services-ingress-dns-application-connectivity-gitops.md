@@ -71,7 +71,7 @@ Headless is a Service configuration, not a fifth `spec.type` value. It uses `spe
 
 ## 5. Lab prerequisites
 
-- Use Bash, curl and kubectl in a fresh disposable `demo-dev` namespace. Create a local `k8s/` directory. Avoid existing Chapter 026 or 027 objects and matching Pod labels. Do not run these manual changes against GitOps-managed resources.
+- Use Bash, Python 3.12, curl and kubectl in a fresh disposable `demo-dev` namespace. Create a local `k8s/` directory. Avoid existing Chapter 026 or 027 objects and matching Pod labels. Do not run these manual changes against GitOps-managed resources.
 - Use the verified Python image from Chapter 026 or 027 with `GET /healthz` on port 8080. Confirm runtime architecture and read-only registry access. Do not use a floating tag.
 - For the optional edge lab, use only an approved private controller, hostname, certificate and listener. Creating an Ingress can provision a chargeable or public load balancer.
 
@@ -254,12 +254,43 @@ lab port-forward --address 127.0.0.1 service/demo-app 8080:80
 In a second terminal:
 
 ```bash
-curl --noproxy '*' --max-time 5 --fail --silent --show-error http://127.0.0.1:8080/healthz
+python - <<'PYTHON'
+import http.client
+import json
+
+
+def unique(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return fields
+
+
+expected = {
+    "/healthz": {"status": "ok"},
+}
+for path, wanted in expected.items():
+    conn = http.client.HTTPConnection("127.0.0.1", 8080, timeout=5)
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        body = response.read(4097)
+        if response.status != 200 or len(body) > 4096:
+            raise SystemExit(f"Unexpected status or size at {path}")
+        actual = json.loads(body, object_pairs_hook=unique)
+        if actual != wanted or any(type(actual[k]) is not type(v) for k, v in wanted.items()):
+            raise SystemExit(f"Unexpected response at {path}")
+        print(json.dumps(actual))
+    finally:
+        conn.close()
+PYTHON
 ```
+
+Run this check with Python 3.12. Require HTTP 200 and the expected JSON on the selected Pod. Redirects and repeated fields fail.
 
 Expected: `{"status":"ok"}`.
 
-Stop port forwarding with Ctrl+C. On Windows PowerShell, use `Invoke-RestMethod http://127.0.0.1:8080/healthz`.
+Stop port forwarding with Ctrl+C. For a manual PowerShell preview only, use `Invoke-RestMethod http://127.0.0.1:8080/healthz`. Use the Python check above for acceptance because the preview can hide redirects and repeated fields.
 
 **Interpretation:** A successful port-forward validates a path to a selected backend, but does not by itself validate all cluster DNS, CNI or NetworkPolicy paths.
 
@@ -339,7 +370,7 @@ for target in [*sorted(map(str, ips)), "demo-app", f"demo-app.demo-dev.svc.{doma
         response = conn.getresponse()
         payload = response.read(4097)
         if (response.status != 200 or len(payload) > 4096
-                or json.loads(payload) != {"status": "ok"}):
+                or json.loads(payload, object_pairs_hook=list) != [("status", "ok")]):
             raise ValueError(f"unexpected health result, HTTP {response.status}")
         print(target, "healthy")
     except (OSError, ValueError, http.client.HTTPException) as error:
@@ -408,7 +439,7 @@ lab describe ingress demo-app
 lab get ingress demo-app -o wide
 read -r -p "Approved private hostname: " host
 [[ "$host" =~ ^[a-zA-Z0-9.-]+$ ]] &&
-  curl --noproxy '*' --fail --silent --show-error --max-time 10 "https://$host/healthz"
+  curl --noproxy '*' --fail --silent --show-error --max-time 10 --write-out '\nHTTP %{http_code}\n' "https://$host/healthz"
 ```
 
 Require HTTP 200 and the expected JSON. Confirm that the controller does not expose unrelated application paths.
@@ -709,6 +740,10 @@ Open risks / owners:
 **Pass:** The operator demonstrates a healthy digest-pinned Deployment behind a ClusterIP Service, validates EndpointSlices and DNS, diagnoses common routing failures, and documents safe ingress/gateway and NetworkPolicy practices.
 
 ## References
+
+- [Python HTTP response status and reads](https://docs.python.org/3.12/library/http.client.html)
+
+- [Python JSON decoding and repeated names](https://docs.python.org/3.12/library/json.html)
 
 - [Services](https://kubernetes.io/docs/concepts/services-networking/service/)
 - [EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)

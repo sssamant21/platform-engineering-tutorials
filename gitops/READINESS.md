@@ -6,6 +6,20 @@
 
 [Curriculum](README.md) · [Chapter evidence](VALIDATION.md) · [Reference inventory](references.csv)
 
+## Additional checks for Chapters 021–030
+
+**2026-12-29 · [Starting revision 1b3ef44](https://github.com/sssamant21/platform-engineering-tutorials/commit/1b3ef4480999ac103e1f3320877d9ff242dab2b5).** Targeted review of container evidence and Kubernetes delivery. Run `python scripts/test_gitops_delivery_examples.py` from a trusted checkout with the example checker dependencies, Bash, jq, curl and Python on PATH. The script extracts lesson code and runs 51 cases against local fixtures.
+
+| Chapters | What changed | Evidence |
+|---|---|---|
+| 021, 026–028, 030 | Check [HTTP status](https://curl.se/docs/manpage.html), bounded [response reads](https://docs.python.org/3.12/library/http.client.html) and [duplicate JSON fields](https://docs.python.org/3.12/library/json.html). | 27 loopback cases across five clients. Valid responses passed. Redirects, duplicate fields, malformed bodies, oversized responses and numeric substitutes for false failed. |
+| 022 | Require one Debian inventory for this lab image. Validate the [Trivy report](https://trivy.dev/docs/latest/configuration/reporting/) against the scanner version in use. | Seven cases. The clean report passed and the critical finding blocked release. Repeated, wrong or missing OS inventories, duplicate names and NaN returned the invalid-input code. |
+| 023 | Stop on a failed signature operation. Inspect statement content only after [Cosign verification](https://docs.sigstore.dev/cosign/verifying/verify/). | One simulated verifier failure and four envelope checks covering a valid fixture, changed digest, changed predicate and multiple envelopes. No signature was generated or authenticated. |
+| 024–025 | Reject unexpected fields in the release, selected policy and selected stage. | Nine policy decisions including valid and denied examples. Record shape cannot establish approver identity. |
+| 029 | Enforce preconditions even when the function is used in a Bash conditional. Confirm the image separately because [rollout status](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/) follows the latest revision by default. | Three simulated rollouts. A failed dry run and stale image each prevented a write. The matching case reached the mock write. |
+
+These tests leave live Docker builds, registry permissions, Trivy database coverage, SBOM completeness, signing, admission, real traffic, rollback and PowerShell behavior open. They do not exhaustively verify every statement or every tool version.
+
 ## Additional checks for Chapters 011–020
 
 **2026-12-29 · [Starting revision 9310042](https://github.com/sssamant21/platform-engineering-tutorials/commit/93100423174ffce8890ddb39766b43bce49a8fd5).** Rechecked selected claims and failure paths in the full lab configurations. The ten chapters contain 202 fenced examples, including 58 YAML, 40 Python and 62 Bash blocks. The following tests exercise selected examples. The GitLab server and runners were not used.
@@ -420,11 +434,11 @@ Separately ran the reviewed Python examples from Chapters 093–100 in an isolat
 
 ## Reference coverage
 
-The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The additional 001–010 checks added seven citations including one new destination, bringing the total to 1,516 citations and 584 distinct URLs. The 011–020 pass added 11 citations to existing sources for a current total of 1,527 citations across 584 URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
+The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The live reference audit consolidated eight duplicate destinations, leaving 580 distinct URLs across the same 1,503 citations. The subsequent claim review added six citations to three new and two previously listed destinations, for 1,509 citations and 583 distinct URLs. The additional 001–010 checks added seven citations including one new destination, bringing the total to 1,516 citations and 584 distinct URLs. The 011–020 pass added 11 citations to existing sources for a total of 1,527 citations across 584 URLs. Chapters 021–030 added 13 citations, bringing the total to 1,540 citations across 586 URLs. The inventory records the source review method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
 
 | Method | Distinct URLs | Limitation |
 |---|---:|---|
-| Web reader | 568 | Retrieved source content, including replacement destinations |
+| Web reader | 570 | Retrieved source content, including replacement destinations |
 | GitHub file | 10 | Retrieved the referenced file at its specified ref through GitHub |
 | GitHub directory sample | 2 | Confirmed one representative child file per directory |
 | Provider source | 4 | Registry pages returned a JavaScript shell. Checked corresponding upstream provider documentation instead |

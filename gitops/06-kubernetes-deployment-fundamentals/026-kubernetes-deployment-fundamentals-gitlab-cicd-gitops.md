@@ -341,8 +341,39 @@ lab port-forward --address 127.0.0.1 service/demo-app 8080:80
 In a **second** terminal:
 
 ```bash
-curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/healthz
+python - <<'PYTHON'
+import http.client
+import json
+
+
+def unique(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return fields
+
+
+expected = {
+    "/healthz": {"status": "ok"},
+}
+for path, wanted in expected.items():
+    conn = http.client.HTTPConnection("127.0.0.1", 8080, timeout=5)
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        body = response.read(4097)
+        if response.status != 200 or len(body) > 4096:
+            raise SystemExit(f"Unexpected status or size at {path}")
+        actual = json.loads(body, object_pairs_hook=unique)
+        if actual != wanted or any(type(actual[k]) is not type(v) for k, v in wanted.items()):
+            raise SystemExit(f"Unexpected response at {path}")
+        print(json.dumps(actual))
+    finally:
+        conn.close()
+PYTHON
 ```
+
+Run this check with Python 3.12. Require HTTP 200 and the expected JSON on the selected Pod. Redirects and repeated fields fail.
 
 Expected:
 
@@ -350,7 +381,7 @@ Expected:
 {"status":"ok"}
 ```
 
-Stop port-forward with Ctrl+C. For PowerShell, use `Invoke-RestMethod http://127.0.0.1:8080/healthz`.
+Stop port-forward with Ctrl+C. For a manual PowerShell preview only, use `Invoke-RestMethod http://127.0.0.1:8080/healthz`. Use the Python check above for acceptance because the preview can hide redirects and repeated fields.
 
 Port-forwarding to a Service selects a backing Pod and tunnels to its target port. It does not exercise cluster DNS, the Service virtual IP or normal client network policy.
 
@@ -361,10 +392,10 @@ From an existing authorized client Pod in `demo-dev` with curl, use the followin
 ```bash
 read -r -p "Approved client Pod name: " client
 lab exec "pod/${client:?missing client}" -- curl --noproxy '*' --fail --silent \
-  --show-error --max-time 5 http://demo-app:80/healthz
+  --show-error --max-time 5 --write-out '\nHTTP %{http_code}\n' http://demo-app:80/healthz
 ```
 
-Expect the same JSON response. If resolution fails, inspect the cluster DNS configuration. Compare with a request to the Service ClusterIP from the same client to distinguish name resolution from routing or policy failures.
+Check the curl exit code and require the same JSON response followed by HTTP 200. If resolution fails, inspect the cluster DNS configuration. Compare with a request to the Service ClusterIP from the same client to distinguish name resolution from routing or policy failures.
 
 ## 10. Inspect Kubernetes operational state
 
@@ -640,6 +671,10 @@ Open risks and owners:
 **Pass:** An approved disposable workload is deployed by digest, is healthy behind a ClusterIP Service, and the operator demonstrates safe diagnosis and recovery from image, readiness, scheduling and Service configuration failures.
 
 ## References
+
+- [Python HTTP response status and reads](https://docs.python.org/3.12/library/http.client.html)
+
+- [Python JSON decoding and repeated names](https://docs.python.org/3.12/library/json.html)
 
 - [Deployment behavior](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 - [Services](https://kubernetes.io/docs/concepts/services-networking/service/)

@@ -359,6 +359,8 @@ def check_stage(record, environment, policy):
     config = policy.get(environment)
     if not isinstance(config, dict):
         return ["missing environment configuration"]
+    if set(config) != {"max_scan_age_hours", "required_roles"}:
+        return ["unexpected or missing policy field"]
     limit = config.get("max_scan_age_hours")
     roles = config.get("required_roles")
     if (type(limit) is not int or limit <= 0 or
@@ -368,6 +370,13 @@ def check_stage(record, environment, policy):
         return ["invalid policy configuration"]
     if not isinstance(record, dict):
         return ["release evidence must be an object"]
+    fields = {
+        "release_id", "image", "source_commit", "scan_age_hours",
+        "critical_findings", "high_findings", "approved_exceptions",
+        "provenance_commit", "image_digest", "stages", *REQUIRED_FLAGS,
+    }
+    if set(record) != fields:
+        return ["unexpected or missing release field"]
     release = record.get("release_id")
     if not isinstance(release, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", release):
         errors.append("invalid release ID")
@@ -404,6 +413,8 @@ def check_stage(record, environment, policy):
     stage = stages.get(environment)
     if not isinstance(stage, dict):
         return errors + ["missing stage"]
+    if set(stage) != {"digest", "checks_passed", "approvals"}:
+        return errors + ["unexpected or missing stage field"]
     if stage.get("digest") != digest or stage.get("checks_passed") is not True:
         errors.append("stage digest mismatch or failed checks")
     approvals = stage.get("approvals")
@@ -458,6 +469,8 @@ def main():
 if __name__ == "__main__":
     main()
 ```
+
+This exercise uses a closed evidence format. Reject missing and unexpected release fields, including contradictory approval flags. Validate the policy fields for every stage evaluated. Review schema changes together with the consumer before adding fields. These checks do not authenticate the people or systems supplying the evidence.
 
 ## 10. Policy unit and failure-injection tests
 
@@ -951,6 +964,8 @@ Risks / owners / due dates:
 Track the offline and integration decisions separately. Do not award live control points for synthetic evidence. Chapters 021–025 establish the enterprise container supply-chain foundation: secure builds, registries and digests, scanning and SBOMs, signatures and provenance, release policies, and an end-to-end operational acceptance exercise.
 
 ## Official references
+
+- [Python JSON decoding and repeated names](https://docs.python.org/3.12/library/json.html)
 
 - [Python test outcomes and skips](https://docs.python.org/3.12/library/unittest.html)
 - [GitLab registry authentication](https://docs.gitlab.com/user/packages/container_registry/authenticate_with_container_registry/)

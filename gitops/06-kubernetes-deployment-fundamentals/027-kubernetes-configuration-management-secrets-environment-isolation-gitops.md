@@ -303,8 +303,39 @@ lab port-forward --address 127.0.0.1 service/demo-app 8080:80
 In a second terminal:
 
 ```bash
-curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/config
+python - <<'PYTHON'
+import http.client
+import json
+
+
+def unique(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return fields
+
+
+expected = {
+    "/config": {"environment": "dev", "feature_enabled": False},
+}
+for path, wanted in expected.items():
+    conn = http.client.HTTPConnection("127.0.0.1", 8080, timeout=5)
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        body = response.read(4097)
+        if response.status != 200 or len(body) > 4096:
+            raise SystemExit(f"Unexpected status or size at {path}")
+        actual = json.loads(body, object_pairs_hook=unique)
+        if actual != wanted or any(type(actual[k]) is not type(v) for k, v in wanted.items()):
+            raise SystemExit(f"Unexpected response at {path}")
+        print(json.dumps(actual))
+    finally:
+        conn.close()
+PYTHON
 ```
+
+Run this check with Python 3.12. Require HTTP 200 and the expected JSON on the selected Pod. Redirects and repeated fields fail. For the later configuration exercise, change the expected Boolean to `True` after restart and back to `False` after restoration.
 
 Expected:
 
@@ -726,6 +757,10 @@ Open risks and owners:
 **Pass:** You deploy nonsecret environment configuration, validate configuration updates and restart behavior, diagnose missing references, and document least-privilege secret management and namespace isolation controls.
 
 ## Official references
+
+- [Python HTTP response status and reads](https://docs.python.org/3.12/library/http.client.html)
+
+- [Python JSON decoding and repeated names](https://docs.python.org/3.12/library/json.html)
 
 - [Python test outcomes and skips](https://docs.python.org/3.12/library/unittest.html)
 - [ConfigMaps](https://kubernetes.io/docs/concepts/configuration/configmap/)

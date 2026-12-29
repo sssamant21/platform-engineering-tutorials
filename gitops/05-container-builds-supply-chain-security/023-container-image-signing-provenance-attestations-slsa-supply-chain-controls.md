@@ -147,19 +147,21 @@ read -r -p "Paste the independently approved full reference: " approved
 Compare the full repository and digest with the approved record. Syntax checks cannot authorize a target. Confirm that the reader can resolve it:
 
 ```bash
-DOCKER_CONFIG="$reader" docker buildx imagetools inspect "$IMAGE_REF"
+DOCKER_CONFIG="$reader" docker buildx imagetools inspect "$IMAGE_REF" || exit 1
 ```
+
+Run these commands in the dedicated lab shell. A failed lookup, signing operation or verification ends that shell. A signature or attestation from an earlier run cannot demonstrate that this attempt succeeded.
 
 Sign the exact digest:
 
 ```bash
-DOCKER_CONFIG="$writer" cosign sign --key ./cosign.key "$IMAGE_REF"
+DOCKER_CONFIG="$writer" cosign sign --key ./cosign.key "$IMAGE_REF" || exit 1
 ```
 
 Verify using the corresponding public key:
 
 ```bash
-DOCKER_CONFIG="$reader" cosign verify --key ./cosign.pub "$IMAGE_REF"
+DOCKER_CONFIG="$reader" cosign verify --key ./cosign.pub "$IMAGE_REF" || exit 1
 ```
 
 Expected: verification succeeds and reports a signature associated with the exact digest. Do not hardcode an expected signature count; registries can contain multiple signatures.
@@ -201,7 +203,7 @@ Attach it to the actual image digest using a named predicate type supported by y
 DOCKER_CONFIG="$writer" cosign attest --key ./cosign.key \
   --type https://example.com/training/provenance/v1 \
   --predicate training-provenance.json \
-  "$IMAGE_REF"
+  "$IMAGE_REF" || exit 1
 ```
 
 Verify the signed attestation:
@@ -225,7 +227,7 @@ jq -es --arg repo "$IMAGE_REPO" --arg hex "${IMAGE_DIGEST#sha256:}" \
   | select(.subject[0].name == $repo and .subject[0].digest.sha256 == $hex)
   | select(.predicate == $expected[0])
   ' verified-envelopes.json > checked-statement.json || exit 1
-test -s checked-statement.json
+test -s checked-statement.json || exit 1
 ```
 
 This inspection assumes one verified DSSE envelope on standard output, one subject and a custom URI predicate represented as a JSON object. Use a fresh test key and one attestation for the exercise. If your version emits another structure, normalizes the repository name or returns multiple envelopes, stop and inspect the verified output before adapting the parser. The jq comparison checks content only. Never use it on its own as signature verification. An index signature binds the index digest. Check separately whether policy requires individual platform signatures.
@@ -252,7 +254,7 @@ if DOCKER_CONFIG="$reader" cosign verify --key ./other-key/cosign.pub "$IMAGE_RE
   echo "Unexpected wrong-key acceptance" >&2
   exit 1
 fi
-DOCKER_CONFIG="$reader" cosign verify --key ./cosign.pub "$IMAGE_REF"
+DOCKER_CONFIG="$reader" cosign verify --key ./cosign.pub "$IMAGE_REF" || exit 1
 ```
 
 Require a key or signature mismatch diagnostic and a successful repeat with the original key. Treat registry, connectivity, log, authentication and invalid-key errors as inconclusive. A nonzero status alone does not establish rejection for the expected reason.

@@ -549,9 +549,40 @@ lab port-forward --address 127.0.0.1 service/demo-app 8080:80
 From a second terminal:
 
 ```bash
-curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/healthz
-curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/config
+python - <<'PYTHON'
+import http.client
+import json
+
+
+def unique(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return fields
+
+
+expected = {
+    "/healthz": {"status": "ok"},
+    "/config": {"environment": "dev", "feature_enabled": False},
+}
+for path, wanted in expected.items():
+    conn = http.client.HTTPConnection("127.0.0.1", 8080, timeout=5)
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        body = response.read(4097)
+        if response.status != 200 or len(body) > 4096:
+            raise SystemExit(f"Unexpected status or size at {path}")
+        actual = json.loads(body, object_pairs_hook=unique)
+        if actual != wanted or any(type(actual[k]) is not type(v) for k, v in wanted.items()):
+            raise SystemExit(f"Unexpected response at {path}")
+        print(json.dumps(actual))
+    finally:
+        conn.close()
+PYTHON
 ```
+
+Run this check with Python 3.12. Require HTTP 200 and the expected JSON on the selected Pod. Redirects and repeated fields fail. For the later configuration exercise, change the expected Boolean to `True` after restart and back to `False` after restoration.
 
 Expected:
 
@@ -563,7 +594,7 @@ Expected:
 {"environment":"dev","feature_enabled":false}
 ```
 
-PowerShell alternative:
+Optional PowerShell preview only. Use the Python check above for acceptance because a parsed preview can hide redirects and repeated fields.
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8080/healthz
@@ -900,6 +931,10 @@ Do not delete shared namespaces, ingress controllers, DNS, cluster metrics or ot
 Chapters 026–030 establish a practical Kubernetes deployment foundation: workloads, configuration and secrets, Service networking, health and scaling, and operational recovery.
 
 ## References
+
+- [Python HTTP response status and reads](https://docs.python.org/3.12/library/http.client.html)
+
+- [Python JSON decoding and repeated names](https://docs.python.org/3.12/library/json.html)
 
 - [Python test outcomes and skips](https://docs.python.org/3.12/library/unittest.html)
 - [Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)

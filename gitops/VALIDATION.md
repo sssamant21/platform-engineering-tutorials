@@ -1,5 +1,9 @@
 # GitOps validation tracker
 
+## Additional verification · Chapters 021–030
+
+The [December 29 delivery checks](READINESS.md#additional-checks-for-chapters-021030) cover HTTP responses, scan reports, attestation content, release policy and conditional rollout failures. Live registry and cluster checks remain open.
+
 ## Additional verification · Chapters 011–020
 
 See the [CI verification results](READINESS.md#additional-checks-for-chapters-011020) for the December 29 follow-up. These results update the earlier manifest, artifact, variable and runner examples. Live controls remain open.
