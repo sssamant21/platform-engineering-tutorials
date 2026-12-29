@@ -67,6 +67,8 @@ This chapter implements syntax, unit, a synthetic policy/security check, and art
 
 ## 4. Gate semantics
 
+This fragment illustrates the package job only. Use the complete pipeline in Step E for the lab. It defines all four required jobs and the package stage. If you adapt the fragment, verify that the rules include every required job whenever the package job runs.
+
 ```yaml
 package:
   stage: package
